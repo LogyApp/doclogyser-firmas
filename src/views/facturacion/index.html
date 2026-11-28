@@ -690,6 +690,7 @@
       width: 100%;
       max-width: 600px;
       max-height: 92vh;
+      max-height: 92dvh; /* altura visible real en celulares (sin la barra del navegador) */
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -1113,8 +1114,8 @@
       .wrapper { margin-left: 0; padding: 14px 12px; height: auto; min-height: calc(100vh - 48px); overflow-y: visible; }
       .filtros-grid { grid-template-columns: 1fr; }
       .table-container { max-height: calc(100vh - 180px); }
-      .modal-overlay { padding: 8px; }
-      .modal-card { max-width: 100%; max-height: 96vh; border-radius: 10px; }
+      .modal-overlay { padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+      .modal-card { max-width: 100%; max-height: 96vh; max-height: calc(100dvh - 16px); border-radius: 10px; }
     }
 
     /* ── Optimización móvil compacta (específica para 360×800: Redmi, Galaxy A05-A07, Vivo, Honor) ── */
@@ -1409,6 +1410,7 @@
       .modal-card {
         max-width: 100% !important;
         max-height: 96vh !important;
+        max-height: calc(100dvh - 16px) !important; /* que el pie con Guardar no quede tapado */
         border-radius: 10px !important;
         margin: 4px;
       }
