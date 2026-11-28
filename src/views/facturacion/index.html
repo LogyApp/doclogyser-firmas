@@ -690,6 +690,7 @@
       width: 100%;
       max-width: 600px;
       max-height: 92vh;
+      max-height: 92dvh; /* altura visible real en celulares (sin la barra del navegador) */
       display: flex;
       flex-direction: column;
       overflow: hidden;
@@ -985,7 +986,8 @@
     }
     .color-circulo:hover { transform: scale(1.12); }
     .color-circulo.active { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.12); }
-    .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 120deg, var(--warning) 120deg 240deg, var(--danger) 240deg 360deg); }
+    .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 90deg, var(--warning) 90deg 180deg, var(--danger) 180deg 270deg, #2563eb 270deg 360deg); }
+    .color-circulo[data-color="Blue"] { background: #2563eb; }
     .color-circulo[data-color="Green"] { background: var(--success); }
     .color-circulo[data-color="Yellow"] { background: var(--warning); }
     .color-circulo[data-color="Red"] { background: var(--danger); }
@@ -1112,8 +1114,8 @@
       .wrapper { margin-left: 0; padding: 14px 12px; height: auto; min-height: calc(100vh - 48px); overflow-y: visible; }
       .filtros-grid { grid-template-columns: 1fr; }
       .table-container { max-height: calc(100vh - 180px); }
-      .modal-overlay { padding: 8px; }
-      .modal-card { max-width: 100%; max-height: 96vh; border-radius: 10px; }
+      .modal-overlay { padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+      .modal-card { max-width: 100%; max-height: 96vh; max-height: calc(100dvh - 16px); border-radius: 10px; }
     }
 
     /* ── Optimización móvil compacta (específica para 360×800: Redmi, Galaxy A05-A07, Vivo, Honor) ── */
@@ -1408,6 +1410,7 @@
       .modal-card {
         max-width: 100% !important;
         max-height: 96vh !important;
+        max-height: calc(100dvh - 16px) !important; /* que el pie con Guardar no quede tapado */
         border-radius: 10px !important;
         margin: 4px;
       }
@@ -1711,6 +1714,7 @@
               <button type="button" class="color-circulo" data-color="Green" onclick="seleccionarColorServicio('Green')" title="Verde" aria-label="Verde"></button>
               <button type="button" class="color-circulo" data-color="Yellow" onclick="seleccionarColorServicio('Yellow')" title="Amarillo" aria-label="Amarillo"></button>
               <button type="button" class="color-circulo" data-color="Red" onclick="seleccionarColorServicio('Red')" title="Rojo" aria-label="Rojo"></button>
+              <button type="button" class="color-circulo" data-color="Blue" onclick="seleccionarColorServicio('Blue')" title="Azul: prellenado por el cliente" aria-label="Azul"></button>
             </div>
             </div>
           </div>
@@ -1994,6 +1998,7 @@
               <button type="button" class="color-circulo" data-color="Green" onclick="seleccionarColorRecibo('Green')" title="Verde" aria-label="Verde"></button>
               <button type="button" class="color-circulo" data-color="Yellow" onclick="seleccionarColorRecibo('Yellow')" title="Amarillo" aria-label="Amarillo"></button>
               <button type="button" class="color-circulo" data-color="Red" onclick="seleccionarColorRecibo('Red')" title="Rojo" aria-label="Rojo"></button>
+              <button type="button" class="color-circulo" data-color="Blue" onclick="seleccionarColorRecibo('Blue')" title="Azul: tiene servicios prellenados por el cliente" aria-label="Azul"></button>
             </div>
             </div>
           </div>
@@ -4425,6 +4430,7 @@
             </div>
             <!-- Rojo no se escoge aquí: para quitar un servicio está el botón ⛔ Anular -->
             <small id="ms-estado-rojo-nota" style="display:none; color: var(--danger); font-size: 0.78rem;">🔴 Este servicio está en rojo (anulado o bloqueado).</small>
+            <small id="ms-estado-azul-nota" style="display:none; color: #1d4ed8; font-size: 0.78rem; font-weight: 600;">🔵 Prellenado por el cliente: complete los datos y escoja 🟢 Verde o 🟡 Amarillo para guardar.</small>
           </div>
 
           <div class="form-group">
@@ -7629,7 +7635,8 @@
           const tr = document.createElement('tr');
           const estadoBadge = s.estado === 'Green'
             ? '<span class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700;">Completado</span>'
-            : (s.estado === 'Yellow' ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: #b45309; font-weight: 700;">Pendiente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`);
+            : (s.estado === 'Yellow' ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: #b45309; font-weight: 700;">Pendiente</span>'
+              : (s.estado === 'Blue' ? '<span class="badge" style="background: #dbeafe; color: #1d4ed8; font-weight: 700;">Prellenado cliente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`));
 
           const fpStr = s.formaDePago === 3 ? '3 - Crédito' : (s.formaDePago === 1 ? '1 - Efectivo' : (s.formaDePago === 2 ? '2 - Transf.' : (s.formaDePago || '—')));
           // ID Servicio abre el detalle del servicio (como en la pestaña Servicios) en otra pestaña del navegador
@@ -9433,7 +9440,7 @@
     function celdaTabla(c, fila) {
       const v = fila[c.clave];
       const al = c.alinear !== 'left' ? `text-align: ${c.alinear};` : '';
-      const colorEstado = { Yellow: 'var(--warning)', Green: 'var(--success)', Red: 'var(--danger)' }[fila.estado] || 'var(--text-muted)';
+      const colorEstado = { Yellow: 'var(--warning)', Green: 'var(--success)', Red: 'var(--danger)', Blue: '#2563eb' }[fila.estado] || 'var(--text-muted)';
       const texto = (v != null && v !== '') ? esc(String(v)) : '-';
       switch (c.tipo) {
         case 'fecha': return `<td style="${al}">${formatFechaBogota(v)}</td>`;
@@ -9958,7 +9965,7 @@
 
         // Estado Badge
         const estadoBadge = document.getElementById('det-estado-badge');
-        const estadoPunto = { Green: ['var(--success)', 'Verde'], Yellow: ['var(--warning)', 'Amarillo'], Red: ['var(--danger)', 'Rojo'] }[s.Estado]
+        const estadoPunto = { Green: ['var(--success)', 'Verde'], Yellow: ['var(--warning)', 'Amarillo'], Red: ['var(--danger)', 'Rojo'], Blue: ['#2563eb', 'Azul: prellenado por el cliente'] }[s.Estado]
           || ['var(--border-strong)', 'Sin estado'];
         estadoBadge.style.background = estadoPunto[0];
         estadoBadge.title = estadoPunto[1];
@@ -10229,7 +10236,7 @@
         if (!resp.ok) throw new Error();
         const data = await resp.json();
         const srvs = data.servicios || [];
-        const estadoColor = srvs.some(x => x.Validacion === 2) ? 'Yellow' : srvs.some(x => x.Validacion === 1) ? 'Green' : 'Red';
+        const estadoColor = srvs.some(x => x.Estado === 'Blue') ? 'Blue' : srvs.some(x => x.Validacion === 2) ? 'Yellow' : srvs.some(x => x.Validacion === 1) ? 'Green' : 'Red';
         reciboDetalleActual = { recibo: data.recibo, servicios: srvs, totales: data.totales || {}, estadoColor };
         return true;
       } catch (e) {
@@ -10867,7 +10874,8 @@
 
         const badgeEstado = document.getElementById('det-recib-estado-badge');
         let col = 'var(--text-muted)', estadoColor = 'Red', nombreEstado = 'Sin servicios validados';
-        if (srvs.some(s => s.Validacion === 2)) { col = 'var(--warning)'; estadoColor = 'Yellow'; nombreEstado = 'Amarillo'; }
+        if (srvs.some(s => s.Estado === 'Blue')) { col = '#2563eb'; estadoColor = 'Blue'; nombreEstado = 'Azul: servicio prellenado por el cliente'; }
+        else if (srvs.some(s => s.Validacion === 2)) { col = 'var(--warning)'; estadoColor = 'Yellow'; nombreEstado = 'Amarillo'; }
         else if (srvs.some(s => s.Validacion === 1)) { col = 'var(--success)'; estadoColor = 'Green'; nombreEstado = 'Verde'; }
         badgeEstado.style.background = col;
         badgeEstado.title = nombreEstado;
@@ -10962,7 +10970,7 @@
             return `
             <tr onclick="abrirDetalleServicioDesdeRecibo('${esc(s.IdServicio)}', '${esc(r.IdRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
               data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-              <td data-label="Estado"><span role="img" title="${{ Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo' }[s.Estado] || 'Sin estado'}" style="display:inline-block; width:14px; height:14px; border-radius:50%; background:${sc.color};"></span></td>
+              <td data-label="Estado"><span role="img" title="${{ Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo', Blue: 'Azul: prellenado por el cliente' }[s.Estado] || 'Sin estado'}" style="display:inline-block; width:14px; height:14px; border-radius:50%; background:${sc.color};"></span></td>
               <td data-label="Id Servicio" style="font-family: monospace; font-size: 0.78rem;">${esc(s.IdServicio)}</td>
               <td data-label="Hora Inicio">${formatFechaBogota(s['Hora Inicio'])}</td>
               <td data-label="Actividad">${esc(s.actividadNombre || s.Actividad || '-')}</td>
@@ -11054,6 +11062,7 @@
       switch (estado) {
         case 'Green':  return { bg: 'var(--success-soft)', color: 'var(--success-dark)' };
         case 'Yellow': return { bg: 'var(--warning-soft)', color: 'var(--warning-dark)' };
+        case 'Blue':   return { bg: '#dbeafe', color: '#1d4ed8' };
         default:       return { bg: 'var(--danger-soft)', color: 'var(--danger-dark)' };
       }
     }
@@ -11635,7 +11644,7 @@
       const lista = document.getElementById('mr-servicios-lista');
       const nota = document.getElementById('mr-servicios-nota');
       const hay = mrServiciosPendientes.length > 0;
-      const emoji = { Green: '🟢', Yellow: '🟡', Red: '🔴' };
+      const emoji = { Green: '🟢', Yellow: '🟡', Red: '🔴', Blue: '🔵' };
       lista.innerHTML = hay
         ? mrServiciosPendientes.map((s, i) => `
           <div onclick="editarServicioPendienteRecibo(${i})" title="Clic para editar" style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--border); border-radius:6px; margin-bottom:6px; background:var(--card-bg); font-size:0.84rem; cursor:pointer;">
@@ -13487,6 +13496,7 @@
       msEstadoActual = estado;
       ['green', 'yellow'].forEach(k => document.getElementById('btn-ms-estado-' + k).classList.toggle('sel', k === String(estado || '').toLowerCase()));
       document.getElementById('ms-estado-rojo-nota').style.display = estado === 'Red' ? 'block' : 'none';
+      document.getElementById('ms-estado-azul-nota').style.display = estado === 'Blue' ? 'block' : 'none';
     }
     function setGrupoDtjoServicio(valor) {
       msGrupoDtjoActual = valor;
@@ -13924,6 +13934,9 @@
     async function guardarServicioFormulario() {
       if (!modalServicio.idRecibo && modalServicio.modo !== 'pendiente') return;
 
+      // Azul (prellenado por el cliente): no se guarda hasta escoger Verde o Amarillo
+      if (msEstadoActual === 'Blue') return alert('Este servicio lo prellenó el cliente. Complete los datos y escoja 🟢 Verde o 🟡 Amarillo para guardarlo.');
+
       const faltantes = faltantesAjustesServicio();
       if (faltantes.length) return alert('Complete los campos obligatorios de esta operación:\n\n• ' + faltantes.join('\n• '));
 
@@ -13940,6 +13953,11 @@
       }
 
       const formaDePago = (msContexto.modalidad === 'CREDITO') ? 3 : msFormaPagoActual;
+
+      // Servicio prellenado por el cliente (azul): la Forma de Pago es obligatoria al completarlo
+      if (modalServicio.modo === 'editar' && msServicioExistente?.Estado === 'Blue' && msContexto.modalidad !== 'CREDITO' && !formaDePago) {
+        return alert('Escoja la Forma de Pago (Efectivo o Transferencia) para completar el servicio prellenado por el cliente.');
+      }
 
       if (msEstadoActual === 'Green') {
         const cantidadVal = document.getElementById('ms-cantidad').value;
@@ -14774,7 +14792,7 @@
       }
 
       dl.innerHTML = filtrados.map(r => {
-        const punto = r.estado === 'Yellow' ? '🟡' : '🔴';
+        const punto = r.estado === 'Blue' ? '🔵' : (r.estado === 'Yellow' ? '🟡' : '🔴');
         const cliTxt = r.modalidad === 'CREDITO'
           ? (r.clienteAFacturar ? ` · ${r.clienteAFacturar}` : '')
           : (r.nit ? ` · NIT ${r.nit}` : '');
@@ -15837,8 +15855,8 @@
           if (errorFp) {
             recBadge.innerHTML = `<span style="color:var(--danger); font-weight:700;">❌ Es ${esc(ev.reciboInfo.modalidad)} (FP incompatible)</span>`;
           } else {
-            const colorEst = ev.reciboInfo.estado === 'Yellow' ? '#d97706' : '#0284c7';
-            const iconoEst = ev.reciboInfo.estado === 'Yellow' ? '🟡' : '🔴';
+            const colorEst = ev.reciboInfo.estado === 'Blue' ? '#2563eb' : (ev.reciboInfo.estado === 'Yellow' ? '#d97706' : '#0284c7');
+            const iconoEst = ev.reciboInfo.estado === 'Blue' ? '🔵' : (ev.reciboInfo.estado === 'Yellow' ? '🟡' : '🔴');
             recBadge.innerHTML = `<span style="color:${colorEst}; font-weight:700;">${iconoEst} ${esc(ev.reciboInfo.modalidad)} (${esc(ev.reciboInfo.operacion)})</span>`;
           }
         }
