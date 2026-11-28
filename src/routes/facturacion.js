@@ -2581,9 +2581,18 @@ function sqlFiltroDia(col, dia, params) {
   return `(${col} >= ? AND ${col} < ?)`;
 }
 
-// Filtro de color (círculos Verde / Amarillo / Rojo de Servicios y Recibos); null = Todos.
+// Filtro de color (círculos Verde / Amarillo / Rojo / Azul de Servicios y Recibos); null = Todos.
+// Azul ("Blue") = servicio prellenado por el cliente en /facturacion/cliente, pendiente de completar.
 function estadoColor(v) {
-  return ['Green', 'Yellow', 'Red'].find((e) => e.toLowerCase() === String(v || '').trim().toLowerCase()) || null;
+  return ['Green', 'Yellow', 'Red', 'Blue'].find((e) => e.toLowerCase() === String(v || '').trim().toLowerCase()) || null;
+}
+
+// Color agregado de los servicios de un recibo. Dynamic_Servicios.Validacion (columna generada)
+// vale Green=1, Yellow=2, resto=0; el Azul se cuenta como 3 para que predomine en el recibo.
+const SQL_VALIDACION_RECIBO = "IF(Estado = 'Blue', 3, Validacion)";
+function estadoDeValidacion(maxVal) {
+  const v = maxVal == null ? null : Number(maxVal);
+  return v === 3 ? 'Blue' : v === 2 ? 'Yellow' : v === 1 ? 'Green' : 'Red';
 }
 
 // Servicio: su columna Estado.
@@ -2595,14 +2604,15 @@ function sqlEstadoServicio(estado, params) {
 }
 
 // Recibo: el mismo color que muestra la tabla (máxima Validacion de sus servicios:
-// 2 = Amarillo, 1 = Verde, sin servicios u otro valor = Rojo).
+// 3 = Azul (predomina), 2 = Amarillo, 1 = Verde, sin servicios u otro valor = Rojo).
 function sqlEstadoRecibo(estado) {
   const e = estadoColor(estado);
   if (!e) return null;
-  const maxVal = '(SELECT MAX(ds_e.Validacion) FROM Dynamic_Servicios ds_e WHERE ds_e.IdRecibo = dr.IdRecibo)';
+  const maxVal = "(SELECT MAX(IF(ds_e.Estado = 'Blue', 3, ds_e.Validacion)) FROM Dynamic_Servicios ds_e WHERE ds_e.IdRecibo = dr.IdRecibo)";
+  if (e === 'Blue') return `${maxVal} = 3`;
   if (e === 'Green') return `${maxVal} = 1`;
   if (e === 'Yellow') return `${maxVal} = 2`;
-  return `COALESCE(${maxVal}, 0) NOT IN (1, 2)`;
+  return `COALESCE(${maxVal}, 0) NOT IN (1, 2, 3)`;
 }
 
 // NITs con retención obligatoria de Fuente/IVA sin importar el Subtotal ni el flag del cliente
@@ -3482,7 +3492,7 @@ async function getMasivoLookupsBase() {
 // servicios están en Verde: tienen al menos 1 servicio en Yellow/Red/NULL o tienen 0 servicios).
 async function obtenerRecibosPendientesMasivo(acceso) {
   const [rNoVerdes, rSinServ] = await Promise.all([
-    pool.query("SELECT DISTINCT IdRecibo FROM Dynamic_Servicios WHERE Estado IN ('Yellow', 'Red') OR Estado IS NULL").then(([r]) => r),
+    pool.query("SELECT DISTINCT IdRecibo FROM Dynamic_Servicios WHERE Estado IN ('Yellow', 'Red', 'Blue') OR Estado IS NULL").then(([r]) => r),
     pool.query("SELECT dr.IdRecibo FROM Dynamic_Recibos dr LEFT JOIN Dynamic_Servicios ds ON ds.IdRecibo = dr.IdRecibo WHERE ds.IdServicio IS NULL AND dr.`Consecutivo Recibo` IS NOT NULL").then(([r]) => r)
   ]);
 
@@ -3662,7 +3672,8 @@ router.post('/api/servicios/masivo-validar-lote', async (req, res) => {
                     dr.Modalidad as modalidad, dr.Nit as nit, dr.Telefono as telefono, dr.Email as email,
                     COUNT(ds.IdServicio) as totalServicios,
                     SUM(CASE WHEN ds.Estado = 'Green' THEN 1 ELSE 0 END) as serviciosVerdes,
-                    SUM(CASE WHEN ds.Estado = 'Yellow' THEN 1 ELSE 0 END) as serviciosAmarillos
+                    SUM(CASE WHEN ds.Estado IN ('Yellow', 'Blue') THEN 1 ELSE 0 END) as serviciosAmarillos,
+                    SUM(CASE WHEN ds.Estado = 'Blue' THEN 1 ELSE 0 END) as serviciosAzules
              FROM Dynamic_Recibos dr
              LEFT JOIN Dynamic_Servicios ds ON ds.IdRecibo = dr.IdRecibo
              WHERE dr.\`Consecutivo Recibo\` IN (?)
@@ -3733,7 +3744,7 @@ router.post('/api/servicios/masivo-validar-lote', async (req, res) => {
           nit: r.nit || null,
           telefono: r.telefono != null ? String(r.telefono).trim() : '',
           email: r.email ? String(r.email).trim() : '',
-          estado: todosEnVerde ? 'Green' : (amarillosS > 0 ? 'Yellow' : 'Red'),
+          estado: todosEnVerde ? 'Green' : (Number(r.serviciosAzules) > 0 ? 'Blue' : (amarillosS > 0 ? 'Yellow' : 'Red')),
           todosEnVerde
         };
       }
@@ -3908,7 +3919,8 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
                     dr.Modalidad as modalidad, dr.Nit as nit,
                     COUNT(ds.IdServicio) as totalServicios,
                     SUM(CASE WHEN ds.Estado = 'Green' THEN 1 ELSE 0 END) as serviciosVerdes,
-                    SUM(CASE WHEN ds.Estado = 'Yellow' THEN 1 ELSE 0 END) as serviciosAmarillos
+                    SUM(CASE WHEN ds.Estado IN ('Yellow', 'Blue') THEN 1 ELSE 0 END) as serviciosAmarillos,
+                    SUM(CASE WHEN ds.Estado = 'Blue' THEN 1 ELSE 0 END) as serviciosAzules
              FROM Dynamic_Recibos dr
              LEFT JOIN Dynamic_Servicios ds ON ds.IdRecibo = dr.IdRecibo
              WHERE dr.\`Consecutivo Recibo\` IN (?)
@@ -5169,7 +5181,7 @@ router.get('/api/recibos', async (req, res) => {
         MAX(ds.\`Hora Inicio\`) as max_hora,
         COUNT(*) as n_servicios,
         SUM(COALESCE(ds.Cantidad, 0) * COALESCE(ds.\`Valor Unitario\`, 0)) as subtotal,
-        MAX(ds.Validacion) as max_validacion,
+        MAX(IF(ds.Estado = 'Blue', 3, ds.Validacion)) as max_validacion,
         SUBSTRING_INDEX(GROUP_CONCAT(ds.PL1 ORDER BY ds.\`Hora Inicio\` DESC, ds.IdServicio DESC SEPARATOR '|||'), '|||', 1) as PL1_latest,
         SUBSTRING_INDEX(GROUP_CONCAT(ds.Transportadora ORDER BY ds.\`Hora Inicio\` DESC, ds.IdServicio DESC SEPARATOR '|||'), '|||', 1) as transportadora_latest,
         SUBSTRING_INDEX(GROUP_CONCAT(ds.Proveedor ORDER BY ds.\`Hora Inicio\` DESC, ds.IdServicio DESC SEPARATOR '|||'), '|||', 1) as proveedor_latest,
@@ -5204,8 +5216,7 @@ router.get('/api/recibos', async (req, res) => {
 
     const data = recibos.map(dr => {
       const agg = aggMap[dr.IdRecibo] || {};
-      const maxVal = agg.max_validacion;
-      const estado = maxVal === 2 ? 'Yellow' : maxVal === 1 ? 'Green' : 'Red';
+      const estado = estadoDeValidacion(agg.max_validacion);
       const subtotal = Math.round(Number(agg.subtotal || 0));
       const iva = Math.round(subtotal * (impuestos.iva || 0.19));
       const retefuente = dr.retefuente_flag === 'V' ? Math.round(subtotal * (impuestos.reteFuente || 0.04)) : 0;
@@ -5673,14 +5684,13 @@ router.get('/api/recibos/:idRecibo', async (req, res) => {
 // Permisos de Recibos: Config_Parametros facturacion / Recibos (configFacturacion.js).
 
 // Estado agregado del recibo según la validación de sus Servicios (Dynamic_Servicios.Validacion:
-// Green=1, Yellow=2, resto=0), igual lógica que ya usa GET /api/recibos.
+// Green=1, Yellow=2, resto=0; Azul cuenta 3 y predomina), igual lógica que GET /api/recibos.
 async function obtenerEstadoRecibo(idRecibo) {
   const [rows] = await pool.query(
-    'SELECT MAX(Validacion) as maxValidacion FROM Dynamic_Servicios WHERE IdRecibo = ?',
+    `SELECT MAX(${SQL_VALIDACION_RECIBO}) as maxValidacion FROM Dynamic_Servicios WHERE IdRecibo = ?`,
     [idRecibo]
   );
-  const maxVal = rows.length ? rows[0].maxValidacion : null;
-  return maxVal === 2 ? 'Yellow' : maxVal === 1 ? 'Green' : 'Red';
+  return estadoDeValidacion(rows.length ? rows[0].maxValidacion : null);
 }
 
 async function obtenerSubtotalRecibo(idRecibo) {
@@ -7034,6 +7044,10 @@ router.put('/api/servicios/:idServicio', uploadServicio.fields([
     if (estado === 'Red' && existente.Estado !== 'Red') {
       return res.status(400).json({ error: 'El servicio no se puede pasar a rojo desde el formulario. Para quitarlo use el botón ⛔ Anular.' });
     }
+    // Azul = prellenado por el cliente: para guardar hay que completarlo y escoger Verde o Amarillo
+    if (existente.Estado === 'Blue' && !['Green', 'Yellow'].includes(estado)) {
+      return res.status(400).json({ error: 'Este servicio lo prellenó el cliente (azul). Complete los datos y escoja Verde o Amarillo para guardarlo.' });
+    }
     if (!['Green', 'Yellow', 'Red'].includes(estado)) estado = 'Yellow';
     if (estado === 'Green' && !puedeMarcarGreen({
       cantidad, valorUnitario, formaDePago, fotoTransferenciaUrl, sinFotoTransferencia: permisosRecibos.verdeSinFotoTransferencia,
@@ -7940,6 +7954,330 @@ router.post('/api/ajustes-servicios/copiar', async (req, res) => {
     res.status(500).json({ error: err.message });
   } finally {
     conn.release();
+  }
+});
+
+// ════════════════════════════════════════════════════════════════════════════════
+// ── Enlace público para clientes: BASE_URL/facturacion/cliente ─────────────────
+// El cliente prellena su servicio (NIT, contacto, vehículo, placa, unidad). El sistema
+// registra el cliente, la placa y el proveedor si no existen, crea el recibo (o usa el
+// recibo CREDITO de la quincena de su Cliente a Facturar) y agrega un servicio en Azul
+// ("Blue"): el líder lo completa y lo pasa a Verde o Amarillo.
+// Parámetros: Config_Parametros facturacion / Cliente (sin las filas el enlace está apagado).
+// ════════════════════════════════════════════════════════════════════════════════
+const CLIENTE_HTML = path.join(__dirname, '../views/facturacion/cliente.html');
+const CLIENTE_LOGO = path.join(__dirname, '../assets/email/logo-logyser-header.png');
+const PARAM_CLIENTE = {
+  HABILITAR: 'Habilitar enlace público para clientes',
+  OPERACION: 'Operación del enlace público para clientes',
+  BLOQUEADOS: 'Clientes a facturar que no pueden usar el enlace público',
+  MENSAJE: 'Mensaje inicial del enlace público para clientes',
+};
+const PARAM_CLIENTE_DEFECTO = {
+  [PARAM_CLIENTE.HABILITAR]: '0',
+  [PARAM_CLIENTE.OPERACION]: 'Cedi Funza',
+  [PARAM_CLIENTE.BLOQUEADOS]: 'LTSA',
+  [PARAM_CLIENTE.MENSAJE]: 'Si el vehículo corresponde a LTSA, debe ser atendido directamente por nuestros líderes al momento del servicio.',
+};
+const VEHICULOS_CLIENTE = ['SENCILLO', 'TURBO', 'MULA', 'MINIMULA', 'OTRO'];
+const UNIDADES_CLIENTE = ['CUPO', 'CAJA', 'TONELADA', 'PACA'];
+
+let cacheParamCliente = { t: 0, data: null };
+async function paramsCliente() {
+  if (cacheParamCliente.data && Date.now() - cacheParamCliente.t < 60000) return cacheParamCliente.data;
+  const mapa = { ...PARAM_CLIENTE_DEFECTO };
+  try {
+    const [rows] = await pool.execute(
+      "SELECT Concepto, Parametro FROM Config_Parametros WHERE Modulo = 'facturacion' AND Seccion = 'Cliente'"
+    );
+    rows.forEach(r => { mapa[r.Concepto] = r.Parametro == null ? '' : String(r.Parametro); });
+  } catch (err) {
+    console.error('[facturacion/cliente] No se pudieron leer los parámetros:', err.message);
+  }
+  const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  const data = {
+    habilitado: ['1', 'true', 'si'].includes(normal(mapa[PARAM_CLIENTE.HABILITAR])),
+    operacion: String(mapa[PARAM_CLIENTE.OPERACION] || '').trim() || 'Cedi Funza',
+    bloqueados: String(mapa[PARAM_CLIENTE.BLOQUEADOS] || '').split(',').map(normal).filter(Boolean),
+    mensaje: String(mapa[PARAM_CLIENTE.MENSAJE] || '').trim(),
+    normal,
+  };
+  cacheParamCliente = { t: Date.now(), data };
+  return data;
+}
+
+// Límite de peticiones por IP (enlace público, sin usuario). Aproximado: cada instancia lleva su cuenta.
+const limitesCliente = new Map();
+function excedeLimiteCliente(req, tipo, max, ventanaMs) {
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim() || 'sin-ip';
+  const clave = `${tipo}|${ip}`;
+  const ahora = Date.now();
+  const lista = (limitesCliente.get(clave) || []).filter(t => ahora - t < ventanaMs);
+  lista.push(ahora);
+  limitesCliente.set(clave, lista);
+  if (limitesCliente.size > 5000) {
+    for (const [k, v] of limitesCliente) if (!v.length || ahora - v[v.length - 1] > ventanaMs) limitesCliente.delete(k);
+  }
+  return lista.length > max;
+}
+
+// NIT: solo números, sin dígito de verificación. Empresas (empiezan por 8 o 9): hasta 9 dígitos.
+function nitClienteValido(nit) {
+  const n = String(nit || '').trim();
+  if (!/^\d{5,10}$/.test(n)) return false;
+  if (/^[89]/.test(n) && n.length > 9) return false;
+  return true;
+}
+
+// Contacto guardado se muestra enmascarado: el enlace es público y cualquiera puede escribir un NIT
+function enmascararTelefono(t) {
+  const d = String(t || '').replace(/\D/g, '');
+  if (d.length < 7) return '';
+  return d.slice(0, 2) + '•'.repeat(d.length - 4) + d.slice(-2);
+}
+function enmascararCorreo(c) {
+  const m = /^([^@\s]+)@([^@\s]+\.[^@\s]+)$/.exec(String(c || '').trim());
+  if (!m) return '';
+  const u = m[1];
+  return `${u.slice(0, Math.min(2, u.length))}${'•'.repeat(Math.max(3, u.length - 2))}@${m[2]}`;
+}
+
+async function datosClientePorNit(nit) {
+  const [[credito], [cliente]] = await Promise.all([
+    pool.execute('SELECT `Cliente a Facturar` AS clienteAFacturar FROM Maestro_Clientes_Credito WHERE Nit = ? LIMIT 1', [nit]).then(([r]) => [r]),
+    pool.execute('SELECT `Razón social` AS razonSocial, Telefono AS telefono, `Correo F.E.` AS correo FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nit]).then(([r]) => [r]),
+  ]);
+  return {
+    clienteAFacturar: credito.length ? String(credito[0].clienteAFacturar || '').trim() : '',
+    cliente: cliente.length ? cliente[0] : null,
+  };
+}
+
+// Rango de la quincena actual en Bogotá: { desde, hasta } 'YYYY-MM-DD HH:MM:SS'
+function quincenaActualBogota() {
+  const hoy = formatearAhoraBogota().slice(0, 10);
+  const [a, m, d] = hoy.split('-').map(Number);
+  const mm = String(m).padStart(2, '0');
+  const ultimo = new Date(a, m, 0).getDate();
+  return d <= 15
+    ? { desde: `${a}-${mm}-01 00:00:00`, hasta: `${a}-${mm}-15 23:59:59` }
+    : { desde: `${a}-${mm}-16 00:00:00`, hasta: `${a}-${mm}-${ultimo} 23:59:59` };
+}
+
+// ── GET /facturacion/cliente (página pública) ──
+router.get('/cliente', async (req, res) => {
+  try {
+    const cfg = await paramsCliente();
+    const html = fs.readFileSync(CLIENTE_HTML, 'utf8');
+    const config = JSON.stringify({
+      habilitado: cfg.habilitado,
+      operacion: cfg.operacion,
+      mensaje: cfg.mensaje,
+      vehiculos: VEHICULOS_CLIENTE,
+      unidades: UNIDADES_CLIENTE,
+    }).replace(/<\/script>/gi, '<\\/script>');
+    res.set('Cache-Control', 'no-store');
+    res.send(html.replace('__CONFIG_CLIENTE__', config));
+  } catch (err) {
+    console.error('[facturacion/cliente] GET /cliente:', err);
+    res.status(500).send('No se pudo cargar el formulario. Intente de nuevo.');
+  }
+});
+
+router.get('/cliente/logo.png', (req, res) => {
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.sendFile(CLIENTE_LOGO);
+});
+
+// ── GET /facturacion/cliente/api/nit/:nit ──
+router.get('/cliente/api/nit/:nit', async (req, res) => {
+  try {
+    const cfg = await paramsCliente();
+    if (!cfg.habilitado) return res.status(403).json({ error: 'El formulario no está disponible en este momento.' });
+    if (excedeLimiteCliente(req, 'nit', 40, 10 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Demasiadas consultas. Espere unos minutos e intente de nuevo.' });
+    }
+    const nit = String(req.params.nit || '').trim();
+    if (!nitClienteValido(nit)) {
+      return res.status(400).json({ error: 'Escriba el NIT solo con números y sin dígito de verificación (empresas: máximo 9 dígitos).' });
+    }
+    const { clienteAFacturar, cliente } = await datosClientePorNit(nit);
+    if (clienteAFacturar && cfg.bloqueados.includes(cfg.normal(clienteAFacturar))) {
+      return res.json({ ok: true, bloqueado: true, mensaje: cfg.mensaje || 'Este cliente debe ser atendido directamente por nuestros líderes.' });
+    }
+    res.json({
+      ok: true,
+      bloqueado: false,
+      registrado: !!cliente,
+      razonSocial: cliente ? String(cliente.razonSocial || '').trim() : '',
+      telefonoMascara: cliente ? enmascararTelefono(cliente.telefono) : '',
+      correoMascara: cliente ? enmascararCorreo(cliente.correo) : '',
+      credito: !!clienteAFacturar,
+    });
+  } catch (err) {
+    console.error('[facturacion/cliente] GET nit:', err);
+    res.status(500).json({ error: 'No se pudo consultar el NIT. Intente de nuevo.' });
+  }
+});
+
+// ── POST /facturacion/cliente/api/registro ──
+// body: { nit, razonSocial, telefono, usarTelefonoRegistrado, email, usarCorreoRegistrado,
+//         proveedor, vehiculo, placa, unidad, cantidad, observaciones, sitioWeb (trampa) }
+router.post('/cliente/api/registro', async (req, res) => {
+  let conn = null;
+  let candado = null;
+  try {
+    const cfg = await paramsCliente();
+    if (!cfg.habilitado) return res.status(403).json({ error: 'El formulario no está disponible en este momento.' });
+    if (excedeLimiteCliente(req, 'registro', 12, 10 * 60 * 1000)) {
+      return res.status(429).json({ error: 'Se han enviado muchos registros desde este equipo. Espere unos minutos.' });
+    }
+    const b = req.body || {};
+    if (String(b.sitioWeb || '').trim()) return res.json({ ok: true }); // trampa para robots
+
+    const mayus = (t, max) => String(t || '').normalize('NFC').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, max);
+    const nit = String(b.nit || '').trim();
+    if (!nitClienteValido(nit)) return res.status(400).json({ error: 'NIT inválido: solo números, sin dígito de verificación (empresas: máximo 9 dígitos).' });
+
+    const vehiculo = mayus(b.vehiculo, 20);
+    if (!VEHICULOS_CLIENTE.includes(vehiculo)) return res.status(400).json({ error: 'Escoja el Tipo de Vehículo.' });
+    const placa = mayus(b.placa, 6).replace(/[^A-Z0-9]/g, '');
+    if (placa.length !== 6) return res.status(400).json({ error: 'La placa debe tener 6 caracteres (letras y números).' });
+    const unidad = mayus(b.unidad, 20);
+    if (unidad && !UNIDADES_CLIENTE.includes(unidad)) return res.status(400).json({ error: 'Unidad inválida.' });
+    let cantidad = null;
+    if (unidad === 'CUPO') cantidad = 1;
+    else if (unidad) {
+      cantidad = Number(String(b.cantidad || '').replace(',', '.'));
+      if (!(cantidad > 0) || cantidad > 1000000) return res.status(400).json({ error: 'Escriba la cantidad (mayor que cero).' });
+    }
+    const proveedorTxt = mayus(b.proveedor, 150);
+    const observaciones = String(b.observaciones || '').trim().slice(0, 500);
+
+    const { clienteAFacturar, cliente } = await datosClientePorNit(nit);
+    if (clienteAFacturar && cfg.bloqueados.includes(cfg.normal(clienteAFacturar))) {
+      return res.status(400).json({ error: cfg.mensaje || 'Este cliente debe ser atendido directamente por nuestros líderes.' });
+    }
+    const esCredito = !!clienteAFacturar;
+
+    // Razón social: la registrada o la escrita por el cliente
+    const razonSocial = cliente ? String(cliente.razonSocial || '').trim() : mayus(b.razonSocial, 255);
+    if (!razonSocial) return res.status(400).json({ error: 'Escriba la Razón Social.' });
+
+    // Teléfono (obligatorio, hasta 10 números) y correo (opcional): los escritos o los registrados
+    const telRegistrado = cliente ? String(cliente.telefono || '').replace(/\D/g, '') : '';
+    let telefono = String(b.telefono || '').replace(/\D/g, '');
+    if (!telefono && b.usarTelefonoRegistrado && telRegistrado.length >= 7 && telRegistrado.length <= 10) telefono = telRegistrado;
+    if (telefono.length < 7 || telefono.length > 10) return res.status(400).json({ error: 'Escriba un teléfono de 7 a 10 números.' });
+    let email = String(b.email || '').trim().toLowerCase().slice(0, 255);
+    if (!email && b.usarCorreoRegistrado && cliente) email = String(cliente.correo || '').trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'El correo no es válido.' });
+
+    const operacion = cfg.operacion;
+    const ahora = formatearAhoraBogota();
+
+    // Grupo Dtjo por defecto de la operación (Ajustes Servicios)
+    let grupoDtjo = null;
+    try {
+      const ajustes = await configServicios.resolverConfig({ seccion: 'Servicio', operacion, modalidad: esCredito ? 'CREDITO' : 'RECAUDO', rol: 'Sistema', contexto: { clienteAFacturar } });
+      grupoDtjo = (ajustes['Grupo Dtjo'] && ajustes['Grupo Dtjo'].defecto) || null;
+    } catch (e) { /* sin ajuste por defecto */ }
+
+    conn = await pool.getConnection();
+    // Un registro a la vez por Cliente a Facturar (crédito) o NIT, para no crear dos recibos de la quincena
+    candado = `fac_cliente_${(esCredito ? cfg.normal(clienteAFacturar) : nit)}`.slice(0, 60);
+    await conn.query('SELECT GET_LOCK(?, 10)', [candado]);
+    await conn.beginTransaction();
+
+    // 1) Maestro_Clientes (solo si no existe)
+    if (!cliente) {
+      const [[ubic]] = await conn.execute('SELECT ZONA AS zona, `C.C.` AS ciudad FROM Maestro_Operaciones WHERE `OPERACIÓN` = ? LIMIT 1', [operacion]).then(([r]) => [[r[0] || {}]]);
+      await conn.execute(
+        `INSERT IGNORE INTO Maestro_Clientes (
+          \`Solicitar Actualización\`, \`Código\`, \`Razón social\`, RTICA, RTIVA, RTSERVIC,
+          \`Fecha última venta\`, \`Depto/Estado\`, Ciudad, \`Dirección 1\`, Telefono,
+          \`Desc. condicion de pago\`, \`Correo F.E.\`, \`Buscar Cliente\`, Usuario, \`Fecha Registro\`, Documento, Observaciones
+        ) VALUES ('NUEVO', ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, 'CONTADO', ?, ?, 'Sistema', ?, NULL, 'Registrado por el cliente')`,
+        [nit, razonSocial, ahora.slice(0, 10), ubic.zona || null, ubic.ciudad || null, operacion, telefono, email || null, `${nit} ** ${razonSocial}`, ahora]
+      );
+    }
+
+    // 2) Maestro_Placas: Placa + Nit; si no existe se crea (CREDITO o CONTADO, como el resto del maestro)
+    let idPlaca;
+    const [pl] = await conn.execute('SELECT ID FROM Maestro_Placas WHERE UPPER(TRIM(Placa)) = ? AND Nit = ? LIMIT 1', [placa, nit]);
+    if (pl.length) idPlaca = pl[0].ID;
+    else {
+      idPlaca = crypto.randomUUID();
+      await conn.execute(
+        'INSERT INTO Maestro_Placas (ID, Placa, `Tipo Cliente`, `Cliente Credito`, Nit, Usuario, `Fecha Registro`) VALUES (?, ?, ?, ?, ?, \'Sistema\', ?)',
+        [idPlaca, placa, esCredito ? 'CREDITO' : 'CONTADO', esCredito ? clienteAFacturar : null, nit, ahora]
+      );
+    }
+
+    // 3) Maestro_Proveedor por nombre; si no existe se crea
+    let idProveedor = null;
+    if (proveedorTxt) {
+      const [pv] = await conn.execute('SELECT ID FROM Maestro_Proveedor WHERE UPPER(TRIM(Proveedor)) = ? LIMIT 1', [proveedorTxt]);
+      if (pv.length) idProveedor = pv[0].ID;
+      else {
+        idProveedor = generarId8Hex();
+        await conn.execute('INSERT INTO Maestro_Proveedor (ID, Proveedor, Usuario, `Fecha Ingreso`) VALUES (?, ?, \'Sistema\', ?)', [idProveedor, proveedorTxt, ahora]);
+      }
+    }
+
+    // 4) Recibo: CREDITO usa el recibo más reciente de la quincena de su Cliente a Facturar en la operación
+    let idRecibo = null;
+    let reciboNuevo = false;
+    if (esCredito) {
+      const q = quincenaActualBogota();
+      const [rc] = await conn.execute(
+        `SELECT IdRecibo FROM Dynamic_Recibos
+         WHERE \`Operación\` = ? AND \`Cliente a Facturar\` = ? AND UPPER(Modalidad) = 'CREDITO'
+           AND Fecha BETWEEN ? AND ? AND \`Consecutivo Recibo\` IS NOT NULL AND \`Consecutivo Recibo\` <> ''
+         ORDER BY Fecha DESC LIMIT 1`,
+        [operacion, clienteAFacturar, q.desde, q.hasta]
+      );
+      if (rc.length) idRecibo = rc[0].IdRecibo;
+    }
+    if (!idRecibo) {
+      idRecibo = generarPackedUUID();
+      reciboNuevo = true;
+      await conn.execute(
+        `INSERT INTO Dynamic_Recibos
+          (IdRecibo, \`Operación\`, Usuario, Fecha, \`Cliente a Facturar\`, Categoria, \`Cliente por Placa\`, Placa, Nit, Telefono, Email,
+           Retefuente, ReteIVA, ReteICA, Modalidad, Observaciones)
+         VALUES (?, ?, 'Sistema', ?, ?, NULL, NULL, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?)`,
+        [idRecibo, operacion, ahora, esCredito ? clienteAFacturar : null, placa, nit, telefono, email || null, esCredito ? 'CREDITO' : 'RECAUDO', observaciones || null]
+      );
+    }
+
+    // 5) Servicio en Azul. Hora Inicio = hora del registro (para que aparezca en su quincena);
+    //    el líder la ajusta al completarlo.
+    const idServicio = generarPackedUUID();
+    const obsServicio = 'Prellenado inicial realizado por el cliente' + (observaciones ? `. Observaciones del cliente: ${observaciones}` : '');
+    await conn.execute(
+      `INSERT INTO Dynamic_Servicios
+        (IdServicio, IdRecibo, Estado, Usuario, Fecha, Proveedor, Vehiculo, PL1, Unidad, Cantidad,
+         \`Hora Inicio\`, \`Grupo Dtjo\`, \`Forma De Pago\`, Observaciones, Telefono, \`Edición\`)
+       VALUES (?, ?, 'Blue', 'Sistema', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendiente')`,
+      [idServicio, idRecibo, ahora, idProveedor, vehiculo === 'OTRO' ? null : vehiculo, idPlaca, unidad || null, cantidad,
+       ahora, grupoDtjo, esCredito ? 3 : 2, obsServicio.slice(0, 1000), esCredito ? telefono : null]
+    );
+
+    await conn.commit();
+    if (!esCredito) recalcularRetencionesRecibo(idRecibo).catch(() => {});
+
+    const [[rec]] = await pool.execute('SELECT `Consecutivo Recibo` AS consecutivo FROM Dynamic_Recibos WHERE IdRecibo = ?', [idRecibo]).then(([r]) => [[r[0] || {}]]);
+    res.json({ ok: true, consecutivo: rec.consecutivo || null, reciboNuevo, placa });
+  } catch (err) {
+    if (conn) { try { await conn.rollback(); } catch (e) { /* ya cerrada */ } }
+    console.error('[facturacion/cliente] POST registro:', err);
+    res.status(500).json({ error: 'No se pudo registrar el servicio. Intente de nuevo en unos segundos.' });
+  } finally {
+    if (conn) {
+      if (candado) { try { await conn.query('SELECT RELEASE_LOCK(?)', [candado]); } catch (e) { /* sin candado */ } }
+      conn.release();
+    }
   }
 });
 
