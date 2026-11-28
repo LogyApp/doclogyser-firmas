@@ -8099,7 +8099,7 @@ router.get('/cliente/api/nit/:nit', async (req, res) => {
     }
     const nit = String(req.params.nit || '').trim();
     if (!nitClienteValido(nit)) {
-      return res.status(400).json({ error: 'Escriba el NIT solo con números y sin dígito de verificación (empresas: máximo 9 dígitos).' });
+      return res.status(400).json({ error: 'Escriba el NIT solo con números, sin dígito de verificación.' });
     }
     const { clienteAFacturar, cliente } = await datosClientePorNit(nit);
     if (clienteAFacturar && cfg.bloqueados.includes(cfg.normal(clienteAFacturar))) {
@@ -8137,7 +8137,7 @@ router.post('/cliente/api/registro', async (req, res) => {
 
     const mayus = (t, max) => String(t || '').normalize('NFC').trim().replace(/\s+/g, ' ').toUpperCase().slice(0, max);
     const nit = String(b.nit || '').trim();
-    if (!nitClienteValido(nit)) return res.status(400).json({ error: 'NIT inválido: solo números, sin dígito de verificación (empresas: máximo 9 dígitos).' });
+    if (!nitClienteValido(nit)) return res.status(400).json({ error: 'Escriba el NIT solo con números, sin dígito de verificación.' });
 
     const vehiculo = mayus(b.vehiculo, 20);
     if (!VEHICULOS_CLIENTE.includes(vehiculo)) return res.status(400).json({ error: 'Escoja el Tipo de Vehículo.' });
