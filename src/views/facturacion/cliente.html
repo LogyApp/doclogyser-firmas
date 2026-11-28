@@ -64,6 +64,7 @@
       <!-- Información del cliente a facturar -->
       <section class="tarjeta">
         <h2>Información del cliente a facturar</h2>
+        <div class="aviso" id="aviso-dia" style="margin-bottom: 10px;"></div>
         <div class="aviso" id="aviso-inicial" style="margin-bottom: 14px;"></div>
         <div class="campo">
           <label for="nit">NIT</label>
@@ -159,6 +160,8 @@
       if (!CFG.habilitado) { mostrar('form', false); mostrar('no-disponible', true); return; }
       $('aviso-inicial').textContent = CFG.mensaje || '';
       mostrar('aviso-inicial', !!CFG.mensaje);
+      $('aviso-dia').textContent = CFG.avisoDia ? `📅 ${CFG.avisoDia}` : '';
+      mostrar('aviso-dia', !!CFG.avisoDia);
       $('vehiculos').innerHTML = CFG.vehiculos.map(v => `<button type="button" class="opcion" data-v="${v}">${v}</button>`).join('');
       $('unidades').innerHTML = CFG.unidades.map(u => `<button type="button" class="opcion" data-u="${u}">${u}</button>`).join('');
       $('vehiculos').addEventListener('click', (e) => {

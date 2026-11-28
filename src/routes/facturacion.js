@@ -6996,6 +6996,10 @@ router.put('/api/servicios/:idServicio', uploadServicio.fields([
     } else {
       formaDePago = existente['Forma De Pago'];
     }
+    // Servicio prellenado por el cliente (azul): al completarlo es obligatorio escoger la Forma de Pago
+    if (existente.Estado === 'Blue' && contexto.modalidad !== 'CREDITO' && ![1, 2].includes(Number(formaDePago))) {
+      return res.status(400).json({ error: 'Escoja la Forma de Pago (Efectivo o Transferencia) para completar el servicio prellenado por el cliente.' });
+    }
 
     // Soporte de transferencia validado por Contabilidad (Contabilidad › Transferencias): ya no se
     // puede cambiar la Foto Transferencia ni quitar la Forma de Pago Transferencia (borraría la foto).
@@ -7972,12 +7976,14 @@ const PARAM_CLIENTE = {
   OPERACION: 'Operación del enlace público para clientes',
   BLOQUEADOS: 'Clientes a facturar que no pueden usar el enlace público',
   MENSAJE: 'Mensaje inicial del enlace público para clientes',
+  AVISO_DIA: 'Aviso de servicio del mismo día en el enlace público',
 };
 const PARAM_CLIENTE_DEFECTO = {
   [PARAM_CLIENTE.HABILITAR]: '0',
   [PARAM_CLIENTE.OPERACION]: 'Cedi Funza',
   [PARAM_CLIENTE.BLOQUEADOS]: 'LTSA',
   [PARAM_CLIENTE.MENSAJE]: 'Si el vehículo corresponde a LTSA, debe ser atendido directamente por nuestros líderes al momento del servicio.',
+  [PARAM_CLIENTE.AVISO_DIA]: 'Este registro es solo para vehículos que se atienden hoy. No registre servicios para otro día: lo que quede sin atender se borra en la noche.',
 };
 const VEHICULOS_CLIENTE = ['SENCILLO', 'TURBO', 'MULA', 'MINIMULA', 'OTRO'];
 const UNIDADES_CLIENTE = ['CUPO', 'CAJA', 'TONELADA', 'PACA'];
@@ -8000,6 +8006,7 @@ async function paramsCliente() {
     operacion: String(mapa[PARAM_CLIENTE.OPERACION] || '').trim() || 'Cedi Funza',
     bloqueados: String(mapa[PARAM_CLIENTE.BLOQUEADOS] || '').split(',').map(normal).filter(Boolean),
     mensaje: String(mapa[PARAM_CLIENTE.MENSAJE] || '').trim(),
+    avisoDia: String(mapa[PARAM_CLIENTE.AVISO_DIA] || '').trim(),
     normal,
   };
   cacheParamCliente = { t: Date.now(), data };
@@ -8073,6 +8080,7 @@ router.get('/cliente', async (req, res) => {
       habilitado: cfg.habilitado,
       operacion: cfg.operacion,
       mensaje: cfg.mensaje,
+      avisoDia: cfg.avisoDia,
       vehiculos: VEHICULOS_CLIENTE,
       unidades: UNIDADES_CLIENTE,
     }).replace(/<\/script>/gi, '<\\/script>');
@@ -8252,7 +8260,8 @@ router.post('/cliente/api/registro', async (req, res) => {
     }
 
     // 5) Servicio en Azul. Hora Inicio = hora del registro (para que aparezca en su quincena);
-    //    el líder la ajusta al completarlo.
+    //    el líder la ajusta al completarlo. Forma De Pago queda vacía: el líder la escoge al
+    //    completarlo (en CREDITO el sistema pone 3 al guardar).
     const idServicio = generarPackedUUID();
     const obsServicio = 'Prellenado inicial realizado por el cliente' + (observaciones ? `. Observaciones del cliente: ${observaciones}` : '');
     await conn.execute(
@@ -8261,7 +8270,7 @@ router.post('/cliente/api/registro', async (req, res) => {
          \`Hora Inicio\`, \`Grupo Dtjo\`, \`Forma De Pago\`, Observaciones, Telefono, \`Edición\`)
        VALUES (?, ?, 'Blue', 'Sistema', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendiente')`,
       [idServicio, idRecibo, ahora, idProveedor, vehiculo === 'OTRO' ? null : vehiculo, idPlaca, unidad || null, cantidad,
-       ahora, grupoDtjo, esCredito ? 3 : 2, obsServicio.slice(0, 1000), esCredito ? telefono : null]
+       ahora, grupoDtjo, null, obsServicio.slice(0, 1000), esCredito ? telefono : null]
     );
 
     await conn.commit();

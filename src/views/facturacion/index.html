@@ -13954,6 +13954,11 @@
 
       const formaDePago = (msContexto.modalidad === 'CREDITO') ? 3 : msFormaPagoActual;
 
+      // Servicio prellenado por el cliente (azul): la Forma de Pago es obligatoria al completarlo
+      if (modalServicio.modo === 'editar' && msServicioExistente?.Estado === 'Blue' && msContexto.modalidad !== 'CREDITO' && !formaDePago) {
+        return alert('Escoja la Forma de Pago (Efectivo o Transferencia) para completar el servicio prellenado por el cliente.');
+      }
+
       if (msEstadoActual === 'Green') {
         const cantidadVal = document.getElementById('ms-cantidad').value;
         const valorUnitarioVal = document.getElementById('ms-valor-unitario').value;
