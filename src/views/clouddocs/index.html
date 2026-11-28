@@ -5389,7 +5389,8 @@
         let msgWaText;
         if (item.con_descuento) {
           const linkFirmaDescuento = `${window.location.origin}/descuentonomina/firmar?item=${item.auto_id_descuento}&token=${item.auto_token_firma}`;
-          msgWaText = encodeURIComponent(`¡Hola! Te saludamos desde el equipo de vinculación de Logyser. Nos da muchísimo gusto darte la bienvenida al equipo \n\nPara completar tu proceso de ingreso de forma rápida, puedes firmar tus documentos directamente desde aquí:\n\n📄 1. Contrato de Trabajo:\n👉 ${linkFirma}\n\n📝 2. Autorización de Descuento:\n👉 ${linkFirmaDescuento}\n\nAvísanos por este medio si tienes alguna duda. ¡Muchos éxitos en esta nueva etapa con nosotros!`);
+          // Sin emojis: enviados desde WhatsApp en el PC salen como caracteres extraños. *texto* = negrilla en WhatsApp
+          msgWaText = encodeURIComponent(`¡Hola! Te saludamos desde el equipo de vinculación de Logyser. ¡Bienvenido(a) al equipo!\n\nPara agilizar tu ingreso, firma tus documentos desde aquí:\n\n*1. Contrato de Trabajo:*\n${linkFirma}\n\n*2. Autorización de Descuento:*\n${linkFirmaDescuento}\n\nEn tu correo encontrarás el detalle de cada documento y los mismos enlaces.\n\nSi deseas afiliar beneficiarios a la caja de compensación, respóndenos por aquí y te indicamos qué documentos enviar.\n\n¡Muchos éxitos en esta nueva etapa!`);
         } else {
           msgWaText = encodeURIComponent(`Hola, por favor ingresa al siguiente enlace para firmar tu documento: ${linkFirma}`);
         }
