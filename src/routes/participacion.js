@@ -1687,7 +1687,7 @@ router.get('/firmar', async (req, res) => {
 
     const [[ast]] = await pool.execute(
       `SELECT i.id_item_asistencia, i.nombre_trabajador, i.identificacion, i.cargo, i.firma_asistente,
-              a.tema, a.fecha, a.lugar, u.Nombre AS nombre_responsable
+              a.tema, a.fecha, a.lugar, a.objetivo, u.Nombre AS nombre_responsable
        FROM Dynamic_formato_itemsAsistencia i
        INNER JOIN Dynamic_formato_asistencia a ON i.id_asistencia = a.id_asistencia
        LEFT JOIN Maestro_Usuarios u ON a.usuario = u.ID
@@ -1704,6 +1704,7 @@ router.get('/firmar', async (req, res) => {
       tema: ast.tema,
       fecha: ast.fecha,
       lugar: ast.lugar,
+      objetivo: ast.objetivo,
       nombre_responsable: ast.nombre_responsable,
       nombre_trabajador: ast.nombre_trabajador,
       identificacion: ast.identificacion,

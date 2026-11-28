@@ -85,6 +85,7 @@
       <p><strong>Fecha:</strong> <span id="info-fecha">...</span></p>
       <p><strong>Lugar:</strong> <span id="info-lugar">...</span></p>
       <p><strong>Responsable:</strong> <span id="info-responsable">...</span></p>
+      <p id="info-objetivo-wrap" style="display: none;"><strong>Objetivo:</strong> <span id="info-objetivo" style="white-space: pre-line;"></span></p>
       <p style="border-top: 1px solid #e2e8f0; margin-top: 8px; padding-top: 8px;"><strong>Asistente:</strong> <span id="info-asistente">...</span></p>
       <p><strong>Cargo:</strong> <span id="info-cargo">...</span></p>
     </div>
@@ -157,6 +158,11 @@
     infoFecha.innerText = CONFIG.fecha ? CONFIG.fecha.slice(0, 10).split('-').reverse().join('/') : '';
     infoLugar.innerText = CONFIG.lugar;
     infoResponsable.innerText = limpiarNombreConId(CONFIG.nombre_responsable) || '—';
+    // Objetivo de la actividad, para que el asistente sepa de qué se trata antes de firmar
+    if (String(CONFIG.objetivo || '').trim()) {
+      document.getElementById('info-objetivo').innerText = CONFIG.objetivo.trim();
+      document.getElementById('info-objetivo-wrap').style.display = '';
+    }
     infoAsistente.innerText = `${CONFIG.identificacion} - ${limpiarNombreConId(CONFIG.nombre_trabajador)}`;
     infoCargo.innerText = CONFIG.cargo;
 
