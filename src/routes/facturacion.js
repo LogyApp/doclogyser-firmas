@@ -7973,7 +7973,8 @@ const CLIENTE_HTML = path.join(__dirname, '../views/facturacion/cliente.html');
 const CLIENTE_LOGO = path.join(__dirname, '../assets/email/logo-logyser-header.png');
 const PARAM_CLIENTE = {
   HABILITAR: 'Habilitar enlace público para clientes',
-  OPERACION: 'Operación del enlace público para clientes',
+  OPERACIONES: 'Operaciones habilitadas para el enlace público para clientes',
+  OPERACION: 'Operación del enlace público para clientes', // nombre anterior (una sola operación)
   BLOQUEADOS: 'Clientes a facturar que no pueden usar el enlace público',
   MENSAJE: 'Mensaje inicial del enlace público para clientes',
   AVISO_DIA: 'Aviso de servicio del mismo día en el enlace público',
@@ -7981,6 +7982,7 @@ const PARAM_CLIENTE = {
 const PARAM_CLIENTE_DEFECTO = {
   [PARAM_CLIENTE.HABILITAR]: '0',
   [PARAM_CLIENTE.OPERACION]: 'Cedi Funza',
+  [PARAM_CLIENTE.OPERACIONES]: '',
   [PARAM_CLIENTE.BLOQUEADOS]: 'LTSA',
   [PARAM_CLIENTE.MENSAJE]: 'Si el vehículo corresponde a LTSA, debe ser atendido directamente por nuestros líderes al momento del servicio.',
   [PARAM_CLIENTE.AVISO_DIA]: 'Este registro es solo para vehículos que se atienden hoy. No registre servicios para otro día: lo que quede sin atender se borra en la noche.',
@@ -8001,9 +8003,13 @@ async function paramsCliente() {
     console.error('[facturacion/cliente] No se pudieron leer los parámetros:', err.message);
   }
   const normal = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  // Operaciones habilitadas: cada punto de atención tiene su enlace ?operacion=... (y su QR).
+  // Si la fila nueva no existe se usa la fila anterior de una sola operación.
+  const listaOps = String(mapa[PARAM_CLIENTE.OPERACIONES] || mapa[PARAM_CLIENTE.OPERACION] || 'Cedi Funza')
+    .split(',').map(x => x.trim()).filter(Boolean);
   const data = {
     habilitado: ['1', 'true', 'si'].includes(normal(mapa[PARAM_CLIENTE.HABILITAR])),
-    operacion: String(mapa[PARAM_CLIENTE.OPERACION] || '').trim() || 'Cedi Funza',
+    operaciones: listaOps,
     bloqueados: String(mapa[PARAM_CLIENTE.BLOQUEADOS] || '').split(',').map(normal).filter(Boolean),
     mensaje: String(mapa[PARAM_CLIENTE.MENSAJE] || '').trim(),
     avisoDia: String(mapa[PARAM_CLIENTE.AVISO_DIA] || '').trim(),
@@ -8011,6 +8017,19 @@ async function paramsCliente() {
   };
   cacheParamCliente = { t: Date.now(), data };
   return data;
+}
+
+// Operación del enlace (?operacion=...): debe estar habilitada y existir en Maestro_Operaciones.
+// Devuelve { operacion (nombre exacto), direccion, zona, ciudad } o null.
+async function resolverOperacionCliente(cfg, nombre) {
+  const buscado = cfg.normal(nombre);
+  if (!buscado) return cfg.operaciones.length === 1 ? resolverOperacionCliente(cfg, cfg.operaciones[0]) : null;
+  if (!cfg.operaciones.some(o => cfg.normal(o) === buscado)) return null;
+  const [rows] = await pool.execute(
+    'SELECT `OPERACIÓN` AS operacion, DIRECCION AS direccion, ZONA AS zona, `C.C.` AS ciudad FROM Maestro_Operaciones'
+  );
+  const fila = rows.find(r => cfg.normal(r.operacion) === buscado);
+  return fila ? { operacion: fila.operacion, direccion: fila.direccion || '', zona: fila.zona || null, ciudad: fila.ciudad || null } : null;
 }
 
 // Límite de peticiones por IP (enlace público, sin usuario). Aproximado: cada instancia lleva su cuenta.
@@ -8075,10 +8094,13 @@ function quincenaActualBogota() {
 router.get('/cliente', async (req, res) => {
   try {
     const cfg = await paramsCliente();
+    const op = cfg.habilitado ? await resolverOperacionCliente(cfg, req.query.operacion) : null;
     const html = fs.readFileSync(CLIENTE_HTML, 'utf8');
     const config = JSON.stringify({
       habilitado: cfg.habilitado,
-      operacion: cfg.operacion,
+      operacionValida: !!op,
+      operacion: op ? op.operacion : '',
+      direccion: op ? op.direccion : '',
       mensaje: cfg.mensaje,
       avisoDia: cfg.avisoDia,
       vehiculos: VEHICULOS_CLIENTE,
@@ -8089,6 +8111,91 @@ router.get('/cliente', async (req, res) => {
   } catch (err) {
     console.error('[facturacion/cliente] GET /cliente:', err);
     res.status(500).send('No se pudo cargar el formulario. Intente de nuevo.');
+  }
+});
+
+// ── GET /facturacion/cliente/qr?operacion=... (cartel con el QR para imprimir) ──
+router.get('/cliente/qr', async (req, res) => {
+  try {
+    const cfg = await paramsCliente();
+    const op = await resolverOperacionCliente(cfg, req.query.operacion);
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    // Detrás de Cloud Run el protocolo real llega en x-forwarded-proto (el enlace del QR debe ser https)
+    const proto = String(req.get('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+    const base = `${proto}://${req.get('host')}`;
+    if (!op) {
+      const opciones = cfg.operaciones.map(o => `<li><a href="/facturacion/cliente/qr?operacion=${encodeURIComponent(o)}">${esc(o)}</a></li>`).join('');
+      return res.status(cfg.operaciones.length ? 200 : 404).send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <body style="font-family:system-ui,sans-serif;padding:24px;color:#1a1f36"><h2 style="color:#1B2A5E">Códigos QR del registro de servicios</h2>
+        <p>Escoja la operación (solo las habilitadas en Config_Parametros facturacion / Cliente):</p><ul style="line-height:2">${opciones || '<li>No hay operaciones habilitadas.</li>'}</ul></body>`);
+    }
+    const url = `${base}/facturacion/cliente?operacion=${encodeURIComponent(op.operacion)}`;
+    res.set('Cache-Control', 'no-store');
+    res.send(`<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR · ${esc(op.operacion)}</title>
+<style>
+  @page { size: letter; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1f36; background: #eef1f7; }
+  .hoja { width: 190mm; min-height: 250mm; margin: 10mm auto; background: #fff; border-radius: 6mm; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 4px 18px rgba(0,0,0,.12); }
+  .cabeza { background: #1B2A5E; color: #fff; text-align: center; padding: 10mm 8mm 8mm; }
+  .cabeza img { height: 15mm; }
+  .cabeza h1 { margin: 5mm 0 0; font-size: 26pt; letter-spacing: .5pt; }
+  .cabeza p { margin: 2mm 0 0; font-size: 13pt; opacity: .9; }
+  .punto { text-align: center; padding: 7mm 8mm 0; }
+  .punto small { display: block; font-size: 11pt; color: #5b6478; text-transform: uppercase; letter-spacing: 1.5pt; }
+  .punto strong { display: block; font-size: 30pt; color: #1B2A5E; margin-top: 1mm; }
+  .punto span { display: block; font-size: 11pt; color: #5b6478; margin-top: 1mm; }
+  .qr { display: flex; justify-content: center; padding: 6mm 0 3mm; }
+  .qr svg { width: 105mm; height: 105mm; }
+  .pasos { display: flex; gap: 5mm; padding: 4mm 12mm; }
+  .paso { flex: 1; background: #f3f5fa; border-radius: 4mm; padding: 4mm; text-align: center; font-size: 11pt; line-height: 1.35; }
+  .paso b { display: block; font-size: 18pt; color: #1B2A5E; }
+  .avisos { padding: 2mm 12mm 6mm; font-size: 10.5pt; line-height: 1.4; color: #92400e; }
+  .avisos p { background: #fff7e6; border-radius: 3mm; padding: 3mm 4mm; margin: 2mm 0; }
+  .url { text-align: center; font-size: 8.5pt; color: #8a93a6; padding: 0 8mm 6mm; word-break: break-all; margin-top: auto; }
+  .imprimir { position: fixed; right: 16px; bottom: 16px; background: #1B2A5E; color: #fff; border: 0; border-radius: 10px; padding: 12px 18px; font: 700 14px system-ui; cursor: pointer; }
+  @media print { body { background: #fff; } .hoja { margin: 0 auto; box-shadow: none; border-radius: 0; } .imprimir { display: none; } }
+</style></head>
+<body>
+  <div class="hoja">
+    <div class="cabeza">
+      <img src="/facturacion/cliente/logo.png" alt="LOG&amp;SER" onerror="this.style.display='none'">
+      <h1>Registre su servicio aquí</h1>
+      <p>Escanee el código con la cámara de su celular</p>
+    </div>
+    <div class="punto">
+      <small>Punto de atención</small>
+      <strong>${esc(op.operacion)}</strong>
+      ${op.direccion ? `<span>${esc(op.direccion)}</span>` : ''}
+    </div>
+    <div class="qr" id="qr"></div>
+    <div class="pasos">
+      <div class="paso"><b>1</b>Escanee el código QR</div>
+      <div class="paso"><b>2</b>Escriba su NIT y los datos del vehículo</div>
+      <div class="paso"><b>3</b>Presente la placa a nuestro líder</div>
+    </div>
+    <div class="avisos">
+      ${cfg.avisoDia ? `<p>📅 ${esc(cfg.avisoDia)}</p>` : ''}
+      ${cfg.mensaje ? `<p>⚠️ ${esc(cfg.mensaje)}</p>` : ''}
+    </div>
+    <div class="url">${esc(url)}</div>
+  </div>
+  <button class="imprimir" onclick="window.print()">🖨️ Imprimir</button>
+  <script src="/js/vendor/qrcode-generator.js"></script>
+  <script>
+    (function () {
+      var qr = qrcode(0, 'M');
+      qr.addData(${JSON.stringify(url).replace(/</g, '\u003c')});
+      qr.make();
+      document.getElementById('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    })();
+  </script>
+</body></html>`);
+  } catch (err) {
+    console.error('[facturacion/cliente] GET /cliente/qr:', err);
+    res.status(500).send('No se pudo generar el código QR.');
   }
 });
 
@@ -8181,7 +8288,9 @@ router.post('/cliente/api/registro', async (req, res) => {
     if (!email && b.usarCorreoRegistrado && cliente) email = String(cliente.correo || '').trim();
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'El correo no es válido.' });
 
-    const operacion = cfg.operacion;
+    const op = await resolverOperacionCliente(cfg, b.operacion);
+    if (!op) return res.status(400).json({ error: 'El punto de atención no es válido. Escanee el código QR del lugar donde será atendido.' });
+    const operacion = op.operacion;
     const ahora = formatearAhoraBogota();
 
     // Grupo Dtjo por defecto de la operación (Ajustes Servicios)
@@ -8199,7 +8308,7 @@ router.post('/cliente/api/registro', async (req, res) => {
 
     // 1) Maestro_Clientes (solo si no existe)
     if (!cliente) {
-      const [[ubic]] = await conn.execute('SELECT ZONA AS zona, `C.C.` AS ciudad FROM Maestro_Operaciones WHERE `OPERACIÓN` = ? LIMIT 1', [operacion]).then(([r]) => [[r[0] || {}]]);
+      const ubic = { zona: op.zona, ciudad: op.ciudad };
       await conn.execute(
         `INSERT IGNORE INTO Maestro_Clientes (
           \`Solicitar Actualización\`, \`Código\`, \`Razón social\`, RTICA, RTIVA, RTSERVIC,
