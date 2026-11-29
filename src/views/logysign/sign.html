@@ -805,12 +805,25 @@
       }];
     }
 
+    // Deja constancia de que el trabajador abrió el documento (fecha, IP y navegador). No bloquea nada.
+    function registrarApertura() {
+      try {
+        fetch('/logysign/api/apertura', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: CONFIG.token }),
+          keepalive: true
+        }).catch(() => {});
+      } catch (e) { /* sin conexión: no afecta la firma */ }
+    }
+
     // Carga el documento y muestra todas sus páginas una debajo de otra
     async function loadPDF() {
       showLoading('Cargando documento original...');
       try {
         pdfDoc = await pdfjsLib.getDocument(CONFIG.originalPdfUrl).promise;
         await renderPages();
+        registrarApertura();
       } catch (err) {
         showToast('Error al cargar PDF: ' + err.message, 'error');
       } finally {

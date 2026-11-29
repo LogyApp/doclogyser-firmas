@@ -7,6 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
 const { storage, obtenerFirmaBase64Reciente } = require('../services/storage');
 const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT } = require('../services/email');
+const { enviarCorreoSolicitud, registrarApertura } = require('../services/logysignEnvios');
 
 const upload = multer({ storage: multer.memoryStorage() });
 
@@ -148,6 +149,14 @@ router.get('/sign/:token', async (req, res) => {
     console.error('[logysign] Error serving sign page:', err);
     res.status(500).send('<h2>Error interno del servidor</h2>');
   }
+});
+
+// ═════ API: REGISTRAR APERTURA DEL ENLACE (evidencia para la constancia de No firma) ═════
+// La página de firma la llama cuando ya mostró el documento. Solo guarda fecha, IP y navegador.
+router.post('/api/apertura', async (req, res) => {
+  const token = String((req.body && req.body.token) || '').slice(0, 64);
+  const registrada = await registrarApertura(token, req);
+  res.json({ ok: true, registrada });
 });
 
 // ═════ API: SERVIR PDF TEMPORAL ORIGINAL DESDE GCS ═════
@@ -525,13 +534,12 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       // que el éxito de la operación para el usuario no depende de que el correo salga en ese
       // instante. Evita que una respuesta lenta del SMTP (ver nota en email.js) bloquee esta
       // petición — que además incluye la subida del PDF — hasta que el navegador la corte.
-      transporter.sendMail({
-        from: `"LOG&SER Gestión Documental" <${process.env.EMAIL_FROM || 'noreply@logyser.com'}>`,
-        to: emailTrabajador,
-        cc: ccEmails.length ? ccEmails.join(', ') : undefined,
-        subject: correo.subject,
-        html: correo.html,
-        attachments: [LOGO_HEADER_ATTACHMENT],
+      enviarCorreoSolicitud({
+        doc: { id: uuid, email_trabajador: emailTrabajador, original_pdf_url: originalPdfUrl, prefijo: prefijo || prefijoDoc, identificacion },
+        tipo: 'SOLICITUD',
+        correo,
+        cc: ccEmails,
+        pdfBuffer: req.file.buffer,
       }).catch(err => {
         console.error(`[logysign] Error enviando email de notificación para ${uuid} (no bloqueante):`, err.message);
       });

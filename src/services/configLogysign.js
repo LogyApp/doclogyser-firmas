@@ -28,6 +28,8 @@ const P = {
   TEXTO_NO_FIRMA:      'Texto por defecto de la anotación No firma',
   ROLES_NO_FIRMA:      'Roles que pueden marcar No firma',
   DOC_SOPORTE:         'Documento de soporte de No firma',
+  ADJUNTAR_PDF:        'Adjuntar el documento al correo de solicitud de firma',
+  MAX_ADJUNTO_MB:      'Tamaño máximo del documento adjunto (MB)',
   ROLES_ELIMINAR_PENDIENTES: 'Roles que pueden eliminar registros pendientes',
   ROLES_RESPONSABLES:  'Roles responsables de la Operación en copia',
   ROLES_REGIONAL:      'Roles en copia por Regional cuando la Operación no tiene responsables',
@@ -51,7 +53,9 @@ const DEFAULTS = {
   [P.ROLES_CAUSA]:           'Sistema, Juridica',
   [P.TEXTO_NO_FIRMA]:        'El trabajador no firma,|se soporta por correo electrónico',
   [P.ROLES_NO_FIRMA]:        'Sistema',
-  [P.DOC_SOPORTE]:           'SSFD',
+  [P.DOC_SOPORTE]:           'SCCE',
+  [P.ADJUNTAR_PDF]:          '0',
+  [P.MAX_ADJUNTO_MB]:        '10',
   [P.ROLES_ELIMINAR_PENDIENTES]: 'Sistema',
   [P.ROLES_RESPONSABLES]:    'Auxiliar, Coordinador, AuxiliarR, CoordinadorR',
   [P.ROLES_REGIONAL]:        'AuxiliarR, CoordinadorR',
@@ -142,6 +146,12 @@ async function obtenerConfigLogysign() {
     preseleccion: p.preseleccion,
     rolesNoFirma: roles(P.ROLES_NO_FIRMA),
     docSoporte: String(valor(p, P.DOC_SOPORTE) || DEFAULTS[P.DOC_SOPORTE]).trim().toUpperCase(),
+    // Correo de solicitud: adjuntar el PDF además del enlace (solo si no supera el tamaño máximo)
+    adjuntarPdf: ['1', 'si', 'true', 'yes'].includes(normalizar(valor(p, P.ADJUNTAR_PDF))),
+    maxAdjuntoMb: (() => {
+      const n = parseFloat(String(valor(p, P.MAX_ADJUNTO_MB) || '').replace(',', '.'));
+      return Number.isFinite(n) && n > 0 ? Math.min(n, 20) : 10;
+    })(),
     rolesEliminarPendientes: roles(P.ROLES_ELIMINAR_PENDIENTES),
     rolesResponsables: roles(P.ROLES_RESPONSABLES),
     rolesRegional: roles(P.ROLES_REGIONAL),

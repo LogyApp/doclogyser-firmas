@@ -5,12 +5,15 @@ const { obtenerPlantilla, reemplazarVariables } = require('./plantilla');
 const { generarPDF } = require('./renderer');
 const { LOGO_BASE64 } = require('./assets');
 const { obtenerConfigLogysign } = require('./configLogysign');
+const { evidenciaRegistro } = require('./logysignEnvios');
 
-// ── Soporte de solicitud de firma digital (LogySign › No firma) ──
+// ── Constancia de comunicación por correo electrónico (LogySign › No firma) ──
 // Cuando un documento se cierra como No firma se genera un PDF de constancia (plantilla
 // 'soporte_no_firma' de Maestro_Plantillas) y se registra en Maestro_docTrabajador con el documento
-// de 'Documento de soporte de No firma' (Config_Parametros CloudDocs / LogySign, por defecto SSFD,
+// de 'Documento de soporte de No firma' (Config_Parametros CloudDocs / LogySign, por defecto SCCE,
 // Config_Doc_Trabajador 100). Su fila es 'logysign-nf-<id del registro>': regenerarlo la actualiza.
+// Incluye la evidencia de entrega: correos aceptados por el servidor (Historial_Envios_Logysign)
+// y aperturas del enlace (Historial_Aperturas_Logysign).
 const PROCESO_PLANTILLA = 'soporte_no_firma';
 const idDocSoporte = idRegistro => `logysign-nf-${idRegistro}`;
 
@@ -41,6 +44,52 @@ function marcaTiempo() {
 function rutaGcs(url) {
   const partes = new URL(url).pathname.replace(/^\//, '').split('/');
   return { bucket: partes[0], ruta: decodeURIComponent(partes.slice(1).join('/')) };
+}
+
+const TIPOS_ENVIO = { SOLICITUD: 'Solicitud', PROGRAMADO: 'Solicitud programada', RECORDATORIO: 'Recordatorio automático', REENVIO: 'Reenvío manual' };
+const SIN_CONTROL = 'Sin registro: la comunicación es anterior al control de entrega de LogySign (28/11/2026)';
+
+// Filas HTML de la sección "Evidencia de entrega"
+function filasEvidencia({ envios, aperturas }, hashOriginal) {
+  const fila = (etq, val, extra = '') => `<tr><td class="data-label">${etq}</td><td class="data-val${extra}">${val}</td></tr>`;
+  const filas = [];
+  if (!envios.length) {
+    filas.push(fila('Correos enviados', SIN_CONTROL));
+  } else {
+    envios.forEach((e, i) => {
+      const tipo = TIPOS_ENVIO[e.tipo] || e.tipo;
+      let detalle;
+      if (e.estado === 'ACEPTADO') {
+        detalle = `Aceptado por el servidor de correo para ${esc(e.aceptados || e.destinatario)}`
+          + (e.rechazados ? `; rechazado para ${esc(e.rechazados)}` : '')
+          + (e.respuesta_servidor ? `<br><span class="mono-inline">Respuesta: ${esc(e.respuesta_servidor)}</span>` : '')
+          + (e.message_id ? `<br><span class="mono-inline">Id. del mensaje: ${esc(e.message_id)}</span>` : '');
+      } else {
+        detalle = `No enviado: ${esc(e.error || 'error del servidor de correo')}`;
+      }
+      if (e.adjunto_pdf) {
+        detalle += e.hash_adjunto && e.hash_adjunto === hashOriginal
+          ? '<br>Con el documento adjunto (misma huella SHA-256 del documento enviado)'
+          : '<br>Con el documento adjunto';
+      } else if (e.estado === 'ACEPTADO') {
+        detalle += '<br>Solo con el enlace (sin adjunto)';
+      }
+      filas.push(fila(`${i + 1}. ${tipo} — ${fechaHora(e.fecha)}`, detalle));
+    });
+  }
+  if (!envios.length && !aperturas.length) {
+    filas.push(fila('Apertura del enlace', SIN_CONTROL));
+  } else if (!aperturas.length) {
+    filas.push(fila('Apertura del enlace', 'No se registró ninguna apertura del enlace personal mientras estuvo vigente'));
+  } else {
+    const a = aperturas[0];
+    filas.push(fila('Primera apertura del enlace', `${fechaHora(a.fecha)} — IP ${esc(a.ip || '—')}`));
+    filas.push(fila('Navegador de la primera apertura', esc(a.navegador || '—'), ' mono'));
+    if (aperturas.length > 1) {
+      filas.push(fila('Aperturas registradas', `${aperturas.length} (la última el ${fechaHora(aperturas[aperturas.length - 1].fecha)})`));
+    }
+  }
+  return filas.join('\n      ');
 }
 
 // Arma el PDF del soporte sin guardarlo. Devuelve { pdf, registro, docSoporte }.
@@ -74,6 +123,7 @@ async function armarSoporteNoFirma(idRegistro) {
     console.warn(`[logysignSoporte] Sin huella del original de ${idRegistro}:`, err.message);
   }
 
+  const evidencia = await evidenciaRegistro(r.id);
   const plantilla = await obtenerPlantilla(PROCESO_PLANTILLA);
   const html = reemplazarVariables(plantilla.contenido_html, {
     logo_src: LOGO_BASE64,
@@ -96,6 +146,7 @@ async function armarSoporteNoFirma(idRegistro) {
     anotacion: esc(r.no_firma_anotacion || 'No registrada (cierre anterior a este soporte); ver el documento en Cloud Docs'),
     id_registro: esc(r.id),
     hash_original: esc(hash),
+    filas_evidencia: filasEvidencia(evidencia, hash),
     fecha_generacion: fechaHora(new Date()),
   });
   const pdf = await generarPDF(html);
@@ -124,12 +175,13 @@ async function generarSoporteNoFirma(idRegistro, usuarioGenera) {
      (id, Validación, Regional, Operación, Identificación, Estado, Fecha_Ingreso,
       TipoDocumento, Prefijo, Doc, Observaciones, Visualizar, Solicitud, Justificacion_Solicitud, Usuario, FechaRegistro)
      VALUES (?, 'PEND', ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NOW())
-     ON DUPLICATE KEY UPDATE Doc = VALUES(Doc), Usuario = VALUES(Usuario), FechaRegistro = VALUES(FechaRegistro)`,
+     ON DUPLICATE KEY UPDATE Doc = VALUES(Doc), TipoDocumento = VALUES(TipoDocumento), Prefijo = VALUES(Prefijo),
+       Observaciones = VALUES(Observaciones), Usuario = VALUES(Usuario), FechaRegistro = VALUES(FechaRegistro)`,
     [
       docId, r.regional, r.operacion, r.identificacion,
       vRows.length ? vRows[0].Estado : 'Activo', r.fecha_ingreso,
       String(docSoporte.Id), docSoporte.Prefijo, url,
-      `Soporte de No firma de ${r.prefijo} (LogySign)`,
+      `Constancia de comunicación por correo de ${r.prefijo} (LogySign, No firma)`,
       usuarioGenera || r.no_firma_usuario || r.usuario_creador,
     ]
   );

@@ -1,7 +1,7 @@
 const pool = require('./db');
-const { transporter, LOGO_HEADER_ATTACHMENT } = require('./email');
 const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar } = require('./configLogysign');
 const { correoSolicitudFirma, enlaceDescuentoPendiente } = require('./logysignCorreos');
+const { enviarCorreoSolicitud } = require('./logysignEnvios');
 
 // Destinatarios en copia de los correos de LogySign (Config_Parametros CloudDocs / LogySign):
 // 1. Quien envía el documento.
@@ -163,14 +163,7 @@ async function verificarEnviosProgramados() {
           linkDescuento,
         });
 
-        await transporter.sendMail({
-          from: `"LOG&SER Gestión Documental" <${process.env.EMAIL_FROM || 'noreply@logyser.com'}>`,
-          to: doc.email_trabajador,
-          cc: ccEmails.length ? ccEmails.join(', ') : undefined,
-          subject: correo.subject,
-          html: correo.html,
-          attachments: [LOGO_HEADER_ATTACHMENT],
-        });
+        await enviarCorreoSolicitud({ doc, tipo: 'PROGRAMADO', correo, cc: ccEmails });
 
         console.log(`[logysignScheduler] Successfully sent scheduled email for id=${doc.id} and updated status to PENDIENTE.`);
       } catch (innerErr) {
@@ -241,13 +234,9 @@ async function verificarRecordatorios() {
           linkDescuento: await enlaceDescuentoPendiente(doc.base_url, doc.id_descuento_auto),
           recordatorio: true,
         });
-        await transporter.sendMail({
-          from: `"LOG&SER Gestión Documental" <${process.env.EMAIL_FROM || 'noreply@logyser.com'}>`,
-          to: doc.email_trabajador,
-          cc: uRows.length && uRows[0].Email ? uRows[0].Email : undefined,
-          subject: correo.subject,
-          html: correo.html,
-          attachments: [LOGO_HEADER_ATTACHMENT],
+        await enviarCorreoSolicitud({
+          doc, tipo: 'RECORDATORIO', correo,
+          cc: uRows.length && uRows[0].Email ? [uRows[0].Email] : [],
         });
         console.log(`[logysignScheduler] Recordatorio automático ${doc.recordatorios_enviados + 1} enviado para id=${doc.id}`);
       } catch (errEnvio) {
