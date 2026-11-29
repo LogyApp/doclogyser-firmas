@@ -1,7 +1,6 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../services/db');
-const { transporter, LOGO_HEADER_ATTACHMENT } = require('../services/email');
 const { storage } = require('../services/storage');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
@@ -10,6 +9,7 @@ const { obtenerConfigLogysign, alcanceRegistros, rolEn, prefijoEn, diasMs, usuar
 const { correoSolicitudFirma, enlaceDescuentoPendiente } = require('../services/logysignCorreos');
 const { accesoSeccion } = require('../services/maestroMenu');
 const { generarSoporteNoFirma, idDocSoporte } = require('../services/logysignSoporte');
+const { enviarCorreoSolicitud } = require('../services/logysignEnvios');
 
 // No firma y su soporte (como eliminar pendientes): quien creó el registro o 'Roles que pueden marcar No firma'
 const puedeNoFirma = (cfg, rol, usuario, creador) => creador === usuario || rolEn(cfg.rolesNoFirma, rol);
@@ -319,14 +319,7 @@ router.post('/api/reenviar', async (req, res) => {
       recordatorio: true,
     });
 
-    await transporter.sendMail({
-      from: `"LOG&SER Gestión Documental" <${process.env.EMAIL_FROM || 'noreply@logyser.com'}>`,
-      to: logysign.email_trabajador,
-      cc: ccEmails.length ? ccEmails.join(', ') : undefined,
-      subject: correo.subject,
-      html: correo.html,
-      attachments: [LOGO_HEADER_ATTACHMENT],
-    });
+    await enviarCorreoSolicitud({ doc: logysign, tipo: 'REENVIO', correo, cc: ccEmails });
 
     res.json({ success: true, correoEnviado: true, token_expira: nuevaExpira });
   } catch (err) {

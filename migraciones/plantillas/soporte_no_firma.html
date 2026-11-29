@@ -32,6 +32,7 @@
   .rdoc .data-label { width: 32%; font-weight: 700; color: #64748b; border-right: 1px solid #f1f5f9; }
   .rdoc .data-val { font-weight: 600; color: #0f172a; word-break: break-word; }
   .rdoc .data-val.mono { font-family: Consolas, "Courier New", monospace; font-size: 7.6pt; font-weight: 500; color: #334155; }
+  .rdoc .mono-inline { font-family: Consolas, "Courier New", monospace; font-size: 7pt; font-weight: 500; color: #475569; }
 
   .rdoc .letter-body p { font-size: 8.8pt; margin-bottom: 8px; }
   .rdoc .letter-body strong { color: #000b59; }
@@ -54,9 +55,9 @@
     <tr>
       <td class="header-logo-cell"><img src="{{logo_src}}" alt="LOG&amp;SER" class="logo-img"></td>
       <td class="header-title-cell">
-        <div class="doc-title">Soporte de solicitud de firma digital</div>
+        <div class="doc-title">Constancia de comunicación por correo electrónico</div>
         <div class="doc-subtitle">Gestión de Talento Humano</div>
-        <div class="doc-subdetail">Constancia de envío por correo electrónico — LogySign</div>
+        <div class="doc-subdetail">Documento enviado para firma electrónica — LogySign</div>
       </td>
       <td class="header-meta-cell">
         <div class="meta-code">{{codigo_formato}}</div>
@@ -68,11 +69,12 @@
 
   <div class="status-banner">
     <div class="label">Resultado de la solicitud</div>
-    <div class="value">El trabajador no firmó el documento — cerrado con soporte de correo electrónico</div>
+    <div class="value">Documento comunicado por correo electrónico — el trabajador no lo firmó</div>
   </div>
 
   <div class="letter-body">
-    <p><strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong> deja constancia de que el documento descrito a continuación fue puesto a disposición del trabajador para su revisión y firma digital a través de la plataforma <strong>LogySign</strong>, mediante un enlace personal notificado al correo electrónico registrado, y que el trabajador no lo firmó. En consecuencia, el documento se cerró con la anotación de soporte por correo electrónico que se indica en este soporte.</p>
+    <p><strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong> deja constancia de que el documento descrito a continuación fue comunicado al trabajador mediante correo electrónico dirigido a la dirección que tiene registrada, con un enlace personal de la plataforma <strong>LogySign</strong> para consultarlo y firmarlo electrónicamente, y de que el trabajador no lo firmó dentro del plazo. En consecuencia, el documento se cerró con la anotación que se indica más abajo.</p>
+    <p>La sección <strong>Evidencia de entrega</strong> recoge la respuesta del servidor de correo a cada envío y las aperturas del enlace personal registradas por la plataforma.</p>
   </div>
 
   <div class="section-block">
@@ -86,16 +88,23 @@
   </div>
 
   <div class="section-block">
-    <div class="section-title">Solicitud de firma</div>
+    <div class="section-title">Comunicación enviada</div>
     <table class="data-grid">
       <tr><td class="data-label">Documento</td><td class="data-val">{{nombre_documento}} ({{prefijo}})</td></tr>
       {{fila_causa}}
       <tr><td class="data-label">Fecha de registro</td><td class="data-val">{{fecha_registro}}</td></tr>
-      <tr><td class="data-label">Fecha de envío de la solicitud</td><td class="data-val">{{fecha_envio}}</td></tr>
-      <tr><td class="data-label">Correo electrónico notificado</td><td class="data-val">{{email_trabajador}}</td></tr>
+      <tr><td class="data-label">Fecha del primer envío</td><td class="data-val">{{fecha_envio}}</td></tr>
+      <tr><td class="data-label">Correo electrónico de destino</td><td class="data-val">{{email_trabajador}}</td></tr>
       <tr><td class="data-label">Celular registrado</td><td class="data-val">{{celular_trabajador}}</td></tr>
-      <tr><td class="data-label">Vigencia del enlace de firma</td><td class="data-val">{{token_expira}}</td></tr>
+      <tr><td class="data-label">Vigencia del enlace personal</td><td class="data-val">{{token_expira}}</td></tr>
       <tr><td class="data-label">Solicitado por</td><td class="data-val">{{creador}}</td></tr>
+    </table>
+  </div>
+
+  <div class="section-block">
+    <div class="section-title">Evidencia de entrega</div>
+    <table class="data-grid">
+      {{filas_evidencia}}
     </table>
   </div>
 
@@ -118,7 +127,7 @@
 
   <div class="note-box">
     <p>El documento enviado al trabajador, con la anotación de soporte en el lugar de la firma, se conserva en los documentos del trabajador en Cloud Docs (<strong>{{prefijo}}</strong>).</p>
-    <p>La huella SHA-256 identifica de forma única el archivo enviado: si el archivo se modifica, la huella cambia. Soporte generado el <strong>{{fecha_generacion}}</strong>.</p>
+    <p>La huella SHA-256 identifica de forma única el archivo enviado: si el archivo se modifica, la huella cambia. Cuando el documento viajó adjunto al correo, su huella se compara con esta. Constancia generada el <strong>{{fecha_generacion}}</strong>.</p>
   </div>
 
   <div class="doc-footer">

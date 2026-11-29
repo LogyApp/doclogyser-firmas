@@ -60,8 +60,8 @@ ${encabezadoLogo('#000b59')}
               <h2 style="color:#000b59;margin:0 0 12px;font-size:1.3rem">${recordatorio ? 'Recordatorio de Firma' : 'Firma de Documento'}</h2>
               <p style="font-size:1.05rem;color:#2d3748">Hola <strong>${nombreTrabajador}</strong>,</p>
               <p style="color:#4a5568;line-height:1.6">${recordatorio
-                ? 'Le recordamos que tiene un documento oficial pendiente que requiere su firma digital.'
-                : 'Se ha generado un documento oficial que requiere su firma digital.'} Por favor haga clic en el siguiente enlace para revisarlo y firmarlo de forma segura:</p>
+                ? 'Le recordamos que tiene un documento oficial pendiente que requiere su firma electrónica.'
+                : 'Se ha generado un documento oficial que requiere su firma electrónica.'} Por favor haga clic en el siguiente enlace para revisarlo y firmarlo de forma segura:</p>
 
               <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:0.9rem">
                 <tr style="background:#f7fafc"><td style="padding:10px;font-weight:bold;color:#4a5568;width:35%">Trabajador</td><td style="padding:10px">${nombreTrabajador} (${identificacion})</td></tr>
