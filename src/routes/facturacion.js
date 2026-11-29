@@ -233,6 +233,9 @@ router.get('/', async (req, res) => {
       camposServicios: configServicios.CAMPOS,
       // Registro sin conexión de Recibos y Servicios (Config_Parametros facturacion / Offline)
       offline: await facturacionOffline.configPantalla().catch(() => ({ habilitado: false })),
+      // Filtro de color Azul (servicios prellenados por el cliente): solo si alguna operación
+      // del usuario está habilitada para el enlace público (Config_Parametros facturacion / Cliente)
+      mostrarFiltroAzul: await mostrarFiltroAzulPara(accesoServicios || accesoRecibos).catch(() => false),
     }).replace(/<\/script>/gi, '<\\/script>');
 
     res.send(template.replace('__CONFIG__', config));
@@ -8017,6 +8020,17 @@ async function paramsCliente() {
   };
   cacheParamCliente = { t: Date.now(), data };
   return data;
+}
+
+// ¿El usuario ve el círculo Azul en los filtros? Solo si el enlace está activo y alguna de sus
+// operaciones está habilitada para que el cliente se autogestione.
+async function mostrarFiltroAzulPara(acceso) {
+  if (!acceso) return false;
+  const cfg = await paramsCliente();
+  if (!cfg.habilitado || !cfg.operaciones.length) return false;
+  if (acceso.sinFiltro) return true;
+  const habilitadas = new Set(cfg.operaciones.map(cfg.normal));
+  return (acceso.operacionesFiltro || []).some(op => habilitadas.has(cfg.normal(op)));
 }
 
 // Operación del enlace (?operacion=...): debe estar habilitada y existir en Maestro_Operaciones.

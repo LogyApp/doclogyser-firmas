@@ -988,6 +988,9 @@
     .color-circulo.active { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.12); }
     .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 90deg, var(--warning) 90deg 180deg, var(--danger) 180deg 270deg, #2563eb 270deg 360deg); }
     .color-circulo[data-color="Blue"] { background: #2563eb; }
+    /* Sin operaciones habilitadas para el enlace del cliente: no hay círculo Azul */
+    body.sin-filtro-azul .color-circulo[data-color="Blue"] { display: none; }
+    body.sin-filtro-azul .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 120deg, var(--warning) 120deg 240deg, var(--danger) 240deg 360deg); }
     .color-circulo[data-color="Green"] { background: var(--success); }
     .color-circulo[data-color="Yellow"] { background: var(--warning); }
     .color-circulo[data-color="Red"] { background: var(--danger); }
@@ -16311,6 +16314,11 @@
   <script src="/js/facturacion-resumen.js?v=20261119c" defer></script>
   <script src="/js/facturacion-offline.js?v=20261127a" defer></script>
   <script>
+    // Círculo Azul de los filtros solo para usuarios con operaciones habilitadas para el enlace del cliente
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!CONFIG.mostrarFiltroAzul) document.body.classList.add('sin-filtro-azul');
+    });
+
     // Registro sin conexión de Recibos y Servicios (public/js/facturacion-offline.js)
     window.addEventListener('load', () => {
       if (!window.FacOffline) return;
