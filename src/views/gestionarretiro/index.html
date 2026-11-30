@@ -490,6 +490,9 @@
         <div style="font-size:.75rem;color:#888;margin-top:4px">Si escoge "después", los documentos se pueden enviar al trabajador de una vez y el Paz y Salvo queda pendiente en esta misma ventana. En los cargos de varias áreas se avisa a todas las áreas de inmediato.</div>
       </div>
 
+      <div id="avisoEnvioSinFirma" style="display:none;margin-top:12px;padding:10px 12px;border-radius:0 6px 6px 0;font-size:.82rem;line-height:1.5"></div>
+      <div id="contArticulosFormulario"></div>
+
       <div class="section-title" style="font-size:.82rem;margin-top:16px;margin-bottom:10px;border:none;padding-bottom:0">Firma del responsable</div>
 
       <div id="bloqueExistente" style="display:none">
@@ -562,7 +565,7 @@
         <!-- Enviar al trabajador -->
         <div class="card card-red">
           <div class="section-title" style="color:#c0392b">Enviar documentación al trabajador</div>
-          <p style="font-size:.8rem;color:#777;margin-bottom:12px">
+          <p id="textoEnvioTrabajador" style="font-size:.8rem;color:#777;margin-bottom:12px">
             Revise los datos de contacto y envíe los enlaces de firma.
           </p>
           <div class="contacto-grid">
@@ -706,6 +709,7 @@
     legalizacionPendientes,
     urlFirmaCT, urlFirmaAR, urlFirmaEMOE, urlFirmaCRS,
     pazYSalvo, evr, contacto,
+    envioSinFirma, comunicadoEn, comunicaciones,
   } = _cfg;
 
   const NOMBRES_AREA_PZ = {
@@ -769,7 +773,35 @@
   // ESTADO A — Formulario ciudad + firma
   // ══════════════════════════════════════════════════════════════════════════
 
+  // Envío sin firma del trabajador: aviso y, si se gestiona ahora, artículos del paz y salvo en el formulario
+  function initEnvioSinFirmaFormulario() {
+    const aviso = document.getElementById('avisoEnvioSinFirma');
+    if (envioSinFirma === 'correo') {
+      aviso.style.cssText += ';display:block;background:#eef4ff;border-left:4px solid #1B2A5E;color:#1B2A5E';
+      aviso.innerHTML = `&#9993;&#65039; Los documentos se enviarán <strong>al correo del trabajador (${escapeHtml(contacto?.email || '')})</strong> sin pedirle firma, con copia a Nómina y a la operación. Queda una constancia de comunicación por correo en sus documentos.`;
+      document.getElementById('btnConfirmar').innerHTML = '&#9993;&#65039; Generar y enviar documentos';
+      document.getElementById('loadingPaso2').textContent = 'Generando y enviando los documentos, por favor espere (puede tardar un minuto)…';
+      if (tienePZ) {
+        const card = document.getElementById('cardArticulos');
+        document.getElementById('contArticulosFormulario').appendChild(card);
+        card.style.marginTop = '14px';
+        document.getElementById('btnGuardarArts').style.display = 'none';
+        initArticulos();
+        const sync = () => {
+          const elegido = document.querySelector('input[name="gestionarPZ"]:checked');
+          card.style.display = (!elegido || elegido.value === 'si') ? 'block' : 'none';
+        };
+        document.querySelectorAll('input[name="gestionarPZ"]').forEach(r => r.addEventListener('change', sync));
+        sync();
+      }
+    } else if (envioSinFirma === 'sin_correo') {
+      aviso.style.cssText += ';display:block;background:#fff6e6;border-left:4px solid #d97706;color:#7a4a00';
+      aviso.innerHTML = '&#9888;&#65039; El trabajador <strong>no tiene un correo válido</strong>: se generarán los enlaces de firma como antes y se avisará a Nómina. Si tiene correo, regístrelo antes de generar los documentos.';
+    }
+  }
+
   function initFormulario() {
+    initEnvioSinFirmaFormulario();
     // ciudadRegional = guardada previamente; ciudadSugerida = de la operación del usuario
     document.getElementById('ciudadInput').value = ciudadRegional || ciudadSugerida || '';
     document.getElementById('nombreFirmante').textContent = usuarioNombre;
@@ -863,6 +895,22 @@
       if (radio) tipoRenunciaFinal = radio.value;
     }
 
+    // Envío sin firma con el paz y salvo gestionado ahora: los artículos van en la misma solicitud
+    let pzForm = {};
+    if (envioSinFirma === 'correo' && tienePZ) {
+      const elegido = document.querySelector('input[name="gestionarPZ"]:checked');
+      const ahora = !elegido || elegido.value === 'si';
+      pzForm = { gestionarPZ: ahora ? 'si' : 'no' };
+      if (ahora) {
+        pzForm.articulosPz = obtenerArticulos();
+        pzForm.observacionesPz = document.getElementById('obsArticulos')?.value?.trim() || '';
+        if (!pzForm.articulosPz.length && !pzForm.observacionesPz) {
+          alert('Paz y Salvo: marque "Devuelto" en los artículos que entregó el trabajador, o explique en Observaciones lo que debía devolver y no devolvió.');
+          ok = false;
+        }
+      }
+    }
+
     if (!ok) return;
 
     // Usar referencia fresca al canvas (por si canvas fue null al cargar la página)
@@ -881,6 +929,7 @@
           ciudadRegional: document.getElementById('ciudadInput').value.trim(),
           tipoRenuncia: tipoRenunciaFinal || null,
           firmaBase64,
+          ...pzForm,
         }),
       });
       const data = await resp.json();
@@ -892,6 +941,16 @@
           if (tienePZ && elegido && elegido.value === 'no') sessionStorage.setItem('pzDespues:' + idVinculacion, '1');
           else sessionStorage.removeItem('pzDespues:' + idVinculacion);
         } catch (_) {}
+        if (data.envioSinFirma && data.envio) {
+          if (data.envio.ok) {
+            const faltan = (data.envio.erroresDocumentos || []).length ? `\n\nNo se pudieron generar: ${data.envio.erroresDocumentos.join(', ')}.` : '';
+            alert('Documentos enviados al correo del trabajador. La constancia de comunicación quedó en sus documentos.' + faltan);
+          } else {
+            alert('Los documentos se generaron, pero el correo no se pudo enviar: ' + (data.envio.error || 'error del servidor de correo') + '.\n\nPuede reenviarlo desde "Enviar documentación al trabajador".');
+          }
+        } else if (data.sinCorreo) {
+          alert('El trabajador no tiene un correo válido: se generaron los enlaces de firma y se avisó a Nómina.');
+        }
         location.reload();
       } else {
         alert('Error: ' + (data.error || 'No se pudo generar los documentos'));
@@ -909,6 +968,12 @@
   // ══════════════════════════════════════════════════════════════════════════
 
   function initDashboard() {
+    if (comunicadoEn) {
+      const t = document.querySelector('#listaDocs')?.previousElementSibling;
+      if (t) t.textContent = 'Documentos de retiro (enviados por correo)';
+      const txt = document.getElementById('textoEnvioTrabajador');
+      if (txt) txt.textContent = `La documentación se envió al correo del trabajador el ${comunicadoEn}, sin pedirle firma. Si hace falta, puede reenviarla: queda otra constancia de comunicación.`;
+    }
     renderPendientesLegalizacion();
     renderDocs();
     renderDocsOpcionales();
@@ -997,7 +1062,15 @@
       const row = document.createElement('div');
       row.className = 'doc-row';
 
-      if (firmado) {
+      if (firmado && comunicadoEn && prefijo !== 'PZ') {
+        row.innerHTML = `
+          <span class="doc-icon-big">&#9993;&#65039;</span>
+          <div class="doc-info">
+            <div class="doc-nombre">${label}</div>
+            <div class="doc-estado done">&#9993; Comunicado por correo el ${comunicadoEn}${firmado.validacion === 'OK' ? ' · en expediente digital' : ''}</div>
+          </div>
+          ${firmado.url ? `<a href="${resolverUrlDocClient(firmado.url)}" target="_blank" class="btn-ver-doc">&#128196; Ver</a>` : ''}`;
+      } else if (firmado) {
         const esOk = firmado.validacion === 'OK';
         row.innerHTML = `
           <span class="doc-icon-big">${esOk ? '&#128193;' : '&#128196;'}</span>
@@ -1019,6 +1092,35 @@
           ${extraBtn}
           <a href="${urlFirma}" target="_blank" class="btn-ver-doc">&#128279; Enlace</a>`;
       }
+      lista.appendChild(row);
+    });
+
+    // Paz y salvo enviado sin firma, mientras las áreas lo validan
+    if (comunicadoEn && pazYSalvo?.comunicadoEn && !docsMap['PZ'] && pazYSalvo.estado !== 'completado') {
+      const row = document.createElement('div');
+      row.className = 'doc-row';
+      row.innerHTML = `
+        <span class="doc-icon-big">&#9993;&#65039;</span>
+        <div class="doc-info">
+          <div class="doc-nombre">Paz y Salvo (versión inicial)</div>
+          <div class="doc-estado pending">&#9993; Comunicado el ${pazYSalvo.comunicadoEn} — en validación por las áreas</div>
+        </div>
+        ${pazYSalvo.urlPdfComunicado ? `<a href="${pazYSalvo.urlPdfComunicado}" target="_blank" class="btn-ver-doc">&#128196; Ver</a>` : ''}`;
+      lista.appendChild(row);
+    }
+
+    // Constancias de comunicación por correo electrónico (doc. 100, SCCE)
+    (comunicaciones || []).forEach(c => {
+      const row = document.createElement('div');
+      row.className = 'doc-row';
+      const ok = c.estado === 'ACEPTADO';
+      row.innerHTML = `
+        <span class="doc-icon-big">${ok ? '&#128232;' : '&#9888;&#65039;'}</span>
+        <div class="doc-info">
+          <div class="doc-nombre">Constancia de comunicación por correo — ${escapeHtml(c.titulo)}</div>
+          <div class="doc-estado ${ok ? 'done' : 'pending'}">${ok ? `&#10003; Enviado el ${c.fecha} a ${escapeHtml(c.destinatario || '')}` : `&#9888; No se envió (${c.fecha}): ${escapeHtml(c.error || 'error del servidor de correo')}`}</div>
+        </div>
+        ${c.urlConstancia ? `<a href="${c.urlConstancia}" target="_blank" class="btn-ver-doc">&#128196; Ver</a>` : ''}`;
       lista.appendChild(row);
     });
   }
@@ -1229,6 +1331,7 @@
       if (d.regenerados?.length) msg += '\nDocumentos regenerados: ' + d.regenerados.join(', ') + '.';
       if (d.errores?.length) msg += '\nNo se pudieron regenerar (revisar manualmente): ' + d.errores.join(', ') + '.';
       if (d.desactualizados?.length) msg += '\nQuedaron marcados como desactualizados (requieren volver a tramitarse/cargarse): ' + d.desactualizados.join(', ') + '.';
+      if (d.reenvio) msg += d.reenvio.ok ? '\nLos documentos actualizados se reenviaron al correo del trabajador, con nueva constancia.' : '\nNo se pudieron reenviar al trabajador: ' + (d.reenvio.error || '') + '. Use "Reenviar por correo".';
       alert(msg);
       location.reload();
     } catch {
@@ -1252,6 +1355,7 @@
       if (!d.ok) { alert('Error: ' + (d.error || 'No se pudieron regenerar los documentos')); return; }
       let msg = d.regenerados?.length ? 'Documentos regenerados: ' + d.regenerados.join(', ') + '.' : 'No había documentos para regenerar.';
       if (d.errores?.length) msg += '\nNo se pudieron regenerar (revisar manualmente): ' + d.errores.join(', ') + '.';
+      if (d.reenvio) msg += d.reenvio.ok ? '\nSe reenviaron al correo del trabajador, con nueva constancia.' : '\nNo se pudieron reenviar al trabajador: ' + (d.reenvio.error || '') + '. Use "Reenviar por correo".';
       alert(msg);
       if (d.regenerados?.length) location.reload();
     } catch {
@@ -1522,6 +1626,12 @@
           document.getElementById('btnEditarArts').style.display = 'inline-block';
         }
         iniciarEstadoPZ(_idPzActual);
+        if (d.comunicado) {
+          if (d.envio && d.envio.ok) alert('Paz y Salvo enviado al correo del trabajador (versión inicial). La constancia quedó en sus documentos.');
+          else alert('Artículos guardados, pero el correo no se pudo enviar: ' + ((d.envio && d.envio.error) || 'error del servidor de correo'));
+          location.reload();
+          return;
+        }
         if (d.urlFirma) {
           _urlFirmaPZActual = d.urlFirma;
           renderDocs();
@@ -1543,6 +1653,17 @@
     if (!lista) return;
     const secuencia = ['trabajador', ...(d.areasRequeridas || [])];
     lista.innerHTML = secuencia.map(a => {
+      if (a === 'trabajador' && d.comunicadoTrabajador && !d.firmas?.trabajador) {
+        return `<div class="firma-area-row" style="flex-direction:column;align-items:stretch;gap:4px">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <div style="display:flex;align-items:center;gap:8px">
+              <span style="font-size:1rem">&#9993;&#65039;</span>
+              <span class="firma-area-nombre" style="font-weight:600;color:#1a1a2e">Trabajador</span>
+            </div>
+            <span class="firma-estado-badge firmado">Comunicado ${d.comunicadoTrabajador}</span>
+          </div>
+        </div>`;
+      }
       const firmado = d.firmas?.[a];
       const nombre  = NOMBRES_AREA_PZ[a] || a;
       const obs     = d.observaciones?.[a];
@@ -1727,7 +1848,11 @@
 
     // Deshabilitar botón si faltan firmas en la sección "DOCUMENTOS PARA FIRMA" (CT, AR, EMOE, CRS)
     const todosFirmaDocsFirmados = !urlFirmaCT && !urlFirmaEMOE && !urlFirmaCRS && !urlFirmaAR;
-    if (!todosFirmaDocsFirmados) {
+    if (comunicadoEn) {
+      // Envío sin firma: se reenvían los mismos PDF adjuntos y queda otra constancia
+      btnEmail.innerHTML = '&#9993; Reenviar por correo';
+      btnEmail.title = 'Reenvía los documentos adjuntos al correo del trabajador; queda otra constancia de comunicación';
+    } else if (!todosFirmaDocsFirmados) {
       btnEmail.disabled = true;
       btnEmail.title = 'Habilitado solo cuando todos los documentos para firma estén firmados';
     }
@@ -1757,6 +1882,7 @@
           }),
         });
         const d = await r.json();
+        if (d.ok && d.comunicado) { alert('Documentación reenviada. La nueva constancia de comunicación quedó en sus documentos.'); location.reload(); return; }
         if (d.ok) { btnEmail.innerHTML = '&#10003; Enviado'; btnEmail.style.background = '#27ae60'; }
         else { btnEmail.disabled = false; btnEmail.innerHTML = '&#9993; Correo'; alert('Error: ' + (d.error || '')); }
       } catch { btnEmail.disabled = false; btnEmail.innerHTML = '&#9993; Correo'; alert('Error de conexión.'); }

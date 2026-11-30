@@ -4,7 +4,9 @@ const path    = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
 const { reconstruirToken, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenPZ, generarTokenAutCesantias } = require('../services/token');
-const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, tipoDocTerminacion, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion } = require('../services/configRetiro');
+const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, tipoDocTerminacion, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion, motivoEnvioSinFirma } = require('../services/configRetiro');
+const { comunicacionesVinculacion, procesarEnvioSinFirma, correoValido } = require('../services/comunicacionRetiro');
+const { fechaCorta } = require('../services/selloComunicado');
 const { subirDocumentoRetiro, resolverUrlDocumento } = require('../services/storage');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
 const { regenerarCertificadoRetiro } = require('./firmarcertificadoretiro');
@@ -118,7 +120,9 @@ router.get('/:idVinculacion', async (req, res) => {
               token_firma_ct,   token_firma_ct_expira,
               token_firma_ar,   token_firma_ar_expira,
               token_firma_emoe, token_firma_emoe_expira,
-              token_firma_crs,  token_firma_crs_expira
+              token_firma_crs,  token_firma_crs_expira,
+              token_aut_cesantias, token_aut_cesantias_expira,
+              comunicacion_retiro_en
        FROM \`Maestro_Vinculación\`
        WHERE \`Id Vinculación\` = ? LIMIT 1`,
       [idVinculacion]
@@ -183,7 +187,7 @@ router.get('/:idVinculacion', async (req, res) => {
     const [pzRows] = await pool.execute(
       `SELECT id, estado, token_trabajador, token_trabajador_expira,
               articulos, observaciones, firma_responsable_url, url_pdf_final,
-              firma_trabajador_url
+              firma_trabajador_url, comunicado_trabajador_en, url_pdf_comunicado
        FROM Maestro_pazysalvo
        WHERE id_vinculacion = ? ORDER BY fecha_creacion DESC LIMIT 1`,
       [idVinculacion]
@@ -214,6 +218,9 @@ router.get('/:idVinculacion', async (req, res) => {
         observaciones:      p.observaciones || '',
         articulosGuardados: !!p.token_trabajador || workerSigned || p.estado !== 'esperando_trabajador' || articulosParsed.length > 0,
         workerSigned,
+        // Enviado sin firma del trabajador: fecha del sello y PDF de la versión inicial enviada
+        comunicadoEn:       p.comunicado_trabajador_en ? fechaCorta(p.comunicado_trabajador_en) : null,
+        urlPdfComunicado:   p.url_pdf_comunicado || null,
       };
     }
 
@@ -342,6 +349,10 @@ router.get('/:idVinculacion', async (req, res) => {
       }
     }
 
+    // Documentación enviada sin firma del trabajador (constancias de comunicación por correo)
+    const envioSinFirmaMotivo = await motivoEnvioSinFirma(motivoRetiro);
+    const comunicaciones = vin.comunicacion_retiro_en ? await comunicacionesVinculacion(idVinculacion) : [];
+
     const template = fs.readFileSync(DASHBOARD_HTML, 'utf8');
     const config   = JSON.stringify({
       // Estado
@@ -387,6 +398,10 @@ router.get('/:idVinculacion', async (req, res) => {
       pazYSalvo:        pzInfo,
       evr:              evrInfo,
       contacto:         { email: emailTrabajador, celular: celularTrabajador },
+      // Envío sin firma: en el formulario se avisa si va por correo o (sin correo válido) con firma
+      envioSinFirma:    envioSinFirmaMotivo && !vin.comunicacion_retiro_en ? (correoValido(emailTrabajador) ? 'correo' : 'sin_correo') : null,
+      comunicadoEn:     vin.comunicacion_retiro_en ? fechaCorta(vin.comunicacion_retiro_en) : null,
+      comunicaciones,
     }).replace(/<\/script>/gi, '<\\/script>');
 
     res.send(template.replace('__CONFIG__', config));
@@ -516,6 +531,15 @@ router.post('/api/generar-pz-anticipado', async (req, res) => {
       );
     }
 
+    // Documentación enviada sin firma del trabajador: se le envía la versión final con su constancia
+    if (pz.comunicado_trabajador_en) {
+      const { enviarPazYSalvoComunicado } = require('../services/comunicacionRetiro');
+      setImmediate(() => {
+        enviarPazYSalvoComunicado({ idVinculacion: pz.id_vinculacion, usuario, req })
+          .catch(e => console.error('[generar-pz-anticipado PZ final al trabajador]', e.message));
+      });
+    }
+
     res.json({ ok: true, urlPdf });
   } catch (err) {
     console.error('[generar-pz-anticipado]', err);
@@ -637,7 +661,7 @@ router.post('/api/actualizar-fecha-retiro', async (req, res) => {
     );
     programarRellenoVinculacion(idVinculacion, [fechaAnterior]); // mueve los días de Retirado a la nueva fecha
 
-    const { regenerados, errores } = await regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIngreso);
+    const { regenerados, errores, reenvio } = await regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIngreso, { usuario, req });
 
     const [docRows] = await pool.execute(
       `SELECT id, Prefijo FROM Maestro_docTrabajador
@@ -659,6 +683,7 @@ router.post('/api/actualizar-fecha-retiro', async (req, res) => {
       ok: true,
       regenerados,
       errores,
+      reenvio,
       desactualizados: docsManuales.map(d => NOMBRES_DOC[d.Prefijo] || d.Prefijo),
     });
   } catch (err) {
@@ -670,7 +695,14 @@ router.post('/api/actualizar-fecha-retiro', async (req, res) => {
 // Regenera con los datos actuales de la vinculación (Fecha de Retiro incluida) los documentos
 // que generamos nosotros: Certificado de Retiro, Examen de Egreso, Cesantías, Aceptación de
 // Renuncia, Paz y Salvo final y Evaluación de Retiro. Solo los que ya existen; reutiliza las firmas y respuestas capturadas.
-async function regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIngreso) {
+async function regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIngreso, { usuario = null, req = null } = {}) {
+  // Documentación enviada sin firma: se regenera con el sello (no con una firma guardada del
+  // trabajador) y al final se le reenvía con otra constancia.
+  const [cRows] = await pool.execute(
+    'SELECT comunicacion_retiro_en FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1', [idVinculacion]
+  ).catch(() => [[]]);
+  const comunicadoEl = cRows.length ? cRows[0].comunicacion_retiro_en : null;
+  const opciones = comunicadoEl ? { comunicadoEl } : {};
   const [docRows] = await pool.execute(
     `SELECT id, Prefijo, FechaRegistro FROM Maestro_docTrabajador
      WHERE Identificación = ? AND DATE(Fecha_Ingreso) = DATE(?) AND Prefijo IN ('CT','AR','EMOE','CRS')
@@ -689,13 +721,24 @@ async function regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIng
     catch (e) { console.error(`[regenerar documentos retiro] ${nombre}:`, e.message); errores.push(nombre); }
   };
 
-  if (docCT) await intentar('Certificado Laboral de Retiro', () => regenerarCertificadoRetiro(idVinculacion, docCT));
-  if (docEMOE) await intentar('Examen de Egreso', () => regenerarExamenEgreso(idVinculacion, docEMOE));
-  if (docCRS) await intentar('Cesantías', () => regenerarCesantiasRetiro(idVinculacion, docCRS));
-  if (docAR) await intentar('Aceptación de Renuncia', () => regenerarAceptacionRenuncia(idVinculacion, docAR));
+  if (docCT) await intentar('Certificado Laboral de Retiro', () => regenerarCertificadoRetiro(idVinculacion, docCT, opciones));
+  if (docEMOE) await intentar('Examen de Egreso', () => regenerarExamenEgreso(idVinculacion, docEMOE, opciones));
+  if (docCRS) await intentar('Cesantías', () => regenerarCesantiasRetiro(idVinculacion, docCRS, opciones));
+  if (docAR) await intentar('Aceptación de Renuncia', () => regenerarAceptacionRenuncia(idVinculacion, docAR, opciones));
   await intentar('Paz y Salvo', () => regenerarPazYSalvoFinal(idVinculacion));
   await intentar('Evaluación de Retiro', () => regenerarEvaluacionRetiro(idVinculacion));
-  return { regenerados, errores };
+
+  let reenvio = null;
+  if (comunicadoEl && regenerados.length) {
+    try {
+      const r = await procesarEnvioSinFirma({ idVinculacion, usuario, tipo: 'ACTUALIZACION', regenerar: false, req });
+      reenvio = { ok: r.ok, error: r.error, constanciaUrl: r.constanciaUrl };
+    } catch (err) {
+      console.error('[regenerar documentos retiro] reenvío al trabajador:', err.message);
+      reenvio = { ok: false, error: err.message };
+    }
+  }
+  return { regenerados, errores, reenvio };
 }
 
 // ── POST /api/regenerar-documentos-retiro ──────────────────────────────────
@@ -720,7 +763,7 @@ router.post('/api/regenerar-documentos-retiro', async (req, res) => {
     if (!vinRows.length) return res.status(404).json({ ok: false, error: 'Vinculación no encontrada' });
 
     const resultado = await regenerarDocumentosRetiro(
-      idVinculacion, vinRows[0]['Identificación'], toDateStr(vinRows[0]['Fecha de Ingreso'])
+      idVinculacion, vinRows[0]['Identificación'], toDateStr(vinRows[0]['Fecha de Ingreso']), { usuario, req }
     );
     res.json({ ok: true, ...resultado });
   } catch (err) {

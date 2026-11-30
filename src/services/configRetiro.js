@@ -101,6 +101,10 @@ const P = {
   HABILITAR_NOTIFICACIONES:  'Habilitar notificaciones de correo en Retiros',
   MOTIVOS_SIN_DIAS:          'Motivos de retiro sin días laborados',
   MOTIVOS_OCULTOS_FORM:      'Motivos ocultos en formulario de retiro',
+  // Envío de la documentación de retiro al trabajador sin pedirle firma (constancia SCCE, doc 100)
+  MOTIVOS_SIN_FIRMA:         'Motivos con envío de documentos sin firma del trabajador',
+  DOCS_TRABAJADOR_COPIA:     'Documentación de retiro al trabajador - Copia:',
+  AVISO_SIN_CORREO_PARA:     'Aviso de retiro sin correo del trabajador - Para:',
 };
 
 const DEFAULTS_RETIROS = {
@@ -123,6 +127,11 @@ const DEFAULTS_RETIROS = {
   [P.HABILITAR_NOTIFICACIONES]:  '1',
   [P.MOTIVOS_SIN_DIAS]:          'No tomó cargo',
   [P.MOTIVOS_OCULTOS_FORM]:      'No tomó cargo',
+  // Sin fila: ningún motivo usa el envío sin firma (comportamiento anterior: enlaces de firma)
+  [P.MOTIVOS_SIN_FIRMA]:         '',
+  // Sin fila: las mismas copias que tenía escritas el código
+  [P.DOCS_TRABAJADOR_COPIA]:     'retiros@logyser.com, admin@logyser.com, gestor.nomina@logyser.com, nomina@logyser.com',
+  [P.AVISO_SIN_CORREO_PARA]:     'nomina@logyser.com',
 };
 
 // Motivo que registra el botón "No tomó cargo" de Nómina › Activos (fila de Config_condicion_retiros)
@@ -328,6 +337,26 @@ function unicos(correos) {
   });
 }
 
+// ── Envío de la documentación de retiro sin firma del trabajador ─────────────
+// true si el motivo está en "Motivos con envío de documentos sin firma del trabajador".
+async function motivoEnvioSinFirma(motivo) {
+  const params = await obtenerParametrosRetiros();
+  return estaEnParametro(params, P.MOTIVOS_SIN_FIRMA, motivo);
+}
+
+// Copias del correo de documentación al trabajador: correos y roles (Auxiliar, Coordinador,
+// AuxiliarR, CoordinadorR se resuelven por la Operación del trabajador).
+async function copiaDocumentacionTrabajador(operacion) {
+  const params = await obtenerParametrosRetiros();
+  return unicos(await resolverCorreosParametro(listaParametro(params, P.DOCS_TRABAJADOR_COPIA), operacion));
+}
+
+// A quién se avisa cuando el trabajador no tiene un correo válido (se sigue con firma)
+async function destinatariosAvisoSinCorreo(operacion) {
+  const params = await obtenerParametrosRetiros();
+  return unicos(await resolverCorreosParametro(listaParametro(params, P.AVISO_SIN_CORREO_PARA), operacion));
+}
+
 // Para / Copia de la notificación de retiro según Config_Parametros.
 async function obtenerDestinatariosNotificacionRetiro({ operacion, cargo }) {
   const params = await obtenerParametrosRetiros();
@@ -377,6 +406,7 @@ function docTerminacionRequerido(motivoRetiro, condicion, tipoRenuncia) {
 // Nombres legibles de los documentos que puede exigir la legalización, para
 // mostrar al usuario exactamente qué falta cuando el proceso está "en proceso".
 const NOMBRES_DOC_LEGALIZACION = {
+  '100': 'Constancia de comunicación por correo electrónico',
   '55': 'Carta de Renuncia',
   '75': 'Terminación por finalización de la obra o labor',
   '76': 'Terminación de Contrato',
@@ -384,6 +414,25 @@ const NOMBRES_DOC_LEGALIZACION = {
   '57': 'Certificado Laboral de Retiro',
   '58': 'Autorización Examen Médico de Egreso',
 };
+
+// Constancia de comunicación por correo electrónico (Config_Doc_Trabajador 100, prefijo SCCE)
+const ID_DOC_CONSTANCIA_CORREO = '100';
+
+// true si la documentación de retiro de esa vinculación se envió sin firma del trabajador
+// (Maestro_Vinculación.comunicacion_retiro_en). Si la columna aún no existe, false.
+async function documentacionComunicada(identificacion, fechaIngreso) {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT 1 FROM \`Maestro_Vinculación\`
+        WHERE \`Identificación\` = ? AND DATE(\`Fecha de Ingreso\`) = DATE(?) AND comunicacion_retiro_en IS NOT NULL
+        LIMIT 1`,
+      [identificacion, fechaIngreso]
+    );
+    return rows.length > 0;
+  } catch (_) {
+    return false;
+  }
+}
 
 // Devuelve { legalizado, pendientes[] } usando documentos del episodio laboral
 // actual, identificado por Identificación + Fecha_Ingreso. Evita que una
@@ -413,6 +462,18 @@ async function obtenerPendientesLegalizacion({ identificacion, motivoRetiro, fec
 
   const requerido = docTerminacionRequerido(motivoRetiro, condicion, tipoRenuncia);
   const requeridos = [requerido, '57', '58'].filter(Boolean);
+  // Documentos enviados sin firma del trabajador: la constancia de comunicación por correo (100)
+  // es la que les da soporte, así que también se exige.
+  if (await documentacionComunicada(identificacion, fechaIngreso)) {
+    requeridos.push(ID_DOC_CONSTANCIA_CORREO);
+    const [cRows] = await pool.execute(
+      `SELECT 1 FROM Maestro_docTrabajador
+        WHERE Identificación = ? AND TipoDocumento = ? AND DATE(Fecha_Ingreso) = DATE(?)
+          AND (Validación IS NULL OR Validación <> 'ERROR') LIMIT 1`,
+      [String(identificacion), ID_DOC_CONSTANCIA_CORREO, fechaIngreso]
+    );
+    if (cRows.length) docsSet.add(ID_DOC_CONSTANCIA_CORREO);
+  }
   const pendientes = requeridos.filter(id => !docsSet.has(id)).map(id => NOMBRES_DOC_LEGALIZACION[id] || id);
   return { legalizado: pendientes.length === 0, pendientes };
 }
@@ -594,6 +655,11 @@ module.exports = {
   resolverDestinatariosOperacion,
   obtenerMotivosSinDias,
   obtenerMotivosOcultosFormulario,
+  motivoEnvioSinFirma,
+  copiaDocumentacionTrabajador,
+  destinatariosAvisoSinCorreo,
+  documentacionComunicada,
+  ID_DOC_CONSTANCIA_CORREO,
   normalizarTexto,
   MOTIVO_NO_TOMO_CARGO,
   PARAMETROS_RETIROS: P,

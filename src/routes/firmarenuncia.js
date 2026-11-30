@@ -13,6 +13,7 @@ const {
 } = require('../services/storage');
 const { validarTokenAR } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
+const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
 // notificarRenunciaFirmada se enviara en conjunto con todos los documentos
 // const { notificarRenunciaFirmada } = require('../services/email');
 
@@ -263,14 +264,17 @@ router.post('/:idVinculacion', async (req, res) => {
 // reconstruye el PDF con la Fecha de Retiro corregida, reutilizando la firma
 // ya capturada y el timestamp original de firma, sobrescribiendo el mismo
 // archivo y actualizando el registro existente (no crea uno nuevo).
-async function regenerarAceptacionRenuncia(idVinculacion, docExistente) {
+// opciones.comunicadoEl: documento enviado sin firma del trabajador (va el sello con esa fecha).
+async function regenerarAceptacionRenuncia(idVinculacion, docExistente, opciones = {}) {
   const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
 
   const firmante = await resolverFirmaResponsable(vin.Usuario);
-  const urlFirmaTrab = await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
-  const firmaTrabajadorHtml = buildFirmaHtml(urlFirmaTrab, docExistente.FechaRegistro);
+  const urlFirmaTrab = opciones.comunicadoEl ? null : await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
+  const firmaTrabajadorHtml = opciones.comunicadoEl
+    ? selloComunicadoHtml(opciones.comunicadoEl)
+    : buildFirmaHtml(urlFirmaTrab, docExistente.FechaRegistro);
 
   const plantilla   = await obtenerPlantilla('aceptacion_renuncia');
   const datos       = buildDatosPlantilla(vin, firmante, firmaTrabajadorHtml);
@@ -282,5 +286,19 @@ async function regenerarAceptacionRenuncia(idVinculacion, docExistente) {
   return urlPdf;
 }
 
+// Genera la aceptación de renuncia sin firma del trabajador (envío por correo con constancia).
+async function generarAceptacionRenunciaComunicada(idVinculacion, fechaComunicado, usuario) {
+  const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
+  if (!vinRows.length) throw new Error('Vinculación no encontrada');
+  const vin = vinRows[0];
+  const firmante  = await resolverFirmaResponsable(vin.Usuario);
+  const plantilla = await obtenerPlantilla('aceptacion_renuncia');
+  const datos     = buildDatosPlantilla(vin, firmante, selloComunicadoHtml(fechaComunicado));
+  const buffer    = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const url       = await subirPDFAceptacionRenuncia(vin['Identificación'], idVinculacion, buffer);
+  return guardarDocumentoComunicado({ vin, prefijo: 'AR', tipoDocumento: '54', nombre: 'Aceptacion de renuncia', colToken: 'token_firma_ar', url, buffer, usuario });
+}
+
 module.exports = router;
 module.exports.regenerarAceptacionRenuncia = regenerarAceptacionRenuncia;
+module.exports.generarAceptacionRenunciaComunicada = generarAceptacionRenunciaComunicada;

@@ -17,7 +17,31 @@ const { resolverRutaFirmaResponsable } = require('../services/firmaPathResolver'
 const { generarTokenPZ, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenAutCesantias, generarTokenEVR, reconstruirToken } = require('../services/token');
 const { determinarNivelYAreasConfig, notificarAreasPendientesPazYSalvo, normalizarAreasRequeridas } = require('../services/pazYSalvoService');
 const { obtenerPermisosActivos } = require('../services/configActivos');
-const { obtenerCondicionesRetiro, obtenerCondicionRetiro, obtenerPrefijoDoc, obtenerPermisosRetiro, nominaDebeMarcarRetirado, obtenerResponsablesConfirmarRetiro, obtenerMotivosOcultosFormulario, normalizarTexto } = require('../services/configRetiro');
+const { obtenerCondicionesRetiro, obtenerCondicionRetiro, obtenerPrefijoDoc, obtenerPermisosRetiro, nominaDebeMarcarRetirado, obtenerResponsablesConfirmarRetiro, obtenerMotivosOcultosFormulario, normalizarTexto, motivoEnvioSinFirma } = require('../services/configRetiro');
+const { correoValido, procesarEnvioSinFirma, enviarPazYSalvoComunicado, avisarRetiroSinCorreo } = require('../services/comunicacionRetiro');
+const { fechaCorta } = require('../services/selloComunicado');
+
+// Documentación enviada sin firma del trabajador (Maestro_Vinculación.comunicacion_retiro_en)
+async function vinculacionComunicada(idVinculacion) {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT comunicacion_retiro_en FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1', [idVinculacion]
+    );
+    return rows.length && rows[0].comunicacion_retiro_en ? rows[0].comunicacion_retiro_en : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Valida y limpia los artículos del paz y salvo (un chulo "Devuelto"; lo no devuelto va en Observaciones)
+function articulosValidos(articulos, observaciones) {
+  const arr = (Array.isArray(articulos) ? articulos : [])
+    .filter(a => a && String(a.nombre || '').trim())
+    .map(a => ({ nombre: String(a.nombre).trim().slice(0, 120), cantidad: parseInt(a.cantidad, 10) || 1, devuelve: a.devuelve === true || a.devuelve === 'true' }));
+  const tieneDevolucion = arr.some(a => a.devuelve);
+  const obs = String(observaciones || '').trim().slice(0, 512);
+  return { articulos: arr, observaciones: obs, valido: tieneDevolucion || !!obs };
+}
 
 const router   = express.Router();
 const FORM_HTML = path.join(__dirname, '../views/formretiro/form.html');
@@ -196,9 +220,10 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
       return res.status(403).json({ ok: false, error: 'El Paz y Salvo ya está completado y no puede modificarse' });
     }
 
-    // Si ya hay token (artículos previamente guardados) → solo los roles de
-    // "Puede modificar artículos de Paz y Salvo guardados" (Config_Parametros)
-    if (pzActual.token_trabajador && usuarioParam) {
+    // Si ya hay token o ya se envió al trabajador (artículos previamente guardados) → solo los roles
+    // de "Puede modificar artículos de Paz y Salvo guardados" (Config_Parametros)
+    const comunicadoEn = await vinculacionComunicada(pzActual.id_vinculacion);
+    if ((pzActual.token_trabajador || pzActual.comunicado_trabajador_en) && usuarioParam) {
       const [uRows] = await pool.execute(
         'SELECT Rol, Regional FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuarioParam]
       );
@@ -212,6 +237,27 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
       'UPDATE Maestro_pazysalvo SET articulos = ?, observaciones = ? WHERE id = ?',
       [JSON.stringify(articulosArr), (observaciones || '').slice(0, 512), idPz]
     );
+
+    // Documentación enviada sin firma del trabajador: el paz y salvo no se firma; se le envía al
+    // correo (versión inicial, con constancia) y queda esperando a las áreas.
+    if (comunicadoEn) {
+      await pool.execute(
+        `UPDATE Maestro_pazysalvo
+            SET estado = IF(estado = 'esperando_trabajador', 'esperando_areas', estado),
+                comunicado_trabajador_en = COALESCE(comunicado_trabajador_en, NOW())
+          WHERE id = ?`,
+        [idPz]
+      );
+      const baseUrlC = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
+      const areasReqC = normalizarAreasRequeridas(pzActual.areas_requeridas);
+      if (pzActual.nivel_compromiso !== 'alto' || areasReqC.some(a => !pzActual[`token_${a}`])) {
+        setImmediate(() => {
+          notificarAreasPendientesPazYSalvo(idPz, { baseUrl: baseUrlC }).catch(e => console.error('[actualizar-articulos-pz notificarAreas]', e.message));
+        });
+      }
+      const envio = await enviarPazYSalvoComunicado({ idVinculacion: pzActual.id_vinculacion, usuario: usuarioParam, req });
+      return res.json({ ok: true, comunicado: true, envio });
+    }
 
     // Siempre generar/regenerar JWT válido (el campo token_trabajador en DB es solo el JTI, no el JWT)
     const tokenPZ = await generarTokenPZ(idPz, 'token_trabajador', 'token_trabajador_expira');
@@ -265,6 +311,8 @@ router.get('/api/pz-status/:idPz', async (req, res) => {
     res.json({
       ok: true,
       estado: pz.estado,
+      // Enviado sin firma del trabajador: fecha del sello "Comunicado por correo electrónico"
+      comunicadoTrabajador: pz.comunicado_trabajador_en ? fechaCorta(pz.comunicado_trabajador_en) : null,
       nivel: pz.nivel_compromiso,
       areasRequeridas,
       firmas,
@@ -285,6 +333,13 @@ router.post('/api/enviar-trabajador', async (req, res) => {
             urlPZ, urlAR, urlCert, urlEMOE, urlCRS, urlAutCesantias, urlEVR, urlTCR, urlED,
             motivoRetiro, tipoRenuncia, usuario, idVinculacion } = req.body;
     if (!emailTrabajador) return res.status(400).json({ ok: false, error: 'Email requerido' });
+
+    // Documentación enviada sin firma: se reenvían los mismos PDF adjuntos y queda otra constancia
+    if (idVinculacion && await vinculacionComunicada(idVinculacion)) {
+      const envio = await procesarEnvioSinFirma({ idVinculacion, usuario, tipo: 'REENVIO', regenerar: false, req });
+      if (!envio.ok) return res.status(envio.estado === 'SIN_CORREO' ? 400 : 500).json({ ok: false, error: envio.error });
+      return res.json({ ok: true, comunicado: true, constanciaUrl: envio.constanciaUrl });
+    }
 
     let emailUsuario = null;
     if (usuario) {
@@ -472,7 +527,7 @@ router.post('/api/confirmar-responsable', async (req, res) => {
     if (!usuRows.length) return res.status(403).json({ ok: false, error: 'Usuario no autorizado' });
     const usuData = usuRows[0];
 
-    const { idVinculacion, firmaBase64, tipoRenuncia, ciudadRegional } = req.body;
+    const { idVinculacion, firmaBase64, tipoRenuncia, ciudadRegional, gestionarPZ, articulosPz, observacionesPz } = req.body;
     if (!idVinculacion) return res.status(400).json({ ok: false, error: 'idVinculacion requerido' });
     if (!ciudadRegional || !ciudadRegional.trim()) return res.status(400).json({ ok: false, error: 'Ingrese la ciudad para los documentos de retiro' });
 
@@ -493,6 +548,20 @@ router.post('/api/confirmar-responsable', async (req, res) => {
       if (!tipoRenuncia || !['Verbal', 'Escrita'].includes(tipoRenuncia)) {
         return res.status(400).json({ ok: false, error: 'Seleccione el tipo de renuncia (Verbal o Escrita)' });
       }
+    }
+
+    // Envío sin firma del trabajador ("Motivos con envío de documentos sin firma del trabajador"):
+    // necesita un correo válido; si no lo tiene se sigue con los enlaces de firma y se avisa a Nómina.
+    const [segIni] = await pool.execute(
+      'SELECT Email FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [identificacion]
+    );
+    const emailIni = segIni.length ? String(segIni[0].Email || '').trim() : '';
+    const motivoSinFirma = await motivoEnvioSinFirma(motivoRetiro);
+    const envioSinFirma = motivoSinFirma && correoValido(emailIni);
+    const pzAhora = gestionarPZ !== 'no';
+    const pzDatos = articulosValidos(articulosPz, observacionesPz);
+    if (envioSinFirma && condicion?.TienePZ && pzAhora && !pzDatos.valido) {
+      return res.status(400).json({ ok: false, error: 'Paz y Salvo: marque los artículos devueltos o explique en Observaciones lo que no se devolvió' });
     }
 
     // Firma del responsable - usar identificación correcta
@@ -538,13 +607,16 @@ router.post('/api/confirmar-responsable', async (req, res) => {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const idVin   = vin['Id Vinculación'];
 
-    // Token CT (siempre)
-    const tokenCT    = await generarTokenCT(idVin);
-    const urlFirmaCT = `${baseUrl}/firmar-certificado-retiro/${encodeURIComponent(idVin)}?token=${encodeURIComponent(tokenCT)}`;
+    // Token CT (siempre, salvo envío sin firma: los documentos se generan ya y van al correo)
+    let urlFirmaCT = null;
+    if (!envioSinFirma) {
+      const tokenCT = await generarTokenCT(idVin);
+      urlFirmaCT = `${baseUrl}/firmar-certificado-retiro/${encodeURIComponent(idVin)}?token=${encodeURIComponent(tokenCT)}`;
+    }
 
     // Token AR (motivos con TieneAR = 1, hoy solo Renuncia)
     let firmaRenunciaData = null;
-    if (condicion?.TieneAR) {
+    if (condicion?.TieneAR && !envioSinFirma) {
       const tokenAR    = await generarTokenAR(idVin);
       const urlFirmaAR = `${baseUrl}/firmar-renuncia/${encodeURIComponent(idVin)}?token=${encodeURIComponent(tokenAR)}`;
       const [segC] = await pool.execute(
@@ -565,7 +637,7 @@ router.post('/api/confirmar-responsable', async (req, res) => {
     // Token EMOE (siempre que exista plantilla)
     let emoeData = null;
     try {
-      const plantillaEMOE = await obtenerPlantilla('examen_egreso');
+      const plantillaEMOE = envioSinFirma ? null : await obtenerPlantilla('examen_egreso');
       if (plantillaEMOE) {
         const tokenEMOE = await generarTokenEMOE(idVin);
         emoeData = { urlFirma: `${baseUrl}/firmar-examen-egreso/${encodeURIComponent(idVin)}?token=${encodeURIComponent(tokenEMOE)}` };
@@ -578,7 +650,7 @@ router.post('/api/confirmar-responsable', async (req, res) => {
     const anioIngreso = vin['Fecha de Ingreso'] ? new Date(vin['Fecha de Ingreso']).getFullYear() : null;
     if (anioIngreso && anioIngreso < new Date().getFullYear()) {
       try {
-        const plantillaCRS = await obtenerPlantilla('cesantias_retiro');
+        const plantillaCRS = envioSinFirma ? null : await obtenerPlantilla('cesantias_retiro');
         if (plantillaCRS) {
           const tokenCRS = await generarTokenCRS(idVin);
           crsData = { urlFirma: `${baseUrl}/firmar-cesantias/${encodeURIComponent(idVin)}?token=${encodeURIComponent(tokenCRS)}` };
@@ -628,6 +700,26 @@ router.post('/api/confirmar-responsable', async (req, res) => {
       }
     }
 
+    // Envío sin firma con el paz y salvo gestionado desde el formulario: artículos ya relacionados,
+    // sin firma del trabajador (queda esperando a las áreas, que se avisan de una vez)
+    if (envioSinFirma && idPz && condicion?.TienePZ && pzAhora && pzDatos.valido) {
+      await pool.execute(
+        `UPDATE Maestro_pazysalvo
+            SET articulos = ?, observaciones = ?, comunicado_trabajador_en = NOW(),
+                estado = IF(estado = 'esperando_trabajador', 'esperando_areas', estado)
+          WHERE id = ?`,
+        [JSON.stringify(pzDatos.articulos), pzDatos.observaciones, idPz]
+      );
+      // Los cargos de varias áreas ya se avisaron al crear el paz y salvo
+      const [nivRows] = await pool.execute('SELECT nivel_compromiso FROM Maestro_pazysalvo WHERE id = ? LIMIT 1', [idPz]);
+      if (!nivRows.length || nivRows[0].nivel_compromiso !== 'alto') {
+        const idPzC = idPz;
+        setImmediate(() => {
+          notificarAreasPendientesPazYSalvo(idPzC, { baseUrl }).catch(e => console.error('[confirmar-responsable notificarAreas]', e.message));
+        });
+      }
+    }
+
     const [segFinal] = await pool.execute(
       'SELECT Email, Celular FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1',
       [identificacion]
@@ -657,8 +749,22 @@ router.post('/api/confirmar-responsable', async (req, res) => {
       }
     } catch (e) { console.error('[EVR create]', e.message); }
 
+    // Envío sin firma: se generan los documentos con el sello y se envían ya al correo del trabajador
+    let envio = null;
+    if (envioSinFirma) {
+      envio = await procesarEnvioSinFirma({ idVinculacion: idVin, usuario, tipo: 'INICIAL', req });
+    } else if (motivoSinFirma) {
+      setImmediate(() => {
+        avisarRetiroSinCorreo({ vin, usuario, emailRegistrado: emailIni })
+          .catch(e => console.error('[confirmar-responsable aviso sin correo]', e.message));
+      });
+    }
+
     res.json({
       ok:           true,
+      envioSinFirma,
+      envio: envio && { ok: envio.ok, estado: envio.estado, error: envio.error, constanciaUrl: envio.constanciaUrl, documentos: envio.documentos, erroresDocumentos: envio.erroresDocumentos },
+      sinCorreo:    motivoSinFirma && !envioSinFirma,
       urlFirmaCT,
       firmaRenuncia: firmaRenunciaData,
       emoe:         emoeData,
