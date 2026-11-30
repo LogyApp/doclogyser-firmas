@@ -201,6 +201,15 @@ router.post('/:idPz', async (req, res) => {
         operacion:      pzActual['Operación'] || '',
         urlDoc:         urlPdf,
       }).catch(e => console.error('[pazysalvo email completado]', e.message));
+
+      // Documentación de retiro enviada por correo: se le envía al trabajador la versión final
+      if (pzActual.estado !== 'completado') {
+        const { enviarPazYSalvoFinalSiComunicado } = require('../services/comunicacionRetiro');
+        setImmediate(() => {
+          enviarPazYSalvoFinalSiComunicado({ idVinculacion: pzActual.id_vinculacion, usuario: pzActual.Usuario, req })
+            .catch(e => console.error('[pazysalvo PZ final al trabajador]', e.message));
+        });
+      }
     } else {
       await pool.execute(`UPDATE Maestro_pazysalvo SET estado = 'esperando_areas' WHERE id = ?`, [idPz]);
       // Asegurar que las áreas pendientes reciban su enlace de firma si aún no fueron notificadas

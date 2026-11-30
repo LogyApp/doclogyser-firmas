@@ -33,7 +33,7 @@ const {
 } = require('../services/storage');
 const { validarTokenCRS } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
-const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
+const { selloComunicadoHtml, aplicarSelloComunicado, guardarDocumentoComunicado } = require('../services/selloComunicado');
 
 const router = express.Router();
 const FIRMA_HTML = path.join(__dirname, '../views/firmarcesantias/firma.html');
@@ -152,7 +152,7 @@ router.get('/:idVinculacion', async (req, res) => {
 
     // En la vista previa la firma del trabajador aparece como espacio vacío
     const datos   = buildDatos(vin, ciudadDoc, fondoCesantias, responsable, '');
-    const htmlDoc = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlDoc = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
 
     let firmaPrevia = null;
     try { firmaPrevia = await obtenerFirmaBase64Reciente(vin['Identificación']); } catch {}
@@ -213,7 +213,7 @@ router.post('/:idVinculacion', async (req, res) => {
     const plantilla    = await obtenerPlantilla('cesantias_retiro');
 
     const datos     = buildDatos(vin, ciudadDoc, fondoCesantias, responsable, firmaTrabajadorHtml);
-    const htmlFinal = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlFinal = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
     const pdfBuffer = await generarPDF(htmlFinal);
     const urlPdf    = await subirPDFCesantias(vin['Identificación'], idVinculacion, pdfBuffer);
 
@@ -265,7 +265,7 @@ async function regenerarCesantiasRetiro(idVinculacion, docExistente, opciones = 
   const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
   const plantilla   = await obtenerPlantilla('cesantias_retiro');
   const datos       = buildDatos(vin, ciudadDoc, fondoCesantias, responsable, firmaTrabajadorHtml);
-  const pdfBuffer   = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const pdfBuffer   = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const urlPdf      = await subirPDFCesantias(vin['Identificación'], idVinculacion, pdfBuffer);
   await pool.execute('UPDATE Maestro_docTrabajador SET Doc = ? WHERE id = ?', [urlPdf, docExistente.id]);
   return urlPdf;
@@ -281,7 +281,7 @@ async function generarCesantiasComunicado(idVinculacion, fechaComunicado, usuari
   const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
   const plantilla      = await obtenerPlantilla('cesantias_retiro');
   const datos          = buildDatos(vin, ciudadDoc, fondoCesantias, responsable, selloComunicadoHtml(fechaComunicado));
-  const buffer         = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const buffer         = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const url            = await subirPDFCesantias(vin['Identificación'], idVinculacion, buffer);
   return guardarDocumentoComunicado({ vin, prefijo: 'CRS', tipoDocumento: '60', nombre: 'Carta informativa de cesantias', colToken: 'token_firma_crs', url, buffer, usuario });
 }

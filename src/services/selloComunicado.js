@@ -29,9 +29,33 @@ function textoComunicado(fecha) {
   return `Comunicado por correo electrónico el ${fechaCorta(fecha)}`;
 }
 
-// Recuadro que reemplaza la firma del trabajador en las plantillas de retiro
+// Sello que reemplaza la firma del trabajador en las plantillas de retiro (certificado laboral,
+// aceptación de renuncia, examen de egreso y cesantías). Lleva la marca data-sello-comunicado para que
+// aplicarSelloComunicado quite del recuadro el rótulo ("Confirma recibido"), la línea y el nombre.
 function selloComunicadoHtml(fecha) {
-  return `<div style="border:1.5px solid #1B2A5E;border-radius:4px;padding:8px 10px;color:#1B2A5E;font-size:8px;font-weight:700;display:inline-block;width:220px;text-align:center;line-height:1.4;margin-bottom:4px;background:#f4f6fb">${textoComunicado(fecha)}</div>`;
+  return `<div data-sello-comunicado="1" style="display:inline-block;transform:rotate(-5deg);opacity:0.78;border:2.5px double #1B2A5E;border-radius:6px;padding:7px 14px;color:#1B2A5E;text-align:center;font-family:Arial,sans-serif;line-height:1.25;margin:6px auto;background:transparent">
+    <div style="font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase">Comunicado por</div>
+    <div style="font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase">correo electrónico</div>
+    <div style="font-size:8px;font-weight:700;margin-top:3px;border-top:1px solid #1B2A5E;padding-top:3px">${fechaCorta(fecha)}</div>
+    <div style="font-size:6.5px;font-weight:600;margin-top:2px;letter-spacing:0.3px">Soporte: constancia de comunicación (SCCE)</div>
+  </div>`;
+}
+
+// En el recuadro donde va el sello se quitan el rótulo, la línea de firma, el nombre y la cédula del
+// trabajador: el documento no lo firma él, solo queda el sello. Sin sello devuelve el HTML igual.
+function aplicarSelloComunicado(html) {
+  const s = String(html || '');
+  const i = s.indexOf('data-sello-comunicado');
+  if (i < 0) return s;
+  const ini = s.lastIndexOf('<td', i);
+  const fin = s.indexOf('</td>', i);
+  if (ini < 0 || fin < 0) return s;
+  const celda = s.slice(ini, fin)
+    .replace(/<div class="sig-role">[\s\S]*?<\/div>/, '')
+    .replace(/<div class="sig-line"><\/div>/, '')
+    .replace(/<div class="sig-name">[\s\S]*?<\/div>/, '')
+    .replace(/<div class="sig-details">[\s\S]*?<\/div>/, '');
+  return s.slice(0, ini) + celda + s.slice(fin);
 }
 
 function fechaHoraBogota() {
@@ -90,5 +114,6 @@ module.exports = {
   fechaCorta,
   textoComunicado,
   selloComunicadoHtml,
+  aplicarSelloComunicado,
   guardarDocumentoComunicado,
 };

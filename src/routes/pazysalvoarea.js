@@ -345,11 +345,11 @@ router.post('/:area/:idPz', async (req, res) => {
         }).catch(e => console.error('[PZ docTrabajador]', e.message));
       }
 
-      // Documentación enviada sin firma del trabajador: se le envía la versión final con su constancia
-      if (pzActual.comunicado_trabajador_en && pzActual.estado !== 'completado') {
-        const { enviarPazYSalvoComunicado } = require('../services/comunicacionRetiro');
+      // Documentación de retiro enviada por correo: se le envía al trabajador la versión final con su constancia
+      if (pzActual.estado !== 'completado') {
+        const { enviarPazYSalvoFinalSiComunicado } = require('../services/comunicacionRetiro');
         setImmediate(() => {
-          enviarPazYSalvoComunicado({ idVinculacion: pzActual.id_vinculacion, usuario: pzActual.Usuario, req })
+          enviarPazYSalvoFinalSiComunicado({ idVinculacion: pzActual.id_vinculacion, usuario: pzActual.Usuario, req })
             .catch(e => console.error('[pazysalvoarea PZ final al trabajador]', e.message));
         });
       }

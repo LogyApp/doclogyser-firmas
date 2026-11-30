@@ -33,7 +33,7 @@ const {
 } = require('../services/storage');
 const { validarTokenEMOE } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
-const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
+const { selloComunicadoHtml, aplicarSelloComunicado, guardarDocumentoComunicado } = require('../services/selloComunicado');
 
 const router = express.Router();
 const FIRMA_HTML = path.join(__dirname, '../views/firmarexamenegreso/firma.html');
@@ -142,7 +142,7 @@ router.get('/:idVinculacion', async (req, res) => {
 
     // En la vista previa la firma del trabajador aparece como espacio vacío
     const datos   = buildDatos(vin, ciudadDoc, responsable, '');
-    const htmlDoc = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlDoc = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
 
     let firmaPrevia = null;
     try { firmaPrevia = await obtenerFirmaBase64Reciente(vin['Identificación']); } catch {}
@@ -202,7 +202,7 @@ router.post('/:idVinculacion', async (req, res) => {
     const plantilla   = await obtenerPlantilla('examen_egreso');
 
     const datos     = buildDatos(vin, ciudadDoc, responsable, firmaTrabajadorHtml);
-    const htmlFinal = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlFinal = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
     const pdfBuffer = await generarPDF(htmlFinal);
     const urlPdf    = await subirPDFExamenEgreso(vin['Identificación'], idVinculacion, pdfBuffer);
 
@@ -253,7 +253,7 @@ async function regenerarExamenEgreso(idVinculacion, docExistente, opciones = {})
   const ciudadDoc   = await resolverCiudad(vin.Regional);
   const plantilla   = await obtenerPlantilla('examen_egreso');
   const datos       = buildDatos(vin, ciudadDoc, responsable, firmaTrabajadorHtml);
-  const pdfBuffer   = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const pdfBuffer   = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const urlPdf      = await subirPDFExamenEgreso(vin['Identificación'], idVinculacion, pdfBuffer);
   await pool.execute('UPDATE Maestro_docTrabajador SET Doc = ? WHERE id = ?', [urlPdf, docExistente.id]);
   return urlPdf;
@@ -268,7 +268,7 @@ async function generarExamenEgresoComunicado(idVinculacion, fechaComunicado, usu
   const ciudadDoc   = await resolverCiudad(vin.Regional);
   const plantilla   = await obtenerPlantilla('examen_egreso');
   const datos       = buildDatos(vin, ciudadDoc, responsable, selloComunicadoHtml(fechaComunicado));
-  const buffer      = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const buffer      = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const url         = await subirPDFExamenEgreso(vin['Identificación'], idVinculacion, buffer);
   return guardarDocumentoComunicado({ vin, prefijo: 'EMOE', tipoDocumento: '58', nombre: 'Autorizacion examen medico de egreso', colToken: 'token_firma_emoe', url, buffer, usuario });
 }

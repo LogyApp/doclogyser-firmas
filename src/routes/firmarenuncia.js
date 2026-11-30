@@ -13,7 +13,7 @@ const {
 } = require('../services/storage');
 const { validarTokenAR } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
-const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
+const { selloComunicadoHtml, aplicarSelloComunicado, guardarDocumentoComunicado } = require('../services/selloComunicado');
 // notificarRenunciaFirmada se enviara en conjunto con todos los documentos
 // const { notificarRenunciaFirmada } = require('../services/email');
 
@@ -158,7 +158,7 @@ router.get('/:idVinculacion', async (req, res) => {
 
     const plantilla = await obtenerPlantilla('aceptacion_renuncia');
     const datos = buildDatosPlantilla(vin, firmante, '');
-    const htmlDoc = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlDoc = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
 
     let firmaPrevia = null;
     try {
@@ -216,7 +216,7 @@ router.post('/:idVinculacion', async (req, res) => {
     const plantilla = await obtenerPlantilla('aceptacion_renuncia');
     const firmaTrabajadorHtml = buildFirmaHtml(urlFirmaTrab);
     const datos = buildDatosPlantilla(vin, firmante, firmaTrabajadorHtml);
-    const htmlFinal = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlFinal = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
     const pdfBuffer = await generarPDF(htmlFinal);
 
     const urlPdf = await subirPDFAceptacionRenuncia(vin['Identificación'], idVinculacion, pdfBuffer);
@@ -278,7 +278,7 @@ async function regenerarAceptacionRenuncia(idVinculacion, docExistente, opciones
 
   const plantilla   = await obtenerPlantilla('aceptacion_renuncia');
   const datos       = buildDatosPlantilla(vin, firmante, firmaTrabajadorHtml);
-  const htmlFinal   = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+  const htmlFinal   = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
   const pdfBuffer   = await generarPDF(htmlFinal);
   const urlPdf      = await subirPDFAceptacionRenuncia(vin['Identificación'], idVinculacion, pdfBuffer);
 
@@ -294,7 +294,7 @@ async function generarAceptacionRenunciaComunicada(idVinculacion, fechaComunicad
   const firmante  = await resolverFirmaResponsable(vin.Usuario);
   const plantilla = await obtenerPlantilla('aceptacion_renuncia');
   const datos     = buildDatosPlantilla(vin, firmante, selloComunicadoHtml(fechaComunicado));
-  const buffer    = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const buffer    = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const url       = await subirPDFAceptacionRenuncia(vin['Identificación'], idVinculacion, buffer);
   return guardarDocumentoComunicado({ vin, prefijo: 'AR', tipoDocumento: '54', nombre: 'Aceptacion de renuncia', colToken: 'token_firma_ar', url, buffer, usuario });
 }

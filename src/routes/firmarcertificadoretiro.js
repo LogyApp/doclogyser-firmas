@@ -13,7 +13,7 @@ const {
 } = require('../services/storage');
 const { validarTokenCT } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
-const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
+const { selloComunicadoHtml, aplicarSelloComunicado, guardarDocumentoComunicado } = require('../services/selloComunicado');
 
 function fechaHoraBogota() {
   const b = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota' }));
@@ -146,7 +146,7 @@ router.get('/:idVinculacion', async (req, res) => {
 
     // En la vista previa la firma del trabajador aparece como espacio vacío
     const datos   = buildDatos(vin, seg, responsable, '');
-    const htmlDoc = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlDoc = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
 
     let firmaPrevia = null;
     try { firmaPrevia = await obtenerFirmaBase64Reciente(vin['Identificación']); } catch {}
@@ -211,7 +211,7 @@ router.post('/:idVinculacion', async (req, res) => {
     const plantilla   = await obtenerPlantilla('certificado_retiro');
 
     const datos    = buildDatos(vin, seg, responsable, firmaTrabajadorHtml);
-    const htmlFinal = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+    const htmlFinal = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
     const pdfBuffer = await generarPDF(htmlFinal);
     const urlPdf    = await subirPDFCertificadoRetiro(vin['Identificación'], idVinculacion, pdfBuffer);
 
@@ -272,7 +272,7 @@ async function regenerarCertificadoRetiro(idVinculacion, docExistente, opciones 
 
   const plantilla   = await obtenerPlantilla('certificado_retiro');
   const datos       = buildDatos(vin, seg, responsable, firmaTrabajadorHtml);
-  const htmlFinal   = reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos));
+  const htmlFinal   = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
   const pdfBuffer   = await generarPDF(htmlFinal);
   const urlPdf      = await subirPDFCertificadoRetiro(vin['Identificación'], idVinculacion, pdfBuffer);
 
@@ -292,7 +292,7 @@ async function generarCertificadoComunicado(idVinculacion, fechaComunicado, usua
   const responsable = await resolverFirmaResponsable(vin.Usuario);
   const plantilla   = await obtenerPlantilla('certificado_retiro');
   const datos       = buildDatos(vin, segRows[0] || null, responsable, selloComunicadoHtml(fechaComunicado));
-  const buffer      = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const buffer      = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
   const url         = await subirPDFCertificadoRetiro(vin['Identificación'], idVinculacion, buffer);
   return guardarDocumentoComunicado({ vin, prefijo: 'CT', tipoDocumento: '57', nombre: 'Certificado laboral', colToken: 'token_firma_ct', url, buffer, usuario });
 }

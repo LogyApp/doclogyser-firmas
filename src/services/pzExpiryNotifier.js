@@ -87,6 +87,11 @@ async function procesarPZVencido(pz, areasRequeridas) {
   }
 
   console.log(`[pzExpiryNotifier] PZ auto-generado id=${pz.id} (${pz.nivel_compromiso})`);
+
+  // Documentación de retiro enviada por correo: se le envía al trabajador la versión final
+  const { enviarPazYSalvoFinalSiComunicado } = require('./comunicacionRetiro');
+  enviarPazYSalvoFinalSiComunicado({ idVinculacion: pz.id_vinculacion, usuario: pz.Usuario || pz.usuario_registro })
+    .catch(e => console.error('[pzExpiryNotifier PZ final al trabajador]', e.message));
   return urlPdf;
 }
 

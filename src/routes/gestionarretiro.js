@@ -531,11 +531,11 @@ router.post('/api/generar-pz-anticipado', async (req, res) => {
       );
     }
 
-    // Documentación enviada sin firma del trabajador: se le envía la versión final con su constancia
-    if (pz.comunicado_trabajador_en) {
-      const { enviarPazYSalvoComunicado } = require('../services/comunicacionRetiro');
+    // Documentación de retiro enviada por correo: se le envía al trabajador la versión final con su constancia
+    {
+      const { enviarPazYSalvoFinalSiComunicado } = require('../services/comunicacionRetiro');
       setImmediate(() => {
-        enviarPazYSalvoComunicado({ idVinculacion: pz.id_vinculacion, usuario, req })
+        enviarPazYSalvoFinalSiComunicado({ idVinculacion: pz.id_vinculacion, usuario, req })
           .catch(e => console.error('[generar-pz-anticipado PZ final al trabajador]', e.message));
       });
     }
