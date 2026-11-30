@@ -10,6 +10,8 @@ const { normalizarTexto } = require('./configRetiro');
 //  - Fecha futura: queda programado (Fecha y Motivo guardados, Estado sigue Activo) y la tarea
 //    aplicarRetirosProgramados lo pasa a Retirado el día del retiro.
 // El motivo sale de Config_condicion_retiros (GestionaJuridica = 1, PrefijoJuridica = prefijo).
+// Si el documento se elimina en LogySign, revertirRetiroJuridica deja la vinculación como estaba
+// (Dynamic_Logysign.retiro_anterior) y se vuelve a acomodar la asistencia (relleno RET).
 
 function hoyBogota() {
   return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
@@ -53,7 +55,8 @@ async function vinculacionReciente(identificacion) {
   const [rows] = await pool.execute(
     `SELECT \`Id Vinculación\` AS idVin, \`Identificación\` AS identificacion, Trabajador, Cargo,
             \`Operación\` AS operacion, Estado, \`Fecha de Ingreso\` AS fechaIngreso,
-            \`Fecha de Retiro\` AS fechaRetiro, \`Motivo del Retiro\` AS motivo, \`Origen Retiro\` AS origen
+            \`Fecha de Retiro\` AS fechaRetiro, \`Motivo del Retiro\` AS motivo, \`Origen Retiro\` AS origen,
+            \`Id Logysign Retiro\` AS idLogysign
        FROM \`Maestro_Vinculación\`
       WHERE \`Identificación\` = ?
       ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1`,
@@ -96,7 +99,10 @@ async function confirmarRetiroJuridica({ idLogysign, identificacion, motivo, fec
   const vin = await vinculacionReciente(identificacion);
   if (!vin) throw new Error('El trabajador no tiene vinculación en Maestro_Vinculación');
 
-  const anterior = { fechaRetiro: aIso(vin.fechaRetiro), motivo: vin.motivo, origen: vin.origen };
+  const anterior = {
+    estado: vin.Estado, fechaRetiro: aIso(vin.fechaRetiro), motivo: vin.motivo,
+    origen: vin.origen, idLogysign: vin.idLogysign,
+  };
   const programado = fechaRetiro > hoyBogota();
   const ahora = fechaHoraBogota();
 
@@ -115,6 +121,12 @@ async function confirmarRetiroJuridica({ idLogysign, identificacion, motivo, fec
       WHERE id = ?`,
     [motivo.id, fechaRetiro, usuario, ahora, programado ? null : ahora, idLogysign]
   );
+  // Cómo estaba la vinculación antes: si se elimina el documento en LogySign, se vuelve a esto.
+  try {
+    await pool.execute('UPDATE Dynamic_Logysign SET retiro_anterior = ? WHERE id = ?', [JSON.stringify(anterior), idLogysign]);
+  } catch (err) {
+    console.warn('[retiroJuridica] No se guardó el estado anterior de la vinculación:', err.message);
+  }
   if (!programado) programarRellenoVinculacion(vin.idVin, [anterior.fechaRetiro].filter(Boolean));
   return { aplicado: !programado, programado, anterior, vin };
 }
@@ -136,10 +148,13 @@ async function aplicarRetirosProgramados() {
     );
     for (const v of rows) {
       const ahora = fechaHoraBogota();
-      await pool.execute(
+      const [upd] = await pool.execute(
         "UPDATE `Maestro_Vinculación` SET Estado = 'Retirado', `Fecha Actualización` = ? WHERE `Id Vinculación` = ? AND Estado <> 'Retirado'",
         [ahora, v.idVin]
       );
+      // La tarea corre en los dos servicios de producción (y puede haber varias instancias): solo
+      // notifica la que de verdad cambió el Estado, para que el correo no salga repetido.
+      if (!upd.affectedRows) continue;
       let confirmadoPor = null;
       if (v.idLogysign) {
         await pool.execute('UPDATE Dynamic_Logysign SET retiro_aplicado_en = ? WHERE id = ?', [ahora, v.idLogysign]);
@@ -156,11 +171,54 @@ async function aplicarRetirosProgramados() {
   return aplicados;
 }
 
+// Deshace el retiro que marcó un documento de LogySign cuando ese documento se elimina.
+// Recibe la conexión de la transacción que borra el registro, para que las dos cosas queden juntas.
+// Solo revierte si la vinculación todavía apunta a ese documento (Id Logysign Retiro): si después
+// Jurídica envió otro documento o Nómina cambió el retiro, no se toca.
+// Devuelve null si no había nada que revertir, o { idVin, vin, anuladoFecha, anuladoMotivo, restaurado }.
+async function revertirRetiroJuridica(conn, idLogysign, usuario) {
+  const [lRows] = await conn.execute('SELECT * FROM Dynamic_Logysign WHERE id = ? LIMIT 1', [idLogysign]);
+  if (!lRows.length || !lRows[0].retiro_confirmado_en) return null;
+  const [vRows] = await conn.execute(
+    `SELECT \`Id Vinculación\` AS idVin, \`Identificación\` AS identificacion, Trabajador, Cargo,
+            \`Operación\` AS operacion, Estado, \`Fecha de Ingreso\` AS fechaIngreso,
+            \`Fecha de Retiro\` AS fechaRetiro, \`Motivo del Retiro\` AS motivo
+       FROM \`Maestro_Vinculación\`
+      WHERE \`Id Logysign Retiro\` = ? AND \`Origen Retiro\` = 'Juridica'
+      LIMIT 1 FOR UPDATE`,
+    [idLogysign]
+  );
+  if (!vRows.length) return null;
+  const vin = vRows[0];
+
+  // Estado anterior guardado al confirmar. Sin él (registros de antes de este cambio): Activo y sin retiro.
+  let ant = null;
+  try { ant = lRows[0].retiro_anterior ? JSON.parse(lRows[0].retiro_anterior) : null; } catch (_) { ant = null; }
+  const restaurado = {
+    estado: (ant && ant.estado) || 'Activo',
+    fechaRetiro: (ant && ant.fechaRetiro) || null,
+    motivo: ant && ant.motivo != null ? ant.motivo : null,
+    origen: (ant && ant.origen) || null,
+    idLogysign: (ant && ant.idLogysign) || null,
+  };
+
+  await conn.execute(
+    `UPDATE \`Maestro_Vinculación\`
+        SET Estado = ?, \`Fecha de Retiro\` = ?, \`Motivo del Retiro\` = ?, \`Origen Retiro\` = ?,
+            \`Id Logysign Retiro\` = ?, \`Fecha Actualización\` = ?, Usuario = ?
+      WHERE \`Id Vinculación\` = ?`,
+    [restaurado.estado, restaurado.fechaRetiro, restaurado.motivo, restaurado.origen,
+     restaurado.idLogysign, fechaHoraBogota(), usuario, vin.idVin]
+  );
+  return { idVin: vin.idVin, vin, anuladoFecha: aIso(vin.fechaRetiro), anuladoMotivo: vin.motivo, restaurado };
+}
+
 module.exports = {
   obtenerMotivosJuridica,
   prefijosConRetiro,
   validarRetiroJuridica,
   confirmarRetiroJuridica,
   aplicarRetirosProgramados,
+  revertirRetiroJuridica,
   hoyBogota,
 };

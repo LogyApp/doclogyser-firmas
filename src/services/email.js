@@ -508,6 +508,8 @@ async function notificarRetiro({
   rolRegistrador,
   // Retiro marcado por Jurídica desde LogySign (documentos TCR, TCRP, TCRPOL)
   origenJuridica = false, programado = false, aplicadoProgramado = false, anterior = null,
+  // Retiro deshecho porque se eliminó en LogySign el documento que lo marcó
+  revertido = false, restaurado = null,
 }) {
   const { obtenerDestinatariosNotificacionRetiro, obtenerFechaIngresoReciente } = require('./configRetiro');
   const { habilitado, para, copia } = await obtenerDestinatariosNotificacionRetiro({ operacion, cargo });
@@ -529,7 +531,9 @@ async function notificarRetiro({
   }
   const cc = ccLista.join(', ');
 
-  const asunto = programado
+  const asunto = revertido
+    ? `Retiro anulado — ${trabajador}`
+    : programado
     ? `Retiro programado por Jurídica — ${trabajador}`
     : origenJuridica ? `Retiro de personal (Jurídica) — ${trabajador}` : `Retiro de personal — ${trabajador}`;
 
@@ -558,9 +562,11 @@ ${encabezadoLogo('#c0392b')}
           </span>
         </div>
 
-        <h2 style="color:#1a1a2e;margin:0 0 6px">${programado ? 'Retiro programado por Jurídica' : origenJuridica ? 'Jurídica marcó el retiro' : 'Retiro registrado en el sistema'}</h2>
+        <h2 style="color:#1a1a2e;margin:0 0 6px">${revertido ? 'Retiro anulado' : programado ? 'Retiro programado por Jurídica' : origenJuridica ? 'Jurídica marcó el retiro' : 'Retiro registrado en el sistema'}</h2>
         <p style="color:#555;margin:0 0 20px;font-size:.92rem;line-height:1.5">
-          ${programado
+          ${revertido
+            ? 'Se eliminó en LogySign el documento de terminación con el que se había marcado este retiro, así que el retiro se deshizo y la vinculación volvió a como estaba antes. La asistencia se ajusta automáticamente. Estos eran los datos del retiro anulado:'
+            : programado
             ? `El área Jurídica confirmó el retiro de este colaborador con fecha <strong>${formatFecha(fechaRetiro)}</strong>. El Estado pasará a Retirado automáticamente ese día; mientras tanto sigue Activo.`
             : aplicadoProgramado
               ? 'Hoy se cumplió la fecha de retiro que confirmó el área Jurídica y el colaborador pasó a Retirado.'
@@ -568,6 +574,10 @@ ${encabezadoLogo('#c0392b')}
                 ? 'El área Jurídica marcó el retiro de este colaborador al cargar el documento de terminación. A continuación los datos del proceso:'
                 : 'Se ha registrado la novedad de retiro de un colaborador. A continuación los datos del proceso:'}
         </p>
+        ${revertido && restaurado && (restaurado.fechaRetiro || (restaurado.motivo && restaurado.motivo !== 'SI')) ? `
+        <div style="margin:0 0 18px;padding:11px 16px;background:#fff6e6;border-left:4px solid #d97706;border-radius:0 4px 4px 0;color:#7a4a00;font-size:.88rem">
+          Queda de nuevo el retiro que estaba registrado antes: ${restaurado.fechaRetiro ? formatFecha(restaurado.fechaRetiro) : 'sin fecha'} · ${restaurado.motivo || 'sin motivo'}.
+        </div>` : ''}
         ${anterior && (anterior.fechaRetiro || (anterior.motivo && anterior.motivo !== 'SI')) && (anterior.fechaRetiro !== String(fechaRetiro).slice(0, 10) || anterior.motivo !== motivoRetiro) ? `
         <div style="margin:0 0 18px;padding:11px 16px;background:#fff6e6;border-left:4px solid #d97706;border-radius:0 4px 4px 0;color:#7a4a00;font-size:.88rem">
           Jurídica reemplazó el retiro que estaba registrado: ${anterior.fechaRetiro ? formatFecha(anterior.fechaRetiro) : 'sin fecha'} · ${anterior.motivo || 'sin motivo'}.
@@ -614,7 +624,7 @@ ${encabezadoLogo('#c0392b')}
 
         <div style="padding:11px 16px;background:#fdf0f0;border-left:4px solid #c0392b;
                     border-radius:0 4px 4px 0;color:#7b241c;font-size:.88rem">
-          Estado: <strong>${programado ? `Activo — pasa a Retirado el ${formatFecha(fechaRetiro)}` : 'Retirado'}</strong>
+          Estado: <strong>${revertido ? `${(restaurado && restaurado.estado) || 'Activo'} (retiro anulado)` : programado ? `Activo — pasa a Retirado el ${formatFecha(fechaRetiro)}` : 'Retirado'}</strong>
         </div>
         ${avisoOportunidad}
         <p style="color:#555;margin:16px 0 0;font-size:.88rem;line-height:1.5">

@@ -10,6 +10,9 @@ const { correoSolicitudFirma, enlaceDescuentoPendiente } = require('../services/
 const { accesoSeccion } = require('../services/maestroMenu');
 const { generarSoporteNoFirma, idDocSoporte } = require('../services/logysignSoporte');
 const { enviarCorreoSolicitud } = require('../services/logysignEnvios');
+const { revertirRetiroJuridica } = require('../services/retiroJuridica');
+const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
+const { notificarRetiro } = require('../services/email');
 
 // No firma y su soporte (como eliminar pendientes): quien creó el registro o 'Roles que pueden marcar No firma'
 const puedeNoFirma = (cfg, rol, usuario, creador) => creador === usuario || rolEn(cfg.rolesNoFirma, rol);
@@ -454,9 +457,13 @@ router.delete('/api/eliminar/:id', async (req, res) => {
     }
 
     // 2. Filas en la base de datos
+    //    Si el documento marcó un retiro (Jurídica, TCR/TCRP/TCRPOL), la vinculación vuelve a como
+    //    estaba en la misma transacción.
     const conn = await pool.getConnection();
+    let revertido = null;
     try {
       await conn.beginTransaction();
+      revertido = await revertirRetiroJuridica(conn, id, usuario);
       await conn.execute('DELETE FROM Maestro_docTrabajador WHERE id = ?', [docId]);
       await conn.execute('DELETE FROM Dynamic_Logysign WHERE id = ?', [id]);
       await conn.commit();
@@ -467,8 +474,28 @@ router.delete('/api/eliminar/:id', async (req, res) => {
       conn.release();
     }
 
+    let retiroRevertido = null;
+    if (revertido) {
+      const { vin, anuladoFecha, anuladoMotivo, restaurado } = revertido;
+      // Asistencia: el relleno compara lo que debería haber con lo que hay, así que borra los
+      // "Retirado" (RET) que sobran desde la fecha anulada (o los ajusta a la fecha restaurada).
+      // No toca días bloqueados por Nómina ni registros ya aprobados (Green).
+      programarRellenoVinculacion(revertido.idVin, [anuladoFecha].filter(Boolean));
+      retiroRevertido = { estado: restaurado.estado, fechaRetiro: restaurado.fechaRetiro, motivo: restaurado.motivo };
+      const [uRows] = await pool.execute('SELECT Nombre, Email, Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
+      const u = uRows[0] || {};
+      notificarRetiro({
+        trabajador: vin.Trabajador, identificacion: String(vin.identificacion), cargo: vin.Cargo,
+        operacion: vin.operacion, fechaIngreso: vin.fechaIngreso, fechaRetiro: anuladoFecha,
+        motivoRetiro: anuladoMotivo, registradoPor: u.Nombre || usuario,
+        emailRegistrador: u.Email || null, rolRegistrador: u.Rol,
+        origenJuridica: true, revertido: true, restaurado,
+      }).catch(e => console.error('[registrologysign retiro revertido email]', e.message));
+      console.log(`[registrologysign] Retiro de ${vin.identificacion} revertido al eliminar ${id}: vuelve a ${restaurado.estado}`);
+    }
+
     console.log(`[registrologysign] Registro ${id} (${registro.estado}) eliminado por ${usuario}`);
-    res.json({ ok: true });
+    res.json({ ok: true, retiroRevertido });
   } catch (err) {
     console.error('[registrologysign] Error deleting record:', err);
     res.status(500).json({ error: err.message });
