@@ -13,6 +13,7 @@ const {
 } = require('../services/storage');
 const { validarTokenCT } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
+const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
 
 function fechaHoraBogota() {
   const b = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Bogota' }));
@@ -248,7 +249,8 @@ router.post('/:idVinculacion', async (req, res) => {
 // trabajador ya capturada y el timestamp original de firma. Sube el PDF al
 // mismo nombre de archivo (lo sobrescribe) y actualiza el registro existente
 // en Maestro_docTrabajador en vez de crear uno nuevo.
-async function regenerarCertificadoRetiro(idVinculacion, docExistente) {
+// opciones.comunicadoEl: documento enviado sin firma del trabajador (va el sello con esa fecha).
+async function regenerarCertificadoRetiro(idVinculacion, docExistente, opciones = {}) {
   const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
@@ -260,8 +262,10 @@ async function regenerarCertificadoRetiro(idVinculacion, docExistente) {
   const seg = segRows[0] || null;
 
   const responsable = await resolverFirmaResponsable(vin.Usuario);
-  const urlFirmaTrab = await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
-  const firmaTrabajadorHtml = urlFirmaTrab
+  const urlFirmaTrab = opciones.comunicadoEl ? null : await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
+  const firmaTrabajadorHtml = opciones.comunicadoEl
+    ? selloComunicadoHtml(opciones.comunicadoEl)
+    : urlFirmaTrab
     ? `<img src="${urlFirmaTrab}" style="height:80px;display:block;margin-bottom:4px">
        <div style="font-size:7px;color:#888;text-align:center">${fechaFirmaTexto(docExistente.FechaRegistro)}</div>`
     : `<div style="height:72px;border-bottom:1px solid #000;width:220px;margin-bottom:4px"></div>`;
@@ -276,5 +280,23 @@ async function regenerarCertificadoRetiro(idVinculacion, docExistente) {
   return urlPdf;
 }
 
+// Genera el certificado sin firma del trabajador (envío por correo con constancia) y lo registra.
+async function generarCertificadoComunicado(idVinculacion, fechaComunicado, usuario) {
+  const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
+  if (!vinRows.length) throw new Error('Vinculación no encontrada');
+  const vin = vinRows[0];
+  const [segRows] = await pool.execute(
+    'SELECT ARL, EPS, `Pensión` FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1',
+    [vin['Identificación']]
+  );
+  const responsable = await resolverFirmaResponsable(vin.Usuario);
+  const plantilla   = await obtenerPlantilla('certificado_retiro');
+  const datos       = buildDatos(vin, segRows[0] || null, responsable, selloComunicadoHtml(fechaComunicado));
+  const buffer      = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const url         = await subirPDFCertificadoRetiro(vin['Identificación'], idVinculacion, buffer);
+  return guardarDocumentoComunicado({ vin, prefijo: 'CT', tipoDocumento: '57', nombre: 'Certificado laboral', colToken: 'token_firma_ct', url, buffer, usuario });
+}
+
 module.exports = router;
 module.exports.regenerarCertificadoRetiro = regenerarCertificadoRetiro;
+module.exports.generarCertificadoComunicado = generarCertificadoComunicado;

@@ -579,6 +579,7 @@ router.get('/api/retiros', async (req, res) => {
         v.ar_ciudad_regional     AS ArCiudadRegional,
         v.\`Fecha Legalización Retiro\` AS FechaLegalizacion,
         v.token_firma_ct         AS TokenFirmaCt,
+        v.comunicacion_retiro_en AS ComunicadoEn,
         v.\`Usuario\`            AS Usuario,
         v.\`Fecha Actualización\` AS FechaActualizacion
       FROM \`Maestro_Vinculación\` v
@@ -628,7 +629,7 @@ router.get('/api/retiros', async (req, res) => {
       const paramsEpisodios = episodios.flatMap(r => [r.identificacion, r.fechaIngreso]);
       const [docRows] = await pool.execute(
         `SELECT Identificación, DATE_FORMAT(Fecha_Ingreso, '%Y-%m-%d') AS FechaIngreso, TipoDocumento FROM Maestro_docTrabajador
-         WHERE (${condicionesEpisodios}) AND TipoDocumento IN ('47','55','75','76','77','57','58')
+         WHERE (${condicionesEpisodios}) AND TipoDocumento IN ('47','55','75','76','77','57','58','100')
            AND (Validación IS NULL OR Validación <> 'ERROR')`,
         paramsEpisodios
       );
@@ -648,7 +649,9 @@ router.get('/api/retiros', async (req, res) => {
       const docsSet = docsMap.get(docsKey) || new Set();
       const tieneDoc47 = docsSet.has('47');
       const requerido = docTerminacionRequerido(r.MotivoRetiro, condicion, r.TipoRenuncia);
-      const tieneLos3Docs = (requerido === null || docsSet.has(requerido)) && docsSet.has('57') && docsSet.has('58');
+      // Documentación enviada sin firma del trabajador: también exige la constancia de comunicación (100)
+      const tieneLos3Docs = (requerido === null || docsSet.has(requerido)) && docsSet.has('57') && docsSet.has('58')
+        && (!r.ComunicadoEn || docsSet.has('100'));
       const datosRetiroCompletos = !!fechaEpisodio(r.FechaRetiro) && !!String(r.MotivoRetiro || '').trim();
       const mismaFechaIngresoRetiro = fechaEpisodio(r.FechaIngreso)
         && fechaEpisodio(r.FechaRetiro)

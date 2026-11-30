@@ -33,6 +33,7 @@ const {
 } = require('../services/storage');
 const { validarTokenEMOE } = require('../services/token');
 const { verificarYEnviarEmailConcluido } = require('../services/retiroCompletadoChecker');
+const { selloComunicadoHtml, guardarDocumentoComunicado } = require('../services/selloComunicado');
 
 const router = express.Router();
 const FIRMA_HTML = path.join(__dirname, '../views/firmarexamenegreso/firma.html');
@@ -236,12 +237,15 @@ router.post('/:idVinculacion', async (req, res) => {
 // ── Regeneración (botón "Regenerar documentos" / cambio de Fecha de Retiro) ──
 // Rehace el PDF ya firmado con la plantilla y los datos actuales, con la firma del trabajador y la
 // fecha en que firmó (FechaRegistro del documento). Sobrescribe el mismo archivo.
-async function regenerarExamenEgreso(idVinculacion, docExistente) {
+// opciones.comunicadoEl: documento enviado sin firma del trabajador (va el sello con esa fecha).
+async function regenerarExamenEgreso(idVinculacion, docExistente, opciones = {}) {
   const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
-  const urlFirmaTrab = await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
-  const firmaTrabajadorHtml = urlFirmaTrab
+  const urlFirmaTrab = opciones.comunicadoEl ? null : await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
+  const firmaTrabajadorHtml = opciones.comunicadoEl
+    ? selloComunicadoHtml(opciones.comunicadoEl)
+    : urlFirmaTrab
     ? `<img src="${urlFirmaTrab}" style="height:80px;display:block;margin-bottom:4px">
        <div style="font-size:7px;color:#888;text-align:center">${fechaFirmaTexto(docExistente.FechaRegistro)}</div>`
     : `<div style="height:72px;border-bottom:1px solid #000;width:220px;margin-bottom:4px"></div>`;
@@ -255,5 +259,20 @@ async function regenerarExamenEgreso(idVinculacion, docExistente) {
   return urlPdf;
 }
 
+// Genera la autorización del examen de egreso sin firma del trabajador (envío por correo con constancia).
+async function generarExamenEgresoComunicado(idVinculacion, fechaComunicado, usuario) {
+  const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
+  if (!vinRows.length) throw new Error('Vinculación no encontrada');
+  const vin = vinRows[0];
+  const responsable = await resolverFirmaResponsable(vin.Usuario);
+  const ciudadDoc   = await resolverCiudad(vin.Regional);
+  const plantilla   = await obtenerPlantilla('examen_egreso');
+  const datos       = buildDatos(vin, ciudadDoc, responsable, selloComunicadoHtml(fechaComunicado));
+  const buffer      = await generarPDF(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos)));
+  const url         = await subirPDFExamenEgreso(vin['Identificación'], idVinculacion, buffer);
+  return guardarDocumentoComunicado({ vin, prefijo: 'EMOE', tipoDocumento: '58', nombre: 'Autorizacion examen medico de egreso', colToken: 'token_firma_emoe', url, buffer, usuario });
+}
+
 module.exports = router;
 module.exports.regenerarExamenEgreso = regenerarExamenEgreso;
+module.exports.generarExamenEgresoComunicado = generarExamenEgresoComunicado;

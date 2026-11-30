@@ -1,4 +1,5 @@
 // Servicio central de lógica para el Paz y Salvo de retiro
+const { textoComunicado } = require('./selloComunicado');
 const pool = require('./db');
 const { generarTokenPZ, validarTokenPZ, reconstruirToken } = require('./token');
 const { notificarAreaPazYSalvo } = require('./email');
@@ -304,12 +305,17 @@ function tarjetasAreasNuevo(pz, areasRequeridas) {
  * @param {{ nuevoDiseno: boolean, cierrePorPlazo?: boolean }} opciones - cierrePorPlazo: el texto de
  *   "No firmó" agrega "dentro del plazo" (cierre anticipado o vencido)
  */
-function construirDatosPazYSalvo(pz, areasRequeridas, { nuevoDiseno, cierrePorPlazo = false } = {}) {
+function construirDatosPazYSalvo(pz, areasRequeridas, { nuevoDiseno, cierrePorPlazo = false, preliminar = false } = {}) {
   const nuevo = !!nuevoDiseno;
   const areas = normalizarAreasRequeridas(areasRequeridas);
   const articulos = typeof pz.articulos === 'string' ? JSON.parse(pz.articulos) : (pz.articulos || []);
-  const NO_FIRMO = { aviso: true, texto: `Documento soportado por correo electrónico – No firmó${cierrePorPlazo ? ' dentro del plazo' : ''}` };
-  const SIN_FIRMA_AREA = { texto: 'Se informó al área por correo electrónico' };
+  // Envío sin firma del trabajador (Maestro_pazysalvo.comunicado_trabajador_en): va el sello
+  // "Comunicado por correo electrónico el dd/mm/aaaa" en lugar del aviso de "No firmó".
+  const NO_FIRMO = pz.comunicado_trabajador_en
+    ? { aviso: false, texto: textoComunicado(pz.comunicado_trabajador_en) }
+    : { aviso: true, texto: `Documento soportado por correo electrónico – No firmó${cierrePorPlazo ? ' dentro del plazo' : ''}` };
+  // Versión inicial que se envía al trabajador antes de que firmen las áreas
+  const SIN_FIRMA_AREA = { texto: preliminar ? 'Pendiente de validación del área' : 'Se informó al área por correo electrónico' };
 
   // En el diseño nuevo el comentario de cada área va en su firma; en el anterior, también en Observaciones
   let observaciones = (pz.observaciones || '').trim();

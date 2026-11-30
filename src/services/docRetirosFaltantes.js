@@ -1,5 +1,5 @@
 const pool = require('./db');
-const { obtenerCondicionesRetiro, docTerminacionRequerido } = require('./configRetiro');
+const { obtenerCondicionesRetiro, docTerminacionRequerido, ID_DOC_CONSTANCIA_CORREO } = require('./configRetiro');
 const configDocRetiros = require('./configClouddocsDocRetiros');
 
 // ── Cloud Docs › Doc. Retiros › Faltantes por trabajador ─────────────────────
@@ -13,6 +13,7 @@ const configDocRetiros = require('./configClouddocsDocRetiros');
 //      Motivos con TerminaProceso o retiros con fecha de ingreso = fecha de retiro no exigen nada.
 //   2. Según Config_condicion_retiros: TieneED → 56, TieneAR → 54, TienePZ → 59.
 //   3. Config_Parametros CloudDocs / DocRetiros "Documentos adicionales obligatorios en Faltantes".
+//   4. Documentación enviada sin firma del trabajador (comunicacion_retiro_en): la constancia 100.
 // Un documento en ERROR o DESACTUALIZADO cuenta como faltante.
 
 const ID_DOC_RETIRO_LEGADO = '47';
@@ -62,7 +63,8 @@ async function faltantesPorTrabajador({ acceso, desde, hasta, regional, operacio
             v.\`Operación\` AS operacion, v.Regional AS regional,
             DATE_FORMAT(v.\`Fecha de Ingreso\`, '%Y-%m-%d') AS fechaIngreso,
             DATE_FORMAT(v.\`Fecha de Retiro\`, '%Y-%m-%d') AS fechaRetiro,
-            v.\`Motivo del Retiro\` AS motivo, v.\`Archivo Vinculación\` AS tipoRenuncia
+            v.\`Motivo del Retiro\` AS motivo, v.\`Archivo Vinculación\` AS tipoRenuncia,
+            v.comunicacion_retiro_en AS comunicadoEn
      FROM Maestro_Vinculación v
      WHERE ${conds.join(' AND ')}
      ORDER BY v.\`Fecha de Retiro\` DESC, v.Trabajador
@@ -114,6 +116,9 @@ async function faltantesPorTrabajador({ acceso, desde, hasta, regional, operacio
         Object.entries(POR_CONDICION).forEach(([flag, id]) => { if (cond[flag]) requeridos.push(id); });
       }
       requeridos.push(...adicionales);
+      // Documentación enviada sin firma del trabajador: la constancia de comunicación por correo
+      // (100, SCCE) es obligatoria
+      if (v.comunicadoEn) requeridos.push(ID_DOC_CONSTANCIA_CORREO);
     }
 
     const unicos = [...new Set(requeridos)];
@@ -121,6 +126,7 @@ async function faltantesPorTrabajador({ acceso, desde, hasta, regional, operacio
     return {
       ...v,
       tipoRenuncia: undefined,
+      comunicadoEn: undefined,
       requeridos: unicos.length,
       cargados: unicos.length - faltan.length,
       faltantes: faltan.map(id => nombreDoc[id] || `Documento ${id}`),
