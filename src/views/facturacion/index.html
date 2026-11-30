@@ -767,27 +767,31 @@
       border-color: var(--accent-light);
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
-    /* Móvil: los servicios del detalle del recibo se ven como tarjetas (la tabla no cabe) */
-    @media (max-width: 768px) {
-      #tabla-det-recibo-servicios { min-width: 0 !important; table-layout: auto !important; }
-      #tabla-det-recibo-servicios thead { display: none; }
-      #tabla-det-recibo-servicios, #tabla-det-recibo-servicios tbody,
-      #tabla-det-recibo-servicios tr, #tabla-det-recibo-servicios td { display: block; width: 100% !important; }
-      #tabla-det-recibo-servicios tr {
-        border: 1px solid var(--border); border-radius: 8px; margin-bottom: 10px;
-        padding: 6px 12px; background: var(--card-bg);
-      }
-      #tabla-det-recibo-servicios td {
-        display: flex; justify-content: space-between; align-items: center; gap: 12px;
-        padding: 5px 0 !important; border: none !important; white-space: normal !important;
-        overflow: visible !important; text-align: right; max-width: none !important;
-      }
-      #tabla-det-recibo-servicios td[data-label]::before {
-        content: attr(data-label); flex: none; text-align: left;
-        font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted);
-      }
-      #tabla-det-recibo-servicios td[colspan] { justify-content: center; }
+    /* Detalle del recibo: los bloques de Liquidación / Tercero / Operación van plegados y arriba queda
+       un resumen (total, cliente, modalidad, operación, usuario); al tocarlo se despliegan. */
+    .recibo-resumen {
+      width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px;
+      padding: 12px 16px; margin-top: 4px; background: var(--accent-soft); border: 1px solid var(--border);
+      border-radius: 10px; cursor: pointer; text-align: left; font-family: inherit; color: var(--text);
     }
+    .recibo-resumen:hover { border-color: var(--border-strong); }
+    .recibo-resumen .rr-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .recibo-resumen .rr-lbl { font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-muted); }
+    .recibo-resumen .rr-val { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+    .recibo-resumen .rr-total { font-weight: 800; color: var(--accent); }
+    .recibo-resumen .rr-toggle { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 700; color: var(--accent); white-space: nowrap; }
+    .recibo-resumen .rr-chev { display: inline-block; transition: transform 0.2s; }
+    .recibo-resumen[aria-expanded="true"] .rr-chev { transform: rotate(180deg); }
+    #det-recib-bloques.plegado { display: none; }
+    @media (max-width: 768px) {
+      .recibo-resumen { gap: 8px 14px; padding: 10px 12px; }
+      .recibo-resumen .rr-item { flex: 1 1 40%; }
+      .recibo-resumen .rr-val { max-width: none; font-size: 0.8rem; }
+      .recibo-resumen .rr-toggle { flex: 1 1 100%; justify-content: center; margin-left: 0; padding-top: 6px; border-top: 1px solid var(--border); }
+    }
+    /* Servicios del detalle del recibo: misma tabla que la pestaña Servicios (se corre de lado con la barra o el dedo) */
+    #tabla-det-recibo-servicios th.col-acciones-recibo { cursor: default; }
+    #tabla-det-recibo-servicios td.col-acciones-recibo { overflow: visible; }
 
     /* Formulario de servicio con orden de Ajustes Servicios: los campos quedan en una sola rejilla de
        6 columnas (las filas originales se "desarman" con display: contents) y se acomodan con order.
@@ -2143,7 +2147,19 @@
             </a>
           </div>
 
-          <div class="detail-grid">
+          <!-- Resumen del recibo: siempre visible; al tocarlo despliega los bloques de detalle -->
+          <button type="button" id="det-recib-resumen" class="recibo-resumen" onclick="toggleBloquesRecibo()" aria-expanded="false" aria-controls="det-recib-bloques" title="Ver u ocultar el detalle del recibo">
+            <span class="rr-item"><span class="rr-lbl">Total</span><span class="rr-val rr-total" id="det-recib-res-total">-</span></span>
+            <span class="rr-item" id="det-recib-res-nit-wrap"><span class="rr-lbl">NIT</span><span class="rr-val" id="det-recib-res-nit">-</span></span>
+            <span class="rr-item" id="det-recib-res-cliente-wrap"><span class="rr-lbl" id="det-recib-res-cliente-lbl">Razón Social</span><span class="rr-val" id="det-recib-res-cliente">-</span></span>
+            <span class="rr-item"><span class="rr-lbl">Modalidad</span><span class="rr-val" id="det-recib-res-modalidad">-</span></span>
+            <span class="rr-item"><span class="rr-lbl">Operación</span><span class="rr-val" id="det-recib-res-operacion">-</span></span>
+            <span class="rr-item"><span class="rr-lbl">Usuario Registro</span><span class="rr-val" id="det-recib-res-usuario">-</span></span>
+            <span class="rr-item"><span class="rr-lbl">Fecha Registro</span><span class="rr-val" id="det-recib-res-fecha">-</span></span>
+            <span class="rr-toggle"><span id="det-recib-res-toggle-txt">Ver detalle</span><span class="rr-chev" aria-hidden="true">▾</span></span>
+          </button>
+
+          <div class="detail-grid plegado" id="det-recib-bloques">
             <!-- Sección 1: Liquidación Financiera -->
             <div class="detail-section">
               <div class="detail-section-title"><span>💰</span> Liquidación Financiera</div>
@@ -2197,24 +2213,13 @@
                 style="width:100%; padding:9px 12px 9px 36px; border:1.5px solid var(--border); border-radius:8px; font-size:0.88rem; font-family:inherit; background:var(--card-bg); color:var(--text);">
             </div>
             <div class="table-container">
+              <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
               <table class="data-table" id="tabla-det-recibo-servicios">
                 <thead>
-                  <tr>
-                    <th style="width:90px;">Estado</th>
-                    <th>Id Servicio</th>
-                    <th>Hora Inicio</th>
-                    <th>Actividad</th>
-                    <th>Placa</th>
-                    <th>Transportadora</th>
-                    <th>Cantidad</th>
-                    <th>Valor Unitario</th>
-                    <th>Valor Base</th>
-                    <th>Total Pago</th>
-                    <th style="width:90px;">Acciones</th>
-                  </tr>
+                  <tr id="det-recib-servicios-head"></tr>
                 </thead>
                 <tbody id="det-recib-servicios-tbody">
-                  <tr><td colspan="11" style="text-align: center; color: var(--text-muted); padding: 16px;">Cargando servicios...</td></tr>
+                  <tr><td colspan="20" style="text-align: left; color: var(--text-muted); padding: 16px;">Cargando servicios...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -10947,6 +10952,24 @@
         document.getElementById('det-recib-fecha').textContent = formatFechaBogota(r.Fecha);
         document.getElementById('det-recib-observaciones').textContent = r.Observaciones || '-';
 
+        // Resumen (bloques plegados): Crédito muestra Cliente a Facturar; Recaudo, NIT y Razón Social
+        const esCredito = String(r.Modalidad || '').toUpperCase() === 'CREDITO';
+        const ponerResumen = (id, valor) => {
+          const el = document.getElementById(id);
+          el.textContent = valor || '-';
+          el.title = valor || '';
+        };
+        ponerResumen('det-recib-res-total', '$ ' + formatMiles(tots.total));
+        document.getElementById('det-recib-res-nit-wrap').style.display = esCredito ? 'none' : '';
+        ponerResumen('det-recib-res-nit', r.Nit ? String(r.Nit) : '');
+        document.getElementById('det-recib-res-cliente-lbl').textContent = esCredito ? 'Cliente a Facturar' : 'Razón Social';
+        ponerResumen('det-recib-res-cliente', esCredito ? r['Cliente a Facturar'] : r.razonSocial);
+        ponerResumen('det-recib-res-modalidad', r.Modalidad);
+        ponerResumen('det-recib-res-operacion', r['Operación']);
+        ponerResumen('det-recib-res-usuario', r.Usuario);
+        ponerResumen('det-recib-res-fecha', r.Fecha ? formatFechaBogota(r.Fecha) : '');
+        toggleBloquesRecibo(false);
+
         // Botón Agregar Servicio: misma regla que Editar Recibo (Facturación/Sistema siempre;
         // los demás roles solo si el recibo no está validado en Green).
         // Agregar Servicio: un recibo de CREDITO siempre admite más servicios; uno de RECAUDO validado
@@ -10963,38 +10986,92 @@
         document.getElementById('det-recib-servicios-count').textContent = srvs.length;
         document.getElementById('det-recib-servicios-buscar').value = '';
         document.getElementById('det-recib-servicios-buscar-wrap').style.display = srvs.length > 1 ? 'block' : 'none';
-        const tbodySrv = document.getElementById('det-recib-servicios-tbody');
-        if (!srvs.length) {
-          tbodySrv.innerHTML = '<tr><td colspan="11" style="text-align: center; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>';
-        } else {
-          tbodySrv.innerHTML = srvs.map(s => {
-            const sc = estadoServicioColores(s.Estado);
-            const puedeEliminarSrv = !!PERMISOS_RECIBOS.eliminarServicios;
-            return `
-            <tr onclick="abrirDetalleServicioDesdeRecibo('${esc(s.IdServicio)}', '${esc(r.IdRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
-              data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-              <td data-label="Estado"><span role="img" title="${{ Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo', Blue: 'Azul: prellenado por el cliente' }[s.Estado] || 'Sin estado'}" style="display:inline-block; width:14px; height:14px; border-radius:50%; background:${sc.color};"></span></td>
-              <td data-label="Id Servicio" style="font-family: monospace; font-size: 0.78rem;">${esc(s.IdServicio)}</td>
-              <td data-label="Hora Inicio">${formatFechaBogota(s['Hora Inicio'])}</td>
-              <td data-label="Actividad">${esc(s.actividadNombre || s.Actividad || '-')}</td>
-              <td data-label="Placa"><strong>${esc(s.placaNombre || s.PL1 || '-')}</strong></td>
-              <td data-label="Transportadora">${esc(s.transportadoraNombre || s.Transportadora || '-')}</td>
-              <td data-label="Cantidad">${esc(s.Cantidad || 0)}</td>
-              <td data-label="Valor Unitario">$ ${formatMiles(s['Valor Unitario'])}</td>
-              <td data-label="Valor Base" style="font-weight: 600;">$ ${formatMiles(s.valorBase)}</td>
-              <td data-label="Total Pago" style="font-weight: 700; color: var(--accent);">$ ${formatMiles(s.totalPago)}</td>
-              <td data-label="Acciones">
-                <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${esc(s.IdServicio)}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem;" title="Editar">✏️</button>
-                ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${esc(s.IdServicio)}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem;" title="Eliminar servicio">🗑️</button>` : ''}
-              </td>
-            </tr>
-          `;
-          }).join('');
-        }
+        cargarServiciosRecibo(r.IdRecibo, srvs.length);
       } catch (err) {
         console.error('[verDetalleRecibo]', err);
         alert('No se pudo cargar el detalle del recibo seleccionado.');
         volverAListadoRecibos();
+      }
+    }
+
+    // ── Servicios del detalle del recibo ──
+    // Misma tabla que la pestaña Servicios: columnas, orden, nombres y anchos de la vista personal del usuario
+    // (⚙️ Columnas). La diferencia es que Acciones (con el color del Estado) va al principio.
+    // Columnas de la tabla del recibo: las de la vista de Servicios; si el usuario no ha cambiado el orden
+    // de las columnas (⚙️ Columnas; cambiar anchos, nombres u ocultar no cuenta), la Placa va de primera,
+    // justo después de Acciones, porque es lo que identifica el servicio para el líder.
+    function ordenColumnasPersonalizado(v) {
+      const def = VISTAS_TABLA[v];
+      if (!def.personal) return false;
+      const enCatalogo = new Set(def.catalogo.map(c => c.clave));
+      const suyo = def.personal.map(c => c.clave).filter(k => enCatalogo.has(k));
+      const base = def.catalogo.map(c => c.clave).filter(k => suyo.includes(k));
+      return suyo.some((k, i) => k !== base[i]);
+    }
+
+    function colsServiciosRecibo() {
+      const cols = colsVista('servicios');
+      if (ordenColumnasPersonalizado('servicios')) return cols;
+      const i = cols.findIndex(c => c.clave === 'placa');
+      if (i > 0) cols.unshift(cols.splice(i, 1)[0]);
+      return cols;
+    }
+
+    function colspanServiciosRecibo() {
+      return document.querySelectorAll('#det-recib-servicios-head th').length || 1;
+    }
+
+    function pintarEncabezadoServiciosRecibo() {
+      const tr = document.getElementById('det-recib-servicios-head');
+      tr.innerHTML = '<th class="col-acciones-recibo" style="width:96px;">Acciones</th>' + colsServiciosRecibo().map(c =>
+        `<th style="width:${c.ancho}px; cursor:default;${c.alinear !== 'left' ? ` text-align:${c.alinear};` : ''}" data-clave="${esc(c.clave)}" title="${esc(c.titulo)}">${esc(c.titulo)}</th>`
+      ).join('');
+      makeTableResizable(document.getElementById('tabla-det-recibo-servicios'), (th, ancho) => {
+        if (th.dataset.clave) guardarAnchoVista('servicios', th.dataset.clave, ancho);
+      });
+    }
+
+    async function cargarServiciosRecibo(idRecibo, cantidad) {
+      const tbody = document.getElementById('det-recib-servicios-tbody');
+      await asegurarVista('servicios');
+      if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return; // ya se abrió otro recibo
+      pintarEncabezadoServiciosRecibo();
+      if (!cantidad) {
+        tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">Cargando servicios...</td></tr>`;
+      try {
+        const cols = colsServiciosRecibo();
+        const params = new URLSearchParams({
+          usuario: CONFIG.usuario, idRecibo, anio: 'todos', limit: 1000,
+          cols: cols.map(c => c.clave).join(','), sortCol: 'fechaServicio', sortDir: 'asc'
+        });
+        const resp = await fetch(`/facturacion/api/servicios?${params.toString()}`);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const filas = (await resp.json()).rows || [];
+        if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return;
+        const puedeEliminarSrv = !!PERMISOS_RECIBOS.eliminarServicios;
+        const nombresEstado = { Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo', Blue: 'Azul: prellenado por el cliente' };
+        tbody.innerHTML = filas.length ? filas.map(s => {
+          const sc = estadoServicioColores(s.estado);
+          const id = esc(s.idServicio);
+          return `
+            <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
+              data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
+              <td class="col-acciones-recibo">
+                <span style="display:inline-flex; align-items:center; gap:4px;">
+                  <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
+                  <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
+                  ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
+                </span>
+              </td>${cols.map(c => celdaTabla(c, s)).join('')}
+            </tr>`;
+        }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
+        filtrarServiciosRecibo();
+      } catch (err) {
+        console.error('[cargarServiciosRecibo]', err);
+        tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--danger); padding: 16px;">No se pudieron cargar los servicios del recibo.</td></tr>`;
       }
     }
 
@@ -11003,9 +11080,7 @@
       return String(texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     }
     function textoBusquedaServicioRecibo(s) {
-      return normalizarBusqueda([
-        s.IdServicio, s.actividadNombre || s.Actividad, s.placaNombre || s.PL1, s.transportadoraNombre || s.Transportadora,
-      ].filter(Boolean).join(' '));
+      return normalizarBusqueda([s.idServicio, s.actividad, s.placa, s.transportadora].filter(Boolean).join(' '));
     }
     function filtrarServiciosRecibo() {
       const palabras = normalizarBusqueda(document.getElementById('det-recib-servicios-buscar').value).split(/\s+/).filter(Boolean);
@@ -11023,12 +11098,21 @@
         if (!vacio) {
           vacio = document.createElement('tr');
           vacio.id = 'det-recib-servicios-sin-resultados';
-          vacio.innerHTML = '<td colspan="11" style="text-align:center; color:var(--text-muted); padding:16px;">Ningún servicio coincide con la búsqueda.</td>';
+          vacio.innerHTML = `<td colspan="${colspanServiciosRecibo()}" style="text-align:left; color:var(--text-muted); padding:16px;">Ningún servicio coincide con la búsqueda.</td>`;
           tbody.appendChild(vacio);
         }
       } else if (vacio) {
         vacio.remove();
       }
+    }
+
+    // Despliega o pliega los bloques de detalle del recibo (sin argumento, alterna)
+    function toggleBloquesRecibo(abrir) {
+      const bloques = document.getElementById('det-recib-bloques');
+      const abierto = typeof abrir === 'boolean' ? abrir : bloques.classList.contains('plegado');
+      bloques.classList.toggle('plegado', !abierto);
+      document.getElementById('det-recib-resumen').setAttribute('aria-expanded', abierto ? 'true' : 'false');
+      document.getElementById('det-recib-res-toggle-txt').textContent = abierto ? 'Ocultar detalle' : 'Ver detalle';
     }
 
     function volverAListadoRecibos() {

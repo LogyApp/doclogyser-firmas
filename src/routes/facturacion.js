@@ -2731,7 +2731,8 @@ function sqlFiltroBodega(bodega, operacion, opsFiltroBodega, params) {
 // Todos los que entran a la pestaña pueden armar la suya; cada uno solo ve y cambia la propia.
 // pestanas: con acceso a cualquiera de ellas se puede usar la vista (igual que /api/servicios y /api/recibos).
 const VISTAS_TABLA = {
-  servicios: { columnas: columnasServicios, pestanas: ['Servicios'] },
+  // Recibos también lee la vista de Servicios: la tabla de servicios del detalle del recibo usa las mismas columnas
+  servicios: { columnas: columnasServicios, pestanas: ['Servicios', 'Recibos'] },
   recibos: { columnas: columnasRecibos, pestanas: ['Recibos', 'Servicios'] }
 };
 
@@ -2790,7 +2791,10 @@ router.get('/api/servicios', async (req, res) => {
     const { usuario } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
-    const acceso = await computarAccesoFacturacion(usuario, 'Servicios');
+    // idRecibo: servicios de un recibo (tabla del detalle del recibo); ahí también sirve el acceso a Recibos
+    const idReciboFiltro = String(req.query.idRecibo || '').trim();
+    const acceso = await computarAccesoFacturacion(usuario, 'Servicios')
+                || (idReciboFiltro ? await computarAccesoFacturacion(usuario, 'Recibos') : null);
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
     const {
@@ -2824,8 +2828,13 @@ router.get('/api/servicios', async (req, res) => {
       params.push(...acceso.operacionesFiltro);
     }
 
-    // Año (por defecto el año actual si no se especifica)
-    const anioFiltro = anio || String(anioActualBogota());
+    if (idReciboFiltro) {
+      whereClauses.push('s.IdRecibo = ?');
+      params.push(idReciboFiltro);
+    }
+
+    // Año (por defecto el año actual si no se especifica; con idRecibo, todos)
+    const anioFiltro = anio || (idReciboFiltro ? 'todos' : String(anioActualBogota()));
     let anioNum = null;
     if (anioFiltro !== 'todos') {
       anioNum = parseInt(anioFiltro, 10) || anioActualBogota();
