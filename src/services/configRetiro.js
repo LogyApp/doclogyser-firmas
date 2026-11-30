@@ -3,6 +3,16 @@ const pool = require('./db');
 // TipoDocumento fijos que gestiona el módulo Logysign para el proceso de retiro
 const ID_DOC_TCR  = '76'; // Terminación de Contrato
 const ID_DOC_TCRP = '77'; // Terminación de Contrato — Periodo de Prueba
+const ID_DOC_TCRPOL = '75'; // Terminación por finalización de la obra o labor contratada
+
+// Documento de terminación que exige un motivo: { tipo: prefijo, id } o null si no exige ninguno.
+function tipoDocTerminacion(condicion) {
+  if (!condicion) return null;
+  if (condicion.TieneTCRP) return { tipo: 'TCRP', id: ID_DOC_TCRP };
+  if (String(condicion.PrefijoJuridica || '').toUpperCase() === 'TCRPOL') return { tipo: 'TCRPOL', id: ID_DOC_TCRPOL };
+  if (condicion.TieneTCR) return { tipo: 'TCR', id: ID_DOC_TCR };
+  return null;
+}
 
 // ── Config_condicion_retiros ────────────────────────────────────────────────
 // Reglas por motivo de retiro: qué documentos aplican y si el proceso termina
@@ -358,13 +368,17 @@ function docTerminacionRequerido(motivoRetiro, condicion, tipoRenuncia) {
   if (motivoRetiro === 'Renuncia') {
     return tipoRenuncia === 'Verbal' ? null : '55';
   }
-  return condicion?.TieneTCRP ? '77' : '76';
+  if (condicion?.TieneTCRP) return '77';
+  // Terminación Obra o Labor: Jurídica la soporta con el documento TCRPOL (75)
+  if (String(condicion?.PrefijoJuridica || '').toUpperCase() === 'TCRPOL') return '75';
+  return '76';
 }
 
 // Nombres legibles de los documentos que puede exigir la legalización, para
 // mostrar al usuario exactamente qué falta cuando el proceso está "en proceso".
 const NOMBRES_DOC_LEGALIZACION = {
   '55': 'Carta de Renuncia',
+  '75': 'Terminación por finalización de la obra o labor',
   '76': 'Terminación de Contrato',
   '77': 'Terminación de Contrato (Periodo de Prueba)',
   '57': 'Certificado Laboral de Retiro',
@@ -389,7 +403,7 @@ async function obtenerPendientesLegalizacion({ identificacion, motivoRetiro, fec
 
   const [docRows] = await pool.execute(
     `SELECT TipoDocumento FROM Maestro_docTrabajador
-     WHERE Identificación = ? AND TipoDocumento IN ('47','55','76','77','57','58')
+     WHERE Identificación = ? AND TipoDocumento IN ('47','55','75','76','77','57','58')
        AND DATE(Fecha_Ingreso) = DATE(?)
        AND (Validación IS NULL OR Validación <> 'ERROR')`,
     [String(identificacion), fechaIngreso]
@@ -559,6 +573,8 @@ async function responsablePrincipalRegional(regional, candidatos) {
 module.exports = {
   ID_DOC_TCR,
   ID_DOC_TCRP,
+  ID_DOC_TCRPOL,
+  tipoDocTerminacion,
   obtenerCondicionesRetiro,
   obtenerCondicionRetiro,
   obtenerPrefijoDoc,

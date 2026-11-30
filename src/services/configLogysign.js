@@ -34,6 +34,9 @@ const P = {
   ROLES_RESPONSABLES:  'Roles responsables de la Operación en copia',
   ROLES_REGIONAL:      'Roles en copia por Regional cuando la Operación no tiene responsables',
   COPIA_DOCUMENTO:     'Copia por documento',                // Condicion = prefijos, Parametro = roles o correos
+  // Retiro marcado por Jurídica desde los documentos de terminación (TCR, TCRP, TCRPOL)
+  ROLES_CONFIRMAR_RETIRO: 'Roles que pueden confirmar la Fecha de Retiro',
+  DIAS_PERIODO_PRUEBA:    'Días de periodo de prueba (advertencia en TCRP)',
 };
 
 const DEFAULTS = {
@@ -59,6 +62,8 @@ const DEFAULTS = {
   [P.ROLES_ELIMINAR_PENDIENTES]: 'Sistema',
   [P.ROLES_RESPONSABLES]:    'Auxiliar, Coordinador, AuxiliarR, CoordinadorR',
   [P.ROLES_REGIONAL]:        'AuxiliarR, CoordinadorR',
+  [P.ROLES_CONFIRMAR_RETIRO]: 'Juridica, Sistema',
+  [P.DIAS_PERIODO_PRUEBA]:    '60',
 };
 // Preselección por rol cuando no hay ninguna fila de ese concepto
 const DEFAULT_PRESELECCION = { contratacion: 'CONT' };
@@ -156,6 +161,11 @@ async function obtenerConfigLogysign() {
     rolesResponsables: roles(P.ROLES_RESPONSABLES),
     rolesRegional: roles(P.ROLES_REGIONAL),
     copiasDocumento: p.copiasDocumento,
+    rolesConfirmarRetiro: roles(P.ROLES_CONFIRMAR_RETIRO),
+    diasPeriodoPrueba: (() => {
+      const n = parseInt(String(valor(p, P.DIAS_PERIODO_PRUEBA) || ''), 10);
+      return Number.isFinite(n) && n > 0 ? n : 60;
+    })(),
     // "|" separa los renglones de la anotación dentro del cuadro de firma
     textoNoFirma: String(valor(p, P.TEXTO_NO_FIRMA) || DEFAULTS[P.TEXTO_NO_FIRMA]).split('|').map(x => x.trim()).join('\n'),
   };

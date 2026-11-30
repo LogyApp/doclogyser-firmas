@@ -4,7 +4,7 @@ const path    = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
 const { reconstruirToken, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenPZ, generarTokenAutCesantias } = require('../services/token');
-const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion } = require('../services/configRetiro');
+const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, tipoDocTerminacion, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion } = require('../services/configRetiro');
 const { subirDocumentoRetiro, resolverUrlDocumento } = require('../services/storage');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
 const { regenerarCertificadoRetiro } = require('./firmarcertificadoretiro');
@@ -19,7 +19,7 @@ const DASHBOARD_HTML = path.join(__dirname, '../views/gestionarretiro/index.html
 
 // CR = Carta de Renuncia (doc 55, cargada manualmente). TCR/TCRP = Terminación de Contrato
 // (docs 76/77), firmados por el módulo Logysign — solo aparecen aquí una vez FIRMADOS.
-const RETIRO_PREFIJOS   = ['CT', 'AR', 'EMOE', 'CRS', 'CR', 'TCR', 'TCRP', 'ED', 'PZ'];
+const RETIRO_PREFIJOS   = ['CT', 'AR', 'EMOE', 'CRS', 'CR', 'TCR', 'TCRP', 'TCRPOL', 'ED', 'PZ'];
 
 const NOMBRES_DOC = {
   CT:   'Certificado Laboral de Retiro',
@@ -162,8 +162,9 @@ router.get('/:idVinculacion', async (req, res) => {
     // necesidad de consultar el estado en Logysign.
     const fechaIngresoStr = toDateStr(vin['Fecha de Ingreso']);
     let terminacionContrato = null;
-    if (condicion?.TieneTCR || condicion?.TieneTCRP) {
-      const tipo = condicion.TieneTCRP ? 'TCRP' : 'TCR';
+    const docTerm = tipoDocTerminacion(condicion);
+    if (docTerm) {
+      const tipo = docTerm.tipo;
       const docManual = docsMap[tipo];
       if (docManual) {
         terminacionContrato = {
@@ -171,7 +172,7 @@ router.get('/:idVinculacion', async (req, res) => {
           desactualizado: docManual['Validación'] === 'DESACTUALIZADO',
         };
       } else {
-        const idConfigDoc = tipo === 'TCRP' ? ID_DOC_TCRP : ID_DOC_TCR;
+        const idConfigDoc = docTerm.id;
         const info = await obtenerEstadoLogysign({ identificacion, idConfigDoc, fechaIngreso: fechaIngresoStr });
         terminacionContrato = { tipo, observacion: condicion.ObservacionTCR, ...info };
       }
@@ -362,6 +363,7 @@ router.get('/:idVinculacion', async (req, res) => {
       identificacion:   String(identificacion),
       // Retiro
       motivoRetiro,
+      tienePZ:          !!condicion?.TienePZ,
       tipoRenuncia:     vin['Archivo Vinculación'] || null,
       fechaRetiro:      formatFechaCO(vin['Fecha de Retiro']),
       fechaRetiroISO:   toDateStr(vin['Fecha de Retiro']),
@@ -548,7 +550,7 @@ router.post('/api/subir-terminacion-contrato', async (req, res) => {
     const identificacion = vin['Identificación'];
 
     const condicion = await obtenerCondicionRetiro(vin['Motivo del Retiro'] || '');
-    const tipoDoc = condicion?.TieneTCRP ? ID_DOC_TCRP : (condicion?.TieneTCR ? ID_DOC_TCR : null);
+    const tipoDoc = tipoDocTerminacion(condicion)?.id || null;
     if (!tipoDoc) {
       return res.status(400).json({ ok: false, error: 'El motivo de este retiro no requiere Terminación de Contrato' });
     }
@@ -640,7 +642,7 @@ router.post('/api/actualizar-fecha-retiro', async (req, res) => {
     const [docRows] = await pool.execute(
       `SELECT id, Prefijo FROM Maestro_docTrabajador
        WHERE Identificación = ? AND DATE(Fecha_Ingreso) = DATE(?)
-         AND Prefijo IN ('CR','TCR','TCRP')`,
+         AND Prefijo IN ('CR','TCR','TCRP','TCRPOL')`,
       [String(identificacion), fechaIngreso]
     );
     const docsManuales = docRows;

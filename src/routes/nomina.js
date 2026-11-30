@@ -628,7 +628,7 @@ router.get('/api/retiros', async (req, res) => {
       const paramsEpisodios = episodios.flatMap(r => [r.identificacion, r.fechaIngreso]);
       const [docRows] = await pool.execute(
         `SELECT Identificación, DATE_FORMAT(Fecha_Ingreso, '%Y-%m-%d') AS FechaIngreso, TipoDocumento FROM Maestro_docTrabajador
-         WHERE (${condicionesEpisodios}) AND TipoDocumento IN ('47','55','76','77','57','58')
+         WHERE (${condicionesEpisodios}) AND TipoDocumento IN ('47','55','75','76','77','57','58')
            AND (Validación IS NULL OR Validación <> 'ERROR')`,
         paramsEpisodios
       );

@@ -5715,13 +5715,20 @@
       const aviso = estado === 'FIRMADO'
         ? 'Este documento YA ESTÁ FIRMADO. Se borrará el PDF firmado y el original de la nube, y el registro en la base de datos (incluido el documento del trabajador).\n\n¿Desea eliminarlo? Esta acción es irreversible.'
         : '¿Está seguro de que desea eliminar este registro? Esta acción es irreversible.';
-      if (!confirm(aviso)) return;
+      // Documento de terminación con el que Jurídica marcó el retiro: al eliminarlo se deshace
+      const reg = logysignRecords.find(x => String(x.id) === String(id));
+      const avisoRetiro = reg && reg.retiro_confirmado_en
+        ? `\n\nEste documento marcó el retiro del trabajador${reg.fecha_retiro ? ` (${String(reg.fecha_retiro).slice(0, 10)})` : ''}. Al eliminarlo, la vinculación vuelve a como estaba antes y se ajusta la asistencia.`
+        : '';
+      if (!confirm(aviso + avisoRetiro)) return;
       showLoader('Eliminando registro...');
       try {
         const res = await fetch(`/registrologysign/api/eliminar/${id}?usuario=${encodeURIComponent(CONFIG.usuarioId)}`, { method: 'DELETE' });
         const data = await res.json();
         if (data.ok) {
-          showToast('Registro eliminado con éxito', 'success');
+          showToast(data.retiroRevertido
+            ? `Registro eliminado. El retiro se deshizo: la vinculación quedó ${data.retiroRevertido.estado}.`
+            : 'Registro eliminado con éxito', 'success');
           closeModal('modal-logysign-detalle');
           await fetchLogysignRecords();
         } else {

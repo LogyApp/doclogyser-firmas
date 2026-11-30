@@ -750,6 +750,27 @@
           <input type="text" id="input-causa-nueva" style="display: none; margin-top: 8px;" placeholder="Escriba la nueva causa...">
         </div>
 
+        <!-- Retiro que confirma Jurídica (documentos de terminación: TCR, TCRP, TCRPOL) -->
+        <div class="form-group" id="grp-retiro" style="display: none; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 12px;">
+          <label style="font-weight: 600;">Retiro del trabajador</label>
+          <div id="grp-tipo-terminacion" style="margin-top: 8px;">
+            <label for="select-tipo-terminacion">Tipo de terminación</label>
+            <select id="select-tipo-terminacion">
+              <option value="">-- Seleccione --</option>
+            </select>
+          </div>
+          <div id="txt-motivo-unico" style="display: none; margin-top: 8px; font-size: 0.9rem;"></div>
+          <div style="margin-top: 8px;">
+            <label for="input-fecha-retiro">Fecha de Retiro</label>
+            <input type="date" id="input-fecha-retiro">
+          </div>
+          <div id="retiro-advertencias" style="display: none; margin-top: 8px; padding: 8px 10px; border-left: 4px solid #d97706; background: #fff6e6; color: #7a4a00; font-size: 0.85rem; border-radius: 0 4px 4px 0;"></div>
+          <label style="display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; font-weight: 500; font-size: 0.88rem; cursor: pointer;">
+            <input type="checkbox" id="chk-confirmar-retiro" style="width: 16px; height: 16px; margin-top: 2px;">
+            <span>Confirmo la Fecha de Retiro. Se registra en la vinculación del trabajador: si es hoy o ya pasó queda Retirado de inmediato; si es futura, pasa a Retirado ese día.</span>
+          </label>
+        </div>
+
         <!-- Incluir Autorización de Descuento ('Documentos que se envían con la Autorización de Descuento', por defecto el Contrato) -->
         <div class="form-group" id="grp-incluir-descuento" style="display: none;">
           <label style="display: flex; align-items: center; cursor: pointer; gap: 8px; font-weight: 500; font-size: 0.9rem; color: var(--text);">
@@ -941,6 +962,84 @@
     const docPideCausa = () => (PARAMS_LS.docsCausa || []).includes(prefijoSeleccionado());
     const docConDescuento = () => (PARAMS_LS.docsConDescuento || []).includes(prefijoSeleccionado());
 
+    // ── Retiro confirmado por Jurídica ──
+    const grpRetiro = document.getElementById('grp-retiro');
+    const grpTipoTerminacion = document.getElementById('grp-tipo-terminacion');
+    const selectTipoTerminacion = document.getElementById('select-tipo-terminacion');
+    const txtMotivoUnico = document.getElementById('txt-motivo-unico');
+    const inputFechaRetiro = document.getElementById('input-fecha-retiro');
+    const divAdvertencias = document.getElementById('retiro-advertencias');
+    const chkConfirmarRetiro = document.getElementById('chk-confirmar-retiro');
+    let opcionesRetiro = [];
+    const docPideRetiro = () => !!PARAMS_LS.puedeConfirmarRetiro && (PARAMS_LS.prefijosRetiro || []).includes(prefijoSeleccionado());
+
+    function escHtml(t) {
+      return String(t || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    }
+
+    function limpiarRetiro() {
+      opcionesRetiro = [];
+      selectTipoTerminacion.innerHTML = '<option value="">-- Seleccione --</option>';
+      txtMotivoUnico.style.display = 'none';
+      inputFechaRetiro.value = '';
+      chkConfirmarRetiro.checked = false;
+      divAdvertencias.style.display = 'none';
+      divAdvertencias.innerHTML = '';
+    }
+
+    async function actualizarRetiro() {
+      limpiarRetiro();
+      if (!selectDocumento.value || !docPideRetiro()) { grpRetiro.style.display = 'none'; checkFormValidity(); return; }
+      grpRetiro.style.display = 'block';
+      try {
+        const res = await fetch(`/logysign/api/motivos-retiro?prefijo=${encodeURIComponent(prefijoSeleccionado())}&usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
+        opcionesRetiro = res.ok ? await res.json() : [];
+      } catch (_) { opcionesRetiro = []; }
+      if (opcionesRetiro.length === 1) {
+        grpTipoTerminacion.style.display = 'none';
+        txtMotivoUnico.style.display = 'block';
+        txtMotivoUnico.innerHTML = `Motivo del retiro: <strong>${escHtml(opcionesRetiro[0].motivo)}</strong>`;
+      } else {
+        grpTipoTerminacion.style.display = 'block';
+        opcionesRetiro.forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o.id;
+          opt.innerText = o.opcion;
+          selectTipoTerminacion.appendChild(opt);
+        });
+      }
+      checkFormValidity();
+    }
+
+    function idCondicionElegida() {
+      return opcionesRetiro.length === 1 ? String(opcionesRetiro[0].id) : selectTipoTerminacion.value;
+    }
+
+    // Advertencias (no bloquean): periodo de prueba > N días, retiro ya registrado por la operación
+    async function revisarRetiro() {
+      divAdvertencias.style.display = 'none';
+      divAdvertencias.innerHTML = '';
+      const ident = selectedTrabajadorDetails?.segmentacion?.identificacion;
+      if (!docPideRetiro() || !ident || !inputFechaRetiro.value || !idCondicionElegida()) return;
+      try {
+        const res = await fetch('/logysign/api/validar-retiro', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: CONFIG.usuarioId, prefijo: prefijoSeleccionado(), identificacion: ident, idCondicionRetiro: idCondicionElegida(), fechaRetiro: inputFechaRetiro.value }),
+        });
+        const data = await res.json();
+        const mensajes = !res.ok ? [data.error] : (data.advertencias || []);
+        if (mensajes.length) {
+          divAdvertencias.style.display = 'block';
+          divAdvertencias.innerHTML = mensajes.map(m => `&#9888; ${escHtml(m)}`).join('<br>');
+        }
+      } catch (_) { /* la validación definitiva la hace el servidor al enviar */ }
+    }
+
+    selectTipoTerminacion.addEventListener('change', () => { revisarRetiro(); checkFormValidity(); });
+    inputFechaRetiro.addEventListener('change', () => { revisarRetiro(); checkFormValidity(); });
+    chkConfirmarRetiro.addEventListener('change', checkFormValidity);
+
     loadConfigDocs();
 
     // Classification change event
@@ -993,6 +1092,8 @@
         inputCausaNueva.value = '';
         inputCausaNueva.style.display = 'none';
       }
+
+      actualizarRetiro();
 
       // Por defecto el Contrato va agrupado con la Autorización de Descuento por
       // Nómina, pero se puede desmarcar para enviar solo el documento.
@@ -1099,6 +1200,7 @@
         showToast(err.message, 'error');
       } finally {
         hideLoading();
+        revisarRetiro();
         checkFormValidity();
       }
     }
@@ -1414,7 +1516,12 @@
         }
       }
 
-      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && signatureBoxes.length > 0);
+      let retiroValid = true;
+      if (selectDocumento.value && docPideRetiro()) {
+        retiroValid = !!idCondicionElegida() && !!inputFechaRetiro.value && chkConfirmarRetiro.checked;
+      }
+
+      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && retiroValid && signatureBoxes.length > 0);
     }
 
     document.getElementById('input-celular').addEventListener('input', checkFormValidity);
@@ -1500,6 +1607,10 @@
         formData.append('fechaProgramada', chkProgramar.checked ? inputFechaProgramacion.value : '');
         formData.append('causa', causaVal);
         formData.append('incluirDescuento', (docConDescuento() && chkIncluirDescuento.checked) ? 'true' : 'false');
+        if (docPideRetiro()) {
+          formData.append('idCondicionRetiro', idCondicionElegida());
+          formData.append('fechaRetiro', inputFechaRetiro.value);
+        }
 
         let res = await fetch('/logysign/api/enviar', {
           method: 'POST',
@@ -1526,6 +1637,12 @@
         }
 
         if (!res.ok) throw new Error(data.error || data.message || 'Ocurrió un error al enviar el flujo');
+        if (data.retiroError) alert(data.retiroError);
+        else if (data.retiro) {
+          showToast(data.retiro.programado
+            ? `Retiro programado: pasa a Retirado el ${data.retiro.fechaRetiro}.`
+            : 'Retiro marcado en la vinculación del trabajador.', 'success');
+        }
 
         showToast(chkProgramar.checked ? 'Envío programado con éxito.'
           : (data.correoEnviado === false

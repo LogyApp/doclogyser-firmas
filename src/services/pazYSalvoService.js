@@ -105,6 +105,33 @@ function determinarNivelYAreas(cargo) {
   return { nivel: 'alto', areasRequeridas: ['tecnologia', 'facturacion', 'contabilidad', 'cuentas', 'nomina'] };
 }
 
+// Igual que determinarNivelYAreas, pero con las listas de cargos de Config_Parametros
+// (nomina / Retiros). Si una fila no existe se usan las listas de arriba.
+const P_PZ = {
+  ALTO:        'Paz y Salvo - Cargos de varias áreas',
+  ALTO_SST:    'Paz y Salvo - Cargos de varias áreas con SST',
+  ALTO_GERENCIA: 'Paz y Salvo - Cargos de varias áreas con Gerencia de Operaciones',
+};
+async function determinarNivelYAreasConfig(cargo) {
+  let params = {};
+  try {
+    params = await require('./configRetiro').obtenerParametrosRetiros();
+  } catch (_) { /* valores por defecto */ }
+  const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
+  const listaDe = (concepto, defecto) => Object.prototype.hasOwnProperty.call(params, concepto)
+    ? String(params[concepto] || '').split(',').map(norm).filter(Boolean)
+    : defecto.map(norm);
+  const c = norm(cargo);
+  if (!listaDe(P_PZ.ALTO, CARGOS_ALTO).includes(c)) return { nivel: 'bajo', areasRequeridas: ['nomina'] };
+  if (listaDe(P_PZ.ALTO_SST, CARGOS_ALTO_SST).includes(c)) {
+    return { nivel: 'alto', areasRequeridas: ['tecnologia', 'sst', 'nomina'] };
+  }
+  if (listaDe(P_PZ.ALTO_GERENCIA, CARGOS_ALTO_COORDINADOR).includes(c)) {
+    return { nivel: 'alto', areasRequeridas: ['tecnologia', 'facturacion', 'contabilidad', 'cuentas', 'gerencia', 'nomina'] };
+  }
+  return { nivel: 'alto', areasRequeridas: ['tecnologia', 'facturacion', 'contabilidad', 'cuentas', 'nomina'] };
+}
+
 /**
  * Genera el HTML de filas de artículos para la plantilla de Paz y Salvo.
  * @param {Array<{nombre: string, cantidad: number|string, devuelve: boolean}>} articulos
@@ -424,6 +451,10 @@ module.exports = {
   NOMBRES_AREA,
   ARTICULOS_BASE,
   determinarNivelYAreas,
+  determinarNivelYAreasConfig,
+  CARGOS_ALTO,
+  CARGOS_ALTO_SST,
+  CARGOS_ALTO_COORDINADOR,
   generarFilasArticulosHTML,
   generarFirmasAreasHtml,
   esPlantillaPazYSalvoNueva,

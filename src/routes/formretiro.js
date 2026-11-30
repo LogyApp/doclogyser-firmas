@@ -15,7 +15,7 @@ const { marcarNotificado } = require('../services/retiroNotifier');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
 const { resolverRutaFirmaResponsable } = require('../services/firmaPathResolver');
 const { generarTokenPZ, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenAutCesantias, generarTokenEVR, reconstruirToken } = require('../services/token');
-const { determinarNivelYAreas, notificarAreasPendientesPazYSalvo } = require('../services/pazYSalvoService');
+const { determinarNivelYAreasConfig, notificarAreasPendientesPazYSalvo, normalizarAreasRequeridas } = require('../services/pazYSalvoService');
 const { obtenerPermisosActivos } = require('../services/configActivos');
 const { obtenerCondicionesRetiro, obtenerCondicionRetiro, obtenerPrefijoDoc, obtenerPermisosRetiro, nominaDebeMarcarRetirado, obtenerResponsablesConfirmarRetiro, obtenerMotivosOcultosFormulario, normalizarTexto } = require('../services/configRetiro');
 
@@ -177,14 +177,16 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
     const usuarioParam = req.query.usuario || usuarioBody;
     if (!idPz) return res.status(400).json({ ok: false, error: 'idPz requerido' });
 
+    // Un solo chulo por artículo ("Devuelto"): se guardan los devueltos; lo que debía devolver y no
+    // devolvió va en Observaciones. Se exige al menos una de las dos cosas.
     const articulosArr = Array.isArray(articulos) ? articulos : [];
     const tieneDevolucion = articulosArr.some(a => a.devuelve === true || a.devuelve === 'true');
-    if (!tieneDevolucion) {
-      return res.status(400).json({ ok: false, error: 'Marque al menos un artículo a devolver antes de guardar' });
+    if (!tieneDevolucion && !String(observaciones || '').trim()) {
+      return res.status(400).json({ ok: false, error: 'Marque los artículos devueltos o explique en Observaciones lo que no se devolvió' });
     }
 
     const [pzRows] = await pool.execute(
-      'SELECT estado, token_trabajador FROM Maestro_pazysalvo WHERE id = ? LIMIT 1',
+      'SELECT * FROM Maestro_pazysalvo WHERE id = ? LIMIT 1',
       [idPz]
     );
     if (!pzRows.length) return res.status(404).json({ ok: false, error: 'Paz y Salvo no encontrado' });
@@ -216,12 +218,17 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const urlFirma = `${baseUrl}/firmar-pazysalvo/${idPz}?token=${encodeURIComponent(tokenPZ)}`;
 
-    // Disparar en paralelo la notificación a las áreas requeridas para que puedan firmar de inmediato
-    setImmediate(() => {
-      notificarAreasPendientesPazYSalvo(idPz, { baseUrl }).catch(e => {
-        console.error('[actualizar-articulos-pz notificarAreas]', e.message);
+    // Notificación a las áreas requeridas para que puedan firmar de inmediato. En los cargos de
+    // varias áreas ya se avisó al crear el Paz y Salvo: solo se avisa si alguna área no tiene enlace.
+    const areasReq = normalizarAreasRequeridas(pzActual.areas_requeridas);
+    const faltaAviso = areasReq.some(a => !pzActual[`token_${a}`]);
+    if (pzActual.nivel_compromiso !== 'alto' || faltaAviso) {
+      setImmediate(() => {
+        notificarAreasPendientesPazYSalvo(idPz, { baseUrl }).catch(e => {
+          console.error('[actualizar-articulos-pz notificarAreas]', e.message);
+        });
       });
-    });
+    }
 
     res.json({ ok: true, urlFirma });
   } catch (err) {
@@ -601,7 +608,7 @@ router.post('/api/confirmar-responsable', async (req, res) => {
         [firmaUrl, nombreFirmante, usuData.Cargo || '', new Date(), idPz]
       );
     } else if (condicion?.TienePZ) {
-      const { nivel, areasRequeridas } = determinarNivelYAreas(vin.Cargo);
+      const { nivel, areasRequeridas } = await determinarNivelYAreasConfig(vin.Cargo);
       idPz = uuidv4();
       await pool.execute(
         `INSERT INTO Maestro_pazysalvo
@@ -612,6 +619,13 @@ router.post('/api/confirmar-responsable', async (req, res) => {
         [idPz, idVin, String(identificacion), nivel, JSON.stringify(areasRequeridas), JSON.stringify([]),
          null, firmaUrl, nombreFirmante, usuData.Cargo || '', new Date(), usuario, new Date()]
       );
+      // Cargos de varias áreas: se avisa a todas las áreas desde ya, sin esperar los artículos
+      if (nivel === 'alto') {
+        const idPzAlto = idPz;
+        setImmediate(() => {
+          notificarAreasPendientesPazYSalvo(idPzAlto, { baseUrl }).catch(e => console.error('[confirmar-responsable notificarAreas]', e.message));
+        });
+      }
     }
 
     const [segFinal] = await pool.execute(
@@ -712,7 +726,10 @@ router.get('/:idVinculacion', async (req, res) => {
     const condicionesMotivo = await obtenerCondicionesRetiro();
     // "Motivos ocultos en formulario de retiro" (p. ej. No tomó cargo, que se registra desde Activos)
     const motivosOcultos = await obtenerMotivosOcultosFormulario();
-    const motivosFormulario = Object.keys(condicionesMotivo).filter(m => !motivosOcultos.includes(normalizarTexto(m)));
+    // Los motivos de terminación que marca Jurídica desde LogySign (GestionaJuridica = 1) no se
+    // ofrecen a la operación; solo "Puede editar retiro registrado" (Nómina, Sistema) puede ajustarlos.
+    const motivosFormulario = Object.keys(condicionesMotivo).filter(m =>
+      !motivosOcultos.includes(normalizarTexto(m)) && (esNominaOSistema || !condicionesMotivo[m].GestionaJuridica));
 
     // Docs subidos en Paso 1 (Carta de Renuncia y ED) para mostrar estado en el resumen
     let docCR = null;
@@ -802,7 +819,8 @@ router.post('/:idVinculacion', async (req, res) => {
     }
 
     const [vinRows] = await pool.execute(
-      `SELECT \`Id Vinculación\`, \`Identificación\`, Trabajador, Cargo, \`Fecha de Ingreso\`, Estado, \`Operación\`, Regional
+      `SELECT \`Id Vinculación\`, \`Identificación\`, Trabajador, Cargo, \`Fecha de Ingreso\`, Estado, \`Operación\`, Regional,
+              \`Fecha de Retiro\`, \`Motivo del Retiro\`, \`Origen Retiro\`
        FROM \`Maestro_Vinculación\`
        WHERE \`Id Vinculación\` = ?`,
       [idVinculacion]
@@ -820,6 +838,11 @@ router.post('/:idVinculacion', async (req, res) => {
       }
     }
 
+    // Motivos de terminación de Jurídica: los marca Jurídica al cargar el documento en LogySign.
+    if (condicion.GestionaJuridica && !esNominaOSistema) {
+      return res.status(400).json({ ok: false, error: `"${motivoRetiro}" lo marca el área Jurídica al cargar el documento de terminación en LogySign` });
+    }
+
     // Roles fuera de "Puede editar retiro registrado" siempre deben confirmar
     // "Retirado". Nómina también queda obligada en las Operaciones de "Operación
     // donde Nómina debe marcar Retirado" (no tienen Coordinador/Auxiliar propio).
@@ -831,6 +854,10 @@ router.post('/:idVinculacion', async (req, res) => {
     // Prevenir re-registro si ya está retirado (solo para roles no-Nómina)
     const esRetirado = (vin.Estado === 'Retirado') || (vin['Motivo del Retiro'] && vin['Motivo del Retiro'] !== 'SI' && vin['Motivo del Retiro'].trim() !== '');
     if (esRetirado && !esNominaOSistema) {
+      if (vin['Origen Retiro'] === 'Juridica') {
+        const fr = vin['Fecha de Retiro'] ? formatFechaCO(vin['Fecha de Retiro']) : '';
+        return res.status(409).json({ ok: false, error: `El área Jurídica ya marcó el retiro (${vin['Motivo del Retiro']}${fr ? `, ${fr}` : ''}). Si hay que ajustarlo, comuníquese con Nómina.` });
+      }
       return res.status(409).json({ ok: false, error: 'El trabajador ya figura como retirado' });
     }
     // Registrar un retiro nuevo (botón Retirar de Activos): "Puede retirar trabajador"
@@ -852,6 +879,7 @@ router.post('/:idVinculacion', async (req, res) => {
           \`Archivo Vinculación\` = ?,
           \`Fecha Actualización\` = ?,
           Usuario = ?,
+          \`Origen Retiro\` = COALESCE(\`Origen Retiro\`, 'Operacion'),
           ar_ciudad_regional      = NULL,
           token_firma_ct          = NULL, token_firma_ct_expira   = NULL,
           token_firma_ar          = NULL, token_firma_ar_expira   = NULL,
