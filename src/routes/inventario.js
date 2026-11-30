@@ -10,6 +10,7 @@ const { computarAccesoInventario, agruparOperacionesPorRegional } = require('../
 const { registrarKardexActa, construirDatosPlantilla, obtenerContactoTrabajador } = require('../services/actas');
 const { generarToken } = require('../services/token');
 const { generarXlsx, encabezadoCsv, filaCsv, nombreArchivo } = require('../services/exportarReporte');
+const { construirHtmlActaConfirmacion } = require('../services/actaConfirmacionInventario');
 const { prepararCalificacionTicket, SQL_POR_CALIFICAR, SQL_ETIQUETA_CALIFICACION, ordenarFacetaCalificacion } = require('../services/calificacionTickets');
 const {
   obtenerConfigPestanaInventario,
@@ -544,7 +545,7 @@ router.post('/api/confirmar', async (req, res) => {
     }
 
     // 2. Obtener Colaborador y Email
-    const [uRows] = await pool.execute('SELECT Colaborador, Email FROM Maestro_Usuarios WHERE ID = ?', [usuario]);
+    const [uRows] = await pool.execute('SELECT Colaborador, Email, Cargo FROM Maestro_Usuarios WHERE ID = ?', [usuario]);
     if (!uRows.length) return res.status(404).json({ error: 'Usuario no encontrado' });
 
     const colaborador = uRows[0].Colaborador;
@@ -587,94 +588,11 @@ router.post('/api/confirmar', async (req, res) => {
       [operacion, categoria]
     );
 
-    // 6. Generar HTML y compilar a PDF con Puppeteer
-    const formattedDate = new Date().toLocaleDateString('es-CO', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false
+    // 6. Generar HTML (plantilla acta_confirmacion_inventario de Maestro_Plantillas) y compilar a PDF
+    const htmlContent = await construirHtmlActaConfirmacion({
+      categoria, operacion, regional: req.body.regional, mes, observaciones,
+      colaborador, identificacion, cargo: uRows[0].Cargo, signatureBase64, items, fecha: new Date(),
     });
-
-    let itemsRowsHtml = '';
-    if (items.length > 0) {
-      items.forEach((item, idx) => {
-        const imgHtml = item.Imagen
-          ? `<img src="${item.Imagen}" style="width: 36px; height: 36px; object-fit: cover; border-radius: 4px; border: 1px solid #ddd;" alt="">`
-          : `<span style="font-size: 1.2rem;">📦</span>`;
-        itemsRowsHtml += `
-          <tr>
-            <td style="border: 1px solid #ddd; padding: 8px; text-align: center;">${idx + 1}</td>
-            <td style="border: 1px solid #ddd; padding: 8px; text-align: center;">${imgHtml}</td>
-            <td style="border: 1px solid #ddd; padding: 8px;">${item.Articulo || '—'}</td>
-            <td style="border: 1px solid #ddd; padding: 8px; text-align: center;">${item.Referencia || 'S/N'}</td>
-            <td style="border: 1px solid #ddd; padding: 8px; text-align: center;">${item.StockDisponible || 0}</td>
-          </tr>
-        `;
-      });
-    } else {
-      itemsRowsHtml = `
-        <tr>
-          <td colspan="5" style="border: 1px solid #ddd; padding: 12px; text-align: center; color: #777;">
-            No se encontraron artículos en stock para este inventario.
-          </td>
-        </tr>
-      `;
-    }
-
-    const htmlContent = `
-      <div style="font-family: Arial, sans-serif; padding: 10px; color: #333;">
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 20px;">
-          <tr>
-            <td style="width: 130px; vertical-align: middle;">
-              <img src="https://storage.googleapis.com/logyser-recibo-public/logo.png" style="height: 52px;" alt="LOG&SER">
-            </td>
-            <td style="text-align: center; font-size: 14pt; font-weight: bold; line-height: 1.5; color: #1e3c72; vertical-align: middle;">
-              ACTA DE CONFIRMACIÓN DE INVENTARIO DE ${categoria.toUpperCase()}<br>
-              SEDE: ${operacion.toUpperCase()}
-            </td>
-          </tr>
-        </table>
-
-        <div style="margin-bottom: 20px; font-size: 10pt; line-height: 1.6; background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px;">
-          <strong>Fecha Registro:</strong> ${formattedDate}<br>
-          <strong>Período (Mes):</strong> ${mes} (Mensual)<br>
-          <strong>Responsable:</strong> ${colaborador} (C.C. ${identificacion})<br>
-          <strong>Área:</strong> Inventario
-          ${observaciones ? `<br><strong>Observaciones:</strong> ${observaciones}` : ''}
-        </div>
-
-        <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt; margin-bottom: 40px;">
-          <thead>
-            <tr style="background-color: #e2e8f0;">
-              <th style="border: 1px solid #ddd; padding: 8px; width: 8%; text-align: center;">ÍTEM</th>
-              <th style="border: 1px solid #ddd; padding: 8px; width: 10%; text-align: center;">IMAGEN</th>
-              <th style="border: 1px solid #ddd; padding: 8px; width: 47%; text-align: left;">DESCRIPCIÓN DEL ARTÍCULO</th>
-              <th style="border: 1px solid #ddd; padding: 8px; width: 20%; text-align: center;">SERIAL / IDENTIFICADOR</th>
-              <th style="border: 1px solid #ddd; padding: 8px; width: 15%; text-align: center;">CANTIDAD</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${itemsRowsHtml}
-          </tbody>
-        </table>
-
-        <div style="page-break-inside: avoid; margin-top: 50px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center;">
-          <div style="border-bottom: 1.5px solid #333; width: 300px; padding-bottom: 10px; margin-bottom: 8px;">
-            <img src="${signatureBase64}" style="max-height: 80px; max-width: 250px; object-fit: contain;" alt="Firma">
-          </div>
-          <div style="font-size: 10pt; font-weight: bold; color: #1e3c72; text-transform: uppercase;">
-            FIRMA RESPONSABLE DE SEDE
-          </div>
-          <div style="font-size: 9pt; color: #555; margin-top: 4px;">
-            Nombre: ${colaborador}<br>
-            C.C.: ${identificacion}
-          </div>
-        </div>
-      </div>
-    `;
 
     const pdfBuffer = await generarPDF(htmlContent, {
       margin: { top: '15mm', bottom: '20mm', left: '15mm', right: '15mm' }
