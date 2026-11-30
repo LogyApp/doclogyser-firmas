@@ -1,0 +1,25 @@
+-- ════════════════════════════════════════════════════════════════════════════
+-- YA EJECUTADO el 30/11/2026 — NO VOLVER A EJECUTAR. Archivo solo como registro.
+--
+-- Inventario: se borraron las 58 confirmaciones del periodo 2026-11 hechas entre el
+-- 1 y el 24 de noviembre (antes de abrir la ventana del día 25) y sus 58 documentos en
+-- Maestro_docEmpresa (TipoDocumento 86), para que se confirmen de nuevo en la ventana.
+-- Respaldo: Respaldo_Maestro_Confirmacion_20261130 y
+--           Respaldo_Maestro_docEmpresa_Confirmacion_20261130.
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- 1. Respaldos
+-- CREATE TABLE Respaldo_Maestro_Confirmacion_20261130 AS
+--   SELECT * FROM Maestro_Confirmacion
+--   WHERE mes = '2026-11' AND fecha_confirmacion >= '2026-11-01' AND fecha_confirmacion < '2026-11-25';
+--
+-- CREATE TABLE Respaldo_Maestro_docEmpresa_Confirmacion_20261130 AS
+--   SELECT * FROM Maestro_docEmpresa
+--   WHERE TipoDocumento = '86' AND Url IN (SELECT pdf_url FROM Respaldo_Maestro_Confirmacion_20261130 WHERE mes = '2026-11');
+
+-- 2. Borrado
+-- DELETE FROM Maestro_docEmpresa WHERE TipoDocumento = '86' AND Url IN
+--   (SELECT pdf_url FROM Respaldo_Maestro_Confirmacion_20261130 WHERE mes = '2026-11');
+--
+-- DELETE FROM Maestro_Confirmacion WHERE mes = '2026-11'
+--   AND fecha_confirmacion >= '2026-11-01' AND fecha_confirmacion < '2026-11-25';

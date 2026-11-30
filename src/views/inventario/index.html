@@ -1091,6 +1091,23 @@
       box-shadow: 0 4px 12px rgba(46, 204, 113, 0.25);
     }
 
+    /* Aviso de la ventana de confirmación (del día de inicio al fin de mes) */
+    .conf-ventana-aviso {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: rgba(46, 204, 113, 0.12);
+      color: var(--success);
+      border: 1px solid rgba(46, 204, 113, 0.35);
+    }
+    .conf-ventana-aviso.cerrada {
+      background: rgba(231, 76, 60, 0.10);
+      color: var(--danger);
+      border-color: rgba(231, 76, 60, 0.35);
+    }
+
     .btn-confirmar:disabled {
       background: var(--border-strong);
       cursor: not-allowed;
@@ -4679,6 +4696,7 @@
           <select id="conf-mes">
             <!-- Dynamically populated from July 2026 onwards -->
           </select>
+          <div id="conf-ventana-aviso" class="conf-ventana-aviso" style="display: none;"></div>
         </div>
 
         <div class="filter-group">
@@ -8624,6 +8642,22 @@
       const currentYear = currentDate.getFullYear();
       const currentMonth = currentDate.getMonth() + 1;
 
+      const monthNamesVentana = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+      // Ventana de confirmación ("Día de inicio de confirmación de inventario"): quien no puede
+      // confirmar fuera de la ventana solo ve el mes en curso (hora de Bogotá, calculado en el servidor)
+      const ventana = cfgInv.ventanaConfirmacion || {};
+      if (ventana.aplica && !ventana.puedeFueraVentana) {
+        const [vy, vm] = ventana.mes.split('-').map(Number);
+        const opt = document.createElement('option');
+        opt.value = ventana.mes;
+        opt.textContent = `${monthNamesVentana[vm - 1]} ${vy}`;
+        opt.selected = true;
+        confMes.appendChild(opt);
+        return;
+      }
+
       const fechaFin = new Date(currentYear, currentMonth - 1 + mesesAdelante, 1);
       const endYear = fechaFin.getFullYear();
       const endMonth = fechaFin.getMonth() + 1;
@@ -8661,6 +8695,31 @@
 
     function selectElementAppend(opt) {
       confMes.appendChild(opt);
+    }
+
+    // ¿Está cerrada la ventana de confirmación para este usuario? (el servidor valida igual)
+    function confirmacionBloqueadaPorVentana() {
+      const v = (CONFIG.inventario || {}).ventanaConfirmacion || {};
+      return Boolean(v.aplica && !v.abierta && !v.puedeFueraVentana);
+    }
+
+    // Aviso con la ventana vigente y botón Guardar deshabilitado fuera de ella
+    function aplicarVentanaConfirmacion() {
+      const v = (CONFIG.inventario || {}).ventanaConfirmacion || {};
+      const aviso = document.getElementById('conf-ventana-aviso');
+      const bloqueada = confirmacionBloqueadaPorVentana();
+      btnConfSave.disabled = bloqueada;
+      btnConfSave.title = bloqueada ? v.aviso : '';
+      if (!v.aplica) {
+        aviso.style.display = 'none';
+        return;
+      }
+      let texto = v.aviso;
+      if (v.puedeFueraVentana && !v.abierta) texto += ' Su rol puede confirmar fuera de la ventana.';
+      else if (v.puedeFueraVentana) texto += ' Su rol también puede confirmar otros meses.';
+      aviso.textContent = texto;
+      aviso.classList.toggle('cerrada', bloqueada);
+      aviso.style.display = 'block';
     }
 
     function updateConfOperacionesDropdown() {
@@ -8732,6 +8791,7 @@
       }
 
       populateMonthsDropdown();
+      aplicarVentanaConfirmacion();
 
       confModal.style.display = 'flex';
       confModal._backEntry = registrarModalBack(() => closeActiveModals());
@@ -8939,7 +8999,7 @@
         console.error(err);
         showConfError(err.message);
       } finally {
-        btnConfSave.disabled = false;
+        btnConfSave.disabled = confirmacionBloqueadaPorVentana();
         btnConfSave.innerHTML = '<span>💾</span> Guardar y Confirmar';
       }
     }

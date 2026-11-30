@@ -13,7 +13,7 @@ const { generarXlsx, encabezadoCsv, filaCsv, nombreArchivo } = require('../servi
 const { prepararCalificacionTicket, SQL_POR_CALIFICAR, SQL_ETIQUETA_CALIFICACION, ordenarFacetaCalificacion } = require('../services/calificacionTickets');
 const {
   obtenerConfigPestanaInventario,
-  mesConfirmacionPermitido,
+  validarMesConfirmacion,
   obtenerCategoriasConfirmacion,
   obtenerCondicionesCategoria,
   categoriaEsRecuperable,
@@ -525,11 +525,13 @@ router.post('/api/confirmar', async (req, res) => {
       return res.status(403).json({ error: `Su rol solo le permite confirmar las categorías: ${visibles.join(', ')}` });
     }
 
-    // Mes permitido ("Mes inicial de confirmación de inventario" hasta hoy + "Meses hacia
-    // adelante permitidos para confirmar", Config_Parametros inventario / Inventario)
+    // Mes permitido: con "Día de inicio de confirmación de inventario", solo el mes en curso, del día
+    // de inicio al último día del mes; los "Roles que pueden confirmar fuera de la ventana" (o todos,
+    // si no hay ventana) siguen con Mes inicial + Meses hacia adelante (Config_Parametros inventario / Inventario)
     const cfgInv = await obtenerConfigPestanaInventario(acceso.rol);
-    if (!mesConfirmacionPermitido(cfgInv, mes)) {
-      return res.status(400).json({ error: 'El mes seleccionado no está habilitado para confirmar inventario.' });
+    const errorMes = validarMesConfirmacion(cfgInv, mes);
+    if (errorMes) {
+      return res.status(400).json({ error: errorMes });
     }
 
     // 1. Validar registro único por mes

@@ -287,6 +287,11 @@ if (tareasDesactivadas) {
   verificarSolicitudesNuevosIngresos(); // verificación inicial al arrancar
   setInterval(verificarSolicitudesNuevosIngresos, 2 * 60 * 1000); // cada 2 minutos
 
+  // Recordatorio de confirmación de inventario el día de inicio de la ventana (7:50 AM Colombia, una sola
+  // vez entre instancias y servicios; Config_Parametros inventario / Inventario)
+  const { iniciarProgramadorRecordatorioInventario } = require('./src/services/recordatorioInventario');
+  iniciarProgramadorRecordatorioInventario();
+
   // Generador automático de actas de entrega cuando expira el plazo de 48 horas sin firma del trabajador
   const { verificarActasExpiradas } = require('./src/services/actasExpiryNotifier');
   verificarActasExpiradas(); // verificación inicial al arrancar

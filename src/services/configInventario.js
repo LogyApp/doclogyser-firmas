@@ -15,6 +15,12 @@ const P = {
   MES_INICIAL:        'Mes inicial de confirmación de inventario',
   MESES_ADELANTE:     'Meses hacia adelante permitidos para confirmar',
   HABILITAR_CORREO:   'Habilitar notificaciones de correo en Confirmación de Inventario',
+  DIA_INICIO:         'Día de inicio de confirmación de inventario',
+  FUERA_VENTANA:      'Roles que pueden confirmar fuera de la ventana',
+  RECORDATORIO_CATEGORIAS: 'Categorías del recordatorio de confirmación',
+  RECORDATORIO_PARA:  'Recordatorio de confirmación de inventario - Para:',
+  RECORDATORIO_COPIA: 'Recordatorio de confirmación de inventario - Copia:',
+  HABILITAR_RECORDATORIO: 'Habilitar recordatorio de confirmación de inventario',
   // Seccion 'General'
   CATEGORIAS_RESTRINGIDAS: 'Categorías permitidas en acceso restringido',
   // Seccion 'Kardex'
@@ -102,6 +108,12 @@ const DEFAULTS = {
     [P.MES_INICIAL]: '2026-07',
     [P.MESES_ADELANTE]: '1',
     [P.HABILITAR_CORREO]: '1',
+    [P.DIA_INICIO]: '',              // vacío / sin fila = sin ventana (solo Mes inicial + Meses hacia adelante)
+    [P.FUERA_VENTANA]: 'Inventario, Sistema',
+    [P.RECORDATORIO_CATEGORIAS]: 'ACTIVO FIJO, DOTACIÓN, HERRAMIENTA, EPP, TECNOLOGIA',
+    [P.RECORDATORIO_PARA]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxSst, AnaSst',
+    [P.RECORDATORIO_COPIA]: 'Cuentas, Inventario, subgerente, Directorth',
+    [P.HABILITAR_RECORDATORIO]: '1',
   },
   General: {
     [P.CATEGORIAS_RESTRINGIDAS]: 'EPP, DOTACIÓN',
@@ -217,11 +229,82 @@ async function obtenerConfigPestanaInventario(rol) {
   const rolesPlaca = String(valor(p, 'Inventario', P.EDITAR_PLACA) || '').trim();
   const mesInicial = String(valor(p, 'Inventario', P.MES_INICIAL) || '').trim();
   const mesesAdelante = parseInt(valor(p, 'Inventario', P.MESES_ADELANTE), 10);
-  return {
+  const diaInicio = parseInt(String(valor(p, 'Inventario', P.DIA_INICIO) || '').trim(), 10);
+  const cfg = {
     puedeAjustarStock: enLista(valor(p, 'Inventario', P.AJUSTAR_STOCK), rol),
     puedeEditarPlaca: rolesPlaca === '' ? true : enLista(rolesPlaca, rol),
     mesInicialConfirmacion: /^\d{4}-(0[1-9]|1[0-2])$/.test(mesInicial) ? mesInicial : DEFAULTS.Inventario[P.MES_INICIAL],
     mesesAdelanteConfirmacion: mesesAdelante >= 0 ? mesesAdelante : 1,
+    // Ventana de confirmación: del día de inicio al último día del mes en curso (null = sin ventana)
+    diaInicioConfirmacion: diaInicio >= 1 && diaInicio <= 31 ? diaInicio : null,
+    puedeConfirmarFueraVentana: enLista(valor(p, 'Inventario', P.FUERA_VENTANA), rol),
+  };
+  cfg.ventanaConfirmacion = ventanaConfirmacion(cfg);
+  return cfg;
+}
+
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+// Fecha de hoy en Bogotá: { anio, mes (1-12), dia, ultimoDia, mesClave 'AAAA-MM' }
+function hoyBogota(fecha = new Date()) {
+  const [anio, mes, dia] = fecha.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }).split('-').map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  return { anio, mes, dia, ultimoDia, mesClave: `${anio}-${String(mes).padStart(2, '0')}` };
+}
+
+// 'AAAA-MM' → 'noviembre de 2026'
+function nombreMes(mesClave) {
+  const [a, m] = String(mesClave || '').split('-').map(Number);
+  return m >= 1 && m <= 12 ? `${MESES_ES[m - 1]} de ${a}` : String(mesClave || '');
+}
+
+// Estado de la ventana de confirmación hoy (lo usan el servidor y el aviso de la pantalla).
+function ventanaConfirmacion(cfg, fecha = new Date()) {
+  if (!cfg.diaInicioConfirmacion) return { aplica: false };
+  const h = hoyBogota(fecha);
+  const desde = Math.min(cfg.diaInicioConfirmacion, h.ultimoDia);
+  const nombre = MESES_ES[h.mes - 1];
+  const abierta = h.dia >= desde;
+  return {
+    aplica: true,
+    mes: h.mesClave,
+    nombreMes: nombreMes(h.mesClave),
+    desde,
+    hasta: h.ultimoDia,
+    abierta,
+    puedeFueraVentana: Boolean(cfg.puedeConfirmarFueraVentana),
+    aviso: abierta
+      ? `Puede confirmar el inventario de ${nombre} del ${desde} al ${h.ultimoDia} de ${nombre}.`
+      : `La confirmación del inventario de ${nombre} se habilita el ${desde} de ${nombre} (hasta el ${h.ultimoDia}).`,
+  };
+}
+
+// Valida el mes que se quiere confirmar: null si se permite, o el mensaje de error.
+// Con ventana (día de inicio configurado), un usuario normal solo confirma el mes en curso y
+// solo del día de inicio al último día del mes; los "Roles que pueden confirmar fuera de la
+// ventana" (y todos, si no hay ventana) siguen con Mes inicial + Meses hacia adelante.
+function validarMesConfirmacion(cfg, mes, fecha = new Date()) {
+  const v = ventanaConfirmacion(cfg, fecha);
+  if (!v.aplica || cfg.puedeConfirmarFueraVentana) {
+    return mesConfirmacionPermitido(cfg, mes) ? null : 'El mes seleccionado no está habilitado para confirmar inventario.';
+  }
+  const nombre = MESES_ES[Number(v.mes.slice(5)) - 1];
+  const rango = `del ${v.desde} al ${v.hasta} de ${nombre}`;
+  if (mes !== v.mes) return `Solo se puede confirmar el inventario del mes en curso (${v.nombreMes}), ${rango}.`;
+  if (!v.abierta) return `La confirmación de inventario de ${nombre} se habilita ${rango}.`;
+  return null;
+}
+
+// Datos del correo de recordatorio de confirmación: interruptor, día, categorías y roles Para / Copia.
+async function obtenerConfigRecordatorioConfirmacion() {
+  const p = await obtenerParametros('Inventario');
+  const diaInicio = parseInt(String(valor(p, 'Inventario', P.DIA_INICIO) || '').trim(), 10);
+  return {
+    habilitado: activo(valor(p, 'Inventario', P.HABILITAR_RECORDATORIO)),
+    diaInicio: diaInicio >= 1 && diaInicio <= 31 ? diaInicio : null,
+    categorias: lista(valor(p, 'Inventario', P.RECORDATORIO_CATEGORIAS)),
+    para: lista(valor(p, 'Inventario', P.RECORDATORIO_PARA)),
+    copia: lista(valor(p, 'Inventario', P.RECORDATORIO_COPIA)),
   };
 }
 
@@ -518,6 +601,11 @@ module.exports = {
   obtenerLimitesReporte,
   obtenerConfigPestanaInventario,
   mesConfirmacionPermitido,
+  validarMesConfirmacion,
+  ventanaConfirmacion,
+  hoyBogota,
+  nombreMes,
+  obtenerConfigRecordatorioConfirmacion,
   obtenerCategoriasConfirmacion,
   obtenerCondicionesCategoria,
   categoriaEsRecuperable,
