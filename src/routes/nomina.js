@@ -56,6 +56,7 @@ const {
   obtenerPermisosUsuarioCesantias,
   registrarFirmaTrabajador,
   generarYGuardarPDFCesantias,
+  recordarJuridicaCesantia,
 } = require('../services/cesantiasService');
 
 function fechaHoraBogota() {
@@ -2766,6 +2767,26 @@ router.post('/api/cesantias/:id/estado', async (req, res) => {
   } catch (err) {
     console.error('[nomina Cesantias API] Error actualizando estado:', err);
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+// Recordatorio por correo a Jurídica de una solicitud Validada sin aprobar ni devolver
+router.post('/api/cesantias/:id/recordar-juridica', async (req, res) => {
+  try {
+    const { usuario } = req.body;
+    if (!usuario) return res.status(400).json({ ok: false, error: 'usuario es requerido' });
+    const acceso = await computarAccesoNomina(usuario, 'Cesantias');
+    if (!acceso) {
+      const [uRows] = await pool.execute('SELECT Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
+      if (!uRows.length || !['Nomina', 'Sistema', 'Juridica', 'Contratación', 'Control', 'Asistencial'].includes(uRows[0].Rol)) {
+        return res.status(403).json({ ok: false, error: 'No autorizado para Cesantías' });
+      }
+    }
+    const r = await recordarJuridicaCesantia(req.params.id, usuario);
+    res.json(r);
+  } catch (err) {
+    console.error('[nomina Cesantias API] Error enviando recordatorio a Jurídica:', err.message);
+    res.status(400).json({ ok: false, error: err.message });
   }
 });
 

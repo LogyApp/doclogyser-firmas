@@ -1105,6 +1105,39 @@ async function actualizarEstadoCesantia(idCesantia, nuevoEstado, usuario, observ
   return { ok: true, estado: estadoNormalizado };
 }
 
+// ── Recordatorio a Jurídica ──────────────────────────────────────────────────
+// Para solicitudes Validadas que llevan días sin aprobarse ni devolverse: envía un correo
+// a los roles de "Notificación Cesantias recordatorio - Para:" (por defecto Juridica).
+// Se limita a un recordatorio por solicitud cada hora para no llenar el buzón.
+const ESPERA_RECORDATORIO_MS = 60 * 60 * 1000;
+const _ultimoRecordatorio = new Map();
+
+async function recordarJuridicaCesantia(idCesantia, usuario) {
+  const detalle = await obtenerDetalleCesantia(idCesantia);
+  if (!detalle) throw new Error('Solicitud no encontrada.');
+  if (detalle.solicitud.estado !== 'validado') {
+    throw new Error('Solo se puede enviar el recordatorio de una solicitud en estado Validado.');
+  }
+
+  const ultimo = _ultimoRecordatorio.get(idCesantia);
+  if (ultimo && Date.now() - ultimo < ESPERA_RECORDATORIO_MS) {
+    const min = Math.ceil((ESPERA_RECORDATORIO_MS - (Date.now() - ultimo)) / 60000);
+    throw new Error(`Ya se envió un recordatorio de esta solicitud hace poco. Puede enviar otro en ${min} min.`);
+  }
+
+  const enviado = await enviarNotificacionCesantias({
+    evento: 'recordatorio',
+    solicitud: detalle.solicitud,
+    trabajador: detalle.trabajador || {},
+    usuarioAccion: usuario,
+  });
+  if (!enviado) {
+    throw new Error('No se pudo enviar el recordatorio (revise que las notificaciones de Cesantías estén activas y que Jurídica tenga correo registrado).');
+  }
+  _ultimoRecordatorio.set(idCesantia, Date.now());
+  return { ok: true };
+}
+
 // ── Corrección de documentos de una solicitud Devuelta ───────────────────────
 // Quien radicó la solicitud o los roles de "Puede corregir documentos de Cesantias devueltas"
 // pueden quitar soportes / cédula de la solicitud y cargar nuevos, y luego reenviarla (estado pendiente).
@@ -1553,4 +1586,5 @@ module.exports = {
   generarYGuardarPDFCesantias,
   quitarDocumentoCesantia,
   agregarDocumentoCesantia,
+  recordarJuridicaCesantia,
 };

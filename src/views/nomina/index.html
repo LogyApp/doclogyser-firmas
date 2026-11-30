@@ -8773,6 +8773,14 @@
           </button>`;
       }
 
+      // 3b. Recordar a Jurídica (solicitud Validada que sigue sin aprobar ni devolver)
+      if (r.estado === 'validado') {
+        accionesHtml += `
+          <button type="button" class="btn-icon-circle" style="background:#7c3aed; color:#fff;" onclick="event.stopPropagation(); recordarJuridicaCesantia('${r.Id}', this)" title="Recordar a Jurídica que revise la solicitud">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+          </button>`;
+      }
+
       // 4. Tramitar / Registrar Pago (si está en aprobado y tiene permiso de tramitar)
       if (r.estado === 'aprobado' && conf.puedeTramitar) {
         accionesHtml += `
@@ -9818,6 +9826,11 @@
       `;
     }
 
+    // Recordar a Jurídica (solicitud Validada que sigue sin aprobar ni devolver)
+    if (sol.estado === 'validado') {
+      wrap.innerHTML += `<button type="button" class="btn-guardar-ficha" style="background:#7c3aed;" onclick="recordarJuridicaCesantia('${sol.Id}', this)">🔔 Recordar a Jurídica</button>`;
+    }
+
     // Devolver ("Puede devolver registros de Cesantias" en Config_Parametros)
     if (conf.puedeDevolver && ['pendiente', 'validado'].includes(sol.estado)) {
       wrap.innerHTML += `<button type="button" class="ba br" style="padding:7px 12px; font-size:.82rem;" onclick="ejecutarAccionEstadoCesantia('${sol.Id}', 'devuelto', true)">Devolver con Observación</button>`;
@@ -9875,6 +9888,25 @@
       fetchCesantiasData();
     } catch (err) {
       alert('Error: ' + err.message);
+    }
+  }
+
+  async function recordarJuridicaCesantia(id, btn) {
+    if (!confirm(`¿Enviar un correo a Jurídica recordándole que revise y apruebe o devuelva la solicitud ${id}?`)) return;
+    if (btn) btn.disabled = true;
+    try {
+      const res = await fetch(`/nomina/api/cesantias/${encodeURIComponent(id)}/recordar-juridica`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo enviar el recordatorio.');
+      alert(`✅ Se envió el recordatorio a Jurídica para la solicitud ${id}.`);
+    } catch (err) {
+      alert('Error: ' + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 

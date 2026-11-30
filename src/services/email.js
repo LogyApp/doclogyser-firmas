@@ -3390,13 +3390,14 @@ async function resolverEmailsRolesPorOperacion(rolesArray, operacionTrabajador) 
  * Notificaciones por correo para el ciclo de vida de Cesantías
  */
 async function enviarNotificacionCesantias({
-  evento, // 'pendiente' | 'validado' | 'aprobado' | 'devuelto' | 'rechazado' | 'tramitado'
+  evento, // 'pendiente' | 'validado' | 'aprobado' | 'devuelto' | 'rechazado' | 'tramitado' | 'recordatorio'
   solicitud = {},
   trabajador = {},
   observaciones = '',
   usuarioAccion = '',
   medioPago = ''
 }) {
+  // Devuelve true si el correo salió; false si no (interruptor apagado, sin destinatarios o error).
   try {
     // Req. 9: Interruptor Maestro de Notificaciones de Cesantías
     const [swRows] = await pool.execute(
@@ -3406,7 +3407,7 @@ async function enviarNotificacionCesantias({
       const swVal = String(swRows[0].Parametro || '').trim().toLowerCase();
       if (swVal === '0' || swVal === 'false' || swVal === 'no' || swVal === 'deshabilitado') {
         console.log('[enviarNotificacionCesantias] Notificaciones de Cesantías desactivadas por Config_Parametros.');
-        return;
+        return false;
       }
     }
 
@@ -3477,6 +3478,18 @@ async function enviarNotificacionCesantias({
       tituloBadge = 'VALIDADO · PENDIENTE DE APROBACIÓN';
       colorBadge = '#2563eb';
       mensajePrincipal = `La Operación ha validado satisfactoriamente los documentos y soportes de la solicitud de cesantías <strong>${radicadoId}</strong> del colaborador <strong>${nombreColab}</strong> (${trabajador.identificacion || solicitud.identificacion}). La solicitud se encuentra pendiente de ser aprobada.`;
+    } else if (evento === 'recordatorio') {
+      // Recordatorio manual a Jurídica de una solicitud Validada que sigue sin aprobar ni devolver.
+      // Destinatarios en "Notificación Cesantias recordatorio - Para:" (por defecto el rol Juridica).
+      conceptoPara = 'Notificación Cesantias recordatorio - Para:';
+      const fVal = solicitud.fecha_validacion ? new Date(solicitud.fecha_validacion) : null;
+      const diasEspera = fVal && !isNaN(fVal) ? Math.max(0, Math.floor((Date.now() - fVal.getTime()) / 86400000)) : null;
+      const textoDias = diasEspera === null ? '' : diasEspera === 0 ? ' desde hoy' : diasEspera === 1 ? ' desde hace 1 día' : ` desde hace ${diasEspera} días`;
+      asunto = `Recordatorio: Solicitud de Cesantías pendiente de aprobación — ${radicadoId} — ${nombreColab}`;
+      tituloBadge = 'RECORDATORIO · PENDIENTE DE APROBACIÓN (JURÍDICA)';
+      colorBadge = '#7c3aed';
+      mensajePrincipal = `La solicitud de cesantías <strong>${radicadoId}</strong> del colaborador <strong>${nombreColab}</strong> (${trabajador.identificacion || solicitud.identificacion}) está <strong>validada${textoDias}</strong> y aún no ha sido aprobada ni devuelta. Por favor revísela en el módulo de Nómina › Cesantías y continúe con el trámite.`;
+      if (usuarioAccion) mensajePrincipal += `<br><br><span style="color:#64748b;font-size:0.85rem">Recordatorio enviado por: ${usuarioAccion}</span>`;
     } else if (evento === 'aprobado') {
       // Req. 3 & Req. 14: Notificación Cesantias registro aprobado - Para: y CC
       conceptoPara = 'Notificación Cesantias registro aprobado - Para:';
@@ -3523,7 +3536,8 @@ async function enviarNotificacionCesantias({
 
     // Resolver destinatarios TO desde Config_Parametros
     if (conceptoPara) {
-      const rolesPara = await obtenerRolesConcepto(conceptoPara);
+      let rolesPara = await obtenerRolesConcepto(conceptoPara);
+      if (!rolesPara.length && evento === 'recordatorio') rolesPara = ['juridica'];
       const resEmails = await resolverEmailsRolesPorOperacion(rolesPara, operacionColab);
       resEmails.forEach(e => { if (!toEmails.includes(e)) toEmails.push(e); });
     }
@@ -3536,7 +3550,7 @@ async function enviarNotificacionCesantias({
 
     // Req. 6: Hipervínculos a los documentos relacionados en validado y aprobado
     let seccionDocumentosHtml = '';
-    if (evento === 'validado' || evento === 'aprobado' || evento === 'tramitado') {
+    if (evento === 'validado' || evento === 'aprobado' || evento === 'tramitado' || evento === 'recordatorio') {
       try {
         const [docsRows] = await pool.execute(
           `SELECT Doc, Observaciones, TipoDocumento, Prefijo 
@@ -3589,6 +3603,16 @@ async function enviarNotificacionCesantias({
 
     // Quien registró la solicitud va en copia de todas las notificaciones.
     const idRegistrador = solicitud.usuario || (evento === 'pendiente' ? usuarioAccion : '');
+    // En el recordatorio, quien lo envía también va en copia.
+    if (evento === 'recordatorio' && usuarioAccion && usuarioAccion !== idRegistrador) {
+      try {
+        const [accRows] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuarioAccion]);
+        const emailAcc = String((accRows[0] && accRows[0].Email) || '').trim().toLowerCase();
+        if (emailAcc.includes('@') && !ccEmails.includes(emailAcc)) ccEmails.push(emailAcc);
+      } catch (eAcc) {
+        console.warn('[enviarNotificacionCesantias] No se pudo obtener el correo de quien envía el recordatorio:', eAcc.message);
+      }
+    }
     if (idRegistrador) {
       try {
         const [regRows] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [idRegistrador]);
@@ -3604,7 +3628,7 @@ async function enviarNotificacionCesantias({
 
     if (!toEmails.length && !ccFinal.length) {
       console.warn(`[enviarNotificacionCesantias] No se encontraron destinatarios de correo para evento "${evento}".`);
-      return;
+      return false;
     }
 
     if (!toEmails.length && ccFinal.length) {
@@ -3703,8 +3727,10 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         }
       }
     }
+    return sendSuccess;
   } catch (err) {
     console.error(`[enviarNotificacionCesantias] Error enviando correo (${evento}):`, err.message);
+    return false;
   }
 }
 
