@@ -20,13 +20,6 @@ const transporter = nodemailer.createTransport({
 // NOTIFICACIONES POR CORREO ACTIVAS
 const NOTIFICACIONES_EMAIL_DESACTIVADAS = false;
 
-// TEMPORAL (pruebas de la rama claude/retiros-juridica): en el servicio de prueba
-// (digital-logyser-prueba) todos los correos se desvían a un solo buzón. Cloud Run pone el
-// nombre del servicio en K_SERVICE; en producción (digital-logyser, nomina-logyser) no aplica.
-// También se puede forzar con la variable CORREOS_PRUEBA_A.
-const CORREOS_PRUEBA_A = process.env.CORREOS_PRUEBA_A
-  || (/prueba/i.test(String(process.env.K_SERVICE || '')) ? 'admin@logyser.com' : null);
-
 // Interceptor global para limpiar la identificación del trabajador (ej. "12345678 ** NOMBRE")
 // de los asuntos y cuerpos de los correos electrónicos antes de ser enviados.
 const originalSendMail = transporter.sendMail.bind(transporter);
@@ -62,20 +55,6 @@ transporter.sendMail = function (mailOptions, callback) {
     if (typeof mailOptions.text === 'string') {
       mailOptions.text = mailOptions.text.replace(cleanRegex, '$1');
     }
-  }
-  if (mailOptions && CORREOS_PRUEBA_A) {
-    const lista = v => (Array.isArray(v) ? v.join(', ') : String(v || '')).trim();
-    const original = { to: lista(mailOptions.to), cc: lista(mailOptions.cc), bcc: lista(mailOptions.bcc) };
-    console.log(`[email] [PRUEBA] Correo desviado a ${CORREOS_PRUEBA_A}. Para: "${original.to}" | CC: "${original.cc}" | Asunto: "${mailOptions.subject}"`);
-    const aviso = `<div style="font-family:Arial,sans-serif;font-size:12px;background:#fff6e6;border:1px solid #f0c36d;padding:8px 12px;margin-bottom:10px;color:#7a4a00">
-      <strong>CORREO DE PRUEBA</strong> (servicio digital-logyser-prueba). En producción iría a:<br>
-      Para: ${original.to || '—'}<br>CC: ${original.cc || '—'}${original.bcc ? `<br>CCO: ${original.bcc}` : ''}</div>`;
-    mailOptions = {
-      ...mailOptions,
-      to: CORREOS_PRUEBA_A, cc: undefined, bcc: undefined, envelope: undefined,
-      subject: `[PRUEBA] ${mailOptions.subject || ''}`,
-      html: typeof mailOptions.html === 'string' ? aviso + mailOptions.html : mailOptions.html,
-    };
   }
   return originalSendMail(mailOptions, callback);
 };
