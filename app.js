@@ -200,6 +200,23 @@ if (tareasDesactivadas) {
   aplicarTrasladosPendientes(); // al arrancar
   setInterval(aplicarTrasladosPendientes, 60 * 60 * 1000); // cada hora
 
+  // Retiros confirmados por Jurídica con fecha futura: pasan a Retirado el día del retiro
+  const { aplicarRetirosProgramados } = require('./src/services/retiroJuridica');
+  const { notificarRetiro } = require('./src/services/email');
+  const aplicarYNotificarRetiros = async () => {
+    const aplicados = await aplicarRetirosProgramados();
+    for (const r of aplicados) {
+      notificarRetiro({
+        trabajador: r.Trabajador, identificacion: String(r.identificacion), cargo: r.Cargo,
+        operacion: r.operacion, fechaIngreso: r.fechaIngreso, fechaRetiro: r.fechaRetiro,
+        motivoRetiro: r.motivo, registradoPor: `${r.confirmadoPor || 'Jurídica'} (Jurídica)`,
+        origenJuridica: true, aplicadoProgramado: true,
+      }).catch(e => console.error('[retiroJuridica email]', e.message));
+    }
+  };
+  aplicarYNotificarRetiros(); // al arrancar
+  setInterval(aplicarYNotificarRetiros, 60 * 60 * 1000); // cada hora
+
   // Generador automático de CT cuando el token expira sin firma del trabajador
   const { verificarCTExpirados } = require('./src/services/ctExpiryNotifier');
   verificarCTExpirados(); // verificación inicial al arrancar

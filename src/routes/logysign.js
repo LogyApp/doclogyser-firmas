@@ -57,8 +57,10 @@ const upload = multer({ storage: multer.memoryStorage() });
 })();
 
 const { obtenerCcEmails } = require('../services/logysignScheduler');
-const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar, usuarioLogysign } = require('../services/configLogysign');
+const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar, usuarioLogysign, rolEn } = require('../services/configLogysign');
 const { correoSolicitudFirma } = require('../services/logysignCorreos');
+const { obtenerMotivosJuridica, prefijosConRetiro, validarRetiroJuridica, confirmarRetiroJuridica } = require('../services/retiroJuridica');
+const { notificarRetiro } = require('../services/email');
 
 // URL pública de GCS → { bucket, ruta } (el bucket sale de la URL, no se asume)
 function rutaGcs(url) {
@@ -93,6 +95,10 @@ router.get('/', async (req, res) => {
         docsCausa: cfg.docsCausa,
         docsConDescuento: cfg.docsConDescuento,
         preseleccion: cfg.preseleccion[normalizar(uRows[0].Rol)] || '',
+        // Documentos de terminación: Jurídica confirma la Fecha de Retiro y el motivo
+        puedeConfirmarRetiro: rolEn(cfg.rolesConfirmarRetiro, uRows[0].Rol),
+        prefijosRetiro: await prefijosConRetiro(),
+        diasPeriodoPrueba: cfg.diasPeriodoPrueba,
       },
     }).replace(/<\/script>/gi, '<\\/script>');
 
@@ -324,6 +330,34 @@ router.get('/api/motivos', async (req, res) => {
   }
 });
 
+// ═════ API: MOTIVOS DE RETIRO QUE CONFIRMA JURÍDICA (TCR, TCRP, TCRPOL) ═════
+router.get('/api/motivos-retiro', async (req, res) => {
+  try {
+    const u = await usuarioLogysign(req.query.usuario);
+    if (!u) return res.status(403).json({ error: 'Usuario sin acceso a LogySign' });
+    res.json(await obtenerMotivosJuridica(req.query.prefijo));
+  } catch (err) {
+    console.error('[logysign] Error en /api/motivos-retiro:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Revisa la Fecha de Retiro antes de enviar: errores que bloquean y advertencias que se confirman
+router.post('/api/validar-retiro', async (req, res) => {
+  try {
+    const { usuario, prefijo, identificacion, idCondicionRetiro, fechaRetiro } = req.body || {};
+    const u = await usuarioLogysign(usuario);
+    if (!u) return res.status(403).json({ error: 'Usuario sin acceso a LogySign' });
+    const cfg = await obtenerConfigLogysign();
+    const r = await validarRetiroJuridica({ prefijo, identificacion, idCondicion: idCondicionRetiro, fechaRetiro, diasPeriodoPrueba: cfg.diasPeriodoPrueba });
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json({ ok: true, motivo: r.motivo.nombre, advertencias: r.advertencias });
+  } catch (err) {
+    console.error('[logysign] Error en /api/validar-retiro:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ═════ API: ENVIAR FLUJO DE FIRMA ═════
 router.post('/api/enviar', upload.single('file'), async (req, res) => {
   try {
@@ -349,10 +383,13 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       fechaProgramada,
       causa,
       force,
-      incluirDescuento
+      incluirDescuento,
+      idCondicionRetiro,
+      fechaRetiro
     } = req.body;
 
-    if (!(await usuarioLogysign(usuarioId))) {
+    const usuarioLs = await usuarioLogysign(usuarioId);
+    if (!usuarioLs) {
       return res.status(403).json({ error: 'Usuario sin acceso a LogySign' });
     }
     if (!req.file) {
@@ -367,6 +404,17 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
     const prefijoDoc = cRows.length ? cRows[0].Prefijo : prefijo;
     const nombreDocumento = cRows.length ? cRows[0].Documento : (prefijo || 'Documento');
     const pideCausa = prefijoEn(cfg.docsCausa, prefijoDoc);
+
+    // Documento de terminación enviado por quien confirma retiros (Jurídica, Sistema): la Fecha de
+    // Retiro y el motivo son obligatorios y se escriben en Maestro_Vinculación al guardar.
+    let retiroJuridica = null;
+    const esDocRetiro = (await prefijosConRetiro()).includes(String(prefijoDoc || '').toUpperCase());
+    if (esDocRetiro && rolEn(cfg.rolesConfirmarRetiro, usuarioLs.Rol)) {
+      retiroJuridica = await validarRetiroJuridica({
+        prefijo: prefijoDoc, identificacion, idCondicion: idCondicionRetiro, fechaRetiro, diasPeriodoPrueba: cfg.diasPeriodoPrueba,
+      });
+      if (retiroJuridica.error) return res.status(400).json({ error: retiroJuridica.error });
+    }
 
     // Verificar si ya existe una solicitud PENDIENTE del mismo documento para este trabajador
     const [pendingRows] = await pool.execute(
@@ -546,7 +594,36 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       correoEnviado = true;
     }
 
-    res.json({ success: true, logysignId: uuid, correoEnviado });
+    // Retiro confirmado por Jurídica: se escribe en la vinculación y se avisa a los responsables
+    let retiro = null;
+    if (retiroJuridica) {
+      try {
+        const r = await confirmarRetiroJuridica({
+          idLogysign: uuid, identificacion, motivo: retiroJuridica.motivo, fechaRetiro, usuario: usuarioId,
+        });
+        retiro = { motivo: retiroJuridica.motivo.nombre, fechaRetiro, programado: r.programado };
+        notificarRetiro({
+          trabajador: r.vin.Trabajador || trabajador,
+          identificacion: String(identificacion),
+          cargo: r.vin.Cargo || cargo,
+          operacion: r.vin.operacion || operacion,
+          fechaIngreso: r.vin.fechaIngreso,
+          fechaRetiro,
+          motivoRetiro: retiroJuridica.motivo.nombre,
+          registradoPor: `${usuarioLs.Nombre || usuarioId} (Jurídica)`,
+          emailRegistrador: usuarioLs.Email || null,
+          rolRegistrador: usuarioLs.Rol,
+          origenJuridica: true,
+          programado: r.programado,
+          anterior: r.anterior,
+        }).catch(e => console.error('[logysign retiro email]', e.message));
+      } catch (e) {
+        console.error('[logysign] El documento se guardó pero no se pudo marcar el retiro:', e);
+        return res.json({ success: true, logysignId: uuid, correoEnviado, retiroError: `El documento se envió, pero no se pudo marcar el retiro: ${e.message}` });
+      }
+    }
+
+    res.json({ success: true, logysignId: uuid, correoEnviado, retiro });
   } catch (err) {
     console.error('[logysign] Error en /api/enviar:', err);
     res.status(500).json({ error: err.message });
