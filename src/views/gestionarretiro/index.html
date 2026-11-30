@@ -944,10 +944,7 @@
         if (data.envioSinFirma && data.envio) {
           if (data.envio.ok) {
             const faltan = (data.envio.erroresDocumentos || []).length ? `\n\nNo se pudieron generar: ${data.envio.erroresDocumentos.join(', ')}.` : '';
-            const elegidoPZ = document.querySelector('input[name="gestionarPZ"]:checked');
-            const conBotonPZ = tienePZ && (!elegidoPZ || elegidoPZ.value === 'si');
-            alert('Documentos enviados al correo del trabajador. La constancia de comunicación quedó en sus documentos.'
-              + (conBotonPZ ? '\n\nEl correo incluye el botón para que el trabajador firme el Paz y Salvo.' : '') + faltan);
+            alert('Documentos enviados al correo del trabajador. La constancia de comunicación quedó en sus documentos.' + faltan);
           } else {
             alert('Los documentos se generaron, pero el correo no se pudo enviar: ' + (data.envio.error || 'error del servidor de correo') + '.\n\nPuede reenviarlo desde "Enviar documentación al trabajador".');
           }
@@ -975,8 +972,7 @@
       const t = document.querySelector('#listaDocs')?.previousElementSibling;
       if (t) t.textContent = 'Documentos de retiro (enviados por correo)';
       const txt = document.getElementById('textoEnvioTrabajador');
-      const pzConFirma = pazYSalvo && !pazYSalvo.comunicadoEn;
-      if (txt) txt.textContent = `La documentación se envió al correo del trabajador el ${comunicadoEn}, sin pedirle firma${pzConFirma ? ' (salvo el Paz y Salvo, que sí lo firma con su enlace: envíeselo por correo o WhatsApp)' : ''}. Si hace falta, puede reenviarla: queda otra constancia de comunicación.`;
+      if (txt) txt.textContent = `La documentación se envió al correo del trabajador el ${comunicadoEn}, sin pedirle firma. Si hace falta, puede reenviarla: queda otra constancia de comunicación.`;
     }
     renderPendientesLegalizacion();
     renderDocs();
@@ -1816,11 +1812,8 @@
       if (hayPZ)        lineas.push('\n✍️ Paz y Salvo: '       + _urlFirmaPZActual);
       if (evr?.urlAcceso && !evr?.completada)
                         lineas.push('📝 Evaluación de retiro: ' + evr.urlAcceso);
-      // Documentación ya enviada por correo: el mensaje solo pide la firma del paz y salvo
-      msgWATexto = (comunicadoEn && hayPZ)
-        ? `Estimado/a ${trabajador}, para terminar su proceso de retiro en LOG&SER le pedimos firmar su paz y salvo en el siguiente enlace:\n\n✍️ Paz y Salvo: ${_urlFirmaPZActual}\n\nGracias.`
-        : `Estimado/a ${trabajador}, le enviamos la documentación de su proceso de retiro en LOG&SER:\n\n`
-          + lineas.join('\n') + (lineas.length ? '\n\nGracias.' : '');
+      msgWATexto = `Estimado/a ${trabajador}, le enviamos la documentación de su proceso de retiro en LOG&SER:\n\n`
+        + lineas.join('\n') + (lineas.length ? '\n\nGracias.' : '');
       urlCertParaEmail = urlFirmaCT   || null;
       urlEMOEParaEmail = urlFirmaEMOE || null;
       urlCRSParaEmail  = urlFirmaCRS  || null;
@@ -1895,31 +1888,6 @@
       } catch { btnEmail.disabled = false; btnEmail.innerHTML = '&#9993; Correo'; alert('Error de conexión.'); }
     };
     if (!ocultarCorreo) btns.appendChild(btnEmail);
-
-    // Documentación enviada por correo y paz y salvo pendiente de firma: correo solo con el botón
-    // para firmarlo (queda constancia de comunicación)
-    if (comunicadoEn && hayPZ && !pzCompletado && !ocultarCorreo) {
-      const btnPZ = document.createElement('button');
-      btnPZ.type = 'button'; btnPZ.className = 'btn-email-send';
-      btnPZ.style.background = '#16a34a';
-      btnPZ.innerHTML = '&#9997;&#65039; Enviar firma del Paz y Salvo';
-      btnPZ.title = 'Envía al correo del trabajador solo el botón para firmar el Paz y Salvo';
-      btnPZ.onclick = async () => {
-        if (!confirm('¿Enviar al correo del trabajador el botón para firmar el Paz y Salvo?')) return;
-        btnPZ.disabled = true; btnPZ.innerHTML = 'Enviando…';
-        try {
-          const r = await fetch('/formretiro/api/enviar-firma-pz', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idVinculacion, usuario }),
-          });
-          const d = await r.json();
-          if (d.ok) { alert('Se envió al trabajador el correo para firmar el Paz y Salvo. La constancia quedó en sus documentos.'); location.reload(); return; }
-          alert('Error: ' + (d.error || 'No se pudo enviar'));
-        } catch { alert('Error de conexión.'); }
-        btnPZ.disabled = false; btnPZ.innerHTML = '&#9997;&#65039; Enviar firma del Paz y Salvo';
-      };
-      btns.appendChild(btnPZ);
-    }
 
     // Mostrar enlace PZ si está activo
     if (hayPZ && !todosFirmados) {

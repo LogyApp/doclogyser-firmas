@@ -45,7 +45,7 @@ async function generarPZPDF(pz, areasRequeridas) {
     nuevoDiseno: esPlantillaPazYSalvoNueva(plantilla.contenido_html),
     cierrePorPlazo: true,
   });
-  const htmlFinal = reemplazarVariables(plantilla.contenido_html, datosPlantilla);
+  const htmlFinal = require('./selloComunicado').aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, datosPlantilla));
   return generarPDF(htmlFinal);
 }
 

@@ -11,24 +11,22 @@ const {
   obtenerCondicionRetiro, copiaDocumentacionTrabajador, destinatariosAvisoSinCorreo, ID_DOC_CONSTANCIA_CORREO,
 } = require('./configRetiro');
 const { construirDatosPazYSalvo, esPlantillaPazYSalvoNueva, normalizarAreasRequeridas } = require('./pazYSalvoService');
-const { textoComunicado, fechaCorta } = require('./selloComunicado');
-const { generarTokenEVR, generarTokenAutCesantias, generarTokenPZ, reconstruirToken } = require('./token');
+const { textoComunicado, fechaCorta, aplicarSelloComunicado } = require('./selloComunicado');
+const { generarTokenEVR, generarTokenAutCesantias, reconstruirToken } = require('./token');
 
 // ── Documentación de retiro enviada al trabajador sin pedirle firma ──
 // Motivos de "Motivos con envío de documentos sin firma del trabajador" (Config_Parametros
 // nomina / Retiros). Flujo:
 //   1. Al generar los documentos (Gestión de retiro) se crean el certificado laboral, la aceptación
 //      de renuncia, la autorización del examen de egreso y la carta de cesantías con el sello
-//      "Comunicado por correo electrónico el dd/mm/aaaa" en lugar de la firma del trabajador.
+//      "Comunicado por correo electrónico el dd/mm/aaaa" en lugar de la firma del trabajador, más
+//      el paz y salvo (versión inicial) si ya se relacionaron los artículos.
 //   2. Se envían adjuntos al correo del trabajador, con copia a "Documentación de retiro al
 //      trabajador - Copia:". La evaluación de retiro va como enlace y las cesantías con botón y
 //      enlace para copiar.
-//   3. El paz y salvo SÍ lo firma el trabajador: si se gestionó "Sí, ahora" el correo lleva el botón
-//      "Firmar paz y salvo"; si se escogió "después", al guardar los artículos se le envía el enlace por
-//      correo (enviarSolicitudFirmaPazYSalvo) o por WhatsApp desde Gestión de retiro.
-//   4. Cada envío queda en Historial_Comunicaciones_Retiro (respuesta del servidor de correo y huella
+//   3. Cada envío queda en Historial_Comunicaciones_Retiro (respuesta del servidor de correo y huella
 //      SHA-256 de cada adjunto) y genera su constancia de comunicación por correo (doc. 100, SCCE).
-//   5. Cuando el paz y salvo se completa se le envía la versión final con otra constancia.
+//   4. Cuando las áreas terminan el paz y salvo se envía la versión final con otra constancia.
 // Si el trabajador no tiene un correo válido se sigue con los enlaces de firma y se avisa a Nómina.
 
 const PLANTILLA_CONSTANCIA = 'constancia_comunicacion_retiro';
@@ -39,7 +37,6 @@ const TIPOS = {
   ACTUALIZACION: 'Documentación de retiro actualizada',
   PZ: 'Paz y salvo (versión inicial)',
   PZ_FINAL: 'Paz y salvo (versión final)',
-  PZ_FIRMA: 'Solicitud de firma del paz y salvo',
 };
 
 const corto = (t, max) => (t == null ? null : String(t).slice(0, max));
@@ -154,28 +151,7 @@ async function enlacesTrabajador(vin, baseUrl) {
       console.warn('[comunicacionRetiro] Sin enlace de cesantías:', err.message);
     }
   }
-  return { urlEVR, urlCesantias, urlPZ: await enlaceFirmaPazYSalvo(idVin, baseUrl) };
-}
-
-// Enlace para que el trabajador firme el paz y salvo: solo cuando ya se relacionaron los artículos
-// (tiene token de firma), el trabajador no ha firmado, no está completado y no es un paz y salvo de
-// los que antes se comunicaban sin firma (comunicado_trabajador_en).
-async function enlaceFirmaPazYSalvo(idVinculacion, baseUrl) {
-  try {
-    const [rows] = await pool.execute(
-      `SELECT id, estado, token_trabajador, token_trabajador_expira, firma_trabajador_url, comunicado_trabajador_en
-         FROM Maestro_pazysalvo WHERE id_vinculacion = ? ORDER BY fecha_creacion DESC LIMIT 1`,
-      [idVinculacion]
-    );
-    const pz = rows[0];
-    if (!pz || !pz.token_trabajador || pz.firma_trabajador_url || pz.comunicado_trabajador_en || pz.estado === 'completado') return null;
-    const t = reconstruirToken(pz.token_trabajador, pz.id, pz.token_trabajador_expira)
-      || await generarTokenPZ(pz.id, 'token_trabajador', 'token_trabajador_expira');
-    return `${baseUrl}/firmar-pazysalvo/${pz.id}?token=${encodeURIComponent(t)}`;
-  } catch (err) {
-    console.warn('[comunicacionRetiro] Sin enlace de firma del paz y salvo:', err.message);
-    return null;
-  }
+  return { urlEVR, urlCesantias };
 }
 
 // ── Paz y salvo: versión que se envía al trabajador ──
@@ -203,7 +179,7 @@ async function pazYSalvoParaEnvio(idVinculacion) {
     nuevoDiseno: esPlantillaPazYSalvoNueva(plantilla.contenido_html),
     preliminar: true,
   });
-  const buffer = await generarPDF(reemplazarVariables(plantilla.contenido_html, datos));
+  const buffer = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, datos)));
   const bucket = storage.bucket(process.env.BUCKET_PDFS || 'talenthub_central');
   const nombre = `${pz.identificacion}/${pz.identificacion}.PZC.${pz.id_vinculacion}.pdf`;
   await bucket.file(nombre).save(Buffer.from(buffer), { contentType: 'application/pdf', metadata: { cacheControl: 'no-cache, max-age=0' } });
@@ -240,20 +216,17 @@ const NOMBRES_VISIBLES = {
 // ── Correo al trabajador ──
 function correoTrabajador({ tipo, nombre, motivo, documentos, enlaces, responsable }) {
   const linkDoc = d => `<li style="margin:0 0 4px"><a href="${esc(d.url)}" style="color:#1a5fa8">${esc(d.titulo)}</a>${d.adjunto ? '' : ' <span style="color:#888;font-size:.8rem">(enlace)</span>'}</li>`;
-  const esPZ = tipo === 'PZ' || tipo === 'PZ_FINAL' || tipo === 'PZ_FIRMA';
+  const esPZ = tipo === 'PZ' || tipo === 'PZ_FINAL';
   const asunto = {
     INICIAL: `Documentación de su retiro — ${nombre} — LOG&SER`,
     REENVIO: `Documentación de su retiro — ${nombre} — LOG&SER`,
     ACTUALIZACION: `Documentación de su retiro actualizada — ${nombre} — LOG&SER`,
     PZ: `Paz y salvo de su retiro — ${nombre} — LOG&SER`,
     PZ_FINAL: `Paz y salvo de su retiro (versión final) — ${nombre} — LOG&SER`,
-    PZ_FIRMA: `Firma de su paz y salvo — ${nombre} — LOG&SER`,
   }[tipo] || `Documentación de su retiro — ${nombre} — LOG&SER`;
 
   let intro;
-  if (tipo === 'PZ_FIRMA') {
-    intro = 'Para terminar su proceso de retiro, le pedimos <strong>firmar su paz y salvo</strong>. Ingrese con el botón de abajo, revise los artículos registrados y firme.';
-  } else if (tipo === 'PZ') {
+  if (tipo === 'PZ') {
     intro = 'Le enviamos su <strong>paz y salvo</strong> con los artículos registrados. Es una versión inicial: cuando las áreas terminen de validarlo le enviaremos la versión final.';
   } else if (tipo === 'PZ_FINAL') {
     intro = 'Le enviamos la <strong>versión final de su paz y salvo</strong>, ya validada por las áreas.';
@@ -282,18 +255,7 @@ function correoTrabajador({ tipo, nombre, motivo, documentos, enlaces, responsab
         <p style="color:#555;margin:14px 0 6px;font-size:.9rem">Si lo desea, también puede diligenciar:</p>
         <ul style="color:#333;font-size:.9rem;line-height:1.7;padding-left:18px;margin:0 0 12px">${extras.join('')}</ul>` : '';
 
-  // Paz y salvo: solo el botón para firmarlo (sin mostrar la ruta), como la evaluación de retiro
-  const bloquePZ = enlaces.urlPZ ? `
-        <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:16px;margin:18px 0">
-          <p style="color:#15803d;font-weight:700;margin:0 0 6px;font-size:.95rem">Paz y salvo — requiere su firma</p>
-          <p style="color:#555;margin:0 0 12px;font-size:.9rem;line-height:1.6">
-            Revise los artículos registrados en su paz y salvo y fírmelo electrónicamente:
-          </p>
-          <div style="text-align:center;margin:12px 0">
-            <a href="${esc(enlaces.urlPZ)}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:12px 28px;border-radius:7px;font-size:.95rem;font-weight:700">Firmar paz y salvo</a>
-          </div>
-        </div>` : '';
-  const vigencia = (enlaces.urlCesantias || enlaces.urlEVR || enlaces.urlPZ)
+  const vigencia = (enlaces.urlCesantias || enlaces.urlEVR)
     ? '<p style="color:#7a6000;background:#fffbea;border-left:4px solid #f0d060;padding:10px 14px;border-radius:0 4px 4px 0;font-size:.82rem;margin:14px 0">Los enlaces tienen una validez de 120 horas. Si no puede acceder, comuníquese con el área de Recursos Humanos.</p>'
     : '';
 
@@ -304,9 +266,8 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <p style="color:#555;margin:0 0 8px;font-size:.95rem">Cordial saludo, <strong>${esc(nombre)}</strong></p>
         <p style="color:#555;margin:0 0 16px;font-size:.92rem;line-height:1.6">${intro}</p>
         ${motivo && !esPZ ? `<div style="background:#f8f9fb;border-left:4px solid #1B2A5E;padding:10px 14px;font-size:.88rem;color:#444;margin:0 0 16px">Motivo de retiro: <strong>${esc(motivo)}</strong></div>` : ''}
-        ${documentos.length ? `<p style="color:#555;margin:0 0 6px;font-size:.9rem">Los documentos van adjuntos a este correo y <strong>no requieren su firma</strong>:</p>
-        <ul style="color:#333;font-size:.9rem;line-height:1.7;padding-left:18px;margin:0 0 12px">${documentos.map(linkDoc).join('')}</ul>` : ''}
-        ${bloquePZ}
+        <p style="color:#555;margin:0 0 6px;font-size:.9rem">Los documentos van adjuntos a este correo y <strong>no requieren su firma</strong>:</p>
+        <ul style="color:#333;font-size:.9rem;line-height:1.7;padding-left:18px;margin:0 0 12px">${documentos.map(linkDoc).join('')}</ul>
         ${bloqueCesantias}
         ${bloqueExtras}
         ${vigencia}
@@ -414,10 +375,7 @@ async function enviarComunicacionRetiro({ idVinculacion, tipo, documentos, usuar
   const copia = [...await copiaDocumentacionTrabajador(vin['Operación']), usu.Email]
     .filter(Boolean)
     .filter((c, i, arr) => c.toLowerCase() !== email.toLowerCase() && arr.findIndex(x => x.toLowerCase() === c.toLowerCase()) === i);
-  // conEnlaces: true = evaluación, cesantías y firma del paz y salvo; 'pz' = solo la firma del paz y salvo
-  const enlaces = conEnlaces === 'pz'
-    ? { urlEVR: null, urlCesantias: null, urlPZ: await enlaceFirmaPazYSalvo(idVinculacion, baseUrlApp(req)) }
-    : conEnlaces ? await enlacesTrabajador(vin, baseUrlApp(req)) : { urlEVR: null, urlCesantias: null, urlPZ: null };
+  const enlaces = conEnlaces ? await enlacesTrabajador(vin, baseUrlApp(req)) : { urlEVR: null, urlCesantias: null };
 
   // Adjuntos (hasta 15 MB en total; lo que no quepa va como enlace)
   let total = 0;
@@ -434,6 +392,7 @@ async function enviarComunicacionRetiro({ idVinculacion, tipo, documentos, usuar
     return { prefijo: d.prefijo, titulo, url: d.url, adjunto: !!cabe, hash: d.buffer ? sha256(d.buffer) : null, sello: d.sello || null };
   });
 
+  // Si el paz y salvo se gestiona después, el correo no lo menciona: se envía aparte al guardar los artículos
   const responsable = { nombre: limpiarNombre(usu.Colaborador || usu.Nombre), cargo: usu.Cargo || '' };
   const correo = correoTrabajador({
     tipo,
@@ -445,7 +404,6 @@ async function enviarComunicacionRetiro({ idVinculacion, tipo, documentos, usuar
   });
 
   const enlacesLista = [
-    enlaces.urlPZ ? { titulo: 'Firma del paz y salvo', url: enlaces.urlPZ } : null,
     enlaces.urlCesantias ? { titulo: 'Autorización de retiro de cesantías', url: enlaces.urlCesantias } : null,
     enlaces.urlEVR ? { titulo: 'Evaluación de retiro (opcional)', url: enlaces.urlEVR } : null,
   ].filter(Boolean);
@@ -588,18 +546,10 @@ async function procesarEnvioSinFirma({ idVinculacion, usuario, tipo = 'INICIAL',
     }
   }
 
-  // Paz y salvo: el trabajador lo firma con el botón del correo (enlacesTrabajador). Solo se adjunta
-  // el PDF si ya está completado (versión final) o si es de los que antes se comunicaban sin firma.
+  // Paz y salvo (si ya tiene artículos)
   try {
-    const [pzRows] = await pool.execute(
-      'SELECT estado, comunicado_trabajador_en FROM Maestro_pazysalvo WHERE id_vinculacion = ? ORDER BY fecha_creacion DESC LIMIT 1',
-      [idVinculacion]
-    );
-    const pzFila = pzRows[0];
-    if (pzFila && (pzFila.estado === 'completado' || pzFila.comunicado_trabajador_en)) {
-      const pz = await pazYSalvoParaEnvio(idVinculacion);
-      if (pz) documentos.push({ ...pz, sello: pz.final || !pzFila.comunicado_trabajador_en ? null : sello });
-    }
+    const pz = await pazYSalvoParaEnvio(idVinculacion);
+    if (pz) documentos.push({ ...pz, sello });
   } catch (err) {
     console.error('[comunicacionRetiro] Paz y salvo:', err.message);
     errores.push('Paz y salvo');
@@ -620,17 +570,8 @@ async function enviarPazYSalvoComunicado({ idVinculacion, usuario, req = null })
   });
 }
 
-// Correo al trabajador solo con el botón para firmar el paz y salvo (cuando se relacionan los artículos
-// después de enviar los documentos). Queda en el historial con su constancia.
-async function enviarSolicitudFirmaPazYSalvo({ idVinculacion, usuario, req = null }) {
-  if (!(await enlaceFirmaPazYSalvo(idVinculacion, baseUrlApp(req)))) {
-    return { ok: false, estado: 'SIN_ENLACE', error: 'El paz y salvo no tiene enlace de firma pendiente (aún sin artículos, ya firmado o completado)' };
-  }
-  return enviarComunicacionRetiro({ idVinculacion, tipo: 'PZ_FIRMA', documentos: [], usuario, req, conEnlaces: 'pz' });
-}
-
 // Paz y salvo completado: si la documentación de retiro se envió por correo, se le envía al trabajador
-// la versión final con su constancia.
+// la versión final con su constancia (al firmar la última área, al cerrarlo antes o al vencer el plazo).
 async function enviarPazYSalvoFinalSiComunicado({ idVinculacion, usuario, req = null }) {
   const vin = await cargarVinculacion(idVinculacion);
   if (!vin.comunicacion_retiro_en) return null;
@@ -658,7 +599,6 @@ module.exports = {
   correoValido,
   procesarEnvioSinFirma,
   enviarPazYSalvoComunicado,
-  enviarSolicitudFirmaPazYSalvo,
   enviarPazYSalvoFinalSiComunicado,
   enviarComunicacionRetiro,
   generarConstanciaRetiro,

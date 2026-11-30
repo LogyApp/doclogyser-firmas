@@ -74,7 +74,7 @@ async function generarPazYSalvoFinalPDF(pz, areasRequeridas) {
   const datosPlantilla = construirDatosPazYSalvo(pz, areasRequeridas, {
     nuevoDiseno: esPlantillaPazYSalvoNueva(plantilla.contenido_html),
   });
-  const htmlFinal = reemplazarVariables(plantilla.contenido_html, datosPlantilla);
+  const htmlFinal = require('../services/selloComunicado').aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, datosPlantilla));
   const pdfBuffer = await generarPDF(htmlFinal);
   return subirPDFPazYSalvo(pz.identificacion, pz.id_vinculacion, pdfBuffer);
 }

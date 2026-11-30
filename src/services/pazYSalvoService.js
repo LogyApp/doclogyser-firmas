@@ -1,6 +1,7 @@
 // Servicio central de lógica para el Paz y Salvo de retiro
-const { textoComunicado } = require('./selloComunicado');
+const { textoComunicado, selloComunicadoHtml } = require('./selloComunicado');
 const pool = require('./db');
+const { LOGO_BASE64 } = require('./assets');
 const { generarTokenPZ, validarTokenPZ, reconstruirToken } = require('./token');
 const { notificarAreaPazYSalvo } = require('./email');
 
@@ -326,6 +327,7 @@ function construirDatosPazYSalvo(pz, areasRequeridas, { nuevoDiseno, cierrePorPl
   }
 
   const datos = {
+    logo_src:               LOGO_BASE64,
     fecha_expedicion:       new Date().toLocaleDateString('es-CO', { timeZone: 'America/Bogota', year: 'numeric', month: 'long', day: 'numeric' }),
     nombre_trabajador:      limpiarNombre(pz.Trabajador).toUpperCase(),
     identificacion:         String(pz.identificacion),
@@ -333,7 +335,11 @@ function construirDatosPazYSalvo(pz, areasRequeridas, { nuevoDiseno, cierrePorPl
     operacion:              pz['Operación'] || '',
     fecha_retiro:           fechaLargaCO(pz['Fecha de Retiro']),
     filas_articulos:        nuevo ? filasArticulosNuevo(articulos) : generarFilasArticulosHTML(articulos),
-    firma_trabajador_html:  bloqueFirma(nuevo, pz.firma_trabajador_url, pz.fecha_firma_trabajador, NO_FIRMO),
+    // Comunicado por correo (sin firma del trabajador): el mismo sello de los demás documentos de retiro;
+    // aplicarSelloComunicado quita del recuadro el rótulo, la línea y el nombre del trabajador.
+    firma_trabajador_html:  pz.comunicado_trabajador_en && !pz.firma_trabajador_url
+      ? selloComunicadoHtml(pz.comunicado_trabajador_en)
+      : bloqueFirma(nuevo, pz.firma_trabajador_url, pz.fecha_firma_trabajador, NO_FIRMO),
     firma_responsable_html: bloqueFirma(nuevo, pz.firma_responsable_url, pz.fecha_firma_responsable, SIN_FIRMA_AREA),
     nombre_firmante:        pz.firma_responsable_nombre || '—',
     cargo_firmante:         pz.firma_responsable_cargo || '—',

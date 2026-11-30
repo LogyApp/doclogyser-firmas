@@ -6,7 +6,7 @@ const pool    = require('../services/db');
 const { reconstruirToken, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenPZ, generarTokenAutCesantias } = require('../services/token');
 const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, tipoDocTerminacion, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion, motivoEnvioSinFirma } = require('../services/configRetiro');
 const { comunicacionesVinculacion, procesarEnvioSinFirma, correoValido } = require('../services/comunicacionRetiro');
-const { fechaCorta } = require('../services/selloComunicado');
+const { fechaCorta, aplicarSelloComunicado } = require('../services/selloComunicado');
 const { subirDocumentoRetiro, resolverUrlDocumento } = require('../services/storage');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
 const { regenerarCertificadoRetiro } = require('./firmarcertificadoretiro');
@@ -496,7 +496,7 @@ router.post('/api/generar-pz-anticipado', async (req, res) => {
       nuevoDiseno: esPlantillaPazYSalvoNueva(plantilla.contenido_html),
       cierrePorPlazo: true,
     });
-    const htmlFinal = reemplazarVariables(plantilla.contenido_html, datosPlantilla);
+    const htmlFinal = aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, datosPlantilla));
     const pdfBuffer = await generarPDF(htmlFinal);
     const urlPdf    = await subirPDFPazYSalvo(pz.identificacion, pz.id_vinculacion, pdfBuffer);
     const ahoraFin  = new Date();

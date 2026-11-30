@@ -18,7 +18,7 @@ const { generarTokenPZ, generarTokenCT, generarTokenAR, generarTokenEMOE, genera
 const { determinarNivelYAreasConfig, notificarAreasPendientesPazYSalvo, normalizarAreasRequeridas } = require('../services/pazYSalvoService');
 const { obtenerPermisosActivos } = require('../services/configActivos');
 const { obtenerCondicionesRetiro, obtenerCondicionRetiro, obtenerPrefijoDoc, obtenerPermisosRetiro, nominaDebeMarcarRetirado, obtenerResponsablesConfirmarRetiro, obtenerMotivosOcultosFormulario, normalizarTexto, motivoEnvioSinFirma } = require('../services/configRetiro');
-const { correoValido, procesarEnvioSinFirma, enviarPazYSalvoComunicado, enviarSolicitudFirmaPazYSalvo, avisarRetiroSinCorreo } = require('../services/comunicacionRetiro');
+const { correoValido, procesarEnvioSinFirma, enviarPazYSalvoComunicado, avisarRetiroSinCorreo } = require('../services/comunicacionRetiro');
 const { fechaCorta } = require('../services/selloComunicado');
 
 // Documentación enviada sin firma del trabajador (Maestro_Vinculación.comunicacion_retiro_en)
@@ -238,11 +238,9 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
       [JSON.stringify(articulosArr), (observaciones || '').slice(0, 512), idPz]
     );
 
-    // Paz y salvo que ya se había comunicado sin firma del trabajador (antes del cambio a firma
-    // electrónica): se le reenvía al correo la versión inicial con constancia y sigue esperando a las
-    // áreas. Los demás, aunque la documentación se haya enviado por correo, siguen el flujo normal:
-    // enlace de firma para el trabajador (correo con botón o WhatsApp desde Gestión de retiro).
-    if (pzActual.comunicado_trabajador_en) {
+    // Documentación enviada sin firma del trabajador: el paz y salvo no se firma; se le envía al
+    // correo (versión inicial, con constancia) y queda esperando a las áreas.
+    if (comunicadoEn) {
       await pool.execute(
         `UPDATE Maestro_pazysalvo
             SET estado = IF(estado = 'esperando_trabajador', 'esperando_areas', estado),
@@ -261,10 +259,8 @@ router.post('/api/actualizar-articulos-pz', async (req, res) => {
       return res.json({ ok: true, comunicado: true, envio });
     }
 
-    // JWT válido (el campo token_trabajador en DB es solo el JTI): se reutiliza el vigente para que no
-    // deje de servir el enlace que ya recibió el trabajador; si no hay o venció, se genera uno nuevo.
-    const tokenPZ = reconstruirToken(pzActual.token_trabajador, idPz, pzActual.token_trabajador_expira)
-      || await generarTokenPZ(idPz, 'token_trabajador', 'token_trabajador_expira');
+    // Siempre generar/regenerar JWT válido (el campo token_trabajador en DB es solo el JTI, no el JWT)
+    const tokenPZ = await generarTokenPZ(idPz, 'token_trabajador', 'token_trabajador_expira');
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const urlFirma = `${baseUrl}/firmar-pazysalvo/${idPz}?token=${encodeURIComponent(tokenPZ)}`;
 
@@ -326,22 +322,6 @@ router.get('/api/pz-status/:idPz', async (req, res) => {
     });
   } catch (err) {
     console.error('[pz-status]', err);
-    res.status(500).json({ ok: false, error: err.message });
-  }
-});
-
-// ── POST /api/enviar-firma-pz ──────────────────────────────────────────────
-// Documentación enviada por correo y paz y salvo relacionado después: se le envía al trabajador un
-// correo solo con el botón para firmar el paz y salvo (queda en el historial con su constancia).
-router.post('/api/enviar-firma-pz', async (req, res) => {
-  try {
-    const { idVinculacion, usuario } = req.body;
-    if (!idVinculacion || !usuario) return res.status(400).json({ ok: false, error: 'Faltan datos (idVinculacion, usuario)' });
-    const envio = await enviarSolicitudFirmaPazYSalvo({ idVinculacion, usuario, req });
-    if (!envio.ok) return res.status(envio.estado === 'ERROR' ? 500 : 400).json({ ok: false, error: envio.error });
-    res.json({ ok: true, constanciaUrl: envio.constanciaUrl });
-  } catch (err) {
-    console.error('[enviar-firma-pz]', err);
     res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -720,15 +700,16 @@ router.post('/api/confirmar-responsable', async (req, res) => {
       }
     }
 
-    // Envío sin firma con el paz y salvo gestionado desde el formulario ("Sí, ahora"): se guardan los
-    // artículos y se genera el enlace de firma del trabajador; el correo de la documentación lleva el
-    // botón "Firmar paz y salvo". Las áreas se avisan de una vez.
+    // Envío sin firma con el paz y salvo gestionado desde el formulario: artículos ya relacionados,
+    // sin firma del trabajador (queda esperando a las áreas, que se avisan de una vez)
     if (envioSinFirma && idPz && condicion?.TienePZ && pzAhora && pzDatos.valido) {
       await pool.execute(
-        'UPDATE Maestro_pazysalvo SET articulos = ?, observaciones = ? WHERE id = ?',
+        `UPDATE Maestro_pazysalvo
+            SET articulos = ?, observaciones = ?, comunicado_trabajador_en = NOW(),
+                estado = IF(estado = 'esperando_trabajador', 'esperando_areas', estado)
+          WHERE id = ?`,
         [JSON.stringify(pzDatos.articulos), pzDatos.observaciones, idPz]
       );
-      await generarTokenPZ(idPz, 'token_trabajador', 'token_trabajador_expira');
       // Los cargos de varias áreas ya se avisaron al crear el paz y salvo
       const [nivRows] = await pool.execute('SELECT nivel_compromiso FROM Maestro_pazysalvo WHERE id = ? LIMIT 1', [idPz]);
       if (!nivRows.length || nivRows[0].nivel_compromiso !== 'alto') {
