@@ -1467,22 +1467,22 @@
       .modal-footer {
         flex-wrap: wrap !important;
       }
-      .clientes-subtabs {
+      .clientes-subtabs, .resumen-subtabs {
         overflow-x: auto;
         flex-wrap: nowrap !important;
         gap: 6px !important;
         padding-bottom: 4px;
         -webkit-overflow-scrolling: touch;
       }
-      .clientes-subtab-btn {
+      .clientes-subtab-btn, .resumen-subtab-btn {
         padding: 7px 11px !important;
         font-size: 0.74rem !important;
         flex-shrink: 0;
       }
     }
 
-    /* Subpestañas dentro de la pestaña Clientes */
-    .clientes-subtabs {
+    /* Subpestañas dentro de la pestaña Clientes y Resumen */
+    .clientes-subtabs, .resumen-subtabs {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
@@ -1493,7 +1493,7 @@
       border-radius: 12px;
       box-shadow: var(--shadow-sm);
     }
-    .clientes-subtab-btn {
+    .clientes-subtab-btn, .resumen-subtab-btn {
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -1508,16 +1508,16 @@
       transition: all 0.18s ease;
       font-family: inherit;
     }
-    .clientes-subtab-btn:hover {
+    .clientes-subtab-btn:hover, .resumen-subtab-btn:hover {
       background: var(--accent-soft);
       color: var(--accent);
     }
-    .clientes-subtab-btn.active {
+    .clientes-subtab-btn.active, .resumen-subtab-btn.active {
       background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent) 100%);
       color: var(--accent-contrast);
       box-shadow: 0 3px 10px var(--accent-soft);
     }
-    .clientes-subtab-count {
+    .clientes-subtab-count, .resumen-subtab-count {
       font-size: 0.72rem;
       font-weight: 700;
       padding: 1px 7px;
@@ -1525,8 +1525,120 @@
       background: rgba(0, 0, 0, 0.08);
       color: inherit;
     }
-    .clientes-subtab-btn.active .clientes-subtab-count {
+    .clientes-subtab-btn.active .clientes-subtab-count, .resumen-subtab-btn.active .resumen-subtab-count {
       background: rgba(255, 255, 255, 0.22);
+      color: #fff;
+    }
+
+    /* Looker Reports Grid & Cards */
+    .looker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .looker-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      cursor: pointer;
+    }
+    .looker-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+      border-color: var(--accent);
+    }
+    .looker-badge-cat {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 20px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .looker-badge-cat.cat-exitos { background: #e8f5e9; color: #1b5e20; border: 1px solid #c8e6c9; }
+    .looker-badge-cat.cat-pepsico { background: #e3f2fd; color: #0d47a1; border: 1px solid #bbdefb; }
+    .looker-badge-cat.cat-d1 { background: #fff3e0; color: #e65100; border: 1px solid #ffe0b2; }
+    .looker-badge-cat.cat-italcol { background: #f3e5f5; color: #4a148c; border: 1px solid #e1bee7; }
+    .looker-badge-cat.cat-otros { background: var(--accent-soft); color: var(--text-muted); border: 1px solid var(--border); }
+    .looker-badge-regional {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }
+    .looker-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 4px 0 0 0;
+      line-height: 1.35;
+    }
+    .looker-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: none;
+      background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent) 100%);
+      color: var(--accent-contrast);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-decoration: none;
+    }
+    .looker-btn:hover {
+      filter: brightness(1.1);
+      box-shadow: 0 4px 12px var(--accent-soft);
+    }
+    .looker-chip {
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--card-bg);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+    .looker-chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .looker-chip.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+    .looker-chip .badge-count {
+      font-size: 0.7rem;
+      padding: 1px 6px;
+      border-radius: 10px;
+      background: rgba(0,0,0,0.08);
+      color: inherit;
+    }
+    .looker-chip.active .badge-count {
+      background: rgba(255,255,255,0.25);
       color: #fff;
     }
     .table-footer-bar {
@@ -5046,8 +5158,9 @@
     let sortBloqueosState = { col: 'fechaRegistro', order: 'desc' };
     let sortClientesState = { col: 'clienteAFacturar', order: 'asc' };
 
-    // Estado de Subpestañas dentro de la pestaña Clientes
+    // Estado de Subpestañas dentro de la pestaña Clientes y Resumen
     let activeSubTabClientes = 'clientes';
+    let activeSubTabResumen = 'diario';
     let allMaestroClientes = [];
     let maestroClientesCargados = false;
     let sortMaestroClientesState = { col: 'fechaRegistro', order: 'desc' };
@@ -5154,6 +5267,7 @@
           // Conservar la subpestaña pedida (?subtab=...), que esta vista inicial escribe en la dirección
           const subInicial = (p.get('subtab') || '').toLowerCase().trim();
           if (SUBTABS_CLIENTES.includes(subInicial)) activeSubTabClientes = subInicial;
+          if (['diario', 'reportes'].includes(subInicial)) activeSubTabResumen = subInicial;
           switchMainTab(TAB_INICIAL[(p.get('tab') || '').toLowerCase().trim()] || 'recibos', { soloVista: true });
         }
       }
@@ -5392,6 +5506,9 @@
       } else if (tabParam === 'ajustes') {
         switchMainTab('ajustes');
       } else if (tabParam === 'resumen') {
+        if (['diario', 'reportes'].includes(subtabParam)) {
+          activeSubTabResumen = subtabParam;
+        }
         switchMainTab('resumen');
       } else if (tabParam === 'impuestos') {
         switchMainTab('impuestos');
@@ -5553,6 +5670,8 @@
       url.searchParams.set('tab', tab);
       if (tab === 'clientes') {
         url.searchParams.set('subtab', activeSubTabClientes || 'clientes');
+      } else if (tab === 'resumen') {
+        url.searchParams.set('subtab', activeSubTabResumen || 'diario');
       } else {
         url.searchParams.delete('subtab');
       }
@@ -5590,7 +5709,7 @@
           cargarPreseleccionadosInfo();
         }
       } else if (tab === 'resumen') {
-        if (typeof window.inicializarResumenFacturacion === 'function') window.inicializarResumenFacturacion();
+        if (typeof window.inicializarResumenFacturacion === 'function') window.inicializarResumenFacturacion(activeSubTabResumen);
       } else if (tab === 'ajustes') {
         cargarAjustes();
       } else if (tab === 'impuestos') {

@@ -131,19 +131,20 @@ router.get('/', async (req, res) => {
     // Subpestañas de la pestaña Clientes: Clientes, Clientes_credito, Proveedor, Transportadora, Placas.
     const [
       accesoServicios, accesoRecibos, accesoBloqueo, accesoClientes, accesoTickets,
-      accesoMaestroClientes, accesoProveedor, accesoTransportadora, accesoPlacas, accesoAjustes, accesoResumen, accesoImpuestos
+      accesoMaestroClientes, accesoProveedor, accesoTransportadora, accesoPlacas, accesoAjustes, accesoResumen, accesoReportes, accesoImpuestos
     ] = await Promise.all([
       'Servicios', 'Recibos', 'Bloqueo_datos', 'Clientes_credito', 'Tickets',
-      'Clientes', 'Proveedor', 'Transportadora', 'Placas', 'Ajustes_Servicios', 'Resumen', 'Impuestos'
+      'Clientes', 'Proveedor', 'Transportadora', 'Placas', 'Ajustes_Servicios', 'Resumen', 'Reportes', 'Impuestos'
     ].map(seccion => computarAccesoFacturacion(usuario, seccion)));
     const accesoPestanaClientes = accesoMaestroClientes || accesoClientes || accesoProveedor
       || accesoTransportadora || accesoPlacas;
+    const accesoPestanaResumen = accesoResumen || accesoReportes;
 
-    if (!accesoServicios && !accesoRecibos && !accesoBloqueo && !accesoPestanaClientes && !accesoResumen && !accesoImpuestos) {
+    if (!accesoServicios && !accesoRecibos && !accesoBloqueo && !accesoPestanaClientes && !accesoPestanaResumen && !accesoImpuestos) {
       return res.status(403).send(paginaError('Usuario no autorizado para el módulo de Facturación'));
     }
 
-    const base = accesoServicios || accesoRecibos || accesoBloqueo || accesoPestanaClientes || accesoResumen || accesoImpuestos;
+    const base = accesoServicios || accesoRecibos || accesoBloqueo || accesoPestanaClientes || accesoPestanaResumen || accesoImpuestos;
     const template = fs.readFileSync(FACTURACION_HTML, 'utf8');
 
     // Quincena actual de hoy
@@ -217,7 +218,9 @@ router.get('/', async (req, res) => {
         transportadoras: resumenAcceso(accesoTransportadora),
         placas: resumenAcceso(accesoPlacas),
         ajustes: resumenAcceso(accesoAjustes),
-        resumen: resumenAcceso(accesoResumen),
+        resumen: resumenAcceso(accesoPestanaResumen),
+        resumen_diario: resumenAcceso(accesoResumen),
+        resumen_reportes: resumenAcceso(accesoReportes || accesoResumen),
         impuestos: resumenAcceso(accesoImpuestos),
       },
       permisosImpuestos: {
@@ -3062,6 +3065,56 @@ router.get('/api/resumen', async (req, res) => {
   } catch (err) {
     console.error('[facturacion] GET /api/resumen:', err);
     res.status(500).json({ error: 'No se pudo cargar el resumen' });
+  }
+});
+
+// ── GET /api/resumen/reportes (subpestaña Reportes Looker) ──────────────────────
+// Reportes de Looker Studio / Data Studio configurados en Maestro_Operaciones.Data_Studio.
+// Alcance por rol: Maestro_Menu facturacion / Reportes (o Resumen):
+// Acceso 1: todas las operaciones activas con Data_Studio.
+// Acceso 2: operaciones de su regional.
+// Acceso 3: operaciones asignadas a su usuario/dispositivo.
+router.get('/api/resumen/reportes', async (req, res) => {
+  try {
+    const { usuario } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
+
+    const acceso = (await computarAccesoFacturacion(usuario, 'Reportes'))
+      || (await computarAccesoFacturacion(usuario, 'Resumen'));
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const where = [
+      'Data_Studio IS NOT NULL',
+      "TRIM(Data_Studio) != ''",
+      "(REGIONAL IS NULL OR REGIONAL != 'INACTIVO')"
+    ];
+    const params = [];
+
+    if (!acceso.sinFiltro) {
+      if (!acceso.operacionesFiltro || !acceso.operacionesFiltro.length) {
+        return res.json({ reportes: [], regionales: [], sinFiltro: false });
+      }
+      where.push(`\`OPERACIÓN\` IN (${acceso.operacionesFiltro.map(() => '?').join(',')})`);
+      params.push(...acceso.operacionesFiltro);
+    }
+
+    const [rows] = await pool.query(`
+      SELECT \`OPERACIÓN\` AS operacion,
+             COALESCE(REGIONAL, 'SIN REGIONAL') AS regional,
+             Data_Studio AS url
+        FROM Maestro_Operaciones
+       WHERE ${where.join(' AND ')}
+       ORDER BY \`OPERACIÓN\` ASC
+    `, params);
+
+    res.json({
+      reportes: rows,
+      regionales: Object.keys(acceso.opsPorRegional || {}).sort(),
+      sinFiltro: acceso.sinFiltro,
+    });
+  } catch (err) {
+    console.error('[facturacion] GET /api/resumen/reportes:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los reportes' });
   }
 });
 

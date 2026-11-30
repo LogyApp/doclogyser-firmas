@@ -23,9 +23,52 @@
   const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
   const st = {
-    iniciado: false, filas: [], modo: 'total', orden: { col: 'dia', dir: 'desc' }, timer: null, carga: 0,
+    iniciado: false, cargado: false, filas: [], modo: 'total', orden: { col: 'dia', dir: 'desc' }, timer: null, carga: 0,
     porArea: false, porBodega: false,
   };
+
+  const stLooker = {
+    iniciado: false,
+    cargando: false,
+    reportes: [],
+    categoriaActiva: 'todos',
+    regionales: [],
+    timer: null,
+  };
+
+  const SUBTABS_RESUMEN = ['diario', 'reportes'];
+  function subTabsResumenPermitidas() {
+    const permitidas = [];
+    if (CONFIG.tabs?.resumen_diario) permitidas.push('diario');
+    if (CONFIG.tabs?.resumen_reportes) permitidas.push('reportes');
+    if (!permitidas.length && CONFIG.tabs?.resumen) {
+      permitidas.push('diario', 'reportes');
+    }
+    return permitidas;
+  }
+
+  const CATEGORIAS_LOOKER = [
+    { id: 'todos', nombre: 'Todos', badgeClass: 'cat-otros' },
+    { id: 'exitos', nombre: 'Éxitos', badgeClass: 'cat-exitos' },
+    { id: 'pepsico', nombre: 'Pepsico', badgeClass: 'cat-pepsico' },
+    { id: 'd1', nombre: 'D1', badgeClass: 'cat-d1' },
+    { id: 'italcol', nombre: 'Italcol', badgeClass: 'cat-italcol' },
+    { id: 'otros', nombre: 'Otros', badgeClass: 'cat-otros' },
+  ];
+
+  function clasificarCategoriaLooker(nombre) {
+    const n = norm(nombre);
+    if (n.includes('cedi') || n.includes('exito')) return 'exitos';
+    if (n.includes('pepsico') || n.includes('pepsi')) return 'pepsico';
+    if (n.includes('d1')) return 'd1';
+    if (n.includes('italcol')) return 'italcol';
+    return 'otros';
+  }
+
+  function infoCategoriaLooker(catId) {
+    return CATEGORIAS_LOOKER.find(c => c.id === catId) || { id: catId, nombre: catId, badgeClass: 'cat-otros' };
+  }
+
   const $ = (id) => document.getElementById(id);
   const norm = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
   const pesos = (n) => '$ ' + formatMiles(Math.round(Number(n) || 0));
@@ -69,81 +112,154 @@
     const hoy = facQuincenaDeHoy();
     const anios = [];
     for (let a = Number(hoy.anio); a >= 2025; a--) anios.push(a);
+
     $('tab-content-resumen').innerHTML = `
-      <div class="page-hd">
-        <div>
-          <div class="page-title">Facturación · Resumen</div>
-          <div class="page-sub">Valor de los servicios por operación y día, en efectivo, transferencia y crédito</div>
+      <!-- Barra de Subpestañas Resumen -->
+      <div class="resumen-subtabs" id="resumen-subtabs-bar">
+        <button type="button" class="resumen-subtab-btn active" id="subtab-btn-res-diario" onclick="switchSubTabResumen('diario')">
+          <span>📊 Facturación Diaria</span>
+        </button>
+        <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-reportes" onclick="switchSubTabResumen('reportes')">
+          <span>📈 Reportes Looker</span>
+          <span class="resumen-subtab-count" id="subtab-count-res-reportes">...</span>
+        </button>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════
+           SUBPESTAÑA 1: FACTURACIÓN DIARIA
+      ══════════════════════════════════════════════════════════ -->
+      <div id="subtab-content-res-diario">
+        <div class="page-hd">
+          <div>
+            <div class="page-title">Facturación · Resumen</div>
+            <div class="page-sub">Valor de los servicios por operación y día, en efectivo, transferencia y crédito</div>
+          </div>
+          <div class="fq-acciones" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <div class="fq-nav">
+              <button type="button" onclick="resCambiarQuincena(-1)" aria-label="Quincena anterior">‹</button>
+              <span id="res-quincena-txt" class="fq-txt">—</span>
+              <button type="button" id="res-quincena-sig" onclick="resCambiarQuincena(1)" aria-label="Quincena siguiente">›</button>
+            </div>
+            ${interruptorDesglose('area', 'Área')}
+            ${interruptorDesglose('bodega', 'Bodega')}
+            <div style="display: flex; align-items: center; gap: 8px; background: var(--accent-soft); padding: 4px 14px; border-radius: 20px; border: 1px solid var(--border);">
+              <span id="res-lbl-subtotal" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); cursor: pointer;" onclick="resModo(false)">Subtotal</span>
+              <label class="switch" style="position: relative; display: inline-block; width: 38px; height: 20px; margin: 0;">
+                <input type="checkbox" id="res-chk-total" onchange="resModo(this.checked)" checked>
+                <span class="slider round"></span>
+              </label>
+              <span id="res-lbl-total" style="font-size: 0.8rem; font-weight: 700; color: var(--accent); cursor: pointer;" onclick="resModo(true)">Total</span>
+            </div>
+          </div>
         </div>
-        <div class="fq-acciones" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-          <div class="fq-nav">
-            <button type="button" onclick="resCambiarQuincena(-1)" aria-label="Quincena anterior">‹</button>
-            <span id="res-quincena-txt" class="fq-txt">—</span>
-            <button type="button" id="res-quincena-sig" onclick="resCambiarQuincena(1)" aria-label="Quincena siguiente">›</button>
+
+        <div class="card" style="margin-bottom: 16px;">
+          <div class="filtros-toggle" onclick="resToggleFiltros()">
+            <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="res-filtros-badge">0</span></span>
+            <input type="search" class="filtros-busqueda" id="res-filtro-q" placeholder="&#128269; Buscar operación..." aria-label="Buscar operación" oninput="resBuscar()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <span class="filtros-chevron" id="res-filtros-chevron">▸</span>
           </div>
-          ${interruptorDesglose('area', 'Área')}
-          ${interruptorDesglose('bodega', 'Bodega')}
-          <div style="display: flex; align-items: center; gap: 8px; background: var(--accent-soft); padding: 4px 14px; border-radius: 20px; border: 1px solid var(--border);">
-            <span id="res-lbl-subtotal" style="font-size: 0.8rem; font-weight: 500; color: var(--text-muted); cursor: pointer;" onclick="resModo(false)">Subtotal</span>
-            <label class="switch" style="position: relative; display: inline-block; width: 38px; height: 20px; margin: 0;">
-              <input type="checkbox" id="res-chk-total" onchange="resModo(this.checked)" checked>
-              <span class="slider round"></span>
-            </label>
-            <span id="res-lbl-total" style="font-size: 0.8rem; font-weight: 700; color: var(--accent); cursor: pointer;" onclick="resModo(true)">Total</span>
+          <div class="filtros-body" id="res-filtros-body" style="display: none;">
+            <div class="filtros-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
+              <div class="filtro-field">
+                <label>Año</label>
+                <select id="res-filtro-anio" onchange="resCambioAnio()">
+                  ${anios.map(a => `<option value="${a}" ${String(a) === hoy.anio ? 'selected' : ''}>${a}</option>`).join('')}
+                  <option value="todos">Todos los años</option>
+                </select>
+              </div>
+              <div class="filtro-field filtro-field-quincena-highlight">
+                <label>Quincena</label>
+                <select id="res-filtro-quincena" onchange="resCargar()"></select>
+              </div>
+              <div class="filtro-field" ${regionales.length > 1 ? '' : 'style="display:none;"'}>
+                <label>Regional</label>
+                <select id="res-filtro-regional" onchange="resCargar()">
+                  <option value="">Todas las regionales</option>
+                  ${regionales.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}
+                </select>
+              </div>
+              <div class="filtro-field">
+                <label>Operación</label>
+                <select id="res-filtro-operacion" onchange="resFiltrar()"><option value="">Todas las operaciones</option></select>
+              </div>
+              <div class="filtro-field" id="res-campo-dia" style="display:none;">
+                <label>Día</label>
+                <select id="res-filtro-dia" onchange="resFiltrar()"><option value="">Todos los días</option></select>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; margin-top: 14px; gap: 8px;">
+              <button type="button" class="btn-reset" onclick="resLimpiar()">↺ Limpiar filtros</button>
+            </div>
           </div>
+        </div>
+
+        <div class="table-container">
+          <table class="data-table" id="tabla-resumen">
+            <thead></thead>
+            <tbody id="res-body"></tbody>
+            <tfoot id="res-foot"></tfoot>
+          </table>
         </div>
       </div>
 
-      <div class="card" style="margin-bottom: 16px;">
-        <div class="filtros-toggle" onclick="resToggleFiltros()">
-          <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="res-filtros-badge">0</span></span>
-          <input type="search" class="filtros-busqueda" id="res-filtro-q" placeholder="&#128269; Buscar operación..." aria-label="Buscar operación" oninput="resBuscar()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
-          <span class="filtros-chevron" id="res-filtros-chevron">▸</span>
-        </div>
-        <div class="filtros-body" id="res-filtros-body" style="display: none;">
-          <div class="filtros-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));">
-            <div class="filtro-field">
-              <label>Año</label>
-              <select id="res-filtro-anio" onchange="resCambioAnio()">
-                ${anios.map(a => `<option value="${a}" ${String(a) === hoy.anio ? 'selected' : ''}>${a}</option>`).join('')}
-                <option value="todos">Todos los años</option>
-              </select>
-            </div>
-            <div class="filtro-field filtro-field-quincena-highlight">
-              <label>Quincena</label>
-              <select id="res-filtro-quincena" onchange="resCargar()"></select>
-            </div>
-            <div class="filtro-field" ${regionales.length > 1 ? '' : 'style="display:none;"'}>
-              <label>Regional</label>
-              <select id="res-filtro-regional" onchange="resCargar()">
-                <option value="">Todas las regionales</option>
-                ${regionales.map(r => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="filtro-field">
-              <label>Operación</label>
-              <select id="res-filtro-operacion" onchange="resFiltrar()"><option value="">Todas las operaciones</option></select>
-            </div>
-            <div class="filtro-field" id="res-campo-dia" style="display:none;">
-              <label>Día</label>
-              <select id="res-filtro-dia" onchange="resFiltrar()"><option value="">Todos los días</option></select>
-            </div>
+      <!-- ══════════════════════════════════════════════════════════
+           SUBPESTAÑA 2: REPORTES LOOKER
+      ══════════════════════════════════════════════════════════ -->
+      <div id="subtab-content-res-reportes" style="display: none;">
+        <div class="page-hd" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <div class="page-title">Facturación · Reportes Looker</div>
+            <div class="page-sub">Acceso centralizado a reportes operacionales de Looker Studio / Data Studio</div>
           </div>
-          <div style="display: flex; justify-content: flex-end; margin-top: 14px; gap: 8px;">
-            <button type="button" class="btn-reset" onclick="resLimpiar()">↺ Limpiar filtros</button>
+          <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            <span id="looker-badge-total" style="background: var(--accent-soft); color: var(--accent); font-weight: 700; padding: 6px 14px; border-radius: 20px; font-size: 0.82rem; border: 1px solid var(--border);">0 reportes</span>
+            <button type="button" class="btn-reset" onclick="resCargarReportesLooker(true)" title="Recargar reportes" style="display: inline-flex; align-items: center; gap: 6px;">
+              <span>🔄</span> Actualizar
+            </button>
           </div>
         </div>
-      </div>
 
-      <div class="table-container">
-        <table class="data-table" id="tabla-resumen">
-          <thead></thead>
-          <tbody id="res-body"></tbody>
-          <tfoot id="res-foot"></tfoot>
-        </table>
+        <div class="card" style="margin-bottom: 18px; padding: 16px;">
+          <div style="display: flex; flex-direction: column; gap: 14px;">
+            <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
+              <div style="flex: 1; min-width: 240px; position: relative;">
+                <input type="search" class="filtros-busqueda" id="looker-filtro-q" placeholder="&#128269; Buscar por operación o regional..." aria-label="Buscar operación" oninput="resLookerBuscar()" style="width: 100%; border-radius: 8px; padding: 8px 12px 8px 36px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text);">
+                <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); pointer-events: none; opacity: 0.5;">&#128269;</span>
+              </div>
+              <div id="looker-regional-wrapper" style="min-width: 200px; display: none;">
+                <select id="looker-filtro-regional" onchange="resLookerFiltrar()" style="width: 100%; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text); font-size: 0.85rem;">
+                  <option value="">Todas las regionales</option>
+                </select>
+              </div>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 8px;">
+              <span style="font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted);">Filtrar por categoría:</span>
+              <div id="looker-categorias-chips" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="looker-loading" style="display: none; text-align: center; padding: 48px; color: var(--text-muted);">
+          <div style="font-size: 1.5rem; margin-bottom: 8px;">⏳</div>
+          <div>Cargando reportes de Looker Studio...</div>
+        </div>
+
+        <div id="looker-grid" class="looker-grid"></div>
+
+        <div id="looker-empty" style="display: none; text-align: center; padding: 60px 20px; color: var(--text-muted); background: var(--card-bg); border: 1px dashed var(--border); border-radius: 12px; margin-top: 10px;">
+          <div style="font-size: 2.2rem; margin-bottom: 12px; opacity: 0.6;">🔍</div>
+          <div style="font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 6px;">No se encontraron reportes</div>
+          <div style="font-size: 0.85rem;">Intenta con otros términos de búsqueda o cambia la categoría seleccionada</div>
+        </div>
       </div>`;
+
     pintarQuincenas(hoy.nombre);
     pintarEncabezado();
+    // Precargar reportes Looker en segundo plano para actualizar el contador
+    if (subTabsResumenPermitidas().includes('reportes')) {
+      cargarReportesLooker(false);
+    }
   }
 
   // Encabezado según las columnas visibles: orden al hacer clic y ancho ajustable
@@ -236,6 +352,7 @@
       if (carga !== st.carga) return; // llegó otra consulta más reciente
       if (!resp.ok) throw new Error(data.error || 'No se pudo cargar el resumen');
       st.filas = data.filas || [];
+      st.cargado = true;
     } catch (err) {
       if (carga !== st.carga) return;
       st.filas = [];
@@ -352,8 +469,194 @@
     cargar();
   };
 
-  window.inicializarResumenFacturacion = function () {
-    if (!st.iniciado) { montar(); st.iniciado = true; }
-    cargar();
+  // ── Subpestañas Resumen (Facturación Diaria / Reportes Looker) ────────────────
+  function switchSubTabResumen(subtab) {
+    const permitidas = subTabsResumenPermitidas();
+    if (!permitidas.includes(subtab)) subtab = permitidas[0] || 'diario';
+    if (typeof activeSubTabResumen !== 'undefined') activeSubTabResumen = subtab;
+
+    SUBTABS_RESUMEN.forEach(s => {
+      const btn = $('subtab-btn-res-' + s);
+      if (btn) {
+        btn.classList.toggle('active', s === subtab);
+        btn.style.display = permitidas.includes(s) ? 'inline-flex' : 'none';
+      }
+      const panel = $('subtab-content-res-' + s);
+      if (panel) panel.style.display = s === subtab ? 'block' : 'none';
+    });
+
+    const url = new URL(window.location);
+    if (url.searchParams.get('tab') === 'resumen') {
+      url.searchParams.set('subtab', subtab);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', url);
+      }
+    }
+
+    if (subtab === 'diario') {
+      if (!st.cargado) cargar();
+    } else if (subtab === 'reportes') {
+      if (!stLooker.iniciado) cargarReportesLooker();
+    }
+  }
+  window.switchSubTabResumen = switchSubTabResumen;
+
+  // ── Reportes Looker Studio ───────────────────────────────────────────────────
+  async function cargarReportesLooker(forzar = false) {
+    if (stLooker.cargando) return;
+    if (stLooker.iniciado && !forzar) return;
+    stLooker.cargando = true;
+    const loading = $('looker-loading');
+    const grid = $('looker-grid');
+    const empty = $('looker-empty');
+    if (loading) loading.style.display = 'block';
+    if (grid) grid.style.display = 'none';
+    if (empty) empty.style.display = 'none';
+
+    try {
+      const usuario = encodeURIComponent(CONFIG.usuario || '');
+      const res = await fetch(`/facturacion/api/resumen/reportes?usuario=${usuario}`);
+      if (!res.ok) throw new Error('Error al consultar reportes: ' + res.status);
+      const data = await res.json();
+      stLooker.reportes = (data.reportes || []).map(r => ({
+        operacion: r.operacion || '',
+        regional: r.regional || 'SIN REGIONAL',
+        url: r.url || '',
+        categoria: clasificarCategoriaLooker(r.operacion || '')
+      }));
+      stLooker.regionales = data.regionales || [];
+      stLooker.iniciado = true;
+
+      // Actualizar contadores
+      const total = stLooker.reportes.length;
+      const countEl = $('subtab-count-res-reportes');
+      if (countEl) countEl.textContent = total;
+      const badgeTotal = $('looker-badge-total');
+      if (badgeTotal) badgeTotal.textContent = `${total} reporte${total === 1 ? '' : 's'}`;
+
+      // Configurar selector de regionales si hay más de una regional
+      const selReg = $('looker-filtro-regional');
+      const wrapperReg = $('looker-regional-wrapper');
+      if (selReg && wrapperReg) {
+        const regsUnicas = Array.from(new Set(stLooker.reportes.map(r => r.regional).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'es'));
+        if (regsUnicas.length > 1) {
+          wrapperReg.style.display = 'block';
+          const regPrev = selReg.value;
+          selReg.innerHTML = '<option value="">Todas las regionales</option>' +
+            regsUnicas.map(rg => `<option value="${esc(rg)}">${esc(rg)}</option>`).join('');
+          if (regPrev && regsUnicas.includes(regPrev)) selReg.value = regPrev;
+        } else {
+          wrapperReg.style.display = 'none';
+        }
+      }
+
+      pintarCategoriasLooker();
+      pintarReportesLooker();
+    } catch (err) {
+      console.error('[facturacion-resumen] Error cargando reportes Looker:', err);
+      if (grid) {
+        grid.style.display = 'block';
+        grid.innerHTML = `<div style="grid-column: 1/-1; text-align: center; padding: 40px; color: var(--danger);">No se pudieron cargar los reportes. Intenta de nuevo.</div>`;
+      }
+    } finally {
+      stLooker.cargando = false;
+      if (loading) loading.style.display = 'none';
+    }
+  }
+
+  function pintarCategoriasLooker() {
+    const cont = $('looker-categorias-chips');
+    if (!cont) return;
+    cont.innerHTML = '';
+
+    CATEGORIAS_LOOKER.forEach(cat => {
+      const count = cat.id === 'todos'
+        ? stLooker.reportes.length
+        : stLooker.reportes.filter(r => r.categoria === cat.id).length;
+      if (count === 0 && cat.id !== 'todos') return;
+
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `looker-chip ${stLooker.categoriaActiva === cat.id ? 'active' : ''}`;
+      chip.innerHTML = `<span>${esc(cat.nombre)}</span> <span class="badge-count">${count}</span>`;
+      chip.onclick = () => {
+        stLooker.categoriaActiva = cat.id;
+        pintarCategoriasLooker();
+        pintarReportesLooker();
+      };
+      cont.appendChild(chip);
+    });
+  }
+
+  function pintarReportesLooker() {
+    const grid = $('looker-grid');
+    const empty = $('looker-empty');
+    if (!grid) return;
+
+    const q = norm($('looker-filtro-q')?.value || '');
+    const reg = ($('looker-filtro-regional')?.value || '').trim();
+
+    let list = stLooker.reportes;
+    if (stLooker.categoriaActiva !== 'todos') {
+      list = list.filter(r => r.categoria === stLooker.categoriaActiva);
+    }
+    if (reg) {
+      list = list.filter(r => r.regional === reg);
+    }
+    if (q) {
+      list = list.filter(r => norm(r.operacion).includes(q) || norm(r.regional).includes(q));
+    }
+
+    if (!list.length) {
+      grid.style.display = 'none';
+      if (empty) empty.style.display = 'block';
+      return;
+    }
+
+    if (empty) empty.style.display = 'none';
+    grid.style.display = 'grid';
+
+    grid.innerHTML = list.map(r => {
+      const cat = infoCategoriaLooker(r.categoria);
+      return `
+        <div class="looker-card" onclick="abrirReporteLooker('${esc(r.url)}', '${esc(r.operacion)}')">
+          <div>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+              <span class="looker-badge-cat ${cat.badgeClass}">${esc(cat.nombre)}</span>
+              <span class="looker-badge-regional">${esc(r.regional)}</span>
+            </div>
+            <div class="looker-title">${esc(r.operacion)}</div>
+          </div>
+          <div style="margin-top: 6px;">
+            <button type="button" class="looker-btn" onclick="event.stopPropagation(); abrirReporteLooker('${esc(r.url)}', '${esc(r.operacion)}')">
+              <span>Abrir Reporte</span>
+              <span style="font-size: 1rem; line-height: 1;">↗</span>
+            </button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  window.abrirReporteLooker = (url, nombre) => {
+    if (!url) return;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
+  window.resLookerBuscar = () => {
+    clearTimeout(stLooker.timer);
+    stLooker.timer = setTimeout(pintarReportesLooker, 200);
+  };
+  window.resLookerFiltrar = pintarReportesLooker;
+  window.resCargarReportesLooker = cargarReportesLooker;
+
+  window.inicializarResumenFacturacion = function (subtabDeseada) {
+    if (!st.iniciado) {
+      montar();
+      st.iniciado = true;
+    }
+    const permitidas = subTabsResumenPermitidas();
+    const urlSub = new URLSearchParams(window.location.search).get('subtab');
+    const deseada = subtabDeseada || urlSub;
+    const sub = permitidas.includes(deseada) ? deseada : (permitidas[0] || 'diario');
+    switchSubTabResumen(sub);
   };
 })();
