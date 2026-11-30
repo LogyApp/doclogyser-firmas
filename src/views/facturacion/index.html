@@ -9387,6 +9387,21 @@
       return def.promesa;
     }
 
+    // Columna que va de primera en la vista predeterminada (la Placa identifica el servicio para el líder).
+    // Aplica mientras el usuario no haya cambiado el orden de sus columnas en ⚙️ Columnas.
+    const PRIMERA_COLUMNA_VISTA = { servicios: 'placa' };
+
+    // ¿El usuario cambió el orden de las columnas? Se compara con el orden del catálogo, sin contar
+    // anchos, nombres ni columnas ocultas.
+    function ordenColumnasPersonalizado(v, personal) {
+      if (!personal) return false;
+      const catalogo = VISTAS_TABLA[v].catalogo;
+      const enCatalogo = new Set(catalogo.map(c => c.clave));
+      const suyo = personal.map(c => c.clave).filter(k => enCatalogo.has(k));
+      const base = catalogo.map(c => c.clave).filter(k => suyo.includes(k));
+      return suyo.some((k, i) => k !== base[i]);
+    }
+
     // Todas las columnas del catálogo en el orden del usuario, con lo que él personalizó. Las columnas nuevas
     // del catálogo que no estén en su vista guardada quedan al final, ocultas.
     function vistaCompleta(v, personal) {
@@ -9402,6 +9417,11 @@
       catalogo.forEach(c => {
         if (!lista.some(x => x.clave === c.clave)) lista.push({ ...c, etiquetaPropia: '', anchoPropio: null, visible: false });
       });
+      const primera = PRIMERA_COLUMNA_VISTA[v];
+      if (primera && !ordenColumnasPersonalizado(v, personal)) {
+        const i = lista.findIndex(c => c.clave === primera);
+        if (i > 0) lista.unshift(lista.splice(i, 1)[0]);
+      }
       return lista;
     }
 
@@ -10997,33 +11017,13 @@
     // ── Servicios del detalle del recibo ──
     // Misma tabla que la pestaña Servicios: columnas, orden, nombres y anchos de la vista personal del usuario
     // (⚙️ Columnas). La diferencia es que Acciones (con el color del Estado) va al principio.
-    // Columnas de la tabla del recibo: las de la vista de Servicios; si el usuario no ha cambiado el orden
-    // de las columnas (⚙️ Columnas; cambiar anchos, nombres u ocultar no cuenta), la Placa va de primera,
-    // justo después de Acciones, porque es lo que identifica el servicio para el líder.
-    function ordenColumnasPersonalizado(v) {
-      const def = VISTAS_TABLA[v];
-      if (!def.personal) return false;
-      const enCatalogo = new Set(def.catalogo.map(c => c.clave));
-      const suyo = def.personal.map(c => c.clave).filter(k => enCatalogo.has(k));
-      const base = def.catalogo.map(c => c.clave).filter(k => suyo.includes(k));
-      return suyo.some((k, i) => k !== base[i]);
-    }
-
-    function colsServiciosRecibo() {
-      const cols = colsVista('servicios');
-      if (ordenColumnasPersonalizado('servicios')) return cols;
-      const i = cols.findIndex(c => c.clave === 'placa');
-      if (i > 0) cols.unshift(cols.splice(i, 1)[0]);
-      return cols;
-    }
-
     function colspanServiciosRecibo() {
       return document.querySelectorAll('#det-recib-servicios-head th').length || 1;
     }
 
     function pintarEncabezadoServiciosRecibo() {
       const tr = document.getElementById('det-recib-servicios-head');
-      tr.innerHTML = '<th class="col-acciones-recibo" style="width:96px;">Acciones</th>' + colsServiciosRecibo().map(c =>
+      tr.innerHTML = '<th class="col-acciones-recibo" style="width:96px;">Acciones</th>' + colsVista('servicios').map(c =>
         `<th style="width:${c.ancho}px; cursor:default;${c.alinear !== 'left' ? ` text-align:${c.alinear};` : ''}" data-clave="${esc(c.clave)}" title="${esc(c.titulo)}">${esc(c.titulo)}</th>`
       ).join('');
       makeTableResizable(document.getElementById('tabla-det-recibo-servicios'), (th, ancho) => {
@@ -11042,7 +11042,7 @@
       }
       tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">Cargando servicios...</td></tr>`;
       try {
-        const cols = colsServiciosRecibo();
+        const cols = colsVista('servicios');
         const params = new URLSearchParams({
           usuario: CONFIG.usuario, idRecibo, anio: 'todos', limit: 1000,
           cols: cols.map(c => c.clave).join(','), sortCol: 'fechaServicio', sortDir: 'asc'
