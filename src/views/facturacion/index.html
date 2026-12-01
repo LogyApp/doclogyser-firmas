@@ -5477,12 +5477,23 @@
       const idServicioParam = paramsUrl.get('idservicio');
       const idReciboParam = paramsUrl.get('idrecibo');
 
+      // ?accion=nuevo-servicio (con &idrecibo=) abre el recibo y el formulario para agregarle un servicio;
+      // ?accion=nuevo-recibo abre el formulario de Agregar Recibo.
+      const accionParam = (paramsUrl.get('accion') || '').toLowerCase().trim().replace(/_/g, '-');
+
       if (idServicioParam) {
         switchMainTab('servicios');
         verDetalleServicio(idServicioParam);
       } else if (idReciboParam) {
         switchMainTab('recibos');
-        verDetalleRecibo(idReciboParam);
+        const cargaRecibo = verDetalleRecibo(idReciboParam);
+        if (accionParam === 'nuevo-servicio' || accionParam === 'agregar-servicio') {
+          Promise.resolve(cargaRecibo).then(() => abrirNuevoServicioDesdeUrl(idReciboParam));
+        }
+      } else if (accionParam === 'nuevo-recibo' || accionParam === 'agregar-recibo') {
+        switchMainTab('recibos');
+        quitarAccionDeUrl();
+        abrirModalRecibo('crear');
       } else if (tabParam === 'servicios' || tabParam === 'servicio') {
         switchMainTab('servicios');
       } else if (tabParam === 'recibos' || tabParam === 'recibo') {
@@ -11636,6 +11647,26 @@
 
     function rolPuedeEditarRetenciones() {
       return !!PERMISOS_RECIBOS.modificarRetenciones;
+    }
+
+    // La dirección con ?accion= abre el formulario una sola vez: se quita para que al recargar o volver
+    // atrás no se abra de nuevo.
+    function quitarAccionDeUrl() {
+      const url = new URL(window.location);
+      if (!url.searchParams.has('accion')) return;
+      url.searchParams.delete('accion');
+      history.replaceState(history.state, '', url);
+    }
+
+    // /facturacion?usuario=...&tab=recibos&idrecibo=<IdRecibo>&accion=nuevo-servicio
+    // Abre el recibo y el formulario de Agregar Servicio, con las mismas reglas del botón del detalle
+    // (un recibo de Recaudo validado en verde no admite más servicios).
+    function abrirNuevoServicioDesdeUrl(idRecibo) {
+      quitarAccionDeUrl();
+      if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return; // el recibo no cargó (ya se avisó)
+      const btn = document.getElementById('btn-agregar-servicio');
+      if (btn.disabled) { alert(btn.title || 'Este recibo no admite más servicios.'); return; }
+      abrirModalServicio('crear');
     }
 
     async function abrirModalRecibo(modo) {
