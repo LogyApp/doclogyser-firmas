@@ -11699,6 +11699,8 @@
 
       document.getElementById('mr-categoria').innerHTML = '<option value="">— Sin categoría —</option>';
       document.getElementById('mr-categoria-wrap').style.display = 'none';
+      mrCategoriasData = [];
+      mrCategoriaPreseleccionada = '';
       document.getElementById('mr-nit').value = '';
       document.getElementById('mr-nit-razon-social').textContent = '';
       document.getElementById('mr-nit-autocomplete-list').style.display = 'none';
@@ -11961,16 +11963,51 @@
       actualizarBotonAgregarServicioRecibo();
     }
 
-    // Categoría en botones: escriben en el <select id="mr-categoria"> oculto, que es el que se guarda
+    // Categoría (Dynamic_Recibos.Categoria = Id de Config_Categoria_Serv; se muestra su columna Categoria).
+    // Hasta MAX_BOTONES_CATEGORIA opciones van en botones; con más, en lista. Los botones escriben en el
+    // <select id="mr-categoria">, que es el que se guarda.
+    const MAX_BOTONES_CATEGORIA = 5;
+    let mrCategoriasData = [];           // categorías del Cliente a Facturar + Operación
+    let mrCategoriaPreseleccionada = ''; // valor guardado del recibo (edición)
+
     function pintarBotonesCategoriaRecibo() {
       const catSel = document.getElementById('mr-categoria');
-      document.getElementById('mr-categoria-botones').innerHTML = [...catSel.options].filter(o => o.value).map(o => `
+      const opciones = [...catSel.options].filter(o => o.value);
+      const enBotones = opciones.length <= MAX_BOTONES_CATEGORIA;
+      catSel.style.display = enBotones ? 'none' : '';
+      document.getElementById('mr-categoria-botones').style.display = enBotones ? 'flex' : 'none';
+      document.getElementById('mr-categoria-botones').innerHTML = enBotones ? opciones.map(o => `
         <button type="button" class="btn-grupo-opt ${o.value === catSel.value ? 'sel' : ''}" style="flex:none; padding:7px 14px;"
-          onclick="seleccionarCategoriaRecibo(this.dataset.valor)" data-valor="${esc(o.value)}">${o.value ? esc(o.textContent) : 'Sin categoría'}</button>`).join('');
+          onclick="seleccionarCategoriaRecibo(this.dataset.valor)" data-valor="${esc(o.value)}">${esc(o.textContent)}</button>`).join('') : '';
     }
     function seleccionarCategoriaRecibo(valor) {
-      document.getElementById('mr-categoria').value = valor;
+      const catSel = document.getElementById('mr-categoria');
+      // Tocar el botón ya escogido lo desmarca
+      catSel.value = catSel.value === valor ? '' : valor;
       pintarBotonesCategoriaRecibo();
+    }
+
+    // Arma el campo con las categorías cargadas y las reglas de Ajustes Servicios (datos habilitados y
+    // valor por defecto, ambos con el Id). En edición se conserva la categoría guardada aunque hoy no esté habilitada.
+    function pintarCategoriasRecibo() {
+      const catSel = document.getElementById('mr-categoria');
+      const wrap = document.getElementById('mr-categoria-wrap');
+      const ajuste = mrAjustes.Categoria;
+      const anterior = catSel.value || mrCategoriaPreseleccionada;
+      const habilitados = (ajuste && ajuste.habilitados.length) ? ajuste.habilitados.map(String) : null;
+      const opciones = mrCategoriasData.filter(c => !habilitados || habilitados.includes(String(c.id)) || String(c.id) === mrCategoriaPreseleccionada);
+      if (!opciones.length) {
+        catSel.innerHTML = '<option value="">— Sin categoría —</option>';
+        wrap.style.display = 'none';
+        return;
+      }
+      catSel.innerHTML = '<option value="">— Seleccione Categoría —</option>' +
+        opciones.map(c => `<option value="${esc(c.id)}">${esc(c.categoria)}</option>`).join('');
+      catSel.value = anterior;
+      if (!catSel.value && modalRecibo.modo === 'crear' && ajuste && ajuste.defecto) catSel.value = ajuste.defecto;
+      if (!catSel.value && opciones.length === 1 && ajuste && ajuste.obligatorio) catSel.value = String(opciones[0].id);
+      pintarBotonesCategoriaRecibo();
+      wrap.style.display = (ajuste && !ajuste.visible) ? 'none' : 'block';
     }
 
     function onModalRecioClienteFacturarChange() {
@@ -11983,32 +12020,27 @@
     // Cliente a Facturar + Operación (replica el Show_If de AppSheet: punto 2).
     async function cargarCategoriasModalRecibo(categoriaPreseleccionada) {
       const catSel = document.getElementById('mr-categoria');
-      const wrap = document.getElementById('mr-categoria-wrap');
       const clienteAFacturar = document.getElementById('mr-cliente-facturar').value;
       const operacion = document.getElementById('mr-operacion').value;
-      if (!clienteAFacturar || !operacion) {
-        catSel.innerHTML = '<option value="">— Sin categoría —</option>';
-        wrap.style.display = 'none';
-        return;
+      if (typeof categoriaPreseleccionada === 'string') {
+        mrCategoriaPreseleccionada = categoriaPreseleccionada;
+        catSel.innerHTML = '<option value="">— Sin categoría —</option>'; // la del recibo anterior no aplica
       }
-      try {
-        const params = new URLSearchParams({ usuario: CONFIG.usuario, clienteAFacturar, operacion });
-        const resp = await fetch(`/facturacion/api/categorias?${params.toString()}`);
-        const data = resp.ok ? await resp.json() : [];
-        if (!data.length) {
-          catSel.innerHTML = '<option value="">— Sin categoría —</option>';
-          wrap.style.display = 'none';
-          return;
-        }
-        catSel.innerHTML = '<option value="">— Sin categoría —</option>' +
-          data.map(c => `<option value="${esc(c.id)}">${esc(c.categoria)}</option>`).join('');
-        if (categoriaPreseleccionada) catSel.value = categoriaPreseleccionada;
-        pintarBotonesCategoriaRecibo();
-        wrap.style.display = (mrAjustes.Categoria && !mrAjustes.Categoria.visible) ? 'none' : 'block';
-      } catch (e) {
-        catSel.innerHTML = '<option value="">— Sin categoría —</option>';
-        wrap.style.display = 'none';
+      const clave = `${operacion}|${clienteAFacturar}`;
+      cargarCategoriasModalRecibo.clave = clave;
+      let data = [];
+      if (clienteAFacturar && operacion) {
+        try {
+          const params = new URLSearchParams({ usuario: CONFIG.usuario, clienteAFacturar, operacion });
+          const resp = await fetch(`/facturacion/api/categorias?${params.toString()}`);
+          data = resp.ok ? await resp.json() : [];
+        } catch (e) { data = []; }
       }
+      if (cargarCategoriasModalRecibo.clave !== clave) return; // llegó tarde: ya se escogió otro cliente
+      // La categoría escogida solo sirve si es de este cliente y operación
+      if (catSel.value && !data.some(c => String(c.id) === catSel.value)) catSel.value = '';
+      mrCategoriasData = data;
+      pintarCategoriasRecibo();
     }
 
     // Placa (ID de Maestro_Placas) del servicio más reciente agregado al recibo nuevo:
@@ -12775,7 +12807,7 @@
 
       // Si cambió el campo (o la operación en Área y Actividad, cuyos IDs son propios de cada
       // operación), los datos marcados ya no aplican
-      const porOp = ['area', 'actividad'].includes(campo.catalogo);
+      const porOp = ['area', 'actividad', 'categoria'].includes(campo.catalogo);
       const clave = `${seccion}|${columna}|${porOp ? operacion : ''}`;
       const cambioCampo = typeof defectoInicial !== 'string' && onAjusteCampoChange.clave !== clave;
       if (cambioCampo) ajHabSel.clear();
@@ -12815,11 +12847,11 @@
       else document.getElementById('aj-opciones-wrap').style.display = 'none';
       if (campo.tipo !== 'lista') { ajCatalogo = []; return; }
 
-      const porOperacion = ['area', 'actividad'].includes(campo.catalogo);
+      const porOperacion = ['area', 'actividad', 'categoria'].includes(campo.catalogo);
       if (porOperacion && !operacion) {
         ajCatalogo = [];
         document.getElementById('aj-habilitados').innerHTML = '';
-        nota.textContent = 'Área y Actividad dependen de la Operación: escoja una Operación para limitar sus datos o poner un valor por defecto.';
+        nota.textContent = 'Área, Actividad y Categoría dependen de la Operación: escoja una Operación para limitar sus datos o poner un valor por defecto.';
         defSel.innerHTML = '<option value="">— Sin valor por defecto —</option>';
         return;
       }
@@ -13269,6 +13301,8 @@
           if (mrAjustes[col] && mrAjustes[col].defecto && !el.value) el.value = mrAjustes[col].defecto;
         });
       }
+      // Categoría: datos habilitados y valor por defecto de la operación (ya con las categorías cargadas)
+      if (mrCategoriasData.length) pintarCategoriasRecibo();
       mostrarCamposReciboSegunServicios();
       bloquearCamposReciboValidado(modalRecibo.modo === 'editar' && !PERMISOS_RECIBOS.editarValidados
         && reciboDetalleActual?.estadoColor === 'Green');

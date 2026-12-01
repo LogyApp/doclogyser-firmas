@@ -15,7 +15,8 @@ const CAMPOS = {
     // Modalidad: modalidades permitidas en la operación y la que llega escogida (fila sin modalidad)
     { columna: 'Modalidad', etiqueta: 'Modalidad', tipo: 'lista', catalogo: 'modalidad', bodyKey: 'modalidad' },
     { columna: 'Cliente a Facturar', etiqueta: 'Cliente a Facturar', tipo: 'lista', catalogo: 'clienteCredito', bodyKey: 'clienteAFacturar' },
-    { columna: 'Categoria', etiqueta: 'Categoría', tipo: 'texto', bodyKey: 'categoria' },
+    // Categoria (Dynamic_Recibos.Categoria) = Id de Config_Categoria_Serv; se muestra la columna Categoria
+    { columna: 'Categoria', etiqueta: 'Categoría', tipo: 'lista', catalogo: 'categoria', bodyKey: 'categoria' },
     { columna: 'Telefono', etiqueta: 'Teléfono', tipo: 'texto', bodyKey: 'telefono' },
     { columna: 'Email', etiqueta: 'Email', tipo: 'texto', bodyKey: 'email' },
     { columna: 'Observaciones', etiqueta: 'Observaciones', tipo: 'texto', bodyKey: 'observaciones' },
@@ -239,6 +240,16 @@ async function opcionesCatalogo(catalogo, operacion, { q = '', id = '' } = {}) {
         op ? [op] : []
       );
       return r.map((x) => ({ valor: String(x.valor), texto: `${x.valor} · ${x.texto}` }));
+    }
+    case 'categoria': {
+      // Config_Categoria_Serv de la operación: se guarda el Id y se muestra la Categoría con su
+      // Cliente a Facturar (una operación puede tener la misma categoría para dos clientes)
+      const [r] = await pool.execute(
+        `SELECT Id AS valor, Categoria AS texto, \`CLIENTE A FACTURAR\` AS cliente FROM Config_Categoria_Serv
+          ${op ? 'WHERE `Operación` = ?' : ''} ORDER BY Categoria, \`CLIENTE A FACTURAR\``,
+        op ? [op] : []
+      );
+      return r.map((x) => ({ valor: String(x.valor), texto: `${x.texto}${x.cliente ? ` · ${x.cliente}` : ''}` }));
     }
     case 'vehiculo': {
       const [r] = await pool.execute('SELECT Vehiculo AS valor FROM Config_Vehiculo ORDER BY Vehiculo');
