@@ -25,6 +25,7 @@ const columnasServicios = require('../services/columnasServicios');
 const columnasRecibos = require('../services/columnasRecibos');
 const vistaTablaUsuario = require('../services/vistaTablaUsuario');
 const facturacionOffline = require('../services/facturacionOffline');
+const auditoria = require('../services/auditoria');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
@@ -6289,7 +6290,11 @@ router.put('/api/recibos/:idRecibo', async (req, res) => {
       nit: nitFinal, operacion: operacionFinal, subtotal: subtotalActual
     });
 
-    await pool.execute(
+    // Auditoría de cambios: el UPDATE y su registro van en la misma transacción
+    await auditoria.editarFila(auditoria.contexto(req, acceso), {
+      modulo: 'facturacion', seccion: 'Recibos', tabla: 'Dynamic_Recibos', llave: 'IdRecibo',
+      registroId: idRecibo, referencia: (r) => r && r['Consecutivo Recibo'],
+    }, (conn) => conn.execute(
       `UPDATE Dynamic_Recibos SET
         \`Operación\` = ?, Modalidad = ?, \`Cliente a Facturar\` = ?, Categoria = ?, Nit = ?,
         Telefono = ?, Email = ?, Retefuente = ?, ReteIVA = ?, ReteICA = ?, Observaciones = ?
@@ -6299,7 +6304,7 @@ router.put('/api/recibos/:idRecibo', async (req, res) => {
         telefonoFinal, emailFinal, retenciones.retefuente, retenciones.reteiva, retenciones.reteica, observacionesFinal,
         idRecibo
       ]
-    );
+    ));
 
     res.json({ ok: true, idRecibo });
   } catch (err) {
@@ -6335,7 +6340,13 @@ router.delete('/api/recibos/:idRecibo', async (req, res) => {
       return res.status(403).json({ error: 'No autorizado para eliminar este recibo' });
     }
 
-    await pool.execute('DELETE FROM Dynamic_Recibos WHERE IdRecibo = ?', [idRecibo]);
+    // Auditoría: guarda el recibo y los servicios que se borran en cascada (FK ON DELETE CASCADE)
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'facturacion', seccion: 'Recibos', tabla: 'Dynamic_Recibos', llave: 'IdRecibo',
+      registroId: idRecibo, referencia: (r) => r['Consecutivo Recibo'],
+    }, (conn) => conn.execute('DELETE FROM Dynamic_Recibos WHERE IdRecibo = ?', [idRecibo]), {
+      hijos: [{ tabla: 'Dynamic_Servicios', llave: 'IdServicio', llavePadre: 'IdRecibo', seccion: 'Servicios' }],
+    });
     res.json({ ok: true, idRecibo });
   } catch (err) {
     console.error('[facturacion] DELETE /api/recibos/:idRecibo:', err);
@@ -6386,6 +6397,13 @@ async function obtenerContextoRecibo(idRecibo) {
     [idRecibo]
   );
   return rows[0] || null;
+}
+
+// Consecutivo del recibo, para la referencia de la auditoría de un servicio
+async function consecutivoDeRecibo(idRecibo) {
+  if (!idRecibo) return null;
+  const [rows] = await pool.execute('SELECT `Consecutivo Recibo` AS c FROM Dynamic_Recibos WHERE IdRecibo = ? LIMIT 1', [idRecibo]);
+  return rows.length ? rows[0].c : null;
 }
 
 async function obtenerRegionalDeOperacion(operacion) {
@@ -7157,7 +7175,12 @@ router.put('/api/servicios/:idServicio', uploadServicio.fields([
     // nombre real de columna, nunca el mismo que bodyKey.
     const campo = (bodyKey, dbKey, transform) => (typeof body[bodyKey] !== 'undefined') ? transform(body[bodyKey]) : existente[dbKey];
 
-    await pool.execute(
+    // Auditoría de cambios: el UPDATE y su registro van en la misma transacción
+    const refServicio = await consecutivoDeRecibo(idReciboFinal);
+    await auditoria.editarFila(auditoria.contexto(req, acceso), {
+      modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+      registroId: idServicio, referencia: refServicio,
+    }, (conn) => conn.execute(
       `UPDATE Dynamic_Servicios SET
         IdRecibo = ?, Estado = ?, Area = ?, Transportadora = ?, Proveedor = ?, Actividad = ?,
         Vehiculo = ?, Remolque = ?, PL1 = ?, Unidad = ?, Cantidad = ?, \`Valor Unitario\` = ?,
@@ -7196,7 +7219,7 @@ router.put('/api/servicios/:idServicio', uploadServicio.fields([
         edicion,
         idServicio
       ]
-    );
+    ));
 
     // Pasó a Transferencia y quedó sin foto: aviso a los responsables de la operación (no frena el guardado)
     if (formaDePago === 2 && Number(existente['Forma De Pago']) !== 2 && !fotoTransferenciaUrl) {
@@ -7233,14 +7256,14 @@ async function accesoAnularServicios(usuario, res) {
 }
 
 // Anula los servicios que se puedan y dice por qué no los demás: { anulados: [ids], omitidos: [{ idServicio, motivo }] }
-async function anularServicios({ usuario, acceso, todos, ids, observaciones }) {
+async function anularServicios({ usuario, acceso, todos, ids, observaciones, ctx }) {
   const unicos = [...new Set((ids || []).map(id => String(id || '').trim()).filter(Boolean))];
   const omitidos = [];
   const anulados = [];
   if (!unicos.length) return { anulados, omitidos };
   const [filas] = await pool.query(
     `SELECT s.IdServicio, s.IdRecibo, s.Estado, s.\`Forma De Pago\` AS formaDePago, s.\`Validado Transferencia\` AS validado,
-            r.\`Operación\` AS operacion
+            r.\`Operación\` AS operacion, r.\`Consecutivo Recibo\` AS consecutivo
        FROM Dynamic_Servicios s LEFT JOIN Dynamic_Recibos r ON r.IdRecibo = s.IdRecibo
       WHERE s.IdServicio IN (?)`,
     [unicos]
@@ -7257,12 +7280,16 @@ async function anularServicios({ usuario, acceso, todos, ids, observaciones }) {
     else if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).includes(s.operacion)) motivo = 'No tiene acceso a la operación de este servicio.';
     else if (!todos && String(s.Estado || '').toLowerCase() !== 'yellow') motivo = 'Su rol solo puede anular servicios en amarillo.';
     if (motivo) { omitidos.push({ idServicio: id, motivo }); continue; }
-    await pool.execute(
+    // Auditoría: la anulación queda como EDITAR con la nota como motivo
+    await auditoria.editarFila(ctx || auditoria.contexto(null, acceso), {
+      modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+      registroId: id, referencia: s.consecutivo, motivo: `Anulación: ${nota}`,
+    }, (conn) => conn.execute(
       `UPDATE Dynamic_Servicios SET
         Estado = 'Red', \`Valor Unitario\` = 0, \`Forma De Pago\` = 0, Usuario = ?, Observaciones = ?, \`Edición\` = 'Pendiente'
       WHERE IdServicio = ?`,
       [String(usuario).slice(0, 50), nota, id]
-    );
+    ));
     anulados.push(id);
     recibos.add(s.IdRecibo);
   }
@@ -7282,7 +7309,7 @@ router.post('/api/servicios/anular-masivo', async (req, res) => {
     const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids : [];
     if (!ids.length) return res.status(400).json({ error: 'No hay servicios seleccionados.' });
     if (ids.length > MAX_ANULAR_MASIVO) return res.status(400).json({ error: `Máximo ${MAX_ANULAR_MASIVO} servicios por vez.` });
-    const r = await anularServicios({ usuario, acceso: a.acceso, todos: a.todos, ids, observaciones: req.body.observaciones });
+    const r = await anularServicios({ usuario, acceso: a.acceso, todos: a.todos, ids, observaciones: req.body.observaciones, ctx: auditoria.contexto(req, a.acceso) });
     res.json({ ok: true, ...r });
   } catch (err) {
     console.error('[facturacion] POST /api/servicios/anular-masivo:', err);
@@ -7297,7 +7324,7 @@ router.post('/api/servicios/:idServicio/anular', async (req, res) => {
     const a = await accesoAnularServicios(usuario, res);
     if (!a) return;
     const r = await anularServicios({
-      usuario, acceso: a.acceso, todos: a.todos, ids: [req.params.idServicio], observaciones: req.body && req.body.observaciones,
+      usuario, acceso: a.acceso, todos: a.todos, ids: [req.params.idServicio], observaciones: req.body && req.body.observaciones, ctx: auditoria.contexto(req, a.acceso),
     });
     if (r.omitidos.length) return res.status(400).json({ error: r.omitidos[0].motivo });
     res.json({ ok: true, idServicio: req.params.idServicio });
@@ -7326,7 +7353,11 @@ router.delete('/api/servicios/:idServicio', async (req, res) => {
       return res.status(403).json({ error: 'No autorizado para eliminar este servicio' });
     }
 
-    await pool.execute('DELETE FROM Dynamic_Servicios WHERE IdServicio = ?', [idServicio]);
+    const refServicio = await consecutivoDeRecibo(existRows[0].IdRecibo);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+      registroId: idServicio, referencia: refServicio,
+    }, (conn) => conn.execute('DELETE FROM Dynamic_Servicios WHERE IdServicio = ?', [idServicio]));
     await recalcularRetencionesRecibo(existRows[0].IdRecibo);
     res.json({ ok: true, idServicio });
   } catch (err) {
