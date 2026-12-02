@@ -1,0 +1,118 @@
+const pool = require('./db');
+
+const MODULO = 'talenthub';
+const SECCION = 'LogyserEducativo';
+
+const P = {
+  ROLES_SUPERADMIN: 'Roles superadministradores',
+  AREAS_DISPONIBLES: 'Areas disponibles',
+  MAPEO_ROL_AREA: 'Mapeo rol a area',
+  TAMANO_MAX_MB: 'Tamano maximo archivo MB',
+  ROL_FIRMANTE: 'Rol firmante institucional',
+  DIAS_MAX_PROGRAMACION: 'Dias maximos programacion',
+};
+
+const DEFAULTS = {
+  [P.ROLES_SUPERADMIN]: 'CoorSelección, Directorth, Calidad, Sistema',
+  [P.AREAS_DISPONIBLES]: 'Talento Humano, SST, Calidad, Jurídica, Nómina, Financiero, Inventario, Operaciones, Tecnología, Gerencia',
+  [P.MAPEO_ROL_AREA]: 'LiderSst=SST; AdmSst=SST; AuxSst=SST; AnaSst=SST; Calidad=Calidad; Juridica=Jurídica; Nomina=Nómina; Contabilidad=Financiero; Facturación=Financiero; Cuentas=Financiero; Inventario=Inventario; AuxInventario=Inventario; Contratación=Talento Humano; Selección=Talento Humano; Selección Centro=Talento Humano; Generalista=Talento Humano; CoorSelección=Talento Humano; Directorth=Talento Humano; Control=Operaciones; CoordinadorR=Operaciones; Coordinador=Operaciones; Sistema=Tecnología; subgerente=Gerencia',
+  [P.TAMANO_MAX_MB]: '100',
+  [P.ROL_FIRMANTE]: 'Directorth',
+  [P.DIAS_MAX_PROGRAMACION]: '15',
+};
+
+const CACHE_TTL_MS = 60 * 1000;
+let cache = { t: 0, params: null };
+
+function normalizarTexto(valor) {
+  return String(valor || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+async function leerParametrosEducativo() {
+  if (cache.params && Date.now() - cache.t < CACHE_TTL_MS) {
+    return cache.params;
+  }
+  const mapa = { ...DEFAULTS };
+  try {
+    const [rows] = await pool.execute(
+      'SELECT Concepto, Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ?',
+      [MODULO, SECCION]
+    );
+    rows.forEach((r) => {
+      if (r.Concepto && r.Parametro !== null && r.Parametro !== undefined && String(r.Parametro).trim() !== '') {
+        mapa[r.Concepto] = String(r.Parametro).trim();
+      }
+    });
+  } catch (err) {
+    console.warn('[configEducativo] No se pudo leer Config_Parametros, usando valores por defecto:', err.message);
+  }
+  cache = { t: Date.now(), params: mapa };
+  return mapa;
+}
+
+function parsearLista(texto) {
+  return String(texto || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function parsearMapeoRolArea(texto) {
+  const res = new Map();
+  String(texto || '')
+    .split(/[;\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .forEach((par) => {
+      const idx = par.indexOf('=');
+      if (idx > 0) {
+        const rol = par.slice(0, idx).trim();
+        const area = par.slice(idx + 1).trim();
+        if (rol && area) res.set(normalizarTexto(rol), area);
+      }
+    });
+  return res;
+}
+
+async function obtenerConfigEducativoParaRol(rol) {
+  const params = await leerParametrosEducativo();
+  const rolesSuper = parsearLista(params[P.ROLES_SUPERADMIN]);
+  const areasDisponibles = parsearLista(params[P.AREAS_DISPONIBLES]);
+  const mapeo = parsearMapeoRolArea(params[P.MAPEO_ROL_AREA]);
+
+  const rolNorm = normalizarTexto(rol);
+  const esSuperAdmin = !!rolNorm && rolesSuper.some((r) => normalizarTexto(r) === rolNorm);
+  const areaAsignada = mapeo.get(rolNorm) || (rol ? String(rol).trim() : 'General');
+  const maxMB = Math.max(5, Math.min(250, parseInt(params[P.TAMANO_MAX_MB], 10) || 100));
+  const diasMaxProgramacion = Math.max(1, Math.min(365, parseInt(params[P.DIAS_MAX_PROGRAMACION], 10) || 15));
+
+  // Garantizar que el área asignada del rol exista en la lista seleccionable
+  const areasFinal = [...areasDisponibles];
+  if (areaAsignada && !areasFinal.some((a) => normalizarTexto(a) === normalizarTexto(areaAsignada))) {
+    areasFinal.push(areaAsignada);
+  }
+
+  return {
+    esSuperAdmin,
+    areaAsignada,
+    areasDisponibles: areasFinal,
+    tamanoMaxArchivoMB: maxMB,
+    rolFirmanteInstitucional: params[P.ROL_FIRMANTE] || 'Directorth',
+    diasMaxProgramacion,
+  };
+}
+
+function limpiarCacheConfigEducativo() {
+  cache = { t: 0, params: null };
+}
+
+module.exports = {
+  PARAMETROS_EDUCATIVO: P,
+  normalizarTexto,
+  obtenerConfigEducativoParaRol,
+  limpiarCacheConfigEducativo,
+};

@@ -15,6 +15,7 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261201c">
   <title>Mi Portal — Colaborador | LOG&SER</title>
 
   <!-- Google Fonts -->
@@ -2071,6 +2072,16 @@
           <span>Inspecciones Vehículo</span>
           <span class="nav-badge" id="nav-badge-inspecciones" style="display: none;">0</span>
         </li>
+
+        <li class="nav-item" data-tab="capacitaciones" onclick="switchTab('capacitaciones')">
+          <div class="nav-icon" title="Capacitaciones y Cursos">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3L1 9l11 6 9-4.91V17h2V9L12 3z"/>
+            </svg>
+          </div>
+          <span>Capacitaciones</span>
+          <span class="nav-badge" id="nav-cap-badge" style="display: none;">0</span>
+        </li>
       </ul>
 
       <div class="sidebar-footer" id="sidebar-footer-wrap">
@@ -2132,6 +2143,23 @@
 
         <!-- Accesos Directos de Autogestión -->
         <div class="services-grid">
+          <div class="service-card" onclick="switchTab('capacitaciones')">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                <div class="service-icon-box">🎓</div>
+                <span class="badge badge-info" id="home-cap-count">Logyser Educativo</span>
+              </div>
+              <div class="service-card-title">Capacitaciones y Cursos</div>
+              <div class="service-card-desc">
+                Realiza tus inducciones, capacitaciones y cursos interactivos, sigue tu progreso y descarga tus certificados oficiales.
+              </div>
+            </div>
+            <div class="service-card-footer">
+              <span>Ir a Capacitaciones</span>
+              <span>→</span>
+            </div>
+          </div>
+
           <div class="service-card" onclick="switchTab('cesantias')">
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2924,6 +2952,18 @@
         </div>
       </section>
 
+      <!-- ──────────────────────────────────────────────────────────
+           PESTAÑA 5: CAPACITACIONES (Logyser Educativo estilo Udemy)
+      ────────────────────────────────────────────────────────── -->
+      <section class="tab-pane" id="pane-capacitaciones">
+        <div class="tab-header">
+          <div class="tab-header-left">
+            <h1 class="tab-title">🎓 Capacitaciones y Cursos</h1>
+            <p class="tab-subtitle">Logyser Educativo · Completa tus inducciones y cursos interactivos, aprueba las evaluaciones y descarga tus certificados oficiales</p>
+          </div>
+        </div>
+        <div id="emp-capacitaciones-root" class="edu-wrap"></div>
+      </section>
     </main>
   </div>
 
@@ -3576,7 +3616,8 @@
         inicio: 'Mi Portal — Inicio',
         cesantias: 'Mi Portal — Cesantías',
         actualizardatos: 'Mi Portal — Actualizar Datos',
-        inspecciones: 'Mi Portal — Inspecciones Vehículo'
+        inspecciones: 'Mi Portal — Inspecciones Vehículo',
+        capacitaciones: 'Mi Portal — Capacitaciones'
       };
       const mTitle = document.getElementById('mobileHeaderTitle');
       if (mTitle) mTitle.textContent = titles[tabName] || 'Mi Portal';
@@ -3587,6 +3628,9 @@
 
       if (tabName === 'cesantias' && stateCesantias.metodoFirma === 'nueva') {
         setTimeout(() => ajustarTamanioCanvas(false), 60);
+      }
+      if (tabName === 'capacitaciones' && typeof window.inicializarEmpleadoCapacitaciones === 'function') {
+        window.inicializarEmpleadoCapacitaciones();
       }
 
       if (updateUrl && window.CONFIG && window.CONFIG.idVinculacion) {
@@ -3668,6 +3712,21 @@
 
       // Configurar Sección de Inspecciones de Vehículo
       configurarSeccionInspecciones(col);
+      if (col.capacitacionesResumen) {
+        const cr = col.capacitacionesResumen;
+        const pend = (cr.pendientes || 0) + (cr.enProgreso || 0);
+        const navCap = document.getElementById('nav-cap-badge');
+        if (navCap) {
+          navCap.textContent = pend;
+          navCap.style.display = pend > 0 ? 'inline-flex' : 'none';
+        }
+        const homeCap = document.getElementById('home-cap-count');
+        if (homeCap && (cr.total || 0) > 0) {
+          homeCap.textContent = pend > 0
+            ? `${pend} pendiente${pend === 1 ? '' : 's'} · ${cr.certificados || 0} cert.`
+            : `${cr.completados || 0} completado${cr.completados === 1 ? '' : 's'}`;
+        }
+      }
     }
 
     async function recargarDatosPortal() {
@@ -5525,5 +5584,6 @@
     }
   </script>
   <script src="/js/theme.js" defer></script>
+  <script src="/js/empleado-capacitaciones.js?v=20261201d" defer></script>
 </body>
 </html>

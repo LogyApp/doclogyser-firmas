@@ -591,5 +591,49 @@ module.exports = {
     const file = storage.bucket(BUCKET_PDFS).file(nombre);
     await file.save(bufferImg, { contentType: contentType || 'image/jpeg' });
     return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
-  }
+  },
+  // Materiales de Logyser Educativo (PDF, presentaciones, imágenes, videos MP4/WebM)
+  subirArchivoEducativo: async function (cursoId, buffer, originalName, contentType) {
+    const ext = (path.extname(originalName || '') || '').toLowerCase().replace(/[^.a-z0-9]/g, '') || '.bin';
+    const base = path.basename(originalName || 'material', path.extname(originalName || ''))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'material';
+    const carpeta = cursoId ? `educativo/cursos/${cursoId}` : 'educativo/general';
+    const nombre = `${carpeta}/${Date.now()}_${base}${ext}`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombre);
+    await file.save(buffer, { contentType: contentType || 'application/octet-stream', resumable: false });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+  },
+  subirArchivoEducativoDesdeRuta: async function (cursoId, rutaLocal, originalName, contentType) {
+    const fsLocal = require('fs');
+    const ext = (path.extname(originalName || '') || '').toLowerCase().replace(/[^.a-z0-9]/g, '') || '.mp4';
+    const base = path.basename(originalName || 'video', path.extname(originalName || ''))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'video';
+    const carpeta = cursoId ? `educativo/cursos/${cursoId}` : 'educativo/general';
+    const nombre = `${carpeta}/${Date.now()}_${base}${ext}`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombre);
+    await new Promise((resolve, reject) => {
+      fsLocal.createReadStream(rutaLocal)
+        .pipe(file.createWriteStream({
+          contentType: contentType || 'video/mp4',
+          resumable: true,
+        }))
+        .on('error', reject)
+        .on('finish', resolve);
+    });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+  },
+  // Certificado de Logyser Educativo (Tipo de documento 97, Prefijo CAP)
+  subirPDFCertificadoEducativo: async function (identificacion, codigoCertificado, bufferPdf) {
+    const cleanId = String(identificacion || '').replace(/[^0-9A-Za-z-]/g, '');
+    const cleanCode = String(codigoCertificado || Date.now()).replace(/[^0-9A-Za-z_-]/g, '');
+    const nombre = `${cleanId}/${cleanId}.CAP.${cleanCode}.pdf`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombre);
+    await file.save(bufferPdf, {
+      contentType: 'application/pdf',
+      metadata: { cacheControl: CACHE_DOC_REGENERABLE },
+    });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+  },
 };

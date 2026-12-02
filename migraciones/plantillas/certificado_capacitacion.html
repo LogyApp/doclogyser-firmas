@@ -1,0 +1,272 @@
+<meta charset="utf-8">
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  html, body { margin: 0; padding: 0; width: 297mm; height: 210mm; background: #ffffff; }
+  .cert-edu {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a;
+    width: 297mm;
+    height: 210mm;
+    padding: 11mm;
+    box-sizing: border-box;
+    position: relative;
+    background: #ffffff;
+    -webkit-font-smoothing: antialiased;
+  }
+  .cert-edu * { box-sizing: border-box; }
+  .cert-edu .outer-frame {
+    width: 100%;
+    height: 100%;
+    border: 3px solid #000b59;
+    border-radius: 10px;
+    padding: 5px;
+    position: relative;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  }
+  .cert-edu .inner-frame {
+    width: 100%;
+    height: 100%;
+    border: 1.5px solid #f55400;
+    border-radius: 6px;
+    padding: 16px 32px 14px 32px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    overflow: hidden;
+  }
+  .cert-edu .corner-accent-tl {
+    position: absolute; top: 0; left: 0; width: 120px; height: 8px;
+    background: linear-gradient(90deg, #000b59 0%, #f55400 100%);
+  }
+  .cert-edu .corner-accent-br {
+    position: absolute; bottom: 0; right: 0; width: 120px; height: 8px;
+    background: linear-gradient(90deg, #f55400 0%, #000b59 100%);
+  }
+  .cert-edu .top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1.5px solid #e2e8f0;
+    padding-bottom: 10px;
+  }
+  .cert-edu .logo-box { display: flex; align-items: center; gap: 14px; }
+  .cert-edu .logo-img { height: 50px; max-width: 190px; object-fit: contain; display: block; }
+  .cert-edu .brand-tag {
+    border-left: 2px solid #f55400;
+    padding-left: 12px;
+    line-height: 1.25;
+  }
+  .cert-edu .brand-tag .t1 { font-size: 11pt; font-weight: 800; color: #000b59; letter-spacing: 0.8px; text-transform: uppercase; }
+  .cert-edu .brand-tag .t2 { font-size: 7.8pt; font-weight: 700; color: #f55400; letter-spacing: 1px; text-transform: uppercase; }
+  .cert-edu .meta-box {
+    text-align: right;
+    font-size: 7.5pt;
+    color: #475569;
+    line-height: 1.4;
+  }
+  .cert-edu .meta-box .code { font-weight: 800; color: #000b59; font-size: 8.5pt; }
+
+  .cert-edu .body-center {
+    text-align: center;
+    padding: 4px 18px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+  .cert-edu .cat-pill {
+    display: inline-block;
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fed7aa;
+    font-size: 8.5pt;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    padding: 4px 16px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .cert-edu .main-heading {
+    font-size: 24pt;
+    font-weight: 900;
+    color: #000b59;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin: 0 0 6px 0;
+  }
+  .cert-edu .sub-lead {
+    font-size: 10.5pt;
+    color: #475569;
+    margin: 0 0 8px 0;
+  }
+  .cert-edu .worker-name {
+    font-size: 23pt;
+    font-weight: 800;
+    color: #0f172a;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 4px 24px 6px 24px;
+    border-bottom: 2.5px solid #f55400;
+    margin: 0 0 8px 0;
+    max-width: 92%;
+  }
+  .cert-edu .worker-id {
+    font-size: 9.8pt;
+    color: #334155;
+    font-weight: 600;
+    margin: 0 0 12px 0;
+  }
+  .cert-edu .course-lead {
+    font-size: 10pt;
+    color: #475569;
+    margin: 0 0 5px 0;
+  }
+  .cert-edu .course-title {
+    font-size: 15.5pt;
+    font-weight: 800;
+    color: #000b59;
+    max-width: 88%;
+    line-height: 1.25;
+    margin: 0 0 10px 0;
+  }
+  .cert-edu .details-strip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 18px;
+    font-size: 8.8pt;
+    color: #1e293b;
+  }
+  .cert-edu .details-strip span { white-space: nowrap; }
+  .cert-edu .details-strip strong { color: #000b59; }
+  .cert-edu .details-strip .sep { color: #94a3b8; }
+
+  .cert-edu .sigs-row {
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-end;
+    gap: 36px;
+    padding: 4px 28px 2px 28px;
+  }
+  .cert-edu .sig-col {
+    flex: 1;
+    max-width: 310px;
+    text-align: center;
+  }
+  .cert-edu .sig-img-wrap {
+    height: 64px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    margin-bottom: 4px;
+  }
+  .cert-edu .sig-img-wrap img {
+    max-height: 58px;
+    max-width: 210px;
+    object-fit: contain;
+  }
+  .cert-edu .sig-line {
+    border-top: 1.5px solid #000b59;
+    margin-bottom: 5px;
+  }
+  .cert-edu .sig-name {
+    font-size: 9pt;
+    font-weight: 800;
+    color: #000b59;
+    text-transform: uppercase;
+  }
+  .cert-edu .sig-role {
+    font-size: 7.6pt;
+    color: #475569;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .cert-edu .footer-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 7px;
+    font-size: 7.4pt;
+    color: #64748b;
+  }
+  .cert-edu .verify-code {
+    font-family: "Consolas", "Courier New", monospace;
+    font-weight: 700;
+    color: #000b59;
+    background: #e6edf7;
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+</style>
+<div class="cert-edu">
+  <div class="outer-frame">
+    <div class="inner-frame">
+      <div class="corner-accent-tl"></div>
+      <div class="corner-accent-br"></div>
+
+      <div class="top-bar">
+        <div class="logo-box">
+          <img src="{{logo_src}}" class="logo-img" alt="LOG&amp;SER">
+          <div class="brand-tag">
+            <div class="t1">Logyser Educativo</div>
+            <div class="t2">Formación y Desarrollo Corporativo</div>
+          </div>
+        </div>
+        <div class="meta-box">
+          <div class="code">{{codigo_formato}}</div>
+          <div>Versión {{version_formato}} · {{fecha_formato}}</div>
+          <div>Capacitaciones</div>
+        </div>
+      </div>
+
+      <div class="body-center">
+        <div class="cat-pill">{{categoria_badge}}</div>
+        <h1 class="main-heading">Certificado de Culminación</h1>
+        <p class="sub-lead"><strong>LOG&amp;SER S.A.S.</strong> hace constar que</p>
+        <div class="worker-name">{{nombre_trabajador}}</div>
+        <div class="worker-id">Identificado(a) con C.C. <strong>{{identificacion}}</strong> · Cargo: <strong>{{cargo_trabajador}}</strong></div>
+        <p class="course-lead">Completó y aprobó satisfactoriamente la formación corporativa:</p>
+        <div class="course-title">{{titulo_curso}}</div>
+        <div class="details-strip">
+          <span><strong>Área:</strong> {{area_propietaria}}</span>
+          <span class="sep">|</span>
+          <span><strong>Intensidad:</strong> {{duracion_texto}}</span>
+          <span class="sep">|</span>
+          <span><strong>Fecha de aprobación:</strong> {{fecha_aprobacion_texto}}</span>
+          {{puntaje_bloque}}
+        </div>
+      </div>
+
+      <div class="sigs-row">
+        <div class="sig-col">
+          <div class="sig-img-wrap">{{firma_director_img}}</div>
+          <div class="sig-line"></div>
+          <div class="sig-name">{{director_nombre}}</div>
+          <div class="sig-role">{{director_cargo}}</div>
+        </div>
+        <div class="sig-col">
+          <div class="sig-img-wrap">{{firma_responsable_img}}</div>
+          <div class="sig-line"></div>
+          <div class="sig-name">{{responsable_nombre}}</div>
+          <div class="sig-role">{{responsable_cargo}}</div>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <div>LOG&amp;SER S.A.S. · NIT 900.281.471-8 · Plataforma Institucional Logyser Educativo</div>
+        <div>Código de verificación: <span class="verify-code">{{codigo_certificado}}</span></div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -21,8 +21,11 @@ const {
   generarFormatoBlancoPDF,
 } = require('../services/inspeccionesVehiculoService');
 const { obtenerUrlFirmaReciente } = require('../services/storage');
+const { educativoEmpleadoRouter } = require('./educativo');
+const { listarCursosParaEmpleado } = require('../services/educativoService');
 
 const router = express.Router();
+router.use('/api/capacitaciones', educativoEmpleadoRouter);
 const HTML_INDEX_PATH = path.join(__dirname, '../views/empleado/index.html');
 
 function limpiarNombre(nombre) {
@@ -202,7 +205,7 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
 
   // Consultar estadísticas, historial y persona a quien reporta para inspecciones preoperacionales
   const operacionCol = vin.operacion || seg.Operacion || '';
-  const [inspeccionesStats, inspeccionesRecientes, limitesInspeccion, vehiculosHabituales, reportaPorDefecto] = await Promise.all([
+  const [inspeccionesStats, inspeccionesRecientes, limitesInspeccion, vehiculosHabituales, reportaPorDefecto, capacitacionesResumen] = await Promise.all([
     calcularEstadisticasMesColaborador(identificacion).catch(() => ({
       totalMonth: 0, aptoCount: 0, novedadCount: 0, noAptoCount: 0, uniqueVehicles: 0,
     })),
@@ -210,6 +213,7 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
     obtenerLimitesInspeccion().catch(() => ({ maxFotos: 4 })),
     listarVehiculosHabitualesColaborador(identificacion, vin.idVinculacion, limpiarNombre(vin.trabajador || '')).catch(() => ({ placas: [], equipos: [] })),
     resolverCoordinadorReporta(operacionCol, vin.regional).catch(() => ''),
+    listarCursosParaEmpleado(vin.idVinculacion).then(d => d?.resumen || null).catch(() => null),
   ]);
 
   return {
@@ -254,6 +258,9 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
       maxFotos: limitesInspeccion.maxFotos || 4,
       vehiculosHabituales: vehiculosHabituales || { placas: [], equipos: [] },
       reportaPorDefecto: reportaPorDefecto || '',
+    },
+    capacitacionesResumen: capacitacionesResumen || {
+      total: 0, pendientes: 0, enProgreso: 0, completados: 0, certificados: 0, obligatoriosPendientes: 0,
     },
   };
 }
@@ -393,7 +400,7 @@ router.get(['/', '/:tab'], async (req, res, next) => {
       return next();
     }
 
-    const tabsValidas = ['inicio', 'cesantias', 'actualizardatos', 'inspecciones'];
+    const tabsValidas = ['inicio', 'cesantias', 'actualizardatos', 'inspecciones', 'capacitaciones'];
     const tabInicial = tabsValidas.includes(tabParam)
       ? tabParam
       : (tabsValidas.includes(String(req.query.tab || '').toLowerCase()) ? String(req.query.tab).toLowerCase() : 'inicio');

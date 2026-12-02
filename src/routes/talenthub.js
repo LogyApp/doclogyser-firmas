@@ -82,6 +82,7 @@ const TABLES = [
   { table: 'Dynamic_descuentonomina', column: 'identificacion' },
   { table: 'Dynamic_Inspecciones_Vehiculo', column: 'identificacion' },
   { table: 'Maestro_notificaciones', column: 'identificacion_trabajador' },
+  { table: 'Edu_Inscripciones', column: 'identificacion' },
   { table: 'Maestro_Segmentación', column: 'Identificación' }
 ];
 
@@ -4857,5 +4858,8 @@ router.use(require('./cargosFunciones'));
 
 // Entrevistas de Retiro (análisis de las entrevistas de retiro): /api/entrevistas-retiro/...
 router.use(require('./entrevistasRetiro'));
+
+// Logyser Educativo (administrador de capacitaciones y cursos): /api/educativo/...
+router.use('/api/educativo', require('./educativo').educativoAdminRouter);
 
 module.exports = router;

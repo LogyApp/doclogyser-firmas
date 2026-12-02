@@ -21,6 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261011b">
+  <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261201c">
   <style>
     /* :root propio eliminado: todas las variables de tema vienen de
        /css/theme-tokens.css (vocabulario canonico Cloud Docs), cargado
@@ -3281,6 +3282,9 @@
     <!-- ── ENTREVISTAS DE RETIRO (análisis de las entrevistas; lógica en /js/talenthub-entrevistas.js) ── -->
     <div id="tabContentEntrevistasRetiro" style="display: none;"></div>
 
+    <!-- ── LOGYSER EDUCATIVO (administrador de capacitaciones y cursos; lógica en /js/talenthub-educativo.js) ── -->
+    <div id="tabContentLogyserEducativo" style="display: none;"></div>
+
   </main>
 
   <!-- ── MODAL: CREAR / EDITAR REGISTRO DE ASISTENCIA (formulario en iframe) ──── -->
@@ -4228,6 +4232,7 @@
       Integridad:      { icon: '🛡️', title: 'Integridad de Identificación', subtitle: 'Purga segura en cascada, corrección de cédula y auditoría oficial' },
       CargosFunciones:  { icon: '🗂️', title: 'Cargos y Funciones', nav: 'Cargos y Funciones', subtitle: 'Manual de funciones, responsabilidades y competencias por cargo (SST-MA-002)' },
       EntrevistasRetiro: { icon: '🗣️', title: 'Entrevistas de Retiro', nav: 'Entrevistas de Retiro', subtitle: 'Percepción de los trabajadores al retirarse: puntos a mejorar por aspecto, operación y coordinador' },
+      LogyserEducativo: { icon: '🎓', title: 'Logyser Educativo', nav: 'Logyser Educativo', subtitle: 'Administración de capacitaciones, inducciones, cursos multimedia y certificados' },
       Parametros:       { icon: '⚙️', title: 'Parámetros del Módulo', subtitle: 'Reglas de negocio y configuración de TalentHub (tabla Config_Parametros)' }
     };
 
@@ -4442,6 +4447,8 @@
       if (elTabCargos) elTabCargos.style.display = 'none';
       const elTabEvr = document.getElementById('tabContentEntrevistasRetiro');
       if (elTabEvr) elTabEvr.style.display = 'none';
+      const elTabEdu = document.getElementById('tabContentLogyserEducativo');
+      if (elTabEdu) elTabEdu.style.display = 'none';
 
       // Actualizar encabezado
       const meta = TAB_META[tabName] || { icon: '❖', title: tabName, subtitle: '' };
@@ -4476,6 +4483,8 @@
         if (typeof window.inicializarCargosFunciones === 'function') window.inicializarCargosFunciones();
       } else if (tabName === 'EntrevistasRetiro') {
         if (typeof window.inicializarEntrevistasRetiro === 'function') window.inicializarEntrevistasRetiro();
+      } else if (tabName === 'LogyserEducativo') {
+        if (typeof window.inicializarLogyserEducativo === 'function') window.inicializarLogyserEducativo();
       }
 
       // Actualizar URL sin recargar
@@ -11980,5 +11989,6 @@
   <script src="/js/talenthub-cargos.js?v=20261113a" defer></script>
   <script src="/js/talenthub-entrevistas.js?v=20261119a" defer></script>
   <script src="/js/talenthub-ans-seleccion.js?v=20261127j" defer></script>
+  <script src="/js/talenthub-educativo.js?v=20261201e" defer></script>
 </body>
 </html>
