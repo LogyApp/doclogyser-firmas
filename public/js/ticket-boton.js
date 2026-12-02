@@ -495,13 +495,15 @@
   }
 
   // ── Apertura / cierre ──────────────────────────────────────────────────
-  async function abrir() {
+  // prefill (abrirDesdeUrl): { modulo, regional, operacion, consecutivo } — llena esos campos y deja
+  // el formulario listo para el Motivo y la Descripción. Con prefill no se usa el registro abierto.
+  async function abrir(prefill = null) {
     mostrarPestana('nuevo');
     cargarMisTickets(false);
     document.getElementById('tkb-form').reset();
     resetearReciboCombobox('— Seleccione primero la Operación —');
 
-    contexto = (typeof cfg.obtenerContexto === 'function') ? (cfg.obtenerContexto() || null) : null;
+    contexto = prefill ? null : ((typeof cfg.obtenerContexto === 'function') ? (cfg.obtenerContexto() || null) : null);
 
     document.getElementById('tkb-telefono').value = '';
     document.getElementById('tkb-descripcion').value = contexto?.descripcionPrefill || '';
@@ -556,15 +558,77 @@
       }
     }
 
+    if (prefill && prefill.modulo) {
+      const op = [...selModulo.options].find((o) => normalizarTexto(o.value) === normalizarTexto(prefill.modulo));
+      if (op) selModulo.value = op.value;
+    }
+
     aplicarEstadoSegunModulo();
-    cargarMotivos(selModulo.value);
+    const motivosListos = cargarMotivos(selModulo.value);
     revisarModuloTrabajadores();
+
+    if (prefill) await aplicarPrefill(prefill, motivosListos);
 
     try {
       const resp = await fetch(`/tickets/api/usuario-info?usuario=${encodeURIComponent(cfg.usuarioId)}`);
       const data = await resp.json();
       if (resp.ok) document.getElementById('tkb-telefono').value = data.telefono || '';
     } catch (e) { /* el teléfono es solo una comodidad; si falla, queda vacío y editable */ }
+  }
+
+  // Regional, Operación y Consecutivo Recibo que llegan en la dirección. Si solo llega la Operación,
+  // la Regional se toma de la operación. El recibo se busca en la operación (aunque sea antiguo).
+  async function aplicarPrefill(prefill, motivosListos) {
+    const selRegional = document.getElementById('tkb-regional');
+    const selOperacion = document.getElementById('tkb-operacion');
+    const ops = cfg.opsPorRegional || {};
+    const buscar = (lista, valor) => (lista || []).find((x) => normalizarTexto(x) === normalizarTexto(valor));
+
+    let regional = prefill.regional ? buscar(Object.keys(ops), prefill.regional) : '';
+    if (!regional && prefill.operacion) {
+      regional = Object.keys(ops).find((reg) => buscar(ops[reg], prefill.operacion)) || '';
+    }
+    if (regional && !selRegional.disabled) {
+      selRegional.value = regional;
+      const operacion = prefill.operacion ? buscar(ops[regional], prefill.operacion) : '';
+      selOperacion.innerHTML = '<option value="">— Seleccione Operación —</option>' +
+        (ops[regional] || []).map((op) => `<option value="${esc(op)}">${esc(op)}</option>`).join('');
+      if (operacion) selOperacion.value = operacion;
+      if (pideTrabajadores) cargarTrabajadoresOperacion();
+
+      const consecutivo = String(prefill.consecutivo || '').trim();
+      if (operacion && document.getElementById('tkb-modulo').value === 'Servicios') {
+        await refrescarRecibosDisponibles(consecutivo);
+        if (consecutivo) {
+          const valNorm = normalizarTexto(consecutivo);
+          const match = recibosDisponibles.find((r) => normalizarTexto(r.consecutivo) === valNorm || normalizarTexto(r.idRecibo) === valNorm);
+          if (match) seleccionarRecibo(match.idRecibo, match.consecutivo || match.idRecibo);
+          else alert(`No se encontró el recibo ${consecutivo} en la operación ${operacion}. Escójalo de la lista.`);
+        }
+      }
+    }
+
+    // Listo para escribir: el Motivo (o la Descripción si el Motivo ya tiene valor)
+    try { await motivosListos; } catch (e) { /* sin motivos */ }
+    const motivo = document.getElementById('tkb-motivo');
+    (motivo && !motivo.value ? motivo : document.getElementById('tkb-descripcion')).focus();
+  }
+
+  // /modulo?usuario=...&accion=nuevo-ticket&modulo=Servicios&regional=...&operacion=...&consecutivo=...
+  // Abre el formulario una sola vez: los parámetros se quitan de la dirección.
+  async function abrirDesdeUrl() {
+    const url = new URL(window.location);
+    const accion = (url.searchParams.get('accion') || '').toLowerCase().trim().replace(/_/g, '-');
+    if (accion !== 'nuevo-ticket' && accion !== 'agregar-ticket') return;
+    const prefill = {
+      modulo: url.searchParams.get('modulo') || cfg.moduloDefecto || '',
+      regional: url.searchParams.get('regional') || '',
+      operacion: url.searchParams.get('operacion') || '',
+      consecutivo: url.searchParams.get('consecutivo') || '',
+    };
+    ['accion', 'modulo', 'regional', 'operacion', 'consecutivo'].forEach((p) => url.searchParams.delete(p));
+    history.replaceState(history.state, '', url);
+    await abrir(prefill);
   }
 
   function cerrar() {
@@ -706,7 +770,7 @@
     if (pideTrabajadores) cargarTrabajadoresOperacion();
   }
 
-  async function refrescarRecibosDisponibles() {
+  async function refrescarRecibosDisponibles(consecutivoBuscado) {
     const modulo = document.getElementById('tkb-modulo').value;
     if (modulo !== 'Servicios' || contexto) return; // el bloque ni se muestra en ese caso
 
@@ -722,7 +786,8 @@
 
     establecerEstadoCargandoRecibos('Cargando recibos...');
     try {
-      const url = `${cfg.recibosRecientesUrl}?usuario=${encodeURIComponent(cfg.usuarioId)}&operacion=${encodeURIComponent(operacion)}`;
+      const url = `${cfg.recibosRecientesUrl}?usuario=${encodeURIComponent(cfg.usuarioId)}&operacion=${encodeURIComponent(operacion)}`
+        + (consecutivoBuscado ? `&consecutivo=${encodeURIComponent(consecutivoBuscado)}` : '');
       const resp = await fetch(url);
       const rows = await resp.json();
       if (resp.ok && Array.isArray(rows)) {
@@ -1177,7 +1242,7 @@
     crearMarkup();
     document.getElementById('tkb-boton').classList.add('tkb-visible');
     yaInicializado = true;
-    cargarOperacionesSiFaltan();
+    cargarOperacionesSiFaltan().then(abrirDesdeUrl).catch((e) => console.warn('[ticket-boton] accion=nuevo-ticket:', e.message));
     cargarMisTickets(false);
   };
 })();

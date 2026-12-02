@@ -7369,6 +7369,16 @@ router.get('/api/tickets/recibos-recientes', async (req, res) => {
        LIMIT 300`,
       [operacion]
     );
+    // ?consecutivo= (ticket abierto desde una dirección): ese recibo se incluye aunque tenga más de 30 días
+    const consecutivo = String(req.query.consecutivo || '').trim();
+    if (consecutivo && !rows.some((r) => r.consecutivo === consecutivo || r.idRecibo === consecutivo)) {
+      const [extra] = await pool.execute(
+        `SELECT IdRecibo as idRecibo, \`Consecutivo Recibo\` as consecutivo
+         FROM Dynamic_Recibos WHERE Operación = ? AND (\`Consecutivo Recibo\` = ? OR IdRecibo = ?) LIMIT 1`,
+        [operacion, consecutivo, consecutivo]
+      );
+      rows.unshift(...extra);
+    }
     res.json(rows);
   } catch (err) {
     console.error('[facturacion] GET /api/tickets/recibos-recientes:', err);
