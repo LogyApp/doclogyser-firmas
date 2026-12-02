@@ -7749,7 +7749,7 @@ function leerAjusteServicio(body) {
   if (modalidad && !configServicios.MODALIDADES.includes(modalidad)) return { error: 'La Modalidad debe ser RECAUDO, CREDITO o vacía.' };
   const operacion = String(body.operacion || '').trim();
   const limpiarLista = (v) => configServicios.lista(Array.isArray(v) ? v.join(',') : v).join(', ');
-  // Tipo de dato (Etapa y Muelle): Texto, Número o Lista; vacío = Texto
+  // Tipo de dato (Origen, Destino, Etapa y Muelle): Texto, Número o Lista; vacío = Texto
   const tipoDato = campo.tipoDato ? configServicios.TIPOS_DATO.find((t) => configServicios.normalizar(t) === configServicios.normalizar(body.tipo_dato)) || '' : '';
   // Lista: las opciones que se escriben (sin repetir) quedan en datos_habilitados
   const opcionesLista = tipoDato === 'Lista'

@@ -33,8 +33,8 @@ const CAMPOS = {
     { columna: 'Unidad', etiqueta: 'Unidad', tipo: 'lista', catalogo: 'unidad', bodyKey: 'unidad' },
     { columna: 'Cantidad', etiqueta: 'Cantidad', tipo: 'texto', bodyKey: 'cantidad' },
     { columna: 'Valor Unitario', etiqueta: 'Valor Unitario', tipo: 'texto', bodyKey: 'valorUnitario' },
-    { columna: 'Origen', etiqueta: 'Origen', tipo: 'texto', bodyKey: 'origen' },
-    { columna: 'Destino', etiqueta: 'Destino', tipo: 'texto', bodyKey: 'destino' },
+    { columna: 'Origen', etiqueta: 'Origen', tipo: 'texto', tipoDato: true, bodyKey: 'origen' },
+    { columna: 'Destino', etiqueta: 'Destino', tipo: 'texto', tipoDato: true, bodyKey: 'destino' },
     { columna: 'Manifiesto', etiqueta: 'Manifiesto', tipo: 'texto', bodyKey: 'manifiesto' },
     { columna: 'Etapa', etiqueta: 'Etapa', tipo: 'texto', tipoDato: true, bodyKey: 'etapa' },
     { columna: 'Muelle', etiqueta: 'Muelle', tipo: 'texto', tipoDato: true, bodyKey: 'muelle' },
@@ -129,7 +129,7 @@ async function resolverConfig({ seccion, operacion, modalidad, rol, contexto = {
     const roles = lista(f.rol);
     const paraRol = !roles.length || roles.some((r) => normalizar(r) === rolNorm);
     const aplica = cumpleCondicion(f, contexto);
-    const esLista = !!campo.tipoDato && normalizar(f.tipo_dato) === 'lista'; // Etapa y Muelle con opciones
+    const esLista = !!campo.tipoDato && normalizar(f.tipo_dato) === 'lista'; // Origen, Destino, Etapa y Muelle con opciones
     const soloVerde = !!campo.soloEditableValidado; // no se oculta ni se vuelve obligatorio
     config[columna] = {
       etiqueta: String(f.etiqueta_columna || '').trim() || campo.etiqueta,
@@ -140,7 +140,7 @@ async function resolverConfig({ seccion, operacion, modalidad, rol, contexto = {
       defecto: aplica && (campo.tipo === 'lista' || campo.tipo === 'texto' || campo.defectoBusqueda) ? String(f.valor_defecto || '').trim() : '',
       paraRol,
       orden: f.orden == null ? null : Number(f.orden), // posición en el formulario (1 = primero)
-      numerico: !!campo.tipoDato && normalizar(f.tipo_dato) === 'numero', // Etapa y Muelle: solo números
+      numerico: !!campo.tipoDato && normalizar(f.tipo_dato) === 'numero', // Origen, Destino, Etapa y Muelle: solo números
       editableValidado: Number(f.editable_validado) === 1, // se puede cambiar con el servicio en verde
       tipo: campo.tipo,
       bodyKey: campo.bodyKey,

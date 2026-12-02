@@ -4619,10 +4619,14 @@
             <div class="form-group">
               <label>Origen</label>
               <input type="text" id="ms-origen">
+              <select id="ms-origen-lista" style="display:none;" onchange="document.getElementById('ms-origen').value = this.value"></select>
+              <div class="btn-grupo" id="ms-origen-botones" style="display:none; flex-wrap:wrap;"></div>
             </div>
             <div class="form-group">
               <label>Destino</label>
               <input type="text" id="ms-destino">
+              <select id="ms-destino-lista" style="display:none;" onchange="document.getElementById('ms-destino').value = this.value"></select>
+              <div class="btn-grupo" id="ms-destino-botones" style="display:none; flex-wrap:wrap;"></div>
             </div>
           </div>
 
@@ -12657,7 +12661,7 @@
         .map(c => `<option value="${esc(c.columna)}">${esc(c.etiqueta)}${c.etiqueta !== c.columna ? ` (${esc(c.columna)})` : ''}</option>`).join('');
     }
 
-    // Tipo de dato de Etapa y Muelle (Config_Servicios.tipo_dato): 'Texto', 'Número' o 'Lista'
+    // Tipo de dato de Origen, Destino, Etapa y Muelle (Config_Servicios.tipo_dato): 'Texto', 'Número' o 'Lista'
     // (Lista: las opciones se escriben aquí y se guardan en datos_habilitados)
     let ajTipoDato = 'Texto';
     function setTipoDatoAjuste(valor) {
@@ -13039,6 +13043,8 @@
         'Email': 'mr-email', 'Observaciones': 'mr-observaciones',
       },
     };
+    // Campos de texto del servicio cuyo tipo de dato (Texto, Número o Lista) se escoge en Ajustes Servicios
+    const COLUMNAS_TIPO_DATO_SERVICIO = ['Origen', 'Destino', 'Etapa', 'Muelle'];
     let msAjustes = {}; // reglas vigentes del formulario de servicio
     let mrAjustes = {}; // reglas vigentes del formulario de recibo
 
@@ -13095,9 +13101,9 @@
         wrap.style.display = (a[col] ? a[col].visible : msContexto.modalidad === 'CREDITO') ? 'block' : 'none';
       });
 
-      // Etapa y Muelle: número o texto según la operación (tipo_dato). Un texto que el servicio ya
-      // tenía guardado se respeta para no perderlo.
-      ['Etapa', 'Muelle'].forEach(col => {
+      // Origen, Destino, Etapa y Muelle: número o texto según la operación (tipo_dato). Un texto que el
+      // servicio ya tenía guardado se respeta para no perderlo.
+      COLUMNAS_TIPO_DATO_SERVICIO.forEach(col => {
         const el = document.getElementById(CAMPOS_FORM_AJUSTES.Servicio[col]);
         const valor = el.value;
         const numero = !!(a[col] && a[col].numerico) && (valor === '' || /^-?\d+([.,]\d+)?$/.test(valor.trim()));
@@ -13170,10 +13176,10 @@
         });
       }
 
-      // Etapa y Muelle tipo Lista: se escoge entre las opciones de la operación; con 5 o menos se
-      // muestran como botones y con más, como lista desplegable. El valor que el servicio ya tenía
-      // se conserva aunque hoy no esté en la lista.
-      ['Etapa', 'Muelle'].forEach(col => {
+      // Origen, Destino, Etapa y Muelle tipo Lista: se escoge entre las opciones de la operación; con 5
+      // o menos se muestran como botones y con más, como lista desplegable. El valor que el servicio ya
+      // tenía se conserva aunque hoy no esté en la lista.
+      COLUMNAS_TIPO_DATO_SERVICIO.forEach(col => {
         const id = CAMPOS_FORM_AJUSTES.Servicio[col];
         const el = document.getElementById(id);
         const sel = document.getElementById(`${id}-lista`);
@@ -13200,7 +13206,7 @@
       });
     }
 
-    // Botón de una opción de Etapa / Muelle tipo Lista: lo marca (o lo desmarca si ya estaba)
+    // Botón de una opción de Origen / Destino / Etapa / Muelle tipo Lista: lo marca (o lo desmarca si ya estaba)
     function seleccionarOpcionListaServicio(id, btn) {
       const el = document.getElementById(id);
       const yaEstaba = btn.classList.contains('sel');
@@ -13459,8 +13465,9 @@
       msUnidadManual = !!existente && !duplicando; // en un servicio ya registrado no se cambia la Unidad que ya tiene
       msValorManual = !!existente && !duplicando; // ni el Valor Unitario: la tarifa solo se busca al crear (y al duplicar)
       document.getElementById('ms-tarifa-info').textContent = '';
-      // Etapa y Muelle vuelven a texto; los ajustes de la operación los pasan a número o lista si aplica
-      ['ms-etapa', 'ms-muelle'].forEach(id => {
+      // Origen, Destino, Etapa y Muelle vuelven a texto; los ajustes de la operación los pasan a número o
+      // lista si aplica
+      COLUMNAS_TIPO_DATO_SERVICIO.map(col => CAMPOS_FORM_AJUSTES.Servicio[col]).forEach(id => {
         const el = document.getElementById(id);
         el.type = 'text';
         el.style.display = '';
