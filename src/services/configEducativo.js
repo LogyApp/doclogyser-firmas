@@ -10,6 +10,12 @@ const P = {
   TAMANO_MAX_MB: 'Tamano maximo archivo MB',
   ROL_FIRMANTE: 'Rol firmante institucional',
   DIAS_MAX_PROGRAMACION: 'Dias maximos programacion',
+  HABILITAR_NOTIF_CORREO: 'Habilitar notificaciones de correo en Logyser Educativo',
+  TAMANO_LOTE_BCC: 'Tamano lote BCC notificaciones',
+  LIMITE_DIARIO_CORREO: 'Limite diario destinatarios correo',
+  HORAS_ENFRIAMIENTO: 'Horas enfriamiento reenvio curso',
+  PAUSA_LOTES_SEG: 'Pausa entre lotes BCC segundos',
+  URL_PORTAL_EMPLEADO: 'URL portal empleado notificaciones',
 };
 
 const DEFAULTS = {
@@ -19,6 +25,12 @@ const DEFAULTS = {
   [P.TAMANO_MAX_MB]: '100',
   [P.ROL_FIRMANTE]: 'Directorth',
   [P.DIAS_MAX_PROGRAMACION]: '15',
+  [P.HABILITAR_NOTIF_CORREO]: 'SI',
+  [P.TAMANO_LOTE_BCC]: '40',
+  [P.LIMITE_DIARIO_CORREO]: '2000',
+  [P.HORAS_ENFRIAMIENTO]: '24',
+  [P.PAUSA_LOTES_SEG]: '5',
+  [P.URL_PORTAL_EMPLEADO]: 'https://digital.logyser.com/empleado',
 };
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -89,6 +101,13 @@ async function obtenerConfigEducativoParaRol(rol) {
   const areaAsignada = mapeo.get(rolNorm) || (rol ? String(rol).trim() : 'General');
   const maxMB = Math.max(5, Math.min(250, parseInt(params[P.TAMANO_MAX_MB], 10) || 100));
   const diasMaxProgramacion = Math.max(1, Math.min(365, parseInt(params[P.DIAS_MAX_PROGRAMACION], 10) || 15));
+  const notifFlag = normalizarTexto(params[P.HABILITAR_NOTIF_CORREO]);
+  const notificacionesHabilitadas = ['si', 'true', '1', 'activo', 'habilitado'].includes(notifFlag);
+  const tamanoLoteBcc = Math.max(5, Math.min(100, parseInt(params[P.TAMANO_LOTE_BCC], 10) || 40));
+  const limiteDiarioDestinatarios = Math.max(10, Math.min(20000, parseInt(params[P.LIMITE_DIARIO_CORREO], 10) || 2000));
+  const horasEnfriamientoReenvio = Math.max(0, Math.min(720, parseInt(params[P.HORAS_ENFRIAMIENTO], 10) ?? 24));
+  const pausaEntreLotesSeg = Math.max(1, Math.min(60, parseInt(params[P.PAUSA_LOTES_SEG], 10) || 5));
+  const urlPortalEmpleado = String(params[P.URL_PORTAL_EMPLEADO] || DEFAULTS[P.URL_PORTAL_EMPLEADO]).trim();
 
   // Garantizar que el área asignada del rol exista en la lista seleccionable
   const areasFinal = [...areasDisponibles];
@@ -103,6 +122,12 @@ async function obtenerConfigEducativoParaRol(rol) {
     tamanoMaxArchivoMB: maxMB,
     rolFirmanteInstitucional: params[P.ROL_FIRMANTE] || 'Directorth',
     diasMaxProgramacion,
+    notificacionesHabilitadas,
+    tamanoLoteBcc,
+    limiteDiarioDestinatarios,
+    horasEnfriamientoReenvio,
+    pausaEntreLotesSeg,
+    urlPortalEmpleado,
   };
 }
 

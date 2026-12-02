@@ -242,3 +242,58 @@ test('obtenerCatalogosAdmin devuelve audienciaMatriz y obtenerAudienciaPreview f
   const manualVacio = await obtenerAudienciaPreview('MANUAL', {}, []);
   assert.equal(manualVacio.total, 0);
 });
+
+test('notificacionEducativo: lotes BCC, parámetros en Config_Parametros, HTML corporativo y vista previa segura', async () => {
+  require('dotenv').config({ path: path.join(ROOT, '.env') });
+  const { obtenerConfigEducativoParaRol } = require('../src/services/configEducativo');
+  const { dividirEnLotes, construirHtmlCorreoCurso, previsualizarNotificacionCurso } = require('../src/services/notificacionEducativo');
+
+  // Migración de notificaciones presente e idempotente con Descripcion
+  const sql = fs.readFileSync(path.join(ROOT, 'migraciones', '2026-12-02_logyser_educativo_notificaciones.sql'), 'utf8');
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS Edu_Notificaciones_Log/i);
+  assert.match(sql, /'Habilitar notificaciones de correo en Logyser Educativo'/);
+  assert.match(sql, /https:\/\/digital\.logyser\.com\/empleado/);
+
+  // Parámetros resueltos desde BD
+  const cfg = await obtenerConfigEducativoParaRol('CoorSelección');
+  assert.equal(cfg.notificacionesHabilitadas, true);
+  assert.equal(cfg.tamanoLoteBcc, 40);
+  assert.equal(cfg.limiteDiarioDestinatarios, 2000);
+  assert.equal(cfg.horasEnfriamientoReenvio, 24);
+  assert.equal(cfg.pausaEntreLotesSeg, 5);
+  assert.equal(cfg.urlPortalEmpleado, 'https://digital.logyser.com/empleado');
+
+  // División en lotes BCC (928 correos en lotes de 40 = 24 lotes)
+  const correosMock = Array.from({ length: 928 }, (_, i) => `user${i}@example.com`);
+  const lotes = dividirEnLotes(correosMock, 40);
+  assert.equal(lotes.length, 24);
+  assert.equal(lotes[0].length, 40);
+  assert.equal(lotes[23].length, 8);
+
+  // HTML corporativo con logo azul #1B2A5E y URL digital.logyser.com/empleado
+  const html = construirHtmlCorreoCurso({
+    curso: {
+      titulo: 'Gestión de Emociones en el CEDI',
+      categoria: 'Curso',
+      area_propietaria: 'Talento Humano',
+      duracion_minutos: 55,
+      obligatorio: 1,
+      emite_certificado: 1,
+    },
+    urlPortal: cfg.urlPortalEmpleado,
+    notaAdicional: 'Plazo máximo: viernes 6 p.m.',
+  });
+  assert.match(html, /#1B2A5E/);
+  assert.match(html, /cid:logo-logyser-header/);
+  assert.match(html, /https:\/\/digital\.logyser\.com\/empleado/);
+  assert.match(html, /Plazo máximo: viernes 6 p\.m\./);
+  assert.doesNotMatch(html, /Doc\.\s*97|Documento Tipo 97/i);
+
+  // Vista previa en BD para el borrador #1 (bloquea correctamente por estar en BORRADOR, sin enviar correos)
+  const preview = await previsualizarNotificacionCurso(1, cfg, 'PENDIENTES');
+  assert.equal(preview.curso.estado, 'BORRADOR');
+  assert.equal(preview.puedeEnviar, false);
+  assert.match(preview.motivoBloqueo, /PUBLICADOS/i);
+  assert.equal(preview.tamanoLote, 40);
+  assert.equal(preview.limiteDiario, 2000);
+});

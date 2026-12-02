@@ -9,6 +9,7 @@ const { computarAccesoTalenthub } = require('../services/accesoTalenthub');
 const { obtenerConfigEducativoParaRol } = require('../services/configEducativo');
 const { subirArchivoEducativo, subirArchivoEducativoDesdeRuta } = require('../services/storage');
 const { generarPreviewCertificadoPDF } = require('../services/certificadoEducativo');
+const notifEdu = require('../services/notificacionEducativo');
 const eduService = require('../services/educativoService');
 
 const adminRouter = express.Router();
@@ -203,6 +204,38 @@ adminRouter.post('/cursos/preview-certificado', async (req, res) => {
     res.send(pdfBuffer);
   } catch (err) {
     responderError(res, err, 'No se pudo generar la vista previa del certificado');
+  }
+});
+
+// Vista previa de notificación masiva por correo (lotes BCC)
+adminRouter.get('/cursos/:id/notificar-preview', async (req, res) => {
+  try {
+    const auth = await validarAccesoAdmin(req, res);
+    if (!auth) return;
+    const alcance = req.query.alcance === 'TODOS_OBJETIVO' ? 'TODOS_OBJETIVO' : 'PENDIENTES';
+    const preview = await notifEdu.previsualizarNotificacionCurso(req.params.id, auth.cfg, alcance);
+    res.json({ ok: true, preview });
+  } catch (err) {
+    responderError(res, err, 'Error consultando vista previa de notificación');
+  }
+});
+
+// Disparar envío masivo por correo en lotes BCC (asíncrono en segundo plano)
+adminRouter.post('/cursos/:id/notificar', async (req, res) => {
+  try {
+    const auth = await validarAccesoAdmin(req, res);
+    if (!auth) return;
+    const { alcanceEnvio = 'PENDIENTES', notaAdicional = '' } = req.body || {};
+    const resultado = await notifEdu.enviarNotificacionCurso({
+      cursoId: req.params.id,
+      alcanceEnvio,
+      notaAdicional,
+      usuario: auth.acceso,
+      cfg: auth.cfg,
+    });
+    res.json(resultado);
+  } catch (err) {
+    responderError(res, err, 'No se pudo iniciar la notificación por correo');
   }
 });
 

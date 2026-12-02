@@ -43,6 +43,8 @@
     audLista: [],
     audBusq: '',
     timerBuscar: null,
+    notifModal: null, // { cursoId, cargando, enviando, alcance, nota, preview, error }
+    notifTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -190,7 +192,7 @@
       cuerpo = renderCatalogo();
     }
 
-    root.innerHTML = subtabsHtml + cuerpo;
+    root.innerHTML = subtabsHtml + cuerpo + renderModalNotificar();
   }
 
   // ── Vista 1: Catálogo de Cursos ───────────────────────────────────────────
@@ -295,6 +297,7 @@
             </div>
             <div class="edu-course-actions">
               <button type="button" class="edu-btn edu-btn-navy edu-btn-sm" style="flex:1;" onclick="eduAdminEditarCurso(${c.id})">✏️ Editar</button>
+              ${c.estado === 'PUBLICADO' ? `<button type="button" class="edu-btn edu-btn-success edu-btn-sm" onclick="eduAdminAbrirNotificar(${c.id})" title="Enviar aviso por correo a los colaboradores">📧 Notificar</button>` : ''}
               <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="eduAdminTogglePublicar(${c.id}, '${c.estado}')" title="${c.estado === 'PUBLICADO' ? 'Pasar a borrador' : 'Publicar para empleados'}">
                 ${c.estado === 'PUBLICADO' ? '⏸️ Pausar' : '🚀 Publicar'}
               </button>
@@ -361,6 +364,7 @@
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="eduAdminVolverLista()">← Volver</button>
+            ${d.id && d.estado === 'PUBLICADO' ? `<button type="button" class="edu-btn edu-btn-success edu-btn-sm" onclick="eduAdminAbrirNotificar(${d.id})">📧 Notificar por correo</button>` : ''}
             <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="eduAdminGuardar('BORRADOR')" ${st.guardando ? 'disabled' : ''}>💾 Guardar Borrador</button>
             <button type="button" class="edu-btn edu-btn-primary edu-btn-sm" onclick="eduAdminGuardar('PUBLICADO')" ${st.guardando ? 'disabled' : ''}>🚀 Guardar y Publicar</button>
           </div>
@@ -1413,6 +1417,231 @@
       render();
     } catch (err) {
       toast(err.message, 'error');
+    }
+  };
+
+  // ── Modal de Notificación por Correo (Lotes BCC) ──────────────────────────
+  function renderModalNotificar() {
+    const m = st.notifModal;
+    if (!m) return '';
+    const p = m.preview;
+
+    let bodyHtml = '';
+    if (m.cargando && !p) {
+      bodyHtml = `<div class="edu-empty" style="padding:28px;">⏳ Calculando destinatarios y cupo disponible...</div>`;
+    } else if (m.error && !p) {
+      bodyHtml = `<div class="edu-modal-alert danger">❌ ${esc(m.error)}</div>`;
+    } else if (p) {
+      const tiempoTxt = p.duracionEstimadaSeg >= 60
+        ? `~${Math.ceil(p.duracionEstimadaSeg / 60)} min`
+        : `~${Math.max(1, p.duracionEstimadaSeg)} seg`;
+      const histHtml = (p.historial && p.historial.length) ? `
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:0.82rem;">📋 Últimos envíos de este curso</strong>
+            <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="eduNotifRefrescar()">↻ Actualizar</button>
+          </div>
+          <div class="edu-table-wrap" style="max-height:175px; overflow-y:auto;">
+            <table class="edu-table" style="font-size:0.78rem;">
+              <thead>
+                <tr><th>Fecha</th><th>Estado</th><th>Correos</th><th>Lotes</th><th>Enviado por</th></tr>
+              </thead>
+              <tbody>
+                ${p.historial.map((h) => {
+                  const col = h.estado === 'COMPLETADO' ? '#16a34a' : h.estado === 'ENVIANDO' ? '#2563eb' : h.estado === 'PARCIAL' ? '#d97706' : '#dc2626';
+                  return `
+                    <tr>
+                      <td>${esc(h.fecha_inicio)}</td>
+                      <td><strong style="color:${col};">● ${esc(h.estado)}</strong></td>
+                      <td>${h.destinatarios_enviados} / ${h.total_con_correo}</td>
+                      <td>${h.lotes_enviados} / ${h.total_lotes}${h.lotes_fallidos ? ` (${h.lotes_fallidos} err)` : ''}</td>
+                      <td>${esc(h.enviado_por)}</td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>` : '';
+
+      bodyHtml = `
+        <div>
+          <div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:6px;">¿A quiénes deseas notificar?</div>
+          <div class="edu-chips">
+            <button type="button" class="edu-chip ${m.alcance === 'PENDIENTES' ? 'active' : ''}" onclick="eduNotifCambiarAlcance('PENDIENTES')" ${m.cargando || m.enviando ? 'disabled' : ''}>
+              ⏳ Solo pendientes (${Math.max(0, p.totalAudienciaCompleta - p.yaCompletaron)})
+            </button>
+            <button type="button" class="edu-chip ${m.alcance === 'TODOS_OBJETIVO' ? 'active' : ''}" onclick="eduNotifCambiarAlcance('TODOS_OBJETIVO')" ${m.cargando || m.enviando ? 'disabled' : ''}>
+              👥 Todo el público objetivo (${p.totalAudienciaCompleta})
+            </button>
+          </div>
+        </div>
+
+        <div class="edu-modal-stats">
+          <div class="edu-modal-stat">
+            <div class="edu-modal-stat-lbl">Correos a notificar</div>
+            <div class="edu-modal-stat-val" style="color:var(--accent);">${p.totalConCorreo}</div>
+            <div class="edu-help">${p.totalSinCorreo ? `${p.totalSinCorreo} sin correo registrado` : 'Todos tienen correo válido'}</div>
+          </div>
+          <div class="edu-modal-stat">
+            <div class="edu-modal-stat-lbl">Envío en lotes BCC</div>
+            <div class="edu-modal-stat-val">${p.totalLotes} ${p.totalLotes === 1 ? 'lote' : 'lotes'}</div>
+            <div class="edu-help">De ${p.tamanoLote} correos · ${tiempoTxt} en 2° plano</div>
+          </div>
+          <div class="edu-modal-stat">
+            <div class="edu-modal-stat-lbl">Cupo diario hoy</div>
+            <div class="edu-modal-stat-val">${p.cupoDisponible}</div>
+            <div class="edu-help">Usados: ${p.usadosHoy} / ${p.limiteDiario}</div>
+          </div>
+        </div>
+
+        <div class="edu-modal-alert ok">
+          🔗 El correo incluirá el botón de ingreso directo a <strong>${esc(p.urlPortalEmpleado.replace(/^https?:\/\//, ''))}</strong> para que cada colaborador ingrese con su cédula en la pestaña <strong>Capacitaciones</strong>. Al terminar recibirás <strong>1 único correo constancia</strong> con el resumen del envío.
+        </div>
+
+        ${p.fechaProgramacionFutura ? `
+          <div class="edu-modal-alert warn">
+            ⚠️ Este curso está programado para habilitarse el <strong>${fechaCorta(p.curso.fecha_programacion)}</strong>. Si notificas hoy, el correo indicará esa fecha de disponibilidad.
+          </div>` : ''}
+
+        ${p.motivoBloqueo ? `
+          <div class="edu-modal-alert ${p.enviandoActualmente ? 'warn' : 'danger'}">
+            ${p.enviandoActualmente ? '⏳' : '🚫'} ${esc(p.motivoBloqueo)}
+          </div>` : ''}
+
+        ${p.puedeEnviar ? `
+          <div class="edu-field">
+            <label>Nota adicional del responsable (opcional, aparece destacada en el correo)</label>
+            <textarea rows="2" maxlength="500" placeholder="Ej: Plazo máximo de realización hasta el viernes a las 6:00 p.m." oninput="eduNotifSetNota(this.value)">${esc(m.nota || '')}</textarea>
+          </div>` : ''}
+
+        ${histHtml}
+      `;
+    }
+
+    return `
+      <div class="edu-modal-backdrop" onclick="if(event.target===this) eduNotifCerrar()">
+        <div class="edu-modal-card" role="dialog" aria-modal="true">
+          <div class="edu-modal-hd">
+            <div>
+              <div style="font-size:0.75rem; opacity:0.85;">📧 Notificar por correo electrónico (Lotes BCC)</div>
+              <div style="font-size:1.05rem; font-weight:800; margin-top:2px;">${esc(p?.curso?.titulo || 'Cargando curso...')}</div>
+            </div>
+            <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" style="background:rgba(255,255,255,0.14); color:#fff; border-color:rgba(255,255,255,0.25);" onclick="eduNotifCerrar()">✕</button>
+          </div>
+          <div class="edu-modal-body">${bodyHtml}</div>
+          <div class="edu-modal-ft">
+            <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="eduNotifCerrar()">Cerrar</button>
+            ${p && p.puedeEnviar ? `
+              <button type="button" class="edu-btn edu-btn-success edu-btn-sm" onclick="eduNotifEnviarAhora()" ${m.enviando || m.cargando ? 'disabled' : ''}>
+                ${m.enviando ? '⏳ Iniciando envío...' : `📧 Enviar a ${p.totalConCorreo} colaborador${p.totalConCorreo === 1 ? '' : 'es'}`}
+              </button>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function detenerPollingNotif() {
+    if (st.notifTimer) {
+      clearInterval(st.notifTimer);
+      st.notifTimer = null;
+    }
+  }
+
+  async function cargarPreviewNotif(cursoId, alcance, silencioso = false) {
+    if (!st.notifModal) return;
+    if (!silencioso) {
+      st.notifModal.cargando = true;
+      st.notifModal.error = null;
+      render();
+    }
+    try {
+      const data = await apiFetch(`/cursos/${cursoId}/notificar-preview?alcance=${encodeURIComponent(alcance)}`);
+      if (!st.notifModal || st.notifModal.cursoId !== cursoId) return;
+      st.notifModal.preview = data.preview;
+      st.notifModal.cargando = false;
+      st.notifModal.error = null;
+      if (data.preview.enviandoActualmente) {
+        if (!st.notifTimer) {
+          st.notifTimer = setInterval(() => {
+            if (st.notifModal) cargarPreviewNotif(st.notifModal.cursoId, st.notifModal.alcance, true);
+            else detenerPollingNotif();
+          }, 4000);
+        }
+      } else {
+        detenerPollingNotif();
+      }
+      render();
+    } catch (err) {
+      if (!st.notifModal) return;
+      st.notifModal.cargando = false;
+      st.notifModal.error = err.message;
+      detenerPollingNotif();
+      render();
+    }
+  }
+
+  window.eduAdminAbrirNotificar = async (cursoId) => {
+    detenerPollingNotif();
+    st.notifModal = {
+      cursoId,
+      cargando: true,
+      enviando: false,
+      alcance: 'PENDIENTES',
+      nota: '',
+      preview: null,
+      error: null,
+    };
+    render();
+    await cargarPreviewNotif(cursoId, 'PENDIENTES');
+  };
+
+  window.eduNotifCambiarAlcance = async (alcance) => {
+    if (!st.notifModal) return;
+    st.notifModal.alcance = alcance;
+    await cargarPreviewNotif(st.notifModal.cursoId, alcance);
+  };
+
+  window.eduNotifSetNota = (valor) => {
+    if (st.notifModal) st.notifModal.nota = valor;
+  };
+
+  window.eduNotifRefrescar = async () => {
+    if (!st.notifModal) return;
+    await cargarPreviewNotif(st.notifModal.cursoId, st.notifModal.alcance);
+  };
+
+  window.eduNotifCerrar = () => {
+    detenerPollingNotif();
+    st.notifModal = null;
+    render();
+  };
+
+  window.eduNotifEnviarAhora = async () => {
+    const m = st.notifModal;
+    if (!m || !m.preview || !m.preview.puedeEnviar || m.enviando) return;
+    const n = m.preview.totalConCorreo;
+    const lotes = m.preview.totalLotes;
+    if (!confirm(`¿Confirmas enviar el aviso por correo a ${n} colaborador(es) en ${lotes} lote(s) BCC para el curso "${m.preview.curso.titulo}"?`)) return;
+
+    m.enviando = true;
+    render();
+    try {
+      const res = await apiFetch(`/cursos/${m.cursoId}/notificar`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          alcanceEnvio: m.alcance,
+          notaAdicional: m.nota || '',
+        }),
+      });
+      toast(`Envío iniciado en segundo plano: ${res.totalConCorreo} correos en ${res.totalLotes} lote(s) BCC.`, 'success');
+      m.enviando = false;
+      m.nota = '';
+      await cargarPreviewNotif(m.cursoId, m.alcance);
+    } catch (err) {
+      m.enviando = false;
+      toast(err.message, 'error');
+      render();
     }
   };
 

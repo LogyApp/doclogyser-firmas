@@ -110,6 +110,7 @@ async function obtenerCatalogosAdmin(cfg) {
     areasDisponibles: cfg.esSuperAdmin ? cfg.areasDisponibles : [cfg.areaAsignada],
     tamanoMaxArchivoMB: cfg.tamanoMaxArchivoMB,
     diasMaxProgramacion: diasMaxProg,
+    notificacionesHabilitadas: !!cfg.notificacionesHabilitadas,
     fechaHoy,
     fechaMaxProgramacion,
     categorias: ['Inducción', 'Reinducción', 'Capacitación', 'Curso', 'Taller'],
