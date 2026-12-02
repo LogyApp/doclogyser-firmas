@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// El pool de mysql2 no se conecta hasta la primera consulta: estas pruebas no tocan la base.
+const auditoria = require('../src/services/auditoria');
+
+test('calcularCambios devuelve solo las columnas que cambiaron, con antes y después', () => {
+  const antes = { IdServicio: 'A1', Estado: 'Yellow', 'Valor Unitario': 85000, Notas: null };
+  const despues = { IdServicio: 'A1', Estado: 'Green', 'Valor Unitario': 92000, Notas: '' };
+  assert.deepEqual(auditoria.calcularCambios(antes, despues), {
+    Estado: { antes: 'Yellow', despues: 'Green' },
+    'Valor Unitario': { antes: 85000, despues: 92000 },
+  });
+});
+
+test('calcularCambios devuelve null si nada cambió (null, vacío y mismo valor en texto o número)', () => {
+  assert.equal(auditoria.calcularCambios({ a: 1, b: null, c: 'x' }, { a: '1', b: '', c: 'x' }), null);
+});
+
+test('calcularCambios compara fechas por su valor en hora de Colombia', () => {
+  const d1 = new Date('2026-12-02T13:00:00Z');
+  const d2 = new Date('2026-12-02T13:00:00Z');
+  assert.equal(auditoria.calcularCambios({ f: d1 }, { f: d2 }), null);
+  const c = auditoria.calcularCambios({ f: d1 }, { f: new Date('2026-12-02T14:30:00Z') });
+  assert.deepEqual(c, { f: { antes: '2026-12-02 08:00:00', despues: '2026-12-02 09:30:00' } });
+});
+
+test('las contraseñas y tokens nunca se guardan con su valor', () => {
+  const c = auditoria.calcularCambios({ Contraseña: 'vieja', Token: 'a' }, { Contraseña: 'nueva', Token: 'a' });
+  assert.deepEqual(c, { Contraseña: { antes: '(modificado)', despues: '(modificado)' } });
+});
+
+test('los textos largos (base64, firmas) se resumen', () => {
+  const firma = 'data:image/png;base64,' + 'A'.repeat(2000);
+  assert.match(auditoria.valorAuditable('Firma_Recibido', firma), /^\(texto largo, \d+ caracteres\)$/);
+});
+
+test('filaComoCambios deja la fila completa como "antes" (eliminar) sin columnas vacías', () => {
+  assert.deepEqual(auditoria.filaComoCambios({ Id: 'R1', Nit: 900, Email: null }, 'antes'), {
+    Id: { antes: 'R1', despues: null },
+    Nit: { antes: 900, despues: null },
+  });
+});
+
+test('construirFiltro siempre limita a los módulos permitidos', () => {
+  const f = auditoria.construirFiltro(['facturacion', 'nomina'], { desde: '2026-12-01', accion: 'EDITAR' });
+  assert.match(f.where, /^modulo IN \(\?,\?\)/);
+  assert.deepEqual(f.params.slice(0, 2), ['facturacion', 'nomina']);
+  // Pedir un módulo no permitido no devuelve nada (la ruta responde 403)
+  assert.equal(auditoria.construirFiltro(['facturacion'], { modulo: 'nomina' }), null);
+  assert.equal(auditoria.construirFiltro([], {}), null);
+});
+
+test('construirFiltro ignora fechas y acciones mal formadas', () => {
+  const f = auditoria.construirFiltro(['facturacion'], { desde: "2026-12-01' OR 1=1", accion: 'BORRAR' });
+  assert.equal(f.where, 'modulo IN (?)');
+});
+
+test('registrar rechaza módulos y acciones desconocidas y no escribe si no hay cambios', async () => {
+  const ctx = auditoria.contextoProceso('prueba');
+  const falso = { execute: async () => { throw new Error('no debería escribir'); } };
+  await assert.rejects(auditoria.registrar(falso, ctx, { modulo: 'otro', tabla: 't', registroId: '1', accion: 'EDITAR', cambios: { a: {} } }));
+  await assert.rejects(auditoria.registrar(falso, ctx, { modulo: 'facturacion', tabla: 't', registroId: '1', accion: 'BORRAR', cambios: { a: {} } }));
+  assert.equal(await auditoria.registrar(falso, ctx, { modulo: 'facturacion', tabla: 't', registroId: '1', accion: 'EDITAR', cambios: null }), false);
+});
+
+test('registrar guarda un evento con el JSON de cambios y el usuario del contexto', async () => {
+  let sql; let params;
+  const conn = { execute: async (s, p) => { sql = s; params = p; } };
+  const ctx = auditoria.contexto({ headers: { 'x-forwarded-for': '1.2.3.4, 10.0.0.1' }, query: {} },
+    { usuarioId: 'u1', usuarioNombre: 'Ana', rol: 'Facturación' });
+  await auditoria.registrar(conn, ctx, {
+    modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', registroId: 'S1', referencia: 'R-10',
+    accion: 'EDITAR', cambios: { Estado: { antes: 'Yellow', despues: 'Green' } },
+  });
+  assert.match(sql, /INSERT INTO Auditoria_Cambios/);
+  assert.equal(params[2], 'u1');
+  assert.equal(params[3], 'Ana');
+  assert.equal(params[5], 'facturacion');
+  assert.equal(params[9], 'R-10');
+  assert.equal(JSON.parse(params[11]).Estado.despues, 'Green');
+  assert.equal(params[14], '1.2.3.4');
+});
+
+test('la migración crea la tabla, los permisos con Descripcion y el menú, y se puede repetir', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'migraciones', '2026-12-02_auditoria_cambios.sql'), 'utf8');
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS Auditoria_Cambios/);
+  assert.match(sql, /INSERT INTO Config_Parametros \(Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion\)/);
+  assert.match(sql, /WHERE NOT EXISTS/);
+  assert.match(sql, /INSERT INTO Maestro_Menu/);
+});
+
+test('Facturación audita editar y eliminar recibos y servicios, y la anulación', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'facturacion.js'), 'utf8');
+  assert.match(src, /auditoria\.editarFila\([^)]*\)?[\s\S]{0,200}tabla: 'Dynamic_Recibos'/);
+  assert.match(src, /auditoria\.eliminarFila\([\s\S]{0,200}tabla: 'Dynamic_Recibos'[\s\S]{0,400}hijos:/);
+  assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 4); // editar, eliminar, anular y los hijos del recibo
+  assert.match(src, /motivo: `Anulación: \$\{nota\}`/);
+});

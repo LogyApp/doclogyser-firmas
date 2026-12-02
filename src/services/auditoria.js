@@ -1,0 +1,366 @@
+const crypto = require('crypto');
+const pool = require('./db');
+
+// ── Auditoría de cambios (tabla Auditoria_Cambios) ──────────────────────────
+// Una sola bitácora para todo el ERP: quién cambió qué, cuándo, y de qué valor a qué valor.
+// Diseño: migraciones/2026-12-02_auditoria_cambios.sql.
+//
+// Reglas:
+//   - Un evento por cada guardado (no una fila por columna); `cambios` es un JSON
+//     { "Columna": { "antes": x, "despues": y } } solo con las columnas que cambiaron.
+//   - Se registra en la MISMA transacción que el cambio: si la auditoría falla, el cambio
+//     se deshace (conTransaccion / editarFila / eliminarFila).
+//   - Esta tabla solo se lee y se agrega; el código nunca la edita ni la borra.
+//   - Contraseñas y tokens nunca se guardan; los textos muy largos (base64, firmas) se resumen.
+//   - Quién ve qué: Config_Parametros configuracion / Auditoria / "Ver auditoría: <modulo>".
+//     Si la fila no existe, solo Sistema.
+
+const MODULO_CONFIG = 'configuracion';
+const SECCION_CONFIG = 'Auditoria';
+const ROL_TOTAL = 'Sistema';
+const PREFIJO_VER = 'Ver auditoría: ';
+
+// Módulos que se pueden auditar (mismos nombres de Config_Parametros.Modulo) y su nombre visible
+const MODULOS = {
+  facturacion: 'Facturación',
+  configuracion: 'Configuración',
+  talenthub: 'TalentHub',
+  nomina: 'Nómina',
+  CloudDocs: 'Cloud Docs',
+  sst: 'SST',
+  inventario: 'Inventario',
+  contabilidad: 'Contabilidad',
+};
+
+const ACCIONES = ['CREAR', 'EDITAR', 'ELIMINAR'];
+const ORIGENES = ['APP', 'OFFLINE', 'PROCESO', 'BD'];
+
+// Columnas que nunca se guardan con su valor (en cualquier tabla)
+const PATRON_SENSIBLE = /(contrase|password|passwd|secret|token)/i;
+const VALOR_OCULTO = '(modificado)';
+const MAX_TEXTO = 500;
+
+function normalizar(valor) {
+  return String(valor == null ? '' : valor).normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+}
+
+function listaRoles(texto) {
+  return String(texto == null ? '' : texto).split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+function rolEnLista(texto, rol) {
+  const buscado = normalizar(rol);
+  return !!buscado && listaRoles(texto).some((r) => normalizar(r) === buscado);
+}
+
+// Solo nombres de tabla/columna simples (se interpolan en el SQL entre comillas invertidas)
+function identificador(nombre) {
+  const n = String(nombre || '');
+  if (!/^[A-Za-z0-9_ÁÉÍÓÚáéíóúÑñ ]{1,64}$/.test(n)) throw new Error(`Identificador no válido para auditoría: ${n}`);
+  return '`' + n + '`';
+}
+
+// ── Valores ──────────────────────────────────────────────────────────────────
+function fechaBogota(d) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+  });
+  const p = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+  const hora = p.hour === '24' ? '00' : p.hour;
+  return `${p.year}-${p.month}-${p.day} ${hora}:${p.minute}:${p.second}`;
+}
+
+// Deja el valor listo para comparar y guardar en JSON
+function valorAuditable(columna, valor) {
+  if (valor === undefined || valor === null || valor === '') return null;
+  if (PATRON_SENSIBLE.test(columna)) return VALOR_OCULTO;
+  if (valor instanceof Date) return Number.isNaN(valor.getTime()) ? null : fechaBogota(valor);
+  if (Buffer.isBuffer(valor)) return `(binario, ${valor.length} bytes)`;
+  if (typeof valor === 'object') valor = JSON.stringify(valor);
+  if (typeof valor === 'string') {
+    const t = valor.trim();
+    if (t.startsWith('data:') || t.length > MAX_TEXTO) return `(texto largo, ${t.length} caracteres)`;
+    return t;
+  }
+  return valor;
+}
+
+function iguales(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return false;
+  return String(a) === String(b);
+}
+
+// { Columna: { antes, despues } } solo con lo que cambió; null si no cambió nada
+function calcularCambios(antes, despues, { ignorar = [] } = {}) {
+  const omitir = new Set(ignorar.map(normalizar));
+  const columnas = new Set([...Object.keys(antes || {}), ...Object.keys(despues || {})]);
+  const cambios = {};
+  columnas.forEach((col) => {
+    if (omitir.has(normalizar(col))) return;
+    const a = valorAuditable(col, antes ? antes[col] : null);
+    const d = valorAuditable(col, despues ? despues[col] : null);
+    if (iguales(a, d)) {
+      // Un campo sensible que cambió de valor se marca aunque los dos se vean "(modificado)"
+      if (a === VALOR_OCULTO && antes && despues && String(antes[col]) !== String(despues[col])) {
+        cambios[col] = { antes: VALOR_OCULTO, despues: VALOR_OCULTO };
+      }
+      return;
+    }
+    cambios[col] = { antes: a, despues: d };
+  });
+  return Object.keys(cambios).length ? cambios : null;
+}
+
+// Fila completa como "antes" (para ELIMINAR) o como "despues" (para CREAR)
+function filaComoCambios(fila, lado) {
+  const cambios = {};
+  Object.keys(fila || {}).forEach((col) => {
+    const v = valorAuditable(col, fila[col]);
+    if (v === null) return;
+    cambios[col] = lado === 'antes' ? { antes: v, despues: null } : { antes: null, despues: v };
+  });
+  return cambios;
+}
+
+// ── Contexto de quien hace el cambio ────────────────────────────────────────
+// acceso: el objeto de computarAcceso<Modulo> (usuarioId, usuarioNombre, rol)
+function contexto(req, acceso, { origen = 'APP', fechaOrigen = null } = {}) {
+  const xff = req && req.headers ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
+  return {
+    usuarioId: String((acceso && acceso.usuarioId) || (req && req.query && req.query.usuario) || 'desconocido').slice(0, 50),
+    usuarioNombre: String((acceso && (acceso.usuarioNombre || acceso.usuarioId)) || 'desconocido').slice(0, 120),
+    rol: acceso && acceso.rol ? String(acceso.rol).slice(0, 50) : null,
+    ip: (xff || (req && req.ip) || '').slice(0, 45) || null,
+    requestId: crypto.randomUUID(),
+    origen: ORIGENES.includes(origen) ? origen : 'APP',
+    fechaOrigen,
+  };
+}
+
+// Contexto para procesos automáticos (sin usuario)
+function contextoProceso(nombreProceso) {
+  return {
+    usuarioId: String(nombreProceso).slice(0, 50), usuarioNombre: String(nombreProceso).slice(0, 120),
+    rol: null, ip: null, requestId: crypto.randomUUID(), origen: 'PROCESO', fechaOrigen: null,
+  };
+}
+
+// ── Escritura ───────────────────────────────────────────────────────────────
+// ejecutor: una conexión en transacción (o el pool, si no hay transacción)
+async function registrar(ejecutor, ctx, { modulo, seccion = null, tabla, registroId, referencia = null, accion, cambios, motivo = null }) {
+  if (!MODULOS[modulo]) throw new Error(`Módulo de auditoría desconocido: ${modulo}`);
+  if (!ACCIONES.includes(accion)) throw new Error(`Acción de auditoría desconocida: ${accion}`);
+  if (!ctx || !ctx.usuarioId) throw new Error('Auditoría sin usuario');
+  if (!cambios || !Object.keys(cambios).length) return false;
+  await (ejecutor || pool).execute(
+    `INSERT INTO Auditoria_Cambios
+       (fecha, fecha_origen, usuario_id, usuario_nombre, rol, modulo, seccion, tabla, registro_id, referencia,
+        accion, cambios, motivo, origen, ip, request_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      new Date(), ctx.fechaOrigen || null, ctx.usuarioId, ctx.usuarioNombre, ctx.rol, modulo,
+      seccion ? String(seccion).slice(0, 60) : null, String(tabla).slice(0, 64), String(registroId).slice(0, 64),
+      referencia == null || referencia === '' ? null : String(referencia).slice(0, 120),
+      accion, JSON.stringify(cambios), motivo ? String(motivo).slice(0, 255) : null,
+      ctx.origen || 'APP', ctx.ip || null, ctx.requestId || null,
+    ]
+  );
+  return true;
+}
+
+async function conTransaccion(trabajo) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const resultado = await trabajo(conn);
+    await conn.commit();
+    return resultado;
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) { /* conexión ya cerrada */ }
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+async function leerFila(conn, tabla, llave, id, bloquear) {
+  const [rows] = await conn.query(
+    `SELECT * FROM ${identificador(tabla)} WHERE ${identificador(llave)} = ? LIMIT 1${bloquear ? ' FOR UPDATE' : ''}`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+// Edita una fila y registra lo que cambió, todo en una transacción.
+// meta: { modulo, seccion, tabla, llave, registroId, referencia?, motivo?, ignorar? }
+// actualizar(conn): hace el UPDATE con esa conexión. Devuelve lo que devuelva actualizar.
+async function editarFila(ctx, meta, actualizar) {
+  return conTransaccion(async (conn) => {
+    const antes = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
+    const resultado = await actualizar(conn);
+    const despues = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, false);
+    const cambios = calcularCambios(antes, despues, { ignorar: meta.ignorar || [] });
+    if (cambios) {
+      const referencia = typeof meta.referencia === 'function' ? meta.referencia(despues || antes) : meta.referencia;
+      await registrar(conn, ctx, { ...meta, referencia, accion: 'EDITAR', cambios });
+    }
+    return resultado;
+  });
+}
+
+// Elimina una fila y guarda su contenido completo, todo en una transacción.
+// hijos: filas que se borran en cascada (ej. servicios de un recibo):
+//   [{ tabla, llave, llavePadre, seccion, referencia? }] — cada una queda como su propio ELIMINAR.
+async function eliminarFila(ctx, meta, eliminar, { hijos = [] } = {}) {
+  return conTransaccion(async (conn) => {
+    const fila = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
+    const filasHijas = [];
+    for (const h of hijos) {
+      const [rows] = await conn.query(
+        `SELECT * FROM ${identificador(h.tabla)} WHERE ${identificador(h.llavePadre)} = ? FOR UPDATE`,
+        [meta.registroId]
+      );
+      rows.forEach((r) => filasHijas.push({ h, r }));
+    }
+    const resultado = await eliminar(conn);
+    if (fila) {
+      const referencia = typeof meta.referencia === 'function' ? meta.referencia(fila) : meta.referencia;
+      await registrar(conn, ctx, { ...meta, referencia, accion: 'ELIMINAR', cambios: filaComoCambios(fila, 'antes') });
+      for (const { h, r } of filasHijas) {
+        const refHija = typeof h.referencia === 'function' ? h.referencia(r) : (h.referencia || referencia);
+        await registrar(conn, ctx, {
+          modulo: meta.modulo, seccion: h.seccion || meta.seccion, tabla: h.tabla, registroId: r[h.llave],
+          referencia: refHija, accion: 'ELIMINAR', cambios: filaComoCambios(r, 'antes'),
+          motivo: meta.motivo || `Eliminado junto con ${meta.tabla} ${meta.registroId}`,
+        });
+      }
+    }
+    return resultado;
+  });
+}
+
+// ── Permisos ────────────────────────────────────────────────────────────────
+async function leerPermisos() {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` = ? AND `Seccion` = ?',
+      [MODULO_CONFIG, SECCION_CONFIG]
+    );
+    return rows;
+  } catch (err) {
+    console.error('[auditoria] No se pudieron leer los permisos, se usa solo Sistema:', err.message);
+    return [];
+  }
+}
+
+// { modulos: ['facturacion', ...], exportar: bool }
+async function permisosDelRol(rol) {
+  const filas = await leerPermisos();
+  const valor = (concepto) => {
+    const f = filas.find((x) => normalizar(x.Concepto) === normalizar(concepto));
+    return f ? f.Parametro : ROL_TOTAL;
+  };
+  const modulos = Object.keys(MODULOS).filter((m) => rolEnLista(valor(PREFIJO_VER + m), rol));
+  return { modulos, exportar: rolEnLista(valor('Exportar auditoría'), rol) };
+}
+
+// Usuario registrado y sus permisos de auditoría; null si no existe o no ve ningún módulo
+async function computarAccesoAuditoria(usuarioId) {
+  if (!usuarioId) return null;
+  const [rows] = await pool.execute('SELECT ID, Nombre, Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuarioId]);
+  if (!rows.length) return null;
+  const u = rows[0];
+  const permisos = await permisosDelRol(u.Rol || '');
+  if (!permisos.modulos.length) return null;
+  return { usuarioId: u.ID, usuarioNombre: u.Nombre || u.ID, rol: u.Rol || '', ...permisos };
+}
+
+// ── Consulta ────────────────────────────────────────────────────────────────
+const MAX_POR_PAGINA = 100;
+
+function parseFila(r) {
+  let cambios = r.cambios;
+  if (typeof cambios === 'string') { try { cambios = JSON.parse(cambios); } catch (_) { cambios = {}; } }
+  return {
+    id: Number(r.id), fecha: r.fecha instanceof Date ? fechaBogota(r.fecha) : r.fecha,
+    usuarioId: r.usuario_id, usuarioNombre: r.usuario_nombre, rol: r.rol,
+    modulo: r.modulo, moduloNombre: MODULOS[r.modulo] || r.modulo, seccion: r.seccion,
+    tabla: r.tabla, registroId: r.registro_id, referencia: r.referencia, accion: r.accion,
+    cambios: cambios || {}, motivo: r.motivo, origen: r.origen,
+  };
+}
+
+// filtros: { modulo?, desde?, hasta? (YYYY-MM-DD), usuario?, accion?, texto?, pagina?, porPagina? }
+// modulosPermitidos: siempre se aplican, aunque el filtro pida otro módulo
+function construirFiltro(modulosPermitidos, filtros = {}) {
+  if (!modulosPermitidos || !modulosPermitidos.length) return null;
+  const where = [];
+  const params = [];
+  let modulos = modulosPermitidos;
+  if (filtros.modulo) {
+    if (!modulosPermitidos.includes(filtros.modulo)) return null;
+    modulos = [filtros.modulo];
+  }
+  where.push(`modulo IN (${modulos.map(() => '?').join(',')})`);
+  params.push(...modulos);
+  const fecha = /^\d{4}-\d{2}-\d{2}$/;
+  if (filtros.desde && fecha.test(filtros.desde)) { where.push('fecha >= ?'); params.push(`${filtros.desde} 00:00:00`); }
+  if (filtros.hasta && fecha.test(filtros.hasta)) { where.push('fecha < DATE_ADD(?, INTERVAL 1 DAY)'); params.push(filtros.hasta); }
+  if (filtros.accion && ACCIONES.includes(filtros.accion)) { where.push('accion = ?'); params.push(filtros.accion); }
+  if (filtros.seccion) { where.push('seccion = ?'); params.push(String(filtros.seccion).slice(0, 60)); }
+  if (filtros.usuario) {
+    const u = `%${String(filtros.usuario).trim().slice(0, 60)}%`;
+    where.push('(usuario_id LIKE ? OR usuario_nombre LIKE ?)'); params.push(u, u);
+  }
+  if (filtros.texto) {
+    const t = String(filtros.texto).trim().slice(0, 120);
+    where.push('(referencia = ? OR registro_id = ? OR referencia LIKE ?)'); params.push(t, t, `${t}%`);
+  }
+  return { where: where.join(' AND '), params };
+}
+
+async function consultar(modulosPermitidos, filtros = {}) {
+  const f = construirFiltro(modulosPermitidos, filtros);
+  if (!f) return null;
+  const porPagina = Math.min(Math.max(parseInt(filtros.porPagina, 10) || 50, 1), MAX_POR_PAGINA);
+  const pagina = Math.max(parseInt(filtros.pagina, 10) || 1, 1);
+  const [rows] = await pool.query(
+    `SELECT * FROM Auditoria_Cambios WHERE ${f.where} ORDER BY fecha DESC, id DESC LIMIT ? OFFSET ?`,
+    [...f.params, porPagina + 1, (pagina - 1) * porPagina]
+  );
+  return { pagina, porPagina, hayMas: rows.length > porPagina, registros: rows.slice(0, porPagina).map(parseFila) };
+}
+
+// Para exportar: hasta `limite` registros con los mismos filtros
+async function consultarTodo(modulosPermitidos, filtros = {}, limite = 10000) {
+  const f = construirFiltro(modulosPermitidos, filtros);
+  if (!f) return null;
+  const [rows] = await pool.query(
+    `SELECT * FROM Auditoria_Cambios WHERE ${f.where} ORDER BY fecha DESC, id DESC LIMIT ?`,
+    [...f.params, limite]
+  );
+  return rows.map(parseFila);
+}
+
+// Línea de tiempo de un registro (botón Historial)
+async function historial(modulosPermitidos, tabla, registroId) {
+  if (!modulosPermitidos || !modulosPermitidos.length) return null;
+  const [rows] = await pool.query(
+    `SELECT * FROM Auditoria_Cambios
+      WHERE tabla = ? AND registro_id = ? AND modulo IN (${modulosPermitidos.map(() => '?').join(',')})
+      ORDER BY fecha DESC, id DESC LIMIT 500`,
+    [String(tabla).slice(0, 64), String(registroId).slice(0, 64), ...modulosPermitidos]
+  );
+  return rows.map(parseFila);
+}
+
+module.exports = {
+  MODULOS, ACCIONES,
+  contexto, contextoProceso,
+  registrar, conTransaccion, editarFila, eliminarFila,
+  calcularCambios, filaComoCambios, valorAuditable,
+  permisosDelRol, computarAccesoAuditoria,
+  construirFiltro, consultar, consultarTodo, historial,
+};

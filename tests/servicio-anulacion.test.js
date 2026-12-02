@@ -50,9 +50,14 @@ test('el servidor anula solo los servicios autorizados con datos simulados', asy
     { IdServicio: 'otra', IdRecibo: 'r4', Estado: 'Yellow', formaDePago: 0, validado: null, operacion: 'B' },
     { IdServicio: 'verde', IdRecibo: 'r5', Estado: 'Green', formaDePago: 1, validado: null, operacion: 'A' },
   ];
-  const cambios = [], recalculados = [];
+  const cambios = [], recalculados = [], auditados = [];
   const contexto = {
     servicioYaAnulado,
+    // Auditoría simulada: ejecuta el UPDATE con la misma "conexión" y anota qué se auditó
+    auditoria: {
+      contexto: () => ({ usuarioId: 'prueba' }),
+      editarFila: async (ctx, meta, actualizar) => { auditados.push(meta); return actualizar(contexto.pool); },
+    },
     pool: {
       query: async () => [filas],
       execute: async (sql, params) => { cambios.push({ sql, params }); },
@@ -74,4 +79,9 @@ test('el servidor anula solo los servicios autorizados con datos simulados', asy
   assert.match(cambios[0].sql, /`Valor Unitario` = 0/);
   assert.deepEqual(Array.from(cambios[0].params), ['prueba', 'motivo', 'amarillo']);
   assert.deepEqual(recalculados, ['r1']);
+  // La anulación queda en la Auditoría de cambios, con la nota como motivo
+  assert.equal(auditados.length, 1);
+  assert.equal(auditados[0].registroId, 'amarillo');
+  assert.equal(auditados[0].tabla, 'Dynamic_Servicios');
+  assert.equal(auditados[0].motivo, 'Anulación: motivo');
 });

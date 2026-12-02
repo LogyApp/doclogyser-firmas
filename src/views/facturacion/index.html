@@ -1964,6 +1964,7 @@
             <button type="button" id="btn-servicio-a-verde" onclick="pasarServicioAVerde()" title="Cambiar el Estado del servicio a Verde (validado)" style="display:none; align-items:center; gap:6px; padding: 7px 12px; font-weight:700; cursor:pointer; border-radius:8px; border:1.5px solid var(--success); background:transparent; color:var(--success-dark); font-family:inherit;">🟢 Pasar a verde</button>
             <button type="button" id="btn-editar-servicio-detalle" onclick="editarServicioDesdeDetalle()" title="Editar este servicio" style="display:inline-flex; align-items:center; gap:6px; padding: 7px 12px; font-weight:600; cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--card-bg); color:var(--text);">✏️ Editar</button>
             <button type="button" id="btn-duplicar-servicio-detalle" onclick="duplicarServicioDesdeDetalle()" title="Crear otro servicio en el mismo recibo con estos datos (sin Unidad ni Cantidad)" style="display:inline-flex; align-items:center; gap:6px; padding: 7px 12px; font-weight:600; cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--card-bg); color:var(--text); font-family:inherit;">📄 Duplicar</button>
+            <button type="button" id="btn-historial-servicio" title="Ver quién cambió este servicio y qué cambió" style="display:none; align-items:center; gap:6px; padding: 7px 12px; font-weight:600; cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--card-bg); color:var(--text); font-family:inherit;">🕘 Historial</button>
             <button type="button" id="btn-anular-servicio-detalle" onclick="abrirModalAnularServicio()" title="Anular este servicio (queda en rojo, con valor 0 y Forma de Pago ANULADO)" style="display:none; align-items:center; gap:6px; padding: 7px 12px; font-weight:700; cursor:pointer; border-radius:8px; border:1.5px solid var(--danger); background:transparent; color:var(--danger); font-family:inherit;">⛔ Anular</button>
             <button type="button" id="det-consecutivo-badge" onclick="abrirReciboDesdeServicio()" title="Abrir el detalle del recibo" style="background: var(--accent-soft); border: 1px solid var(--accent-soft); color: var(--accent); padding: 4px 12px; border-radius: 20px; font-weight: 700; font-size: 0.85rem; cursor: pointer; font-family: inherit; text-decoration: underline; text-underline-offset: 3px;">-</button>
           </div>
@@ -2231,6 +2232,7 @@
             <button type="button" id="btn-editar-recibo" class="btn-secondary" onclick="abrirModalRecibo('editar')" style="display: none; align-items: center; gap: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg);" title="Editar este recibo" aria-label="Editar este recibo">
               ✏️
             </button>
+            <button type="button" id="btn-historial-recibo" title="Ver quién cambió este recibo y qué cambió" style="display:none; align-items:center; gap:6px; padding: 7px 12px; font-weight:600; cursor:pointer; border-radius:8px; border:1px solid var(--border); background:var(--card-bg); color:var(--text); font-family:inherit;">🕘 Historial</button>
             <button type="button" id="btn-eliminar-recibo" onclick="eliminarRecibo()" style="display: none; align-items: center; gap: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer; border-radius: 8px; border: 1.5px solid var(--danger-soft); color: var(--danger); background: var(--danger-soft);" title="Eliminar este recibo" aria-label="Eliminar este recibo">
               🗑️
             </button>
@@ -16581,6 +16583,28 @@
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/facturacion-resumen.js?v=20261119c" defer></script>
   <script src="/js/facturacion-offline.js?v=20261127a" defer></script>
+  <script src="/js/auditoria-historial.js?v=20261202a" defer></script>
+  <script>
+    // Botón 🕘 Historial (Auditoría de cambios): solo aparece si el rol ve la auditoría de Facturación
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!window.AuditoriaUI) return;
+      const usuario = (typeof CONFIG !== 'undefined' && CONFIG.usuario) || new URLSearchParams(location.search).get('usuario');
+      AuditoriaUI.prepararBoton(document.getElementById('btn-historial-recibo'), {
+        usuario, modulo: 'facturacion',
+        obtener: () => reciboDetalleActual && reciboDetalleActual.recibo && {
+          tabla: 'Dynamic_Recibos', registroId: reciboDetalleActual.recibo.IdRecibo,
+          titulo: `Recibo ${reciboDetalleActual.recibo['Consecutivo Recibo'] || reciboDetalleActual.recibo.IdRecibo}`,
+        },
+      });
+      AuditoriaUI.prepararBoton(document.getElementById('btn-historial-servicio'), {
+        usuario, modulo: 'facturacion',
+        obtener: () => servicioDetalleActual && {
+          tabla: 'Dynamic_Servicios', registroId: servicioDetalleActual.idServicio,
+          titulo: `Servicio ${servicioDetalleActual.idServicio}`,
+        },
+      });
+    });
+  </script>
   <script>
     // Círculo Azul de los filtros solo para usuarios con operaciones habilitadas para el enlace del cliente
     document.addEventListener('DOMContentLoaded', () => {

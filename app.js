@@ -74,6 +74,7 @@ const facturacionRoutes               = require('./src/routes/facturacion');
 const contabilidadRoutes              = require('./src/routes/contabilidad');
 const reciboPublicoRoutes             = require('./src/routes/reciboPublico');
 const ticketsRoutes                   = require('./src/routes/tickets');
+const auditoriaRoutes                 = require('./src/routes/auditoria');
 
 const app = express();
 
@@ -161,6 +162,8 @@ app.use('/formats', atsRoutes);
 app.use('/casosmedicos', casosmedicosRoutes);
 app.use('/facturacion', facturacionRoutes);
 app.use('/contabilidad', contabilidadRoutes);
+// Auditoría de cambios de todo el ERP (Auditoria_Cambios); cada rol ve sus módulos (Config_Parametros configuracion / Auditoria)
+app.use('/auditoria', auditoriaRoutes);
 // Vistas públicas de recibo/servicio (reemplazan al servicio aparte recibo-recaudo):
 // BASE_URL/recibo/:idRecibo, BASE_URL/consecutivo/:nro, BASE_URL/servicio/:idServicio
 app.use('/', reciboPublicoRoutes);
