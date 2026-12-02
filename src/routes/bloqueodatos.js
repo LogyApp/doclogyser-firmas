@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoNomina } = require('../services/accesoNomina');
 const { computarAccesoFacturacion } = require('../services/accesoFacturacion');
 const { obtenerPermisosBloqueo } = require('../services/configBloqueo');
@@ -269,6 +270,7 @@ router.post('/api/crear', async (req, res) => {
       await conn.beginTransaction();
       let affectedServicios = 0;
       let affectedAsistencia = 0;
+      let resumen = null; // para la Auditoría de cambios
 
       if (modulo === 'Nomina') {
         // ── NÓMINA: ASISTENCIA ────────────────────────────────────────────
@@ -302,6 +304,10 @@ router.post('/api/crear', async (req, res) => {
           [estadoAsistencia, tagDefault, tagObservacion, ...targetOps, inicio, limite]
         );
         affectedAsistencia = rAsis.affectedRows || 0;
+        resumen = {
+          modulo: 'nomina', tabla: 'Dynamic_Asistencia', afectados: affectedAsistencia,
+          estado: estadoAsistencia, rango: `${inicio} a ${limite}`, operaciones: targetOps, formaPago: null,
+        };
       } else {
         // ── FACTURACIÓN: SERVICIOS ────────────────────────────────────────
         const crit = criterio === 'Fecha' ? 'Fecha' : 'Quincena';
@@ -379,6 +385,26 @@ router.post('/api/crear', async (req, res) => {
           WHERE ${whereClauses.join(' AND ')}
         `, params);
         affectedServicios = rServ.affectedRows || 0;
+        resumen = {
+          modulo: 'facturacion', tabla: 'Dynamic_Servicios', afectados: affectedServicios,
+          estado: estadoServicio, rango: `${desdeSql} a ${hastaSql}`, operaciones: targetOps, formaPago: fp,
+        };
+      }
+
+      // Auditoría de cambios: un solo evento resumen (un bloqueo puede tocar miles de registros)
+      if (resumen && resumen.afectados > 0) {
+        const cambios = {
+          Condicion: { antes: null, despues: condicion },
+          Estado: { antes: null, despues: resumen.estado },
+          'Registros afectados': { antes: null, despues: resumen.afectados },
+          Rango: { antes: null, despues: resumen.rango },
+          Operaciones: { antes: null, despues: !resumen.operaciones ? 'Todas' : (resumen.operaciones.join(', ').length > 400 ? `${resumen.operaciones.length} operaciones` : resumen.operaciones.join(', ')) },
+        };
+        if (resumen.formaPago != null) cambios['Forma de pago'] = { antes: null, despues: resumen.formaPago };
+        await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+          modulo: resumen.modulo, seccion: 'Bloqueo_datos', tabla: resumen.tabla, registroId: 'bloqueo-masivo',
+          referencia: quincena || null, accion: 'EDITAR', cambios, motivo: `${condicion} datos (masivo)`,
+        });
       }
 
       await conn.commit();

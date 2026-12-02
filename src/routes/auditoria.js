@@ -1,4 +1,5 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const auditoria = require('../services/auditoria');
 
@@ -36,7 +37,14 @@ router.get('/', async (req, res) => {
     if (!req.query.usuario) return res.status(400).send(paginaError('Falta el usuario en la dirección.'));
     const acceso = await auditoria.computarAccesoAuditoria(req.query.usuario);
     if (!acceso) return res.status(403).send(paginaError('Tu rol no tiene permiso para ver la auditoría de cambios.'));
-    res.sendFile(HTML);
+    const config = JSON.stringify({
+      usuarioId: acceso.usuarioId,
+      usuarioNombre: acceso.usuarioNombre,
+      rol: acceso.rol,
+      modulos: acceso.modulos.map((m) => ({ id: m, nombre: auditoria.MODULOS[m] })),
+      exportar: acceso.exportar,
+    }).replace(/<\/script>/gi, '<\\/script>');
+    res.send(fs.readFileSync(HTML, 'utf8').replace('__CONFIG__', config));
   } catch (err) {
     console.error('[auditoria] GET /:', err);
     res.status(500).send(paginaError('No se pudo abrir la auditoría.'));

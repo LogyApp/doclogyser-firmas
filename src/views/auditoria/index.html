@@ -21,17 +21,48 @@
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Outfit', sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; min-height: 100vh; }
-  .topbar { background: var(--primary); color: var(--text-inverse); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .topbar img { height: 28px; display: block; }
-  .topbar .usuario { font-size: .85rem; opacity: .85; }
-  .wrapper { max-width: 1200px; margin: 0 auto; padding: 24px; }
-  .page-title { font-size: 1.35rem; font-weight: 700; }
-  .page-sub { font-size: .86rem; color: var(--text-muted); margin: 2px 0 16px; max-width: 760px; }
+  body {
+    font-family: 'Outfit', sans-serif; background-color: var(--bg); color: var(--text);
+    line-height: 1.5; display: flex; min-height: 100vh; overflow: hidden;
+  }
+
+  /* ── Sidebar (mismo layout que Configuración, Nómina y SST) ── */
+  .sidebar {
+    width: 280px; background: var(--primary); color: var(--text-inverse);
+    display: flex; flex-direction: column; flex-shrink: 0; height: 100vh;
+    position: fixed; left: 0; top: 0; z-index: 100;
+    border-right: 1px solid rgba(255,255,255,.08); box-shadow: 4px 0 15px rgba(0,11,89,.08);
+  }
+  .sidebar-brand {
+    padding: 18px 12px; border-bottom: 1px solid rgba(255,255,255,.08);
+    display: flex; justify-content: space-between; align-items: center; position: relative; gap: 6px;
+  }
+  .brand-lockup { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 10px; flex-shrink: 0; }
+  .brand-lockup img.brand-logo-app { display: block; object-fit: contain; height: 30px; }
+  .brand-logo-company-crop { width: 133px; height: 34px; overflow: hidden; position: relative; }
+  .brand-logo-company-crop img { position: absolute; left: -64px; top: -65px; width: 268px; height: 178px; max-width: none; }
+  .brand-divider { width: 80%; height: 1.5px; background: rgba(255,255,255,.22); }
+  .nav-list { list-style: none; padding: 24px 16px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
+  .nav-titulo { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: rgba(255,255,255,.45); padding: 0 16px 4px; }
+  .nav-item {
+    position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px;
+    color: rgba(255,255,255,.65); font-weight: 500; font-size: .9rem; cursor: pointer; transition: all .18s;
+  }
+  .nav-icon { width: 18px; height: 18px; color: rgba(255,255,255,.5); flex-shrink: 0; }
+  .nav-item:hover { color: var(--text-inverse); background: rgba(255,255,255,.06); }
+  .nav-item.active { color: var(--text-inverse); background: rgba(255,255,255,.12); font-weight: 600; }
+  .nav-item.active .nav-icon { color: var(--accent); }
+  .nav-item.active::before { content: ''; position: absolute; left: 0; top: 25%; height: 50%; width: 3px; background: var(--accent); border-radius: 8px; }
+
+  /* ── Contenido ── */
+  .wrapper { margin-left: 280px; flex: 0 0 calc(100% - 280px); min-width: 0; padding: 24px; height: 100vh; overflow-y: auto; }
+  .page-hd { margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .page-title { font-size: 1.35rem; font-weight: 700; color: var(--text); }
+  .page-sub { font-size: .86rem; color: var(--text-muted); margin-top: 2px; max-width: 760px; }
   .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 1px 6px rgba(0,0,0,.05); }
-  .filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+  .filtros-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
   .campo label { display: block; font-size: .78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
-  .campo select, .campo input { width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 6px; font: inherit; font-size: .88rem; background: var(--card-bg); color: var(--text); }
+  .campo select, .campo input { width: 100%; height: 40px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 6px; font: inherit; font-size: .88rem; background: var(--card-bg); color: var(--text); }
   .campo select:focus, .campo input:focus { outline: none; border-color: var(--accent); }
   .acciones { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 7px; font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; border: 1.5px solid transparent; }
@@ -43,32 +74,90 @@
   .barra { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; font-size: .82rem; color: var(--text-muted); }
   .estado { text-align: center; color: var(--text-muted); padding: 32px 8px; }
   .paginador { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 12px; font-size: .85rem; color: var(--text-muted); }
-  @media (max-width: 640px) { .wrapper { padding: 14px; } .topbar { padding: 10px 14px; } }
+
+  /* ── Móvil ── */
+  .mobile-header {
+    display: none; align-items: center; justify-content: space-between; background: var(--primary); color: var(--text-inverse);
+    padding: 6px 12px; position: sticky; top: 0; z-index: 90; box-shadow: 0 2px 8px rgba(0,0,0,.15); min-height: 48px;
+  }
+  .mobile-header-left { display: flex; align-items: center; gap: 8px; }
+  .mobile-menu-btn { background: none; border: none; color: var(--text-inverse); font-size: 1.45rem; cursor: pointer; padding: 2px 4px; line-height: 1; }
+  .mobile-logo-app { height: 24px; width: auto; object-fit: contain; }
+  .mobile-title { font-weight: 700; font-size: .92rem; }
+  .mobile-profile-btn { background: transparent; border: none; padding: 0; cursor: pointer; display: flex; border-radius: 50%; }
+  .mobile-profile-thumb { width: 33px; height: 33px; border-radius: 50%; border: 2px solid rgba(255,255,255,.9); object-fit: cover; background: var(--card-bg); }
+  .mobile-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 95; }
+  .mobile-backdrop.open { display: block; }
+  @media (max-width: 900px) {
+    body { flex-direction: column; overflow: visible; height: auto; }
+    .mobile-header { display: flex; }
+    .sidebar { transform: translateX(-100%); transition: transform .2s ease; }
+    .sidebar.open { transform: translateX(0); }
+    .wrapper { margin-left: 0; flex: 1; padding: 12px; height: auto; min-height: calc(100vh - 48px); overflow-y: visible; }
+    .filtros-grid { grid-template-columns: 1fr 1fr; }
+    .filtros-grid .acciones { grid-column: 1 / -1; }
+    .filtros-grid .acciones .btn { flex: 1; justify-content: center; }
+  }
 </style>
+<!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
+<link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
+<link rel="icon" type="image/svg+xml" href="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/logyapp-icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="/img/icons/apple-touch-icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#1B2A5E">
 </head>
 <body>
-  <header class="topbar">
-    <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
-    <span class="usuario" id="usuario-nombre"></span>
+
+  <div class="mobile-backdrop" id="mobile-backdrop" onclick="toggleMobileSidebar()"></div>
+  <header class="mobile-header">
+    <div class="mobile-header-left">
+      <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="Abrir Menú">&#9776;</button>
+      <img class="mobile-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+    </div>
+    <div class="mobile-title"><span id="mobileHeaderTitle">Auditoría</span></div>
+    <div>
+      <button type="button" class="mobile-profile-btn" onclick="if (window.abrirPerfilCorporativo) abrirPerfilCorporativo();" aria-label="Mi perfil y firma" title="Mi perfil y firma">
+        <img class="mobile-profile-thumb" id="mobileProfileThumb" src="https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png" alt="Foto de perfil">
+      </button>
+    </div>
   </header>
 
-  <main class="wrapper">
-    <h1 class="page-title">🔍 Auditoría de cambios</h1>
-    <p class="page-sub">Quién cambió qué, cuándo y de qué valor a qué valor. Solo ves los módulos que tu rol tiene permitidos.
-      Se registran las ediciones y eliminaciones desde el 2 de diciembre de 2026.</p>
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-lockup">
+        <img class="brand-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+        <div class="brand-divider"></div>
+        <div class="brand-logo-company-crop">
+          <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logyser%20sin%20Nit.png" alt="Logyser">
+        </div>
+      </div>
+    </div>
+    <!-- Una pestaña por módulo permitido (la pinta el script con CONFIG.modulos) -->
+    <ul class="nav-list" id="navList"></ul>
+  </div>
 
-    <form class="card filtros" id="form-filtros" autocomplete="off">
-      <div class="campo"><label for="f-modulo">Módulo</label><select id="f-modulo"></select></div>
-      <div class="campo"><label for="f-desde">Desde</label><input type="date" id="f-desde"></div>
-      <div class="campo"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta"></div>
-      <div class="campo"><label for="f-accion">Acción</label>
-        <select id="f-accion"><option value="">Todas</option><option value="EDITAR">Editó</option><option value="ELIMINAR">Eliminó</option><option value="CREAR">Creó</option></select></div>
-      <div class="campo"><label for="f-quien">Usuario</label><input type="text" id="f-quien" placeholder="Nombre o ID"></div>
-      <div class="campo"><label for="f-texto">Referencia</label><input type="text" id="f-texto" placeholder="Recibo, cédula, ID…"></div>
-      <div class="acciones">
-        <button type="submit" class="btn btn-primario">Buscar</button>
-        <button type="button" class="btn btn-secundario" id="btn-limpiar">Limpiar</button>
-        <button type="button" class="btn btn-secundario" id="btn-exportar" style="display:none">⬇ Excel</button>
+  <div class="wrapper">
+    <div class="page-hd">
+      <div>
+        <div class="page-title" id="tituloPagina">Auditoría de cambios</div>
+        <div class="page-sub">Quién cambió qué, cuándo y de qué valor a qué valor. Solo ves los módulos que tu rol tiene permitidos.
+          Se registran las ediciones y eliminaciones desde el 2 de diciembre de 2026.</div>
+      </div>
+      <button type="button" class="btn btn-secundario" id="btn-exportar" style="display:none">⬇ Excel</button>
+    </div>
+
+    <form class="card" id="form-filtros" autocomplete="off">
+      <div class="filtros-grid">
+        <div class="campo"><label for="f-desde">Desde</label><input type="date" id="f-desde"></div>
+        <div class="campo"><label for="f-hasta">Hasta</label><input type="date" id="f-hasta"></div>
+        <div class="campo"><label for="f-accion">Acción</label>
+          <select id="f-accion"><option value="">Todas</option><option value="EDITAR">Editó</option><option value="ELIMINAR">Eliminó</option><option value="CREAR">Creó</option></select></div>
+        <div class="campo"><label for="f-quien">Usuario</label><input type="text" id="f-quien" placeholder="Nombre o ID"></div>
+        <div class="campo"><label for="f-texto">Referencia</label><input type="text" id="f-texto" placeholder="Recibo, cédula, ID…"></div>
+        <div class="acciones">
+          <button type="submit" class="btn btn-primario">Buscar</button>
+          <button type="button" class="btn btn-secundario" id="btn-limpiar">Limpiar</button>
+        </div>
       </div>
     </form>
 
@@ -79,82 +168,109 @@
       <span id="pagina-actual"></span>
       <button type="button" class="btn btn-secundario" id="btn-siguiente" disabled>Siguiente →</button>
     </div>
-  </main>
+  </div>
 
-<script src="/js/auditoria-historial.js"></script>
+<script src="/js/auditoria-historial.js?v=20261202b"></script>
 <script>
-(function () {
-  'use strict';
-  const usuario = new URLSearchParams(location.search).get('usuario') || '';
-  const $ = (id) => document.getElementById(id);
+  const CONFIG = __CONFIG__;
+  const el = (id) => document.getElementById(id);
+  const ICONO_TODOS = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>';
+  const ICONO_MODULO = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><polyline points="12 8 12 12 14 14"></polyline><circle cx="12" cy="12" r="9"></circle></svg>';
+  let modulo = '';   // pestaña activa ('' = todos mis módulos)
   let pagina = 1;
 
-  function hoyMenos(dias) {
-    const d = new Date(Date.now() - dias * 86400000);
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(d);
+  function toggleMobileSidebar(forzar) {
+    const sb = el('sidebar');
+    const abrir = forzar !== undefined ? forzar : !sb.classList.contains('open');
+    sb.classList.toggle('open', abrir);
+    el('mobile-backdrop').classList.toggle('open', abrir);
   }
 
-  function filtros() {
-    return {
-      modulo: $('f-modulo').value, desde: $('f-desde').value, hasta: $('f-hasta').value,
-      accion: $('f-accion').value, quien: $('f-quien').value.trim(), texto: $('f-texto').value.trim(),
-    };
+  function hoyMenos(dias) {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() - dias * 86400000));
   }
 
   function query(extra) {
-    const p = new URLSearchParams({ usuario, ...filtros(), ...extra });
+    const p = new URLSearchParams({
+      usuario: CONFIG.usuarioId, modulo, desde: el('f-desde').value, hasta: el('f-hasta').value,
+      accion: el('f-accion').value, quien: el('f-quien').value.trim(), texto: el('f-texto').value.trim(), ...extra,
+    });
     [...p.keys()].forEach((k) => { if (!p.get(k)) p.delete(k); });
     return p.toString();
   }
 
+  // ── Pestañas: "Todos mis módulos" + una por módulo permitido ─────────────
+  function pintarNav() {
+    const items = (CONFIG.modulos.length > 1 ? [{ id: '', nombre: 'Todos mis módulos', icono: ICONO_TODOS }] : [])
+      .concat(CONFIG.modulos.map((m) => ({ ...m, icono: ICONO_MODULO })));
+    el('navList').innerHTML = '<li class="nav-titulo">Módulos</li>' + items.map((m) =>
+      `<li class="nav-item" data-modulo="${AuditoriaUI.esc(m.id)}">${m.icono}<span>${AuditoriaUI.esc(m.nombre)}</span></li>`).join('');
+    el('navList').querySelectorAll('.nav-item').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.modulo)));
+  }
+
+  function switchTab(id) {
+    const m = CONFIG.modulos.find((x) => x.id === id);
+    modulo = m ? m.id : (CONFIG.modulos.length > 1 ? '' : CONFIG.modulos[0].id);
+    el('navList').querySelectorAll('.nav-item').forEach((li) => li.classList.toggle('active', li.dataset.modulo === modulo));
+    const nombre = m ? m.nombre : 'Todos mis módulos';
+    el('tituloPagina').textContent = `Auditoría de cambios · ${nombre}`;
+    el('mobileHeaderTitle').textContent = m ? m.nombre : 'Auditoría';
+    const url = new URL(location.href);
+    if (modulo) url.searchParams.set('tab', modulo); else url.searchParams.delete('tab');
+    history.replaceState(history.state, '', url);
+    pagina = 1;
+    toggleMobileSidebar(false);
+    cargar();
+  }
+
   async function cargar() {
-    $('lista').innerHTML = '<div class="estado">Cargando…</div>';
+    el('lista').innerHTML = '<div class="estado">Cargando…</div>';
     try {
       const r = await fetch(`/auditoria/api/cambios?${query({ pagina })}`);
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'No se pudo consultar.');
-      $('lista').innerHTML = data.registros.length
-        ? data.registros.map((x) => AuditoriaUI.renderEvento(x, { mostrarModulo: true })).join('')
+      el('lista').innerHTML = data.registros.length
+        ? data.registros.map((x) => AuditoriaUI.renderEvento(x, { mostrarModulo: !modulo })).join('')
         : '<div class="estado">No hay cambios con estos filtros.</div>';
-      $('contador').textContent = data.registros.length ? `Mostrando ${data.registros.length} cambios (página ${data.pagina})` : '';
-      $('pagina-actual').textContent = `Página ${data.pagina}`;
-      $('btn-anterior').disabled = data.pagina <= 1;
-      $('btn-siguiente').disabled = !data.hayMas;
+      el('contador').textContent = data.registros.length ? `Mostrando ${data.registros.length} cambios (página ${data.pagina})` : '';
+      el('pagina-actual').textContent = `Página ${data.pagina}`;
+      el('btn-anterior').disabled = data.pagina <= 1;
+      el('btn-siguiente').disabled = !data.hayMas;
     } catch (err) {
-      $('lista').innerHTML = `<div class="estado">${AuditoriaUI.esc(err.message)}</div>`;
+      el('lista').innerHTML = `<div class="estado">${AuditoriaUI.esc(err.message)}</div>`;
     }
   }
 
-  async function iniciar() {
-    const p = await AuditoriaUI.permisos(usuario);
-    if (!p.modulos || !p.modulos.length) {
-      $('lista').innerHTML = '<div class="estado">Tu rol no tiene permiso para ver la auditoría.</div>';
-      return;
-    }
-    $('usuario-nombre').textContent = p.usuarioNombre || '';
-    const sel = $('f-modulo');
-    sel.innerHTML = (p.modulos.length > 1 ? '<option value="">Todos mis módulos</option>' : '')
-      + p.modulos.map((m) => `<option value="${AuditoriaUI.esc(m.id)}">${AuditoriaUI.esc(m.nombre)}</option>`).join('');
-    if (p.exportar) $('btn-exportar').style.display = 'inline-flex';
-    $('f-desde').value = hoyMenos(7);
-    $('f-hasta').value = hoyMenos(0);
-    cargar();
-  }
-
-  $('form-filtros').addEventListener('submit', (e) => { e.preventDefault(); pagina = 1; cargar(); });
-  $('btn-limpiar').addEventListener('click', () => {
-    ['f-accion', 'f-quien', 'f-texto'].forEach((id) => { $(id).value = ''; });
-    $('f-modulo').selectedIndex = 0;
-    $('f-desde').value = hoyMenos(7); $('f-hasta').value = hoyMenos(0);
+  el('form-filtros').addEventListener('submit', (e) => { e.preventDefault(); pagina = 1; cargar(); });
+  el('btn-limpiar').addEventListener('click', () => {
+    ['f-accion', 'f-quien', 'f-texto'].forEach((id) => { el(id).value = ''; });
+    el('f-desde').value = hoyMenos(7); el('f-hasta').value = hoyMenos(0);
     pagina = 1; cargar();
   });
-  $('btn-anterior').addEventListener('click', () => { if (pagina > 1) { pagina--; cargar(); window.scrollTo(0, 0); } });
-  $('btn-siguiente').addEventListener('click', () => { pagina++; cargar(); window.scrollTo(0, 0); });
-  $('btn-exportar').addEventListener('click', () => { location.href = `/auditoria/api/exportar?${query({})}`; });
+  el('btn-anterior').addEventListener('click', () => { if (pagina > 1) { pagina--; cargar(); el('lista').scrollIntoView(); } });
+  el('btn-siguiente').addEventListener('click', () => { pagina++; cargar(); el('lista').scrollIntoView(); });
+  el('btn-exportar').addEventListener('click', () => { location.href = `/auditoria/api/exportar?${query({})}`; });
 
-  iniciar();
-})();
+  (function iniciar() {
+    if (CONFIG.exportar) el('btn-exportar').style.display = 'inline-flex';
+    el('f-desde').value = hoyMenos(7);
+    el('f-hasta').value = hoyMenos(0);
+    pintarNav();
+    switchTab(new URLSearchParams(location.search).get('tab') || '');
+  })();
 </script>
 <script src="/js/theme.js" defer></script>
+<script src="/js/firma-correo.js?v=20261120b" defer></script>
+<script src="/js/app-launcher-profile.js?v=20261202a" defer></script>
+<script src="/js/ticket-boton.js?v=20261201a" defer></script>
+<script src="/js/modal-back.js" defer></script>
+<!-- Botón flotante "Ticket" (compartido, ver public/js/ticket-boton.js) -->
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    if (CONFIG.usuarioId && typeof initBotonTicket === 'function') {
+      initBotonTicket({ usuarioId: CONFIG.usuarioId, moduloErp: 'auditoria' });
+    }
+  });
+</script>
 </body>
 </html>

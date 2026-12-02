@@ -1,5 +1,6 @@
 const express = require('express');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { subirFirmaServicio } = require('../services/storage');
 const { formatDateTime, paginaPublicaError } = require('../views/reciboPublico/helpers');
 const { renderRecibo } = require('../views/reciboPublico/recibo');
@@ -381,10 +382,15 @@ router.post('/guardar-firma', async (req, res) => {
 
     const urlFirma = await subirFirmaServicio(idServicio, buffer);
 
-    await pool.execute(
+    // Auditoría de cambios: la firma la hace el cliente desde el enlace público (sin usuario del ERP)
+    const ctxCliente = auditoria.contexto(req, { usuarioId: 'cliente-enlace-publico', usuarioNombre: 'Cliente (enlace público)', rol: null });
+    await auditoria.editarFila(ctxCliente, {
+      modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+      registroId: idServicio, motivo: 'Firma de recibido del cliente',
+    }, (conn) => conn.execute(
       'UPDATE Dynamic_Servicios SET Firma_Recibido = ? WHERE IdServicio = ?',
       [urlFirma, idServicio]
-    );
+    ));
 
     res.json({ ok: true, success: true, url: urlFirma });
   } catch (error) {
