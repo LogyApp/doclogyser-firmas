@@ -318,7 +318,26 @@ function parseFila(r) {
   };
 }
 
-// filtros: { modulo?, desde?, hasta? (YYYY-MM-DD), usuario?, accion?, texto?, pagina?, porPagina? }
+// Bajadas de valor: columna numérica del JSON `cambios` cuyo "despues" es menor que su "antes"
+const SQL_BAJADA = (campo) => {
+  const ruta = (lado) => `JSON_EXTRACT(cambios, '$."${campo}".${lado}')`;
+  const num = (lado) => `CAST(JSON_UNQUOTE(${ruta(lado)}) AS DECIMAL(18,2))`;
+  return `(JSON_TYPE(${ruta('antes')}) IN ('STRING','INTEGER','DOUBLE','DECIMAL')
+    AND JSON_TYPE(${ruta('despues')}) IN ('STRING','INTEGER','DOUBLE','DECIMAL')
+    AND ${num('despues')} < ${num('antes')})`;
+};
+// Formas de pago que no cuentan como bajada (Config_Parametros configuracion / Auditoria /
+// "Bajadas de valor: formas de pago excluidas"); por defecto crédito (3) y anulado crédito (7)
+const FORMAS_EXCLUIDAS_BAJADAS = '3,7';
+const CONCEPTO_FORMAS_EXCLUIDAS = 'Bajadas de valor: formas de pago excluidas';
+
+async function formasExcluidasBajadas() {
+  const filas = await leerPermisos();
+  const f = filas.find((x) => normalizar(x.Concepto) === normalizar(CONCEPTO_FORMAS_EXCLUIDAS));
+  return f ? String(f.Parametro || '').replace(/\s+/g, '') : FORMAS_EXCLUIDAS_BAJADAS;
+}
+
+// filtros: { modulo?, desde?, hasta? (YYYY-MM-DD), usuario?, accion?, texto?, bajadas?, pagina?, porPagina? }
 // modulosPermitidos: siempre se aplican, aunque el filtro pida otro módulo
 function construirFiltro(modulosPermitidos, filtros = {}) {
   if (!modulosPermitidos || !modulosPermitidos.length) return null;
@@ -336,6 +355,14 @@ function construirFiltro(modulosPermitidos, filtros = {}) {
   if (filtros.hasta && fecha.test(filtros.hasta)) { where.push('fecha < DATE_ADD(?, INTERVAL 1 DAY)'); params.push(filtros.hasta); }
   if (filtros.accion && ACCIONES.includes(filtros.accion)) { where.push('accion = ?'); params.push(filtros.accion); }
   if (filtros.seccion) { where.push('seccion = ?'); params.push(String(filtros.seccion).slice(0, 60)); }
+  if (filtros.bajadas) {
+    // Bajadas de valor: a un servicio le bajaron la Cantidad o el Valor Unitario (misma regla que la vista Auditoria_Servicios)
+    where.push(`tabla = 'Dynamic_Servicios' AND accion = 'EDITAR' AND (${SQL_BAJADA('Valor Unitario')} OR ${SQL_BAJADA('Cantidad')})
+      AND NOT EXISTS (
+        SELECT 1 FROM Dynamic_Servicios ds WHERE ds.IdServicio = Auditoria_Cambios.registro_id
+          AND FIND_IN_SET(CAST(ds.\`Forma De Pago\` AS CHAR), ?) > 0)`);
+    params.push(filtros.formasExcluidas || FORMAS_EXCLUIDAS_BAJADAS);
+  }
   if (filtros.usuario) {
     const u = `%${String(filtros.usuario).trim().slice(0, 60)}%`;
     where.push('(usuario_id LIKE ? OR usuario_nombre LIKE ?)'); params.push(u, u);
@@ -348,6 +375,7 @@ function construirFiltro(modulosPermitidos, filtros = {}) {
 }
 
 async function consultar(modulosPermitidos, filtros = {}) {
+  if (filtros.bajadas && !filtros.formasExcluidas) filtros = { ...filtros, formasExcluidas: await formasExcluidasBajadas() };
   const f = construirFiltro(modulosPermitidos, filtros);
   if (!f) return null;
   const porPagina = Math.min(Math.max(parseInt(filtros.porPagina, 10) || 50, 1), MAX_POR_PAGINA);
@@ -361,6 +389,7 @@ async function consultar(modulosPermitidos, filtros = {}) {
 
 // Para exportar: hasta `limite` registros con los mismos filtros
 async function consultarTodo(modulosPermitidos, filtros = {}, limite = 10000) {
+  if (filtros.bajadas && !filtros.formasExcluidas) filtros = { ...filtros, formasExcluidas: await formasExcluidasBajadas() };
   const f = construirFiltro(modulosPermitidos, filtros);
   if (!f) return null;
   const [rows] = await pool.query(

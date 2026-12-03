@@ -65,6 +65,9 @@
   .campo select, .campo input { width: 100%; height: 40px; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 6px; font: inherit; font-size: .88rem; background: var(--card-bg); color: var(--text); }
   .campo select:focus, .campo input:focus { outline: none; border-color: var(--accent); }
   .acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .campo-check { display: flex; align-items: center; height: 40px; }
+  .check { display: inline-flex; align-items: center; gap: 8px; font-size: .86rem; font-weight: 600; color: var(--text); cursor: pointer; }
+  .check input { width: 17px; height: 17px; accent-color: var(--accent); cursor: pointer; }
   .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 7px; font: inherit; font-size: .86rem; font-weight: 700; cursor: pointer; border: 1.5px solid transparent; }
   .btn-primario { background: var(--accent); color: var(--accent-contrast); }
   .btn-primario:hover { background: var(--accent-dark); }
@@ -154,6 +157,9 @@
           <select id="f-accion"><option value="">Todas</option><option value="EDITAR">Editó</option><option value="ELIMINAR">Eliminó</option><option value="CREAR">Creó</option></select></div>
         <div class="campo"><label for="f-quien">Usuario</label><input type="text" id="f-quien" placeholder="Nombre o ID"></div>
         <div class="campo"><label for="f-texto">Referencia</label><input type="text" id="f-texto" placeholder="Recibo, cédula, ID…"></div>
+        <div class="campo campo-check" id="campo-bajadas" title="Servicios a los que les bajaron la Cantidad o el Valor Unitario (no cuenta crédito ni anulado crédito)">
+          <label class="check"><input type="checkbox" id="f-bajadas"> <span>⚠ Solo bajadas de valor</span></label>
+        </div>
         <div class="acciones">
           <button type="submit" class="btn btn-primario">Buscar</button>
           <button type="button" class="btn btn-secundario" id="btn-limpiar">Limpiar</button>
@@ -193,7 +199,8 @@
   function query(extra) {
     const p = new URLSearchParams({
       usuario: CONFIG.usuarioId, modulo, desde: el('f-desde').value, hasta: el('f-hasta').value,
-      accion: el('f-accion').value, quien: el('f-quien').value.trim(), texto: el('f-texto').value.trim(), ...extra,
+      accion: el('f-accion').value, quien: el('f-quien').value.trim(), texto: el('f-texto').value.trim(),
+      bajadas: el('f-bajadas').checked && bajadasDisponible() ? '1' : '', ...extra,
     });
     [...p.keys()].forEach((k) => { if (!p.get(k)) p.delete(k); });
     return p.toString();
@@ -208,6 +215,11 @@
     el('navList').querySelectorAll('.nav-item').forEach((li) => li.addEventListener('click', () => switchTab(li.dataset.modulo)));
   }
 
+  // Las bajadas de valor son de servicios (Facturación): el filtro solo aparece si la pestaña lo puede mostrar
+  function bajadasDisponible() {
+    return CONFIG.modulos.some((m) => m.id === 'facturacion') && (!modulo || modulo === 'facturacion');
+  }
+
   function switchTab(id) {
     const m = CONFIG.modulos.find((x) => x.id === id);
     modulo = m ? m.id : (CONFIG.modulos.length > 1 ? '' : CONFIG.modulos[0].id);
@@ -215,6 +227,7 @@
     const nombre = m ? m.nombre : 'Todos mis módulos';
     el('tituloPagina').textContent = `Auditoría de cambios · ${nombre}`;
     el('mobileHeaderTitle').textContent = m ? m.nombre : 'Auditoría';
+    el('campo-bajadas').style.display = bajadasDisponible() ? 'flex' : 'none';
     const url = new URL(location.href);
     if (modulo) url.searchParams.set('tab', modulo); else url.searchParams.delete('tab');
     history.replaceState(history.state, '', url);
@@ -244,6 +257,7 @@
   el('form-filtros').addEventListener('submit', (e) => { e.preventDefault(); pagina = 1; cargar(); });
   el('btn-limpiar').addEventListener('click', () => {
     ['f-accion', 'f-quien', 'f-texto'].forEach((id) => { el(id).value = ''; });
+    el('f-bajadas').checked = false;
     el('f-desde').value = hoyMenos(7); el('f-hasta').value = hoyMenos(0);
     pagina = 1; cargar();
   });
@@ -256,6 +270,7 @@
     el('f-desde').value = hoyMenos(7);
     el('f-hasta').value = hoyMenos(0);
     pintarNav();
+    el('f-bajadas').checked = new URLSearchParams(location.search).get('bajadas') === '1';
     switchTab(new URLSearchParams(location.search).get('tab') || '');
   })();
 </script>
