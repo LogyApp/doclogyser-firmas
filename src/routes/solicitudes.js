@@ -4,7 +4,7 @@ const path = require('path');
 const pool = require('../services/db');
 const { randomUUID } = require('crypto');
 const { notificarSolicitudCambioEstado } = require('../services/email');
-const { despacharSolicitud, completarSolicitud } = require('../solicitudes/kardex.service');
+const { completarSolicitud } = require('../solicitudes/kardex.service');
 const { storage } = require('../services/storage');
 const multer = require('multer');
 const {
