@@ -38,7 +38,7 @@
       .aud-tabla td { padding: 5px 6px; border-bottom: 1px solid var(--border, #e2e8f0); vertical-align: top; word-break: break-word; color: var(--text, #1e293b); }
       .aud-tabla td.aud-antes { color: var(--danger-dark, #b91c1c); }
       .aud-tabla td.aud-despues { color: var(--success-dark, #15803d); }
-      .aud-tabla th:first-child, .aud-tabla td:first-child { width: 30%; font-weight: 600; }
+      .aud-tabla th:first-child, .aud-tabla td:first-child { width: 34%; font-weight: 600; word-break: normal; overflow-wrap: break-word; hyphens: auto; }
       .aud-vacio { color: var(--text-muted, #94a3b8); font-style: italic; }
       .aud-mas { background: none; border: none; color: var(--accent, #F55400); font: inherit; font-size: .8rem; font-weight: 600; cursor: pointer; padding: 4px 0; }
       .aud-overlay { position: fixed; inset: 0; background: var(--overlay, rgba(15,23,42,.55)); z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 16px; }

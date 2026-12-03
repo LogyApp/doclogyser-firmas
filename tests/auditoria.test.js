@@ -99,3 +99,56 @@ test('Facturación audita editar y eliminar recibos y servicios, y la anulación
   assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 4); // editar, eliminar, anular y los hijos del recibo
   assert.match(src, /motivo: `Anulación: \$\{nota\}`/);
 });
+
+test('Fase 2: transferencias, bloqueo masivo y firma del cliente quedan en la auditoría', () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const transf = leer('services/transferenciasService.js');
+  assert.match(transf, /auditoria\.editarFilas\([\s\S]{0,200}modulo: 'contabilidad', seccion: 'Transferencias'/);
+  assert.match(transf, /auditoria\.editarFila\([\s\S]{0,200}modulo: 'contabilidad', seccion: 'Transferencias'/);
+  assert.match(leer('routes/bloqueodatos.js'), /auditoria\.registrar\(conn, auditoria\.contexto\(req, acceso\)[\s\S]{0,200}seccion: 'Bloqueo_datos'/);
+  assert.match(leer('routes/reciboPublico.js'), /usuarioId: 'cliente-enlace-publico'/);
+});
+
+test('la pantalla de auditoría usa la barra lateral, el menú OTROS y el perfil como los demás módulos', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'views', 'auditoria', 'index.html'), 'utf8');
+  assert.match(html, /class="sidebar" id="sidebar"/);
+  assert.match(html, /class="brand-logo-app"/);
+  assert.match(html, /app-launcher-profile\.js/);
+  assert.match(html, /const CONFIG = __CONFIG__;/);
+  const launcher = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-launcher-profile.js'), 'utf8');
+  assert.match(launcher, /'configuracion', 'auditoria'\]/);
+});
+
+test('la migración de la fase 2 conserva los últimos 4 meses antes de borrar la tabla vieja', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'migraciones', '2026-12-02_retirar_logueo_servicios.sql'), 'utf8');
+  const copia = sql.indexOf('INSERT IGNORE INTO Dynamic_Logueo_Servicios_Hist');
+  const borrado = sql.indexOf('DROP TABLE IF EXISTS Dynamic_Logueo_Servicios;');
+  assert.ok(copia > 0 && borrado > copia, 'la copia debe ir antes del DROP TABLE');
+  assert.match(sql, /INTERVAL 4 MONTH/);
+});
+
+test('editarFilas deja un evento por cada fila que cambió, con el mismo request_id', async () => {
+  // Se simula la conexión: antes, UPDATE, después e inserciones
+  const insertados = [];
+  const filasAntes = [{ IdServicio: 'S1', V: 'NO' }, { IdServicio: 'S2', V: 'SI' }];
+  const filasDespues = [{ IdServicio: 'S1', V: 'SI' }, { IdServicio: 'S2', V: 'SI' }];
+  let lecturas = 0;
+  const conn = {
+    beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
+    query: async () => [lecturas++ === 0 ? filasAntes : filasDespues],
+    execute: async (sql, p) => { insertados.push(p); },
+  };
+  const pool = require('../src/services/db');
+  const original = pool.getConnection;
+  pool.getConnection = async () => conn;
+  try {
+    const ctx = auditoria.contextoProceso('prueba');
+    await auditoria.editarFilas(ctx, { modulo: 'contabilidad', seccion: 'Transferencias', tabla: 'Dynamic_Servicios', llave: 'IdServicio', ids: ['S1', 'S2'] },
+      async () => {});
+    assert.equal(insertados.length, 1); // S2 no cambió
+    assert.equal(insertados[0][8], 'S1');
+    assert.equal(insertados[0][15], ctx.requestId);
+  } finally {
+    pool.getConnection = original;
+  }
+});

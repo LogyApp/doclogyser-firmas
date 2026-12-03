@@ -210,6 +210,32 @@ async function editarFila(ctx, meta, actualizar) {
   });
 }
 
+// Igual que editarFila, pero para un UPDATE que toca varias filas a la vez (ej. validación masiva).
+// Deja un evento por cada fila que cambió, todos con el mismo request_id.
+// meta: { modulo, seccion, tabla, llave, ids: [...], referencia?: (fila) => texto, motivo? }
+async function editarFilas(ctx, meta, actualizar) {
+  const ids = [...new Set((meta.ids || []).map(String))];
+  if (!ids.length) return actualizar(pool);
+  return conTransaccion(async (conn) => {
+    const sel = `SELECT * FROM ${identificador(meta.tabla)} WHERE ${identificador(meta.llave)} IN (?)`;
+    const [antesRows] = await conn.query(`${sel} FOR UPDATE`, [ids]);
+    const resultado = await actualizar(conn);
+    const [despuesRows] = await conn.query(sel, [ids]);
+    const antesPorId = new Map(antesRows.map((r) => [String(r[meta.llave]), r]));
+    for (const despues of despuesRows) {
+      const id = String(despues[meta.llave]);
+      const cambios = calcularCambios(antesPorId.get(id), despues, { ignorar: meta.ignorar || [] });
+      if (!cambios) continue;
+      const referencia = typeof meta.referencia === 'function' ? meta.referencia(despues) : meta.referencia;
+      await registrar(conn, ctx, {
+        modulo: meta.modulo, seccion: meta.seccion, tabla: meta.tabla, registroId: id,
+        referencia, accion: 'EDITAR', cambios, motivo: meta.motivo,
+      });
+    }
+    return resultado;
+  });
+}
+
 // Elimina una fila y guarda su contenido completo, todo en una transacción.
 // hijos: filas que se borran en cascada (ej. servicios de un recibo):
 //   [{ tabla, llave, llavePadre, seccion, referencia? }] — cada una queda como su propio ELIMINAR.
@@ -359,7 +385,7 @@ async function historial(modulosPermitidos, tabla, registroId) {
 module.exports = {
   MODULOS, ACCIONES,
   contexto, contextoProceso,
-  registrar, conTransaccion, editarFila, eliminarFila,
+  registrar, conTransaccion, editarFila, editarFilas, eliminarFila,
   calcularCambios, filaComoCambios, valorAuditable,
   permisosDelRol, computarAccesoAuditoria,
   construirFiltro, consultar, consultarTodo, historial,

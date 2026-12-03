@@ -7,6 +7,7 @@
 const pool = require('./db');
 const { subirFotoServicio } = require('./storage');
 const { obtenerTipoDocumentoConfig } = require('./documentRegistry');
+const auditoria = require('./auditoria');
 
 const TIPO_DOC_FOTO_TRANSFERENCIA = 92;
 const CONCEPTO_VALIDAR = 'Roles que pueden validar transferencias';
@@ -353,11 +354,21 @@ async function obtenerServicioTransferencia(idServicio) {
   return rows[0] || null;
 }
 
+// Consecutivo del recibo de cada servicio (referencia de la Auditoría de cambios)
+async function consecutivosPorServicio(ids) {
+  if (!ids.length) return new Map();
+  const [rows] = await pool.query(
+    'SELECT ds.IdServicio, dr.`Consecutivo Recibo` AS c FROM Dynamic_Servicios ds JOIN Dynamic_Recibos dr ON dr.IdRecibo = ds.IdRecibo WHERE ds.IdServicio IN (?)',
+    [ids]
+  );
+  return new Map(rows.map((r) => [String(r.IdServicio), r.c]));
+}
+
 /**
  * Valida o quita la validación del soporte de uno o varios servicios (validación masiva).
  * Solo cuenta los servicios por transferencia, con soporte y dentro del alcance del usuario.
  */
-async function validarTransferencias(ids, validado, acceso) {
+async function validarTransferencias(ids, validado, acceso, ctx = null) {
   if (!(await puedeValidarTransferencias(acceso.rol))) {
     throw new Error('No tiene permisos para validar transferencias.');
   }
@@ -383,19 +394,24 @@ async function validarTransferencias(ids, validado, acceso) {
   if (aplicables.length) {
     const ph2 = aplicables.map(() => '?').join(',');
     const usuario = acceso.usuarioId || acceso.usuarioNombre;
-    if (esValidado) {
-      await pool.query(
+    // Auditoría de cambios: un evento por servicio, en la misma transacción del UPDATE.
+    // Referencia = consecutivo del recibo (igual que en Facturación) para buscarlo en la auditoría.
+    const consecutivos = await consecutivosPorServicio(aplicables);
+    await auditoria.editarFilas(ctx || auditoria.contexto(null, acceso), {
+      modulo: 'contabilidad', seccion: 'Transferencias', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+      ids: aplicables, referencia: (s) => consecutivos.get(String(s.IdServicio)) || s.IdRecibo,
+      motivo: esValidado ? 'Validación de transferencia' : 'Se quitó la validación de transferencia',
+    }, (conn) => (esValidado
+      ? conn.query(
         `UPDATE Dynamic_Servicios SET \`Validado Transferencia\` = 'SI', \`Usuario Valida Transferencia\` = ?, \`Fecha Valida Transferencia\` = ?
          WHERE IdServicio IN (${ph2})`,
         [usuario, ahoraBogota(), ...aplicables]
-      );
-    } else {
-      await pool.query(
+      )
+      : conn.query(
         `UPDATE Dynamic_Servicios SET \`Validado Transferencia\` = 'NO', \`Usuario Valida Transferencia\` = NULL, \`Fecha Valida Transferencia\` = NULL
          WHERE IdServicio IN (${ph2})`,
         aplicables
-      );
-    }
+      )));
   }
   return {
     ok: true,
@@ -411,7 +427,7 @@ async function validarTransferencias(ids, validado, acceso) {
  * Sube o cambia la Foto Transferencia de un servicio desde Contabilidad (igual que en el formulario
  * del servicio: mismo nombre en el bucket y Fecha Transferencia). No se puede si ya está validada.
  */
-async function guardarSoporteTransferencia(idServicio, file, fechaTransferencia, acceso) {
+async function guardarSoporteTransferencia(idServicio, file, fechaTransferencia, acceso, ctx = null) {
   if (!file) throw new Error('Adjunte la foto o el archivo de la transferencia.');
   const tipo = String(file.mimetype || '');
   if (!(tipo.startsWith('image/') || tipo === 'application/pdf')) throw new Error('El soporte debe ser una imagen o un PDF.');
@@ -427,10 +443,14 @@ async function guardarSoporteTransferencia(idServicio, file, fechaTransferencia,
   const fecha = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(String(fechaTransferencia || ''))
     ? `${String(fechaTransferencia).slice(0, 10)} ${String(fechaTransferencia).slice(11, 16)}:00`
     : ahoraBogota();
-  await pool.execute(
+  const consecutivos = await consecutivosPorServicio([idServicio]);
+  await auditoria.editarFila(ctx || auditoria.contexto(null, acceso), {
+    modulo: 'contabilidad', seccion: 'Transferencias', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+    registroId: idServicio, referencia: consecutivos.get(String(idServicio)) || null, motivo: 'Soporte de transferencia',
+  }, (conn) => conn.execute(
     'UPDATE Dynamic_Servicios SET `Foto Transferencia` = ?, `Fecha Transferencia` = ? WHERE IdServicio = ?',
     [url, fecha, idServicio]
-  );
+  ));
   return { ok: true, fotoTransferencia: url, fechaTransferencia: fecha };
 }
 

@@ -4,6 +4,7 @@ const multer = require('multer');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
 const consignacionesService = require('../services/consignacionesService');
 const transferenciasService = require('../services/transferenciasService');
+const auditoria = require('../services/auditoria');
 const formasPagoService = require('../services/formasPagoService');
 const { obtenerOperacionesConRegistro } = require('../services/operacionesConRegistro');
 
@@ -309,7 +310,7 @@ router.post('/api/transferencias/validar', async (req, res) => {
     const acceso = await computarAccesoContabilidad(usuario, 'Transferencias');
     if (!acceso) return res.status(403).json({ error: 'No autorizado para Transferencias.' });
 
-    res.json(await transferenciasService.validarTransferencias(ids, validado, acceso));
+    res.json(await transferenciasService.validarTransferencias(ids, validado, acceso, auditoria.contexto(req, acceso)));
   } catch (err) {
     console.error('[contabilidad] POST /api/transferencias/validar error:', err);
     res.status(400).json({ error: err.message });
@@ -326,7 +327,7 @@ router.post('/api/transferencias/soporte', uploadConsignacion.single('foto'), as
     const acceso = await computarAccesoContabilidad(usuario, 'Transferencias');
     if (!acceso) return res.status(403).json({ error: 'No autorizado para Transferencias.' });
 
-    res.json(await transferenciasService.guardarSoporteTransferencia(idServicio, req.file, fechaTransferencia, acceso));
+    res.json(await transferenciasService.guardarSoporteTransferencia(idServicio, req.file, fechaTransferencia, acceso, auditoria.contexto(req, acceso)));
   } catch (err) {
     console.error('[contabilidad] POST /api/transferencias/soporte error:', err);
     res.status(400).json({ error: err.message });
