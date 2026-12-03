@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, puedeProcesarRetiradosSst } = require('../services/configSst');
 const { subirFirma, obtenerUrlFirmaReciente, descargarFirmaBase64PorUrl } = require('../services/storage');
@@ -340,12 +341,20 @@ router.delete('/api/inge/:id', async (req, res) => {
     if (!e || !enAlcance(acceso, e.operacion)) return res.status(404).json({ error: 'No se encontró el comprobante.' });
     if (e.url_doc) {
       if (!(await rolPuedeSst(acceso.rol, inge.SECCION, 'eliminarFirmado'))) return res.status(403).json({ error: 'Su rol no puede eliminar un comprobante firmado.' });
-      await pool.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [e.identificacion, inge.PREFIJO_DOC, e.url_doc]);
     } else {
       if (!(await rolPuedeSst(acceso.rol, inge.SECCION, 'eliminar'))) return res.status(403).json({ error: 'Su rol no puede eliminar comprobantes.' });
       if (acceso.rol !== 'Sistema' && e.usuario !== acceso.usuarioId) return res.status(403).json({ error: 'Solo puede eliminar los comprobantes que usted generó.' });
     }
-    await pool.execute('DELETE FROM Dynamic_inge WHERE id_inge = ?', [e.id_inge]);
+    // Se borra el registro (y, si estaba firmado, su documento en la carpeta del trabajador) en una transacción auditada
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'INGE', tabla: 'Dynamic_inge', llave: 'id_inge', registroId: e.id_inge,
+      referencia: (f) => f && f.identificacion, motivo: e.url_doc ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminado pendiente',
+    }, async (conn) => {
+      if (e.url_doc) {
+        await conn.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [e.identificacion, inge.PREFIJO_DOC, e.url_doc]);
+      }
+      return conn.execute('DELETE FROM Dynamic_inge WHERE id_inge = ?', [e.id_inge]);
+    });
     if (e.url_doc) await inge.restaurarUltimoDocumento(e.identificacion);
     res.json({ ok: true });
   } catch (err) {

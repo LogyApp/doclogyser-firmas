@@ -11,6 +11,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, puedeProcesarRetiradosSst } = require('../services/configSst');
 const { subirFirma, obtenerUrlFirmaReciente, descargarFirmaBase64PorUrl } = require('../services/storage');
@@ -362,12 +363,20 @@ router.delete('/api/evin/:id', async (req, res) => {
     if (!e || !enAlcance(acceso, e.operacion)) return res.status(404).json({ error: 'No se encontró la evaluación.' });
     if (e.url_doc) {
       if (!(await rolPuedeSst(acceso.rol, evin.SECCION, 'eliminarFirmado'))) return res.status(403).json({ error: 'Su rol no puede eliminar una evaluación respondida.' });
-      await pool.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [e.identificacion, evin.PREFIJO_DOC, e.url_doc]);
     } else {
       if (!(await rolPuedeSst(acceso.rol, evin.SECCION, 'eliminar'))) return res.status(403).json({ error: 'Su rol no puede eliminar evaluaciones.' });
       if (acceso.rol !== 'Sistema' && e.usuario !== acceso.usuarioId) return res.status(403).json({ error: 'Solo puede eliminar las evaluaciones que usted generó.' });
     }
-    await pool.execute('DELETE FROM Dynamic_evin WHERE id_evin = ?', [e.id_evin]);
+    // Se borra el registro (y, si estaba firmado, su documento en la carpeta del trabajador) en una transacción auditada
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'EVIN', tabla: 'Dynamic_evin', llave: 'id_evin', registroId: e.id_evin,
+      referencia: (f) => f && f.identificacion, motivo: e.url_doc ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminado pendiente',
+    }, async (conn) => {
+      if (e.url_doc) {
+        await conn.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [e.identificacion, evin.PREFIJO_DOC, e.url_doc]);
+      }
+      return conn.execute('DELETE FROM Dynamic_evin WHERE id_evin = ?', [e.id_evin]);
+    });
     if (e.url_doc) await evin.restaurarUltimoDocumento(e.identificacion);
     res.json({ ok: true });
   } catch (err) {

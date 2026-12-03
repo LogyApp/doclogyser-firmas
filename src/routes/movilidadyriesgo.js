@@ -3,6 +3,7 @@ const fs      = require('fs');
 const path    = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { subirDocMovilidadTrabajador, subirDocMovilidadExterno } = require('../services/storage');
 const { notificarMovilidadRegistrada } = require('../services/email');
 
@@ -264,12 +265,13 @@ router.post('/api/actualizar-contacto', async (req, res) => {
     const { identificacion, email, celular } = req.body;
     if (!identificacion) return res.status(400).json({ error: 'identificacion requerida' });
 
-    await pool.execute(
-      `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-      [identificacion, email || null, celular || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Movilidad y riesgo'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Movilidad y riesgo)'), (conn) => conn.execute(
+        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+        [identificacion, email || null, celular || null]
+      ));
     res.json({ ok: true });
   } catch (err) {
     console.error('[movilidadyriesgo] POST /api/actualizar-contacto:', err);
@@ -429,7 +431,10 @@ router.delete('/api/registro/:idmovilidad', async (req, res) => {
       return res.status(403).json({ error: 'Sin permisos para eliminar' });
     }
 
-    await pool.execute('DELETE FROM Maestro_movilidadyriesgosst WHERE idmovilidad = ?', [idmovilidad]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'Movilidad y riesgo', tabla: 'Maestro_movilidadyriesgosst', llave: 'idmovilidad', registroId: idmovilidad,
+      referencia: (f) => f && [f.identificacion, f.placa].filter(Boolean).join(' · '), motivo: 'Registro eliminado',
+    }, (conn) => conn.execute('DELETE FROM Maestro_movilidadyriesgosst WHERE idmovilidad = ?', [idmovilidad]));
     res.json({ ok: true });
   } catch (err) {
     console.error('[movilidadyriesgo] DELETE /api/registro:', err);

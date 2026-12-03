@@ -6,6 +6,11 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaCompromiso = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Compromisos', tabla: 'Dynamic_compromisosst', llave: 'idcsst', registroId: id,
+  referencia: (f) => f && String(f.identificaciontrabajador || ''), motivo,
+});
 const {
   subirFirma,
   subirPDFCompromisoSST,
@@ -493,12 +498,13 @@ router.post('/api/actualizar-contacto', async (req, res) => {
       return res.status(400).json({ error: 'identificacion requerida' });
     }
 
-    await pool.execute(
-      `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-      [identificacion, email || null, celular || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Compromisos SST'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Compromisos SST)'), (conn) => conn.execute(
+        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+        [identificacion, email || null, celular || null]
+      ));
 
     res.json({ ok: true });
   } catch (err) {
@@ -1274,10 +1280,11 @@ router.put('/api/compromiso/:id', async (req, res) => {
     }
     const nuevasObs = observaciones === undefined ? c.observaciones : (observaciones || '');
 
-    await pool.execute(
-      'UPDATE Dynamic_compromisosst SET cargo_trabajador = ?, fecha_documento = ?, observaciones = ? WHERE idcsst = ?',
-      [nuevoCargo, nuevaFecha, nuevasObs, id]
-    );
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaCompromiso(id, estaGenerado ? 'Editado con PDF (se regenera)' : null),
+      (conn) => conn.execute(
+        'UPDATE Dynamic_compromisosst SET cargo_trabajador = ?, fecha_documento = ?, observaciones = ? WHERE idcsst = ?',
+        [nuevoCargo, nuevaFecha, nuevasObs, id]
+      ));
 
     let urlDoc = c.url_doc;
     if (estaGenerado) {
@@ -1482,7 +1489,8 @@ router.delete('/api/compromiso/:id', async (req, res) => {
       }
     }
 
-    await pool.execute('DELETE FROM Dynamic_compromisosst WHERE idcsst = ?', [id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaCompromiso(id, estaFirmado ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminado pendiente'),
+      (conn) => conn.execute('DELETE FROM Dynamic_compromisosst WHERE idcsst = ?', [id]));
     res.json({ ok: true, idcsst: id });
   } catch (err) {
     console.error('[compromisosst] DELETE /api/compromiso/:id:', err);

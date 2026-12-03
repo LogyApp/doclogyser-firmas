@@ -27,6 +27,10 @@ Module._load = function (request, parent, isMain) {
     if (request === '../services/db') return pool;
     if (request === '../services/accesoSst') return { computarAccesoSst: async () => acceso };
     if (request === '../services/configSst') return { rolPuedeSst: async () => permiso };
+    if (request === '../services/auditoria') {
+      // Auditoría simulada: ejecuta la escritura con la misma conexión
+      return { contexto: () => ({}), metaSegmentacion: () => ({}), editarFilaEn: async (conn, ctx, meta, fn) => fn(conn) };
+    }
     if (request.startsWith('../services/')) return {};
   }
   return originalLoad.call(this, request, parent, isMain);

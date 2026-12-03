@@ -1,5 +1,10 @@
 const express = require('express');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaCasoMedico = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Casos médicos', tabla: 'Maestro_casosmedicos', llave: 'id', registroId: id,
+  referencia: (f) => f && (f.codigo_caso || f.identificacion), motivo,
+});
 const { computarAccesoSST } = require('./sst');
 const { generarToken, validarToken } = require('../services/token');
 const {
@@ -1051,8 +1056,10 @@ router.put('/api/caso/:id', async (req, res) => {
     const tipoEvVal = tipo_evento_id !== undefined ? Number(tipo_evento_id) : casoExistente.tipo_evento_id;
     const tipoAccFinal = (tipoEvVal === 4 && tipo_accidente_transito_id) ? tipo_accidente_transito_id : null;
 
-    // Actualizar campos
-    await pool.execute(`
+    // Actualizar campos (auditado: la edición del caso y los campos de la matriz quedan en un solo evento)
+    const camposMatriz = await matriz.camposCasoDesde(req.body);
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaCasoMedico(id), async (conn) => {
+    await conn.execute(`
       UPDATE Maestro_casosmedicos
       SET
         tipo_caso_id = COALESCE(?, tipo_caso_id),
@@ -1130,8 +1137,8 @@ router.put('/api/caso/:id', async (req, res) => {
       motivoCierreFinal,
       id
     ]);
-    const camposMatriz = await matriz.camposCasoDesde(req.body);
-    if (Object.keys(camposMatriz).length) await pool.query('UPDATE Maestro_casosmedicos SET ? WHERE id = ?', [camposMatriz, id]);
+    if (Object.keys(camposMatriz).length) await conn.query('UPDATE Maestro_casosmedicos SET ? WHERE id = ?', [camposMatriz, id]);
+    });
 
     res.json({
       ok: true,
@@ -1368,7 +1375,9 @@ router.delete('/api/caso/:id', async (req, res) => {
       return res.status(403).json({ error: 'No tienes permisos para eliminar este caso médico' });
     }
 
-    await pool.execute('UPDATE Maestro_casosmedicos SET deleted_at = NOW() WHERE id = ?', [id]);
+    // Borrado lógico (deleted_at): queda como edición en la auditoría
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaCasoMedico(id, 'Caso médico eliminado'),
+      (conn) => conn.execute('UPDATE Maestro_casosmedicos SET deleted_at = NOW() WHERE id = ?', [id]));
     res.json({ ok: true, message: 'Caso médico eliminado exitosamente' });
   } catch (err) {
     console.error('[casosmedicos] Error en DELETE /api/caso/:id:', err);
@@ -1576,7 +1585,10 @@ router.delete('/api/bitacora/:id', async (req, res) => {
       return res.status(403).json({ error: 'No tienes permisos para eliminar este registro de bitácora' });
     }
 
-    await pool.execute('DELETE FROM Maestro_bitacora_cmedicos WHERE idbitacora = ?', [id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'Casos médicos: bitácora', tabla: 'Maestro_bitacora_cmedicos', llave: 'idbitacora', registroId: id,
+      referencia: (f) => f && `Caso ${f.idcaso}`, motivo: 'Registro de bitácora eliminado',
+    }, (conn) => conn.execute('DELETE FROM Maestro_bitacora_cmedicos WHERE idbitacora = ?', [id]));
 
     res.json({ ok: true, message: 'Registro de bitácora eliminado exitosamente' });
   } catch (err) {
