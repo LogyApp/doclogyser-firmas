@@ -264,6 +264,11 @@ if (tareasDesactivadas) {
   const { iniciarProgramadorRecibosVacios } = require('./src/services/recibosVaciosCleaner');
   iniciarProgramadorRecibosVacios();
 
+  // Depuración nocturna del maestro de placas (21:00 hora de Colombia). Reemplaza el evento de MySQL
+  // evt_depurar_pl1_servicios, que fallaba todas las noches por el índice único uq_placa_nit.
+  const { iniciarProgramadorDepuracionPlacas } = require('./src/services/placasDepuracion');
+  iniciarProgramadorDepuracionPlacas();
+
   // Resumen diario de Casos Médicos en alerta (7:25 AM Colombia; Config_Parametros sst / Casos Medicos)
   const { iniciarProgramadorAlertasCasos } = require('./src/services/casosMedicosAlertas');
   iniciarProgramadorAlertasCasos();

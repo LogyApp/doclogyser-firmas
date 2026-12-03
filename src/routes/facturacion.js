@@ -26,6 +26,7 @@ const columnasRecibos = require('../services/columnasRecibos');
 const vistaTablaUsuario = require('../services/vistaTablaUsuario');
 const facturacionOffline = require('../services/facturacionOffline');
 const auditoria = require('../services/auditoria');
+const placasDepuracion = require('../services/placasDepuracion');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
@@ -2200,7 +2201,7 @@ router.post('/api/maestro-placas', async (req, res) => {
       if (!nitNum) return res.status(400).json({ error: 'El Nit no es válido.' });
       const [mc] = await pool.execute('SELECT `Código` FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nitNum]);
       if (!mc.length) return res.status(400).json({ error: `El Nit ${nitNum} no existe en Maestro_Clientes.` });
-      nit = nitNum;
+      nit = placasDepuracion.nitParaPlaca(nitNum); // consumidor final no identifica la placa: queda sin NIT
     }
 
     const [dup] = await pool.query(
@@ -2264,7 +2265,7 @@ async function handleActualizarPlaca(req, res) {
       const nitNum = Number(String(req.body.nit).replace(/[^0-9]/g, ''));
       if (nitNum) {
         const [mc] = await pool.execute('SELECT `Código` FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nitNum]);
-        if (mc.length) nit = nitNum;
+        if (mc.length) nit = placasDepuracion.nitParaPlaca(nitNum); // consumidor final: sin NIT
       }
     }
 
@@ -4618,7 +4619,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
       const tipoCliente = (fp === 1 || fp === 2) ? 'CONTADO' : (fp === 3 ? 'CREDITO' : null);
       const clienteCredito = (tipoCliente === 'CREDITO' && primeraFila) ? (primeraFila.clienteAFacturar || null) : null;
       const nitCandidato = primeraFila ? primeraFila.idNit : null;
-      const nitFinal = (nitCandidato && String(nitCandidato) !== '222222222222') ? Number(nitCandidato) : null;
+      const nitFinal = placasDepuracion.nitParaPlaca(nitCandidato);
       const id = generarId8Hex();
       placasMap.set(placaKey, { id, placa: placaKey });
       return {
@@ -6734,7 +6735,7 @@ router.post('/api/placas', async (req, res) => {
 
     const tipoCliente = (contexto.modalidad === 'CREDITO') ? 'CREDITO' : 'CONTADO';
     const clienteCredito = (tipoCliente === 'CREDITO') ? contexto.clienteAFacturar : null;
-    const nitVal = (tipoCliente === 'CONTADO' && nit) ? parseInt(nit, 10) : null;
+    const nitVal = (tipoCliente === 'CONTADO') ? placasDepuracion.nitParaPlaca(nit) : null; // nunca consumidor final
 
     const id = generarId8Hex();
     await pool.execute(
@@ -6966,6 +6967,8 @@ router.post('/api/recibos/:idRecibo/servicios', uploadServicio.fields([
     );
 
     await recalcularRetencionesRecibo(idRecibo);
+    // Placa de contado sin NIT: se completa con el NIT del recibo (no frena el guardado)
+    await placasDepuracion.completarNitPlacaDeServicio(idServicio, auditoria.contexto(req, acceso));
     res.json({ ok: true, idServicio });
   } catch (err) {
     console.error('[facturacion] POST /api/recibos/:idRecibo/servicios:', err);
@@ -7239,6 +7242,7 @@ router.put('/api/servicios/:idServicio', uploadServicio.fields([
     // Subtotal del recibo cambió (valor, cantidad o se movió a otro recibo): recalcular retenciones
     await recalcularRetencionesRecibo(idReciboFinal);
     if (idReciboFinal !== existente.IdRecibo) await recalcularRetencionesRecibo(existente.IdRecibo);
+    await placasDepuracion.completarNitPlacaDeServicio(idServicio, auditoria.contexto(req, acceso));
     res.json({ ok: true, idServicio });
   } catch (err) {
     console.error('[facturacion] PUT /api/servicios/:idServicio:', err);
@@ -8524,13 +8528,14 @@ router.post('/cliente/api/registro', async (req, res) => {
 
     // 2) Maestro_Placas: Placa + Nit; si no existe se crea (CREDITO o CONTADO, como el resto del maestro)
     let idPlaca;
-    const [pl] = await conn.execute('SELECT ID FROM Maestro_Placas WHERE UPPER(TRIM(Placa)) = ? AND Nit = ? LIMIT 1', [placa, nit]);
+    const nitPlaca = esCredito ? nit : placasDepuracion.nitParaPlaca(nit); // consumidor final: la placa queda sin NIT
+    const [pl] = await conn.execute('SELECT ID FROM Maestro_Placas WHERE UPPER(TRIM(Placa)) = ? AND Nit <=> ? LIMIT 1', [placa, nitPlaca]);
     if (pl.length) idPlaca = pl[0].ID;
     else {
       idPlaca = crypto.randomUUID();
       await conn.execute(
         'INSERT INTO Maestro_Placas (ID, Placa, `Tipo Cliente`, `Cliente Credito`, Nit, Usuario, `Fecha Registro`) VALUES (?, ?, ?, ?, ?, \'Sistema\', ?)',
-        [idPlaca, placa, esCredito ? 'CREDITO' : 'CONTADO', esCredito ? clienteAFacturar : null, nit, ahora]
+        [idPlaca, placa, esCredito ? 'CREDITO' : 'CONTADO', esCredito ? clienteAFacturar : null, nitPlaca, ahora]
       );
     }
 
