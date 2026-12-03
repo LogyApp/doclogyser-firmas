@@ -12,7 +12,9 @@ const { randomUUID } = require('crypto');
  *     tuvieron stock, 'PARCIAL' si alguno quedó sin stock.
  *
  * Todo ocurre en la misma transacción: si cualquier paso falla se hace rollback.
- * La deduplicación de entradas la maneja proc_CompletarTransferencia en la BD.
+ * NOTA: esta función ya no se usa (las solicitudes se completan con completarSolicitud). Dependía de
+ * proc_CompletarTransferencia, que no existe en la base; el evento que lo llamaba se deshabilitó el 2026-12-03
+ * (migraciones/2026-12-03_kardex_evento_legado.sql).
  *
  * @param {string} idSolicitud
  * @param {string} usuario  — ID del usuario que ejecuta el despacho
