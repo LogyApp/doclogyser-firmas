@@ -162,12 +162,11 @@ test('el filtro "bajadas de valor" busca Cantidad o Valor Unitario que bajaron y
   assert.equal(f.params[f.params.length - 1], '3,7');
 });
 
-test('la vista Auditoria_Servicios conserva su nombre y columnas para el Excel (Power Query)', () => {
+test('la migración de bajadas de valor deja el parámetro de formas de pago y no crea la vista vieja', () => {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'migraciones', '2026-12-03_auditoria_bajadas_valor.sql'), 'utf8');
-  assert.match(sql, /CREATE OR REPLACE VIEW Auditoria_Servicios AS/);
-  ['IdLogueo', 'Estado', 'Operación', 'IdRecibo', 'Recibo', 'IdServicio', 'Campo', 'Dato', 'Fecha Registro', 'Usuario', 'Quincena']
-    .forEach((c) => assert.ok(sql.includes(`AS \`${c}\``), `falta la columna ${c}`));
   assert.match(sql, /INSERT INTO Config_Parametros \(Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion\)/);
+  assert.doesNotMatch(sql, /CREATE OR REPLACE VIEW/);
+  assert.match(sql, /DROP VIEW IF EXISTS Auditoria_Servicios;/);
 });
 
 test('Fase 3: la ficha del trabajador en Talent Hub audita sus 7 secciones y la condición, sin columnas de ruido', () => {
