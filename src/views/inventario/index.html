@@ -4137,10 +4137,13 @@
             <div id="acta-vista-listado" class="acta-vista active">
 
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
-              <div style="display: flex; align-items: center; gap: 10px;">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                 <div class="results-count" id="acta-results-text">Mostrando 0 actas</div>
                 <span class="badge badge-estado" id="acta-badge-total" style="background: var(--info-soft); border: 1px solid var(--info); color: var(--info-dark); font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem;">Total: 0</span>
                 <span class="badge badge-estado" style="background: var(--warning-soft); border: 1px solid var(--warning-soft); color: var(--warning-dark); font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem;">⏳ Pendientes: <span id="acta-stat-pendientes">0</span></span>
+                <button type="button" class="badge badge-estado" id="acta-stat-alerta-btn" onclick="toggleFiltroAlertaActas()" title="Clic para filtrar actas con 2ª o más entregas en el mismo mes (auditoría)" style="display: none; background: #fff7ed; border: 1px solid #f59e0b; color: #b45309; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; cursor: pointer; align-items: center; gap: 4px; transition: all 0.15s;">
+                  ⚠️ <span id="acta-stat-alerta-label">2ª+ mes (GUANTES)</span>: <span id="acta-stat-alerta-mes">0</span>
+                </button>
               </div>
               <div style="display: flex; gap: 8px; align-items: center;">
                 <button type="button" class="btn-secondary" id="acta-btn-carga-masiva" onclick="openGridActasModal()" style="display: none; align-items: center; gap: 6px; padding: 8px 16px; font-size: 0.8rem; font-weight: 600; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); cursor: pointer;">
@@ -4200,6 +4203,13 @@
                   <div class="filter-group">
                     <label for="acta-filtro-fecha-fin">Fecha Final</label>
                     <input type="date" id="acta-filtro-fecha-fin" style="background: var(--card-bg); width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 0.85rem;">
+                  </div>
+                  <div class="filter-group">
+                    <label for="acta-filtro-alerta">Auditoría / Alertas</label>
+                    <select id="acta-filtro-alerta">
+                      <option value="">Todas las actas</option>
+                      <option value="entrega_repetida_mes" id="acta-filtro-alerta-opt">⚠️ 2ª+ entrega en el mes (GUANTES)</option>
+                    </select>
                   </div>
                   <div class="filter-group" style="display: flex; align-items: flex-end;">
                     <button id="acta-btn-limpiar-filtros" class="btn-clear" style="width: 100%; height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.85rem; transition: all 0.2s;">
@@ -4390,6 +4400,8 @@
               <!-- Items List Column -->
               <div class="card" style="background: var(--card-bg); padding: 20px; border-radius: 8px; border-left: 4px solid var(--primary); box-shadow: var(--shadow-sm);">
                 <div class="section-title" style="font-size: 0.75rem; font-weight: 700; color: var(--text); border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 16px; text-transform: uppercase;">2. Artículos Entregados</div>
+
+                <div id="acta-alerta-entregas-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-size: 0.8rem; line-height: 1.45;"></div>
 
                 <div id="acta-add-item-wrap" style="margin-bottom: 16px;">
                   <button type="button" class="btn" id="acta-btn-agregar-articulo" style="background: var(--primary); color: var(--text-inverse); padding: 8px 16px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
@@ -17067,7 +17079,7 @@
       }
 
       // Hook up filter events
-      const filters = ['acta-filtro-estado', 'acta-filtro-regional', 'acta-filtro-operacion'];
+      const filters = ['acta-filtro-estado', 'acta-filtro-regional', 'acta-filtro-operacion', 'acta-filtro-alerta'];
       filters.forEach(id => {
         const el = document.getElementById(id);
         if (el) {
@@ -17077,6 +17089,22 @@
           });
         }
       });
+
+      // Actualizar etiqueta del filtro/resumen de auditoría según Config_Parametros
+      const clasifsCfg = (CONFIG.actas && Array.isArray(CONFIG.actas.clasificacionesAlerta))
+        ? CONFIG.actas.clasificacionesAlerta
+        : ['GUANTES'];
+      const clasifsTxt = clasifsCfg.length ? clasifsCfg.join(', ') : '';
+      const optAlerta = document.getElementById('acta-filtro-alerta-opt');
+      const lblAlerta = document.getElementById('acta-stat-alerta-label');
+      if (optAlerta) {
+        optAlerta.textContent = clasifsTxt
+          ? `⚠️ 2ª+ entrega en el mes (${clasifsTxt})`
+          : '⚠️ 2ª+ entrega en el mes (desactivada)';
+      }
+      if (lblAlerta && clasifsTxt) {
+        lblAlerta.textContent = `2ª+ mes (${clasifsTxt})`;
+      }
 
       // Hook up date filters
       const filterFechaIni = document.getElementById('acta-filtro-fecha-inicio');
@@ -17104,6 +17132,8 @@
           document.getElementById('acta-filtro-regional').value = '';
           populateActasFilterOperaciones();
           document.getElementById('acta-filtro-operacion').value = '';
+          const fAlerta = document.getElementById('acta-filtro-alerta');
+          if (fAlerta) fAlerta.value = '';
           const fIni = document.getElementById('acta-filtro-fecha-inicio');
           const fFin = document.getElementById('acta-filtro-fecha-fin');
           if (fIni) fIni.value = '';
@@ -17112,6 +17142,12 @@
           document.getElementById('acta-filtro-search').value = '';
           fetchActasList(1);
         });
+      }
+
+      // Re-evaluar alertas en vivo cuando cambie la fecha de entrega en el formulario
+      const formFechaEntregaEl = document.getElementById('acta-form-fecha-entrega');
+      if (formFechaEntregaEl) {
+        formFechaEntregaEl.addEventListener('change', () => verificarAlertasEntregasActaEnVivo());
       }
 
       // Collapsible Filters Toggle
@@ -17178,6 +17214,7 @@
                     workerSearch.value = nombreCorto;
                     document.getElementById('acta-form-trabajador-id').value = w['Identificación'];
                     workerAcList.style.display = 'none';
+                    verificarAlertasEntregasActaEnVivo();
 
                     const retHint = document.getElementById('acta-trabajador-retirado-hint');
                     if (retHint) retHint.style.display = esRetirado ? 'block' : 'none';
@@ -17612,6 +17649,7 @@
       const op = document.getElementById('acta-filtro-operacion')?.value;
       const fInicio = document.getElementById('acta-filtro-fecha-inicio')?.value;
       const fFin = document.getElementById('acta-filtro-fecha-fin')?.value;
+      const alerta = document.getElementById('acta-filtro-alerta')?.value;
       const cat = activeActaCategory;
       const search = document.getElementById('acta-filtro-search')?.value.trim();
 
@@ -17620,12 +17658,20 @@
       if (op) count++;
       if (fInicio) count++;
       if (fFin) count++;
+      if (alerta) count++;
       if (cat) count++;
       if (search) count++;
 
       badge.textContent = count;
       badge.style.display = count > 0 ? 'inline-flex' : 'none';
     }
+
+    window.toggleFiltroAlertaActas = function() {
+      const sel = document.getElementById('acta-filtro-alerta');
+      if (!sel) return;
+      sel.value = sel.value === 'entrega_repetida_mes' ? '' : 'entrega_repetida_mes';
+      fetchActasList(1);
+    };
 
     // ── Reporte de Actas (ventana emergente) ─────────────────────────────────
     // Descarga lo que muestran los filtros de la pestaña. Excel hasta
@@ -17641,6 +17687,7 @@
         operacion: document.getElementById('acta-filtro-operacion')?.value,
         fechaInicio: document.getElementById('acta-filtro-fecha-inicio')?.value,
         fechaFin: document.getElementById('acta-filtro-fecha-fin')?.value,
+        alerta: document.getElementById('acta-filtro-alerta')?.value,
         categoria: activeActaCategory,
         search: document.getElementById('acta-filtro-search')?.value.trim(),
       };
@@ -17650,6 +17697,8 @@
 
     window.abrirModalReporteActas = function() {
       const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const alertaSel = document.getElementById('acta-filtro-alerta');
+      const alertaTexto = alertaSel && alertaSel.value ? (alertaSel.options[alertaSel.selectedIndex]?.text || '') : '';
       const filtros = [
         ['Categoría', activeActaCategory],
         ['Estado', document.getElementById('acta-filtro-estado')?.value],
@@ -17657,6 +17706,7 @@
         ['Operación', document.getElementById('acta-filtro-operacion')?.value],
         ['Fecha Inicial', document.getElementById('acta-filtro-fecha-inicio')?.value],
         ['Fecha Final', document.getElementById('acta-filtro-fecha-fin')?.value],
+        ['Auditoría / Alertas', alertaTexto],
         ['Buscador', document.getElementById('acta-filtro-search')?.value.trim()],
       ].filter(([, v]) => v);
       document.getElementById('actasReporteFiltros').innerHTML = filtros.length
@@ -17761,6 +17811,7 @@
       const operacion = document.getElementById('acta-filtro-operacion')?.value || '';
       const fechaInicio = document.getElementById('acta-filtro-fecha-inicio')?.value || '';
       const fechaFin = document.getElementById('acta-filtro-fecha-fin')?.value || '';
+      const alerta = document.getElementById('acta-filtro-alerta')?.value || '';
       const categoria = activeActaCategory || '';
       const search = document.getElementById('acta-filtro-search')?.value.trim() || '';
 
@@ -17770,6 +17821,7 @@
       if (operacion) url += `&operacion=${encodeURIComponent(operacion)}`;
       if (fechaInicio) url += `&fechaInicio=${encodeURIComponent(fechaInicio)}`;
       if (fechaFin) url += `&fechaFin=${encodeURIComponent(fechaFin)}`;
+      if (alerta) url += `&alerta=${encodeURIComponent(alerta)}`;
       if (categoria) url += `&categoria=${encodeURIComponent(categoria)}`;
       if (search) url += `&search=${encodeURIComponent(search)}`;
       if (currentActasSortColumn) {
@@ -17830,13 +17882,38 @@
     }
 
     function renderActasStats() {
-      const stats = lastActasStats || { totalActas: 0, totalFirmadas: 0, totalPendientes: 0, totalAnuladas: 0 };
+      const stats = lastActasStats || { totalActas: 0, totalFirmadas: 0, totalPendientes: 0, totalAnuladas: 0, totalAlertaMes: 0 };
       const elTotal = document.getElementById('acta-stat-total');
       const elFirmadas = document.getElementById('acta-stat-firmadas');
       const elPendientes = document.getElementById('acta-stat-pendientes');
       if (elTotal) elTotal.textContent = stats.totalActas;
       if (elFirmadas) elFirmadas.textContent = stats.totalFirmadas;
       if (elPendientes) elPendientes.textContent = stats.totalPendientes;
+
+      const btnAlerta = document.getElementById('acta-stat-alerta-btn');
+      const elAlertaMes = document.getElementById('acta-stat-alerta-mes');
+      const clasifsCfg = (CONFIG.actas && Array.isArray(CONFIG.actas.clasificacionesAlerta))
+        ? CONFIG.actas.clasificacionesAlerta
+        : ['GUANTES'];
+      if (btnAlerta && elAlertaMes) {
+        const totalAl = Number(stats.totalAlertaMes || 0);
+        const filtroActivo = (document.getElementById('acta-filtro-alerta')?.value || '') === 'entrega_repetida_mes';
+        elAlertaMes.textContent = totalAl;
+        if (clasifsCfg.length > 0 && (totalAl > 0 || filtroActivo)) {
+          btnAlerta.style.display = 'inline-flex';
+          if (filtroActivo) {
+            btnAlerta.style.background = '#d97706';
+            btnAlerta.style.borderColor = '#b45309';
+            btnAlerta.style.color = '#ffffff';
+          } else {
+            btnAlerta.style.background = '#fff7ed';
+            btnAlerta.style.borderColor = '#f59e0b';
+            btnAlerta.style.color = '#b45309';
+          }
+        } else {
+          btnAlerta.style.display = 'none';
+        }
+      }
     }
 
     function renderActasFilterCountsUI(counts, sel) {
@@ -18039,11 +18116,22 @@
             </div>`;
         }
 
+        const alertasMes = Array.isArray(a.AlertasMes) ? a.AlertasMes : [];
+        let alertasHtml = '';
+        if (alertasMes.length) {
+          tr.style.borderLeft = '3px solid #f59e0b';
+          alertasHtml = alertasMes.map(al => {
+            const listaActas = (al.actasMes || []).map(x => `#${x.idActa} (${x.fechaEntrega}, x${x.cantidad})`).join(' · ');
+            const tooltip = `${al.totalEntregasMes} entregas de ${al.clasificacion} en ${al.mes} (${al.totalUnidadesMes} uds total): ${listaActas}`.replace(/"/g, '&quot;');
+            return `<div title="${tooltip}" style="margin-top:4px; display:inline-flex; align-items:center; gap:3px; background:#fff7ed; color:#b45309; border:1px solid #f59e0b; border-radius:10px; padding:1px 7px; font-size:0.68rem; font-weight:700; white-space:nowrap;">⚠️ ${al.nroEntrega}ª entrega mes (${al.clasificacion})</div>`;
+          }).join('');
+        }
+
         tr.innerHTML = `
           <td style="text-align: center;">${accionesHtml}</td>
           <td style="text-align: center; font-weight: 600; font-size: 0.8rem; color: var(--text);">#${a.IdActa}</td>
           <td>${dateEntregaStr}</td>
-          <td style="font-size: 0.8rem;">${nombreCorto}</td>
+          <td style="font-size: 0.8rem;">${nombreCorto}${alertasHtml ? `<br>${alertasHtml}` : ''}</td>
           <td>${a.Regional || '—'}</td>
           <td>${a.operacion || '—'}</td>
           <td><span class="badge-category">${a.Categoria || '—'}</span></td>
@@ -18234,6 +18322,9 @@
 
       if (selectedActaItems.length === 0) {
         container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 20px; font-size: 0.8rem;">No has añadido ningún artículo aún.</div>';
+        if (!document.getElementById('acta-id-field')?.value) {
+          ocultarAlertaEntregasActaBox();
+        }
         return;
       }
 
@@ -18279,6 +18370,9 @@
         `;
         container.appendChild(div);
       });
+      if (!document.getElementById('acta-id-field')?.value) {
+        verificarAlertasEntregasActaEnVivo();
+      }
     }
 
     window.removeActaFormItem = function(idx) {
@@ -18502,6 +18596,7 @@
       document.getElementById('acta-btn-anular').style.display = 'none';
       const btnGenPdfReset = document.getElementById('acta-btn-generar-pdf');
       if (btnGenPdfReset) btnGenPdfReset.style.display = 'none';
+      ocultarAlertaEntregasActaBox();
 
       renderActaFormItems();
     }
@@ -18695,6 +18790,7 @@
 
         actaItemsEditable = (actaActual.Estado === 'Pendiente') || Boolean(CONFIG.actas && CONFIG.actas.puedeEditarFirmadas); // "Roles que pueden editar actas firmadas"
         renderActaFormItems();
+        renderResumenAuditoriaActaDetalle(actaActual.ResumenEntregasMes || []);
 
         const fields = ['acta-form-fecha-entrega', 'acta-form-observaciones', 'acta-form-trabajador-search', 'acta-form-regional', 'acta-form-operacion'];
         fields.forEach(f => { const el = document.getElementById(f); if (el) el.disabled = true; });
@@ -18786,6 +18882,158 @@
       if (overlay) overlay.style.display = 'none';
     }
 
+    function ocultarAlertaEntregasActaBox() {
+      const box = document.getElementById('acta-alerta-entregas-box');
+      if (box) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+      }
+    }
+
+    function formatearFechaCortaActa(iso) {
+      if (!iso) return '—';
+      const p = String(iso).slice(0, 10).split('-');
+      return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : String(iso);
+    }
+
+    function escHtmlActa(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Muestra el cuadro de auditoría mensual al ver el detalle de un acta existente
+    function renderResumenAuditoriaActaDetalle(resumenes) {
+      const box = document.getElementById('acta-alerta-entregas-box');
+      if (!box) return;
+      if (!Array.isArray(resumenes) || !resumenes.length) {
+        ocultarAlertaEntregasActaBox();
+        return;
+      }
+
+      const bloques = resumenes.map(r => {
+        const badgePos = r.nroEntrega >= 2
+          ? `<span style="background:#d97706; color:#fff; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega}ª entrega del mes</span>`
+          : `<span style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega || 1}ª de ${r.totalEntregasMes} en el mes</span>`;
+
+        const filas = (r.actasMes || []).map(x => {
+          const actualTag = x.esActual ? ' <strong style="color:#b45309;">(esta acta)</strong>' : '';
+          const enlace = x.esActual
+            ? `<strong>#${x.idActa}</strong>`
+            : `<a href="javascript:void(0)" onclick="loadActaDetail(${x.idActa})" style="color:#b45309; font-weight:700; text-decoration:underline;">#${x.idActa}</a>`;
+          return `<li style="margin:3px 0;">${enlace} · ${formatearFechaCortaActa(x.fechaEntrega)} · <strong>${x.cantidad} ud(s)</strong> · ${escHtmlActa(x.estado)} · <span style="color:#78350f;">${escHtmlActa(x.usuario || '')}</span>${actualTag}</li>`;
+        }).join('');
+
+        return `
+          <div style="margin-bottom:6px;">
+            <div style="font-weight:700; color:#92400e;">
+              ⚠️ Auditoría de entregas en ${escHtmlActa(r.mes)} — ${escHtmlActa(r.clasificacion)} ${badgePos}
+            </div>
+            <div style="margin-top:3px; font-size:0.77rem;">
+              Este colaborador acumula <strong>${r.totalEntregasMes} entregas</strong> (${r.totalUnidadesMes} unidades en total) de <strong>${escHtmlActa(r.clasificacion)}</strong> en ${escHtmlActa(r.mes)}:
+            </div>
+            <ul style="margin:5px 0 0 18px; padding:0; font-size:0.76rem;">${filas}</ul>
+          </div>
+        `;
+      }).join('<hr style="border:none; border-top:1px dashed #f59e0b; margin:8px 0;">');
+
+      box.innerHTML = bloques;
+      box.style.display = 'block';
+    }
+
+    // Consulta en vivo si el trabajador ya tiene entregas el mismo día o en el mismo mes (ej. GUANTES)
+    let _actaAlertaSeq = 0;
+    let _actaAlertaTimer = null;
+
+    async function consultarEntregasPreviasActa({ identificacion, fechaEntrega, items, excluirIdActa }) {
+      const resp = await fetch('/actas/api/verificar-entregas-previas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          usuario: CONFIG.usuarioId,
+          identificacion,
+          fechaEntrega,
+          excluirIdActa: excluirIdActa || null,
+          items: items.map(it => ({ IdArticulo: it.IdArticulo, Cantidad: it.Cantidad })),
+        }),
+      });
+      if (!resp.ok) return null;
+      return resp.json();
+    }
+
+    function renderAdvertenciaEnVivoActa(data) {
+      const box = document.getElementById('acta-alerta-entregas-box');
+      if (!box) return;
+      if (!data) { ocultarAlertaEntregasActaBox(); return; }
+
+      const mismoDia = Array.isArray(data.entregasMismoDia) ? data.entregasMismoDia : [];
+      const mesClasif = Array.isArray(data.entregasMesClasificacion) ? data.entregasMesClasificacion : [];
+      if (!mismoDia.length && !mesClasif.length) {
+        ocultarAlertaEntregasActaBox();
+        return;
+      }
+
+      const partes = [];
+      if (mismoDia.length) {
+        const lis = mismoDia.map(a => {
+          const det = (a.items || []).map(i => `${escHtmlActa(i.articulo)} (x${i.cantidad})`).join(', ');
+          return `<li style="margin:2px 0;"><strong>Acta #${a.idActa}</strong> (${escHtmlActa(a.estado)}, ${escHtmlActa(a.usuario || '')}): ${det}</li>`;
+        }).join('');
+        partes.push(`
+          <div style="margin-bottom:6px;">
+            <div style="font-weight:700; color:#b91c1c;">⚠️ Posible duplicado en la misma fecha de entrega</div>
+            <div style="font-size:0.77rem;">Este trabajador ya tiene entrega(s) registrada(s) ese día con artículos coincidentes:</div>
+            <ul style="margin:4px 0 0 18px; padding:0; font-size:0.75rem;">${lis}</ul>
+          </div>
+        `);
+      }
+
+      if (mesClasif.length) {
+        mesClasif.forEach(c => {
+          const lis = (c.actas || []).map(a =>
+            `<li style="margin:2px 0;"><strong>Acta #${a.idActa}</strong> · ${formatearFechaCortaActa(a.fechaEntrega)} · <strong>${a.cantidad} ud(s)</strong> · ${escHtmlActa(a.estado)} · ${escHtmlActa(a.usuario || '')}</li>`
+          ).join('');
+          partes.push(`
+            <div style="margin-bottom:4px;">
+              <div style="font-weight:700; color:#92400e;">⚠️ Advertencia: ${c.nroEntregaNueva}ª entrega del mes — ${escHtmlActa(c.clasificacion)}</div>
+              <div style="font-size:0.77rem;">Ya registra <strong>${c.totalActasPrevias} entrega(s)</strong> (${c.totalUnidadesPrevias} uds) de <strong>${escHtmlActa(c.clasificacion)}</strong> en ${escHtmlActa(c.mes)}. Esta acción <strong>no está bloqueada</strong>, pero recuerda dejar el motivo en Observaciones si corresponde a una novedad justificada.</div>
+              <ul style="margin:4px 0 0 18px; padding:0; font-size:0.75rem;">${lis}</ul>
+            </div>
+          `);
+        });
+      }
+
+      box.innerHTML = partes.join('<hr style="border:none; border-top:1px dashed #f59e0b; margin:8px 0;">');
+      box.style.display = 'block';
+    }
+
+    function verificarAlertasEntregasActaEnVivo() {
+      clearTimeout(_actaAlertaTimer);
+      const idActaExistente = document.getElementById('acta-id-field')?.value;
+      if (idActaExistente) return;
+      const identificacion = document.getElementById('acta-form-trabajador-id')?.value;
+      const fechaEntrega = document.getElementById('acta-form-fecha-entrega')?.value || '';
+      if (!identificacion || !selectedActaItems.length) {
+        ocultarAlertaEntregasActaBox();
+        return;
+      }
+
+      const seq = ++_actaAlertaSeq;
+      _actaAlertaTimer = setTimeout(async () => {
+        try {
+          const data = await consultarEntregasPreviasActa({ identificacion, fechaEntrega, items: selectedActaItems });
+          if (seq !== _actaAlertaSeq) return;
+          renderAdvertenciaEnVivoActa(data);
+        } catch (err) {
+          console.warn('[actas] Error verificando entregas previas:', err);
+        }
+      }, 250);
+    }
+
+    let isSubmittingActa = false;
+
     async function submitActaForm(e) {
       e.preventDefault();
 
@@ -18793,6 +19041,8 @@
       if (idActaExistente) {
         return guardarItemsActaExistente(idActaExistente);
       }
+
+      if (isSubmittingActa) return;
 
       const identificacion = document.getElementById('acta-form-trabajador-id').value;
       const categoria = document.getElementById('acta-form-categoria').value;
@@ -18808,29 +19058,72 @@
       if (!operacion) { alert('Selecciona la Operación.'); return; }
       if (selectedActaItems.length === 0) { alert('Debes agregar al menos un artículo.'); return; }
 
-      const confirmMsg = '¿Confirmas guardar esta Acta de Entrega?\n\nEsta acción afectará el inventario (se registrarán los movimientos correspondientes en el Kardex) y se notificará automáticamente al correo electrónico registrado del trabajador con el enlace para firmar.';
-      if (!confirm(confirmMsg)) return;
+      const btnGuardar = document.getElementById('acta-btn-guardar');
+      const textoBtnOriginal = btnGuardar ? btnGuardar.textContent : '💾 Guardar Acta';
+      isSubmittingActa = true;
+      if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.style.opacity = '0.7';
+        btnGuardar.style.cursor = 'not-allowed';
+        btnGuardar.textContent = '⏳ Verificando...';
+      }
 
-      const formData = new FormData();
-      formData.append('identificacion', identificacion);
-      formData.append('operacion', operacion);
-      formData.append('categoria', categoria);
-      formData.append('fechaEntrega', fechaEntrega || '');
-      formData.append('observaciones', observaciones || '');
-      formData.append('email', email || '');
-      formData.append('celular', celular || '');
-      formData.append('usuario', CONFIG.usuarioId);
-      const idSolicitudVinculada = document.getElementById('acta-solicitud-id-field')?.value;
-      if (idSolicitudVinculada) formData.append('idSolicitud', idSolicitudVinculada);
-      formData.append('items', JSON.stringify(selectedActaItems.map(it => ({
-        IdArticulo: it.IdArticulo,
-        Cantidad: it.Cantidad,
-        Nota: it.Nota
-      }))));
-      if (evidenciaFile) formData.append('evidenciaFile', evidenciaFile);
-
-      mostrarActaLoading('Estamos preparando el acta...', 'Registrando movimientos de inventario y generando el enlace de firma');
       try {
+        // Verificar entregas previas del mismo día o del mismo mes (ej. GUANTES) antes de confirmar
+        let avisoExtra = '';
+        try {
+          const prev = await consultarEntregasPreviasActa({ identificacion, fechaEntrega, items: selectedActaItems });
+          if (prev) {
+            renderAdvertenciaEnVivoActa(prev);
+            const bloques = [];
+            if (prev.entregasMismoDia && prev.entregasMismoDia.length) {
+              const detalleDia = prev.entregasMismoDia.map(a => {
+                const det = (a.items || []).map(i => `${i.articulo} x${i.cantidad}`).join(', ');
+                return `  • Acta #${a.idActa} (${a.estado}): ${det}`;
+              }).join('\n');
+              bloques.push(`⚠️ POSIBLE DUPLICADO EN LA MISMA FECHA (${formatearFechaCortaActa(fechaEntrega)}):\n${detalleDia}`);
+            }
+            if (prev.entregasMesClasificacion && prev.entregasMesClasificacion.length) {
+              prev.entregasMesClasificacion.forEach(c => {
+                const detalleMes = (c.actas || []).map(a => `  • Acta #${a.idActa} del ${formatearFechaCortaActa(a.fechaEntrega)} (${a.cantidad} ud/s - ${a.estado})`).join('\n');
+                bloques.push(`⚠️ ADVERTENCIA — ${c.nroEntregaNueva}ª ENTREGA DEL MES (${c.clasificacion}):\nEste trabajador ya recibió ${c.totalActasPrevias} entrega(s) (${c.totalUnidadesPrevias} uds) en ${c.mes}:\n${detalleMes}\nSi obedece a una novedad justificada, te recomendamos registrarla en Observaciones.`);
+              });
+            }
+            if (bloques.length) {
+              avisoExtra = `\n\n${bloques.join('\n\n')}\n\n¿Seguro que deseas continuar y crear esta acta de todas formas?`;
+            }
+          }
+        } catch (errPrev) {
+          console.warn('[actas] No se pudo verificar entregas previas:', errPrev);
+        }
+
+        const confirmMsg = avisoExtra
+          ? `¿Confirmas guardar esta Acta de Entrega?${avisoExtra}`
+          : '¿Confirmas guardar esta Acta de Entrega?\n\nEsta acción afectará el inventario (se registrarán los movimientos correspondientes en el Kardex) y se notificará automáticamente al correo electrónico registrado del trabajador con el enlace para firmar.';
+
+        if (!confirm(confirmMsg)) return;
+
+        if (btnGuardar) btnGuardar.textContent = '⏳ Guardando...';
+
+        const formData = new FormData();
+        formData.append('identificacion', identificacion);
+        formData.append('operacion', operacion);
+        formData.append('categoria', categoria);
+        formData.append('fechaEntrega', fechaEntrega || '');
+        formData.append('observaciones', observaciones || '');
+        formData.append('email', email || '');
+        formData.append('celular', celular || '');
+        formData.append('usuario', CONFIG.usuarioId);
+        const idSolicitudVinculada = document.getElementById('acta-solicitud-id-field')?.value;
+        if (idSolicitudVinculada) formData.append('idSolicitud', idSolicitudVinculada);
+        formData.append('items', JSON.stringify(selectedActaItems.map(it => ({
+          IdArticulo: it.IdArticulo,
+          Cantidad: it.Cantidad,
+          Nota: it.Nota
+        }))));
+        if (evidenciaFile) formData.append('evidenciaFile', evidenciaFile);
+
+        mostrarActaLoading('Estamos preparando el acta...', 'Registrando movimientos de inventario y generando el enlace de firma');
         const res = await fetch('/actas/api/actas', { method: 'POST', body: formData });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Error al guardar el acta');
@@ -18839,14 +19132,32 @@
       } catch (err) {
         alert(err.message);
       } finally {
+        isSubmittingActa = false;
         ocultarActaLoading();
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          btnGuardar.style.opacity = '1';
+          btnGuardar.style.cursor = 'pointer';
+          btnGuardar.textContent = textoBtnOriginal;
+        }
       }
     }
 
+    let isSavingActaItems = false;
+
     async function guardarItemsActaExistente(idActa) {
-      if (!actaItemsEditable) return;
+      if (!actaItemsEditable || isSavingActaItems) return;
       if (selectedActaItems.length === 0) { alert('Debes tener al menos un artículo.'); return; }
       if (!confirm('¿Confirma guardar los cambios en los artículos de esta acta? Esto ajustará el Kardex correspondiente.')) return;
+
+      const btnGuardar = document.getElementById('acta-btn-guardar');
+      const textoBtnOriginal = btnGuardar ? btnGuardar.textContent : '💾 Guardar Cambios en Artículos';
+      isSavingActaItems = true;
+      if (btnGuardar) {
+        btnGuardar.disabled = true;
+        btnGuardar.style.opacity = '0.7';
+        btnGuardar.textContent = '⏳ Guardando...';
+      }
 
       mostrarActaLoading('Guardando cambios...', 'Ajustando los artículos y el Kardex de esta acta');
       try {
@@ -18879,7 +19190,13 @@
       } catch (err) {
         alert(err.message);
       } finally {
+        isSavingActaItems = false;
         ocultarActaLoading();
+        if (btnGuardar) {
+          btnGuardar.disabled = false;
+          btnGuardar.style.opacity = '1';
+          btnGuardar.textContent = textoBtnOriginal;
+        }
       }
     }
 

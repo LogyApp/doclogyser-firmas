@@ -18,6 +18,7 @@ const {
 const { notificarActaFirma } = require('../services/email');
 const {
   obtenerConfigActas,
+  obtenerConfigControlEntregasActas,
   horasVigenciaEnlaceActas,
   correoActasHabilitado,
   obtenerCategoriasRestringidas,
@@ -428,10 +429,253 @@ router.get('/api/trabajador-contacto', async (req, res) => {
   }
 });
 
+// ═════ Control de duplicados y alertas de entregas repetidas en el mes (Config_Parametros) ═════
+function condicionAlertaEntregaMesSQL(clasificaciones = []) {
+  if (!Array.isArray(clasificaciones) || !clasificaciones.length) return null;
+  const ph = clasificaciones.map(() => '?').join(',');
+  const cond = `(da.Estado != 'Anulada' AND da.Fecha_Entrega IS NOT NULL AND EXISTS (
+    SELECT 1
+      FROM Dynamic_Actas_Items ai1
+      JOIN Dynamic_Articulos ar1 ON ar1.Id = ai1.IdArticulo
+     WHERE ai1.IdActa = da.IdActa
+       AND UPPER(TRIM(ar1.ClaseArticulo)) IN (${ph})
+       AND EXISTS (
+         SELECT 1
+           FROM Dynamic_Actas da2
+           JOIN Dynamic_Actas_Items ai2 ON ai2.IdActa = da2.IdActa
+           JOIN Dynamic_Articulos ar2 ON ar2.Id = ai2.IdArticulo
+          WHERE da2.identificacion = da.identificacion
+            AND da2.Estado != 'Anulada'
+            AND da2.Fecha_Entrega IS NOT NULL
+            AND da2.Fecha_Entrega >= DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-01')
+            AND da2.Fecha_Entrega < DATE_ADD(DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-01'), INTERVAL 1 MONTH)
+            AND (da2.Fecha_Entrega < da.Fecha_Entrega OR (da2.Fecha_Entrega = da.Fecha_Entrega AND da2.IdActa < da.IdActa))
+            AND UPPER(TRIM(ar2.ClaseArticulo)) = UPPER(TRIM(ar1.ClaseArticulo))
+       )
+  ))`;
+  return { cond, params: [...clasificaciones] };
+}
+
+function firmaItemsActa(items = []) {
+  const mapa = new Map();
+  for (const it of items) {
+    const idArt = Number(it.IdArticulo || it.idArticulo);
+    const cant = Number(it.Cantidad || it.cantidad) || 0;
+    if (!idArt || cant <= 0) continue;
+    mapa.set(idArt, (mapa.get(idArt) || 0) + cant);
+  }
+  return [...mapa.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([id, c]) => `${id}:${c}`)
+    .join('|');
+}
+
+async function buscarDuplicadoRecienteActa({ executor = pool, usuario, identificacion, operacion, categoria, fechaEntrega, items, segundos }) {
+  if (!segundos || segundos <= 0) return null;
+  const firmaNueva = firmaItemsActa(items);
+  if (!firmaNueva) return null;
+
+  const fechaIso = fechaEntrega ? String(fechaEntrega).trim().slice(0, 10) : null;
+  const condFecha = fechaIso ? 'AND DATE(da.Fecha_Entrega) = ?' : 'AND da.Fecha_Entrega IS NULL';
+  const params = [Number(identificacion), operacion, categoria, usuario, Number(segundos)];
+  if (fechaIso) params.splice(4, 0, fechaIso);
+
+  const [recientes] = await executor.execute(
+    `SELECT da.IdActa, DATE_FORMAT(da.Fecha_Registro, '%Y-%m-%d %H:%i:%s') AS Fecha_Registro
+       FROM Dynamic_Actas da
+      WHERE da.identificacion = ?
+        AND da.operacion = ?
+        AND da.Categoria = ?
+        AND da.Usuario = ?
+        AND da.Estado != 'Anulada'
+        ${condFecha}
+        AND da.Fecha_Registro >= DATE_SUB(NOW(), INTERVAL ? SECOND)
+      ORDER BY da.IdActa DESC
+      LIMIT 5`,
+    params
+  );
+
+  for (const rec of recientes) {
+    const [itRows] = await executor.execute(
+      'SELECT IdArticulo, Cantidad FROM Dynamic_Actas_Items WHERE IdActa = ?',
+      [rec.IdActa]
+    );
+    if (firmaItemsActa(itRows) === firmaNueva) {
+      return rec;
+    }
+  }
+  return null;
+}
+
+// Adjunta AlertasMes a cada fila del listado de actas cuando corresponde a la 2ª+ entrega del mes
+// para alguna clasificación configurada (por defecto GUANTES).
+async function enriquecerAlertasMensualesActas(rows, clasificaciones = []) {
+  rows.forEach((r) => { r.AlertasMes = []; });
+  if (!rows.length || !clasificaciones.length) return;
+
+  const idsSet = new Set();
+  const ymsSet = new Set();
+  for (const r of rows) {
+    if (r.Estado === 'Anulada' || !r.ym_entrega || !r.identificacion) continue;
+    const idNum = Number(r.identificacion);
+    if (!idNum) continue;
+    idsSet.add(idNum);
+    ymsSet.add(r.ym_entrega);
+  }
+  if (!idsSet.size || !ymsSet.size) return;
+
+  const ids = [...idsSet];
+  const yms = [...ymsSet];
+  const phIds = ids.map(() => '?').join(',');
+  const phYms = yms.map(() => '?').join(',');
+  const phCla = clasificaciones.map(() => '?').join(',');
+
+  const [hist] = await pool.execute(
+    `SELECT da.IdActa, da.identificacion,
+            DATE_FORMAT(da.Fecha_Entrega, '%Y-%m') AS ym,
+            DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-%d') AS dia,
+            da.Estado, da.Usuario, da.operacion,
+            UPPER(TRIM(ar.ClaseArticulo)) AS clasificacion,
+            SUM(ai.Cantidad) AS cantidad
+       FROM Dynamic_Actas da
+       JOIN Dynamic_Actas_Items ai ON ai.IdActa = da.IdActa
+       JOIN Dynamic_Articulos ar ON ar.Id = ai.IdArticulo
+      WHERE da.Estado != 'Anulada'
+        AND da.Fecha_Entrega IS NOT NULL
+        AND da.identificacion IN (${phIds})
+        AND DATE_FORMAT(da.Fecha_Entrega, '%Y-%m') IN (${phYms})
+        AND UPPER(TRIM(ar.ClaseArticulo)) IN (${phCla})
+      GROUP BY da.IdActa, da.identificacion, ym, dia, da.Estado, da.Usuario, da.operacion, clasificacion
+      ORDER BY da.identificacion, ym, da.Fecha_Entrega ASC, da.IdActa ASC`,
+    [...ids, ...yms, ...clasificaciones]
+  );
+
+  const grupos = new Map();
+  for (const h of hist) {
+    const k = `${Number(h.identificacion)}|${h.ym}|${h.clasificacion}`;
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push({
+      idActa: Number(h.IdActa),
+      fechaEntrega: h.dia,
+      estado: h.Estado,
+      usuario: h.Usuario,
+      operacion: h.operacion,
+      cantidad: Number(h.cantidad) || 0,
+    });
+  }
+
+  const porActa = new Map();
+  for (const [k, lista] of grupos.entries()) {
+    if (lista.length < 2) continue;
+    const [, ym, clasificacion] = k.split('|');
+    const totalEntregasMes = lista.length;
+    const totalUnidadesMes = lista.reduce((acc, x) => acc + x.cantidad, 0);
+    lista.forEach((item, idx) => {
+      const nroEntrega = idx + 1;
+      if (nroEntrega < 2) return;
+      if (!porActa.has(item.idActa)) porActa.set(item.idActa, []);
+      porActa.get(item.idActa).push({
+        clasificacion,
+        mes: ym,
+        nroEntrega,
+        totalEntregasMes,
+        totalUnidadesMes,
+        actasMes: lista,
+      });
+    });
+  }
+
+  for (const r of rows) {
+    const alertas = porActa.get(Number(r.IdActa));
+    if (alertas && alertas.length) r.AlertasMes = alertas;
+  }
+}
+
+// Resumen mensual para la vista detalle de un Acta (muestra todas las entregas del mismo mes
+// para clasificaciones vigiladas cuando el trabajador tiene 2 o más entregas en ese mes).
+async function obtenerResumenEntregasMesActa(acta, clasificaciones = []) {
+  if (!acta || acta.Estado === 'Anulada' || !acta.Fecha_Entrega || !clasificaciones.length) return [];
+  const [[ymRow]] = await pool.execute(
+    "SELECT DATE_FORMAT(?, '%Y-%m') AS ym",
+    [acta.Fecha_Entrega]
+  );
+  const ym = ymRow && ymRow.ym;
+  if (!ym) return [];
+
+  const phCla = clasificaciones.map(() => '?').join(',');
+  const [clasifsActa] = await pool.execute(
+    `SELECT DISTINCT UPPER(TRIM(ar.ClaseArticulo)) AS clasificacion
+       FROM Dynamic_Actas_Items ai
+       JOIN Dynamic_Articulos ar ON ar.Id = ai.IdArticulo
+      WHERE ai.IdActa = ?
+        AND UPPER(TRIM(ar.ClaseArticulo)) IN (${phCla})`,
+    [acta.IdActa, ...clasificaciones]
+  );
+  if (!clasifsActa.length) return [];
+
+  const presentes = clasifsActa.map((r) => r.clasificacion);
+  const phPres = presentes.map(() => '?').join(',');
+  const [hist] = await pool.execute(
+    `SELECT da.IdActa,
+            DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-%d') AS dia,
+            DATE_FORMAT(da.Fecha_Registro, '%Y-%m-%d %H:%i') AS fechaRegistro,
+            da.Estado, da.Usuario, da.operacion,
+            UPPER(TRIM(ar.ClaseArticulo)) AS clasificacion,
+            SUM(ai.Cantidad) AS cantidad,
+            GROUP_CONCAT(CONCAT(ar.Articulo, ' (x', ai.Cantidad, ')') ORDER BY ai.IdElemento SEPARATOR ', ') AS detalle
+       FROM Dynamic_Actas da
+       JOIN Dynamic_Actas_Items ai ON ai.IdActa = da.IdActa
+       JOIN Dynamic_Articulos ar ON ar.Id = ai.IdArticulo
+      WHERE da.Estado != 'Anulada'
+        AND da.identificacion = ?
+        AND da.Fecha_Entrega IS NOT NULL
+        AND DATE_FORMAT(da.Fecha_Entrega, '%Y-%m') = ?
+        AND UPPER(TRIM(ar.ClaseArticulo)) IN (${phPres})
+      GROUP BY da.IdActa, dia, fechaRegistro, da.Estado, da.Usuario, da.operacion, clasificacion
+      ORDER BY da.Fecha_Entrega ASC, da.IdActa ASC`,
+    [acta.identificacion, ym, ...presentes]
+  );
+
+  const porClasif = new Map();
+  for (const h of hist) {
+    if (!porClasif.has(h.clasificacion)) porClasif.set(h.clasificacion, []);
+    porClasif.get(h.clasificacion).push({
+      idActa: Number(h.IdActa),
+      fechaEntrega: h.dia,
+      fechaRegistro: h.fechaRegistro,
+      estado: h.Estado,
+      usuario: h.Usuario,
+      operacion: h.operacion,
+      cantidad: Number(h.cantidad) || 0,
+      detalle: h.detalle || '',
+      esActual: Number(h.IdActa) === Number(acta.IdActa),
+    });
+  }
+
+  const resumen = [];
+  for (const [clasificacion, lista] of porClasif.entries()) {
+    if (lista.length < 2) continue;
+    const idxActual = lista.findIndex((x) => x.esActual);
+    resumen.push({
+      clasificacion,
+      mes: ym,
+      nroEntrega: idxActual >= 0 ? idxActual + 1 : null,
+      totalEntregasMes: lista.length,
+      totalUnidadesMes: lista.reduce((acc, x) => acc + x.cantidad, 0),
+      actasMes: lista,
+    });
+  }
+  return resumen;
+}
+
 // Filtros de la pestaña (los usa el listado y el reporte, para que descarguen lo mismo que se ve).
-function construirFiltrosActas(query) {
-  const { estado, regional, operacion, categoria, search, fechaInicio, fechaFin } = query;
+function construirFiltrosActas(query, clasificacionesAlerta = []) {
+  const { estado, regional, operacion, categoria, search, fechaInicio, fechaFin, alerta } = query;
   const searchParam = search ? `%${String(search).trim()}%` : null;
+  let fAlerta = null;
+  if (alerta === 'entrega_repetida_mes') {
+    fAlerta = condicionAlertaEntregaMesSQL(clasificacionesAlerta) || { cond: '1 = 0', params: [] };
+  }
   return {
     fEstado: estado ? { cond: 'da.Estado = ?', params: [estado] } : null,
     fRegional: regional ? { cond: 'mo.REGIONAL = ?', params: [regional] } : null,
@@ -439,6 +683,7 @@ function construirFiltrosActas(query) {
     fCategoria: categoria ? { cond: 'da.Categoria = ?', params: [categoria] } : null,
     fFechaInicio: fechaInicio ? { cond: 'da.Fecha_Entrega >= ?', params: [fechaInicio] } : null,
     fFechaFin: fechaFin ? { cond: 'da.Fecha_Entrega <= ?', params: [fechaFin] } : null,
+    fAlerta,
     fSearch: search ? {
       cond: `(CAST(da.IdActa AS CHAR) LIKE ? OR
               da.identificacion LIKE ? OR
@@ -470,7 +715,8 @@ router.get('/api/actas', async (req, res) => {
     params.push(...visibilidad.params);
 
     const { sort, order, page, limit } = req.query;
-    const { fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch } = construirFiltrosActas(req.query);
+    const { clasificacionesAlerta } = await obtenerConfigControlEntregasActas();
+    const { fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch } = construirFiltrosActas(req.query, clasificacionesAlerta);
 
     const buildActasCountWhere = (extraFilters) => {
       const c = [...conds];
@@ -504,12 +750,19 @@ router.get('/api/actas', async (req, res) => {
     const offset = (pageNum - 1) * pageSize;
 
     // 1. Preparar consultas de filas, conteos facetados y estadísticas consolidadas
-    const listFilter = buildActasCountWhere([fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch]);
-    const wTotal = buildActasCountWhere([fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch]);
-    const wEstado = buildActasCountWhere([fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch]);
-    const wRegional = buildActasCountWhere([fEstado, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch]);
-    const wOperacion = buildActasCountWhere([fEstado, fRegional, fCategoria, fFechaInicio, fFechaFin, fSearch]);
-    const wCategoria = buildActasCountWhere([fEstado, fRegional, fOperacion, fFechaInicio, fFechaFin, fSearch]);
+    const listFilter = buildActasCountWhere([fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wTotal = buildActasCountWhere([fEstado, fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wEstado = buildActasCountWhere([fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wRegional = buildActasCountWhere([fEstado, fOperacion, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wOperacion = buildActasCountWhere([fEstado, fRegional, fCategoria, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wCategoria = buildActasCountWhere([fEstado, fRegional, fOperacion, fFechaInicio, fFechaFin, fAlerta, fSearch]);
+    const wStats = buildActasCountWhere([fRegional, fOperacion, fCategoria, fFechaInicio, fFechaFin, fSearch]);
+
+    const alertaCondObj = condicionAlertaEntregaMesSQL(clasificacionesAlerta);
+    const alertaSumExpr = alertaCondObj
+      ? `SUM(CASE WHEN ${alertaCondObj.cond} THEN 1 ELSE 0 END) AS totalAlertaMes`
+      : '0 AS totalAlertaMes';
+    const statsParams = alertaCondObj ? [...alertaCondObj.params, ...wStats.params] : wStats.params;
 
     const [
       [rows],
@@ -522,6 +775,7 @@ router.get('/api/actas', async (req, res) => {
     ] = await Promise.all([
       pool.execute(
         `SELECT da.*,
+          DATE_FORMAT(da.Fecha_Entrega, '%Y-%m') AS ym_entrega,
           mo.REGIONAL AS Regional,
           COALESCE(
             (SELECT v.Trabajador FROM \`Maestro_Vinculación\` v WHERE v.Identificación = da.identificacion ORDER BY v.\`Fecha de Ingreso\` DESC LIMIT 1),
@@ -544,10 +798,11 @@ router.get('/api/actas', async (req, res) => {
           COUNT(*) AS totalActas,
           SUM(CASE WHEN da.Estado = 'Firmada' THEN 1 ELSE 0 END) AS totalFirmadas,
           SUM(CASE WHEN da.Estado = 'Pendiente' THEN 1 ELSE 0 END) AS totalPendientes,
-          SUM(CASE WHEN da.Estado = 'Anulada' THEN 1 ELSE 0 END) AS totalAnuladas
+          SUM(CASE WHEN da.Estado = 'Anulada' THEN 1 ELSE 0 END) AS totalAnuladas,
+          ${alertaSumExpr}
          ${FROM_JOIN}
-         ${wEstado.where}`,
-        wEstado.params
+         ${wStats.where}`,
+        statsParams
       )
     ]);
 
@@ -572,14 +827,17 @@ router.get('/api/actas', async (req, res) => {
       totalFirmadas: Number(statsRow.totalFirmadas || 0),
       totalPendientes: Number(statsRow.totalPendientes || 0),
       totalAnuladas: Number(statsRow.totalAnuladas || 0),
+      totalAlertaMes: Number(statsRow.totalAlertaMes || 0),
     };
 
     rows.forEach(r => { r.SinFirma = esActaSinFirma(r); });
+    await enriquecerAlertasMensualesActas(rows, clasificacionesAlerta);
 
     res.json({
       results: rows,
       counts,
       stats,
+      clasificacionesAlerta,
       pagination: {
         page: pageNum,
         limit: pageSize,
@@ -609,6 +867,8 @@ const COLUMNAS_REPORTE_ACTAS = [
   { titulo: 'Trabajador',         campo: 'Trabajador',      tipo: 'texto',     ancho: 34 },
   { titulo: 'Id Artículo',        campo: 'IdArticulo',      tipo: 'numero',    ancho: 12 },
   { titulo: 'Artículo',           campo: 'Articulo',        tipo: 'texto',     ancho: 34 },
+  { titulo: 'Clasificación',      campo: 'Clasificacion',   tipo: 'texto',     ancho: 18 },
+  { titulo: 'Alerta Entrega Mes', campo: 'AlertaEntregaMes',tipo: 'texto',     ancho: 28 },
   { titulo: 'Referencia',         campo: 'Referencia',      tipo: 'texto',     ancho: 24 },
   { titulo: 'Talla',              campo: 'Talla',           tipo: 'texto',     ancho: 10 },
   { titulo: 'Cantidad',           campo: 'Cantidad',        tipo: 'numero',    ancho: 11 },
@@ -631,15 +891,16 @@ function nombreTrabajadorActa(trabajador) {
 }
 
 async function construirFiltroReporteActas(acceso, query) {
+  const { clasificacionesAlerta } = await obtenerConfigControlEntregasActas();
   const visibilidad = await condicionesVisibilidadActas(acceso);
   const conds = [...visibilidad.conds];
   const params = [...visibilidad.params];
-  Object.values(construirFiltrosActas(query)).forEach((f) => {
+  Object.values(construirFiltrosActas(query, clasificacionesAlerta)).forEach((f) => {
     if (f) { conds.push(f.cond); params.push(...f.params); }
   });
-  const partes = [query.operacion || query.regional, query.categoria].filter(Boolean);
+  const partes = [query.operacion || query.regional, query.categoria, query.alerta ? 'Auditoria' : ''].filter(Boolean);
   const etiqueta = (partes.join('_') || 'Todas').replace(/[^\w\-ÁÉÍÓÚáéíóúÑñ ]+/g, '').trim().replace(/\s+/g, '_') || 'Reporte';
-  return { where: conds.length ? `WHERE ${conds.join(' AND ')}` : '', params, etiqueta };
+  return { where: conds.length ? `WHERE ${conds.join(' AND ')}` : '', params, etiqueta, clasificacionesAlerta };
 }
 
 async function contarFilasReporteActas(filtro) {
@@ -694,6 +955,27 @@ router.get('/api/actas/reporte', async (req, res) => {
       return res.status(400).json({ error: `El reporte tiene ${fmt(total)} filas y el máximo permitido es ${fmt(limites.csv)}. Filtre por fechas, regional u operación.` });
     }
 
+    const clasifsAlerta = filtro.clasificacionesAlerta || [];
+    const phClaRep = clasifsAlerta.map(() => '?').join(',');
+    const nroEntregaMesSql = clasifsAlerta.length
+      ? `CASE
+           WHEN da.Estado != 'Anulada' AND da.Fecha_Entrega IS NOT NULL AND UPPER(TRIM(ar.ClaseArticulo)) IN (${phClaRep}) THEN (
+             SELECT COUNT(DISTINCT da2.IdActa)
+               FROM Dynamic_Actas da2
+               JOIN Dynamic_Actas_Items ai2 ON ai2.IdActa = da2.IdActa
+               JOIN Dynamic_Articulos ar2 ON ar2.Id = ai2.IdArticulo
+              WHERE da2.identificacion = da.identificacion
+                AND da2.Estado != 'Anulada'
+                AND da2.Fecha_Entrega IS NOT NULL
+                AND da2.Fecha_Entrega >= DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-01')
+                AND da2.Fecha_Entrega < DATE_ADD(DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-01'), INTERVAL 1 MONTH)
+                AND (da2.Fecha_Entrega < da.Fecha_Entrega OR (da2.Fecha_Entrega = da.Fecha_Entrega AND da2.IdActa <= da.IdActa))
+                AND UPPER(TRIM(ar2.ClaseArticulo)) = UPPER(TRIM(ar.ClaseArticulo))
+           )
+           ELSE 0
+         END AS NroEntregaMes`
+      : '0 AS NroEntregaMes';
+
     const sql = `
       SELECT
         da.IdActa, da.Fecha_Entrega, da.Estado, da.Categoria, mo.REGIONAL AS Regional,
@@ -702,18 +984,26 @@ router.get('/api/actas/reporte', async (req, res) => {
           (SELECT v.Trabajador FROM \`Maestro_Vinculación\` v WHERE v.Identificación = da.identificacion ORDER BY v.\`Fecha de Ingreso\` DESC LIMIT 1),
           (SELECT s.Trabajador FROM \`Maestro_Segmentación\` s WHERE s.Identificación = da.identificacion LIMIT 1)
         ) AS Trabajador,
-        i.IdArticulo, ar.Articulo, ar.Referencia, ar.Talla, i.Cantidad, i.Nota,
+        i.IdArticulo, ar.Articulo, ar.ClaseArticulo AS Clasificacion, ar.Referencia, ar.Talla, i.Cantidad, i.Nota,
+        ${nroEntregaMesSql},
         da.Observaciones, da.IdSolicitud, da.Usuario, da.Fecha_Registro
       ${FROM_REPORTE_ACTAS}
       ${filtro.where}
       ORDER BY da.Fecha_Registro DESC, da.IdActa DESC, i.IdElemento ASC
     `;
-    const prepararFila = (f) => ({ ...f, Trabajador: nombreTrabajadorActa(f.Trabajador) });
+    const sqlParams = clasifsAlerta.length ? [...clasifsAlerta, ...filtro.params] : filtro.params;
+    const prepararFila = (f) => ({
+      ...f,
+      Trabajador: nombreTrabajadorActa(f.Trabajador),
+      AlertaEntregaMes: Number(f.NroEntregaMes) >= 2
+        ? `${Number(f.NroEntregaMes)}ª entrega mes (${String(f.Clasificacion || '').trim().toUpperCase()})`
+        : '',
+    });
     const archivo = nombreArchivo(`Actas_${filtro.etiqueta}`, formato);
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(archivo)}"; filename*=UTF-8''${encodeURIComponent(archivo)}`);
 
     if (formato === 'xlsx') {
-      const [filas] = await pool.execute(sql, filtro.params);
+      const [filas] = await pool.execute(sql, sqlParams);
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(generarXlsx({ hoja: 'Actas', columnas: COLUMNAS_REPORTE_ACTAS, filas: filas.map(prepararFila) }));
     }
@@ -721,7 +1011,7 @@ router.get('/api/actas/reporte', async (req, res) => {
     // CSV fila por fila, sin cargar todo en memoria; se detiene si el usuario cancela.
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.write(encabezadoCsv(COLUMNAS_REPORTE_ACTAS));
-    const stream = pool.pool.query(sql, filtro.params).stream({ highWaterMark: 500 });
+    const stream = pool.pool.query(sql, sqlParams).stream({ highWaterMark: 500 });
     let cancelado = false;
     req.on('close', () => { if (!res.writableEnded) { cancelado = true; stream.destroy(); } });
     stream.on('data', (fila) => {
@@ -762,13 +1052,16 @@ router.get('/api/acta/:id', async (req, res) => {
     const contacto = await obtenerContactoTrabajador(acta.identificacion);
 
     const [items] = await pool.execute(
-      `SELECT i.IdElemento, i.IdArticulo, i.Cantidad, i.Nota, a.Articulo, a.Referencia, a.Talla, a.Imagen
+      `SELECT i.IdElemento, i.IdArticulo, i.Cantidad, i.Nota, a.Articulo, a.Referencia, a.Talla, a.Imagen, a.ClaseArticulo
        FROM Dynamic_Actas_Items i
        LEFT JOIN Dynamic_Articulos a ON a.Id = i.IdArticulo
        WHERE i.IdActa = ?
        ORDER BY i.IdElemento`,
       [id]
     );
+
+    const { clasificacionesAlerta } = await obtenerConfigControlEntregasActas();
+    const resumenEntregasMes = await obtenerResumenEntregasMesActa(acta, clasificacionesAlerta);
 
     res.json({
       ...acta,
@@ -777,6 +1070,7 @@ router.get('/api/acta/:id', async (req, res) => {
       Email: contacto.email,
       Celular: contacto.celular,
       items,
+      ResumenEntregasMes: resumenEntregasMes,
     });
   } catch (err) {
     console.error('[actas] GET /api/acta/:id:', err);
@@ -784,8 +1078,163 @@ router.get('/api/acta/:id', async (req, res) => {
   }
 });
 
+// ═════ API: POST /api/verificar-entregas-previas (advertencia no bloqueante al crear acta) ═════
+router.post('/api/verificar-entregas-previas', async (req, res) => {
+  try {
+    const { usuario, identificacion, fechaEntrega, items, excluirIdActa } = req.body || {};
+    if (!usuario || !(await computarAccesoActas(usuario))) {
+      return res.status(403).json({ error: 'Usuario no autorizado' });
+    }
+    const iden = parseInt(identificacion, 10);
+    if (!iden || !Array.isArray(items) || !items.length) {
+      return res.json({ ok: true, entregasMismoDia: [], entregasMesClasificacion: [], clasificacionesAlerta: [] });
+    }
+
+    const { clasificacionesAlerta } = await obtenerConfigControlEntregasActas();
+    const idsArt = [...new Set(items.map((it) => parseInt(it.IdArticulo || it.idArticulo, 10)).filter((n) => n > 0))];
+    if (!idsArt.length) {
+      return res.json({ ok: true, entregasMismoDia: [], entregasMesClasificacion: [], clasificacionesAlerta });
+    }
+
+    const phArt = idsArt.map(() => '?').join(',');
+    const [artRows] = await pool.execute(
+      `SELECT Id, Articulo, UPPER(TRIM(IFNULL(ClaseArticulo, ''))) AS clasificacion
+         FROM Dynamic_Articulos
+        WHERE Id IN (${phArt})`,
+      idsArt
+    );
+
+    const fechaIso = (fechaEntrega && /^\d{4}-\d{2}-\d{2}/.test(String(fechaEntrega).trim()))
+      ? String(fechaEntrega).trim().slice(0, 10)
+      : new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+    const ym = fechaIso.slice(0, 7);
+    const idExcluir = parseInt(excluirIdActa, 10) || 0;
+    const condExcluir = idExcluir ? 'AND da.IdActa != ?' : '';
+    const extraExcluir = idExcluir ? [idExcluir] : [];
+
+    // 1. Entregas en la misma fecha de entrega con algún mismo artículo o misma clasificación vigilada
+    const clasifsSolicitadasVigiladas = [...new Set(
+      artRows.map((a) => a.clasificacion).filter((c) => c && clasificacionesAlerta.includes(c))
+    )];
+    const condMismoDiaItem = clasifsSolicitadasVigiladas.length
+      ? `(ai.IdArticulo IN (${phArt}) OR UPPER(TRIM(ar.ClaseArticulo)) IN (${clasifsSolicitadasVigiladas.map(() => '?').join(',')}))`
+      : `ai.IdArticulo IN (${phArt})`;
+
+    const [mismoDiaRows] = await pool.execute(
+      `SELECT da.IdActa, DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-%d') AS fechaEntrega,
+              DATE_FORMAT(da.Fecha_Registro, '%Y-%m-%d %H:%i') AS fechaRegistro,
+              da.Estado, da.Usuario, da.operacion,
+              ai.IdArticulo, ai.Cantidad, ar.Articulo, UPPER(TRIM(IFNULL(ar.ClaseArticulo, ''))) AS clasificacion
+         FROM Dynamic_Actas da
+         JOIN Dynamic_Actas_Items ai ON ai.IdActa = da.IdActa
+         JOIN Dynamic_Articulos ar ON ar.Id = ai.IdArticulo
+        WHERE da.identificacion = ?
+          AND da.Estado != 'Anulada'
+          AND DATE(da.Fecha_Entrega) = ?
+          ${condExcluir}
+          AND ${condMismoDiaItem}
+        ORDER BY da.IdActa DESC`,
+      [iden, fechaIso, ...extraExcluir, ...idsArt, ...clasifsSolicitadasVigiladas]
+    );
+
+    const mismoDiaMap = new Map();
+    for (const r of mismoDiaRows) {
+      if (!mismoDiaMap.has(r.IdActa)) {
+        mismoDiaMap.set(r.IdActa, {
+          idActa: Number(r.IdActa),
+          fechaEntrega: r.fechaEntrega,
+          fechaRegistro: r.fechaRegistro,
+          estado: r.Estado,
+          usuario: r.Usuario,
+          operacion: r.operacion,
+          items: [],
+        });
+      }
+      mismoDiaMap.get(r.IdActa).items.push({
+        idArticulo: Number(r.IdArticulo),
+        articulo: r.Articulo,
+        clasificacion: r.clasificacion,
+        cantidad: Number(r.Cantidad) || 0,
+      });
+    }
+    const entregasMismoDia = [...mismoDiaMap.values()];
+
+    // 2. Entregas previas en el mismo mes calendario para clasificaciones vigiladas (ej. GUANTES)
+    const entregasMesClasificacion = [];
+    if (clasifsSolicitadasVigiladas.length) {
+      const phCla = clasifsSolicitadasVigiladas.map(() => '?').join(',');
+      const [mesRows] = await pool.execute(
+        `SELECT da.IdActa, DATE_FORMAT(da.Fecha_Entrega, '%Y-%m-%d') AS fechaEntrega,
+                DATE_FORMAT(da.Fecha_Registro, '%Y-%m-%d %H:%i') AS fechaRegistro,
+                da.Estado, da.Usuario, da.operacion,
+                UPPER(TRIM(ar.ClaseArticulo)) AS clasificacion,
+                SUM(ai.Cantidad) AS cantidad,
+                GROUP_CONCAT(CONCAT(ar.Articulo, ' (x', ai.Cantidad, ')') ORDER BY ai.IdElemento SEPARATOR ', ') AS detalle
+           FROM Dynamic_Actas da
+           JOIN Dynamic_Actas_Items ai ON ai.IdActa = da.IdActa
+           JOIN Dynamic_Articulos ar ON ar.Id = ai.IdArticulo
+          WHERE da.identificacion = ?
+            AND da.Estado != 'Anulada'
+            AND da.Fecha_Entrega IS NOT NULL
+            AND DATE_FORMAT(da.Fecha_Entrega, '%Y-%m') = ?
+            ${condExcluir}
+            AND UPPER(TRIM(ar.ClaseArticulo)) IN (${phCla})
+          GROUP BY da.IdActa, fechaEntrega, fechaRegistro, da.Estado, da.Usuario, da.operacion, clasificacion
+          ORDER BY da.Fecha_Entrega ASC, da.IdActa ASC`,
+        [iden, ym, ...extraExcluir, ...clasifsSolicitadasVigiladas]
+      );
+
+      const porClasif = new Map();
+      for (const r of mesRows) {
+        if (!porClasif.has(r.clasificacion)) porClasif.set(r.clasificacion, []);
+        porClasif.get(r.clasificacion).push({
+          idActa: Number(r.IdActa),
+          fechaEntrega: r.fechaEntrega,
+          fechaRegistro: r.fechaRegistro,
+          estado: r.Estado,
+          usuario: r.Usuario,
+          operacion: r.operacion,
+          cantidad: Number(r.cantidad) || 0,
+          detalle: r.detalle || '',
+        });
+      }
+
+      for (const [clasificacion, actas] of porClasif.entries()) {
+        if (!actas.length) continue;
+        entregasMesClasificacion.push({
+          clasificacion,
+          mes: ym,
+          totalActasPrevias: actas.length,
+          nroEntregaNueva: actas.length + 1,
+          totalUnidadesPrevias: actas.reduce((acc, a) => acc + a.cantidad, 0),
+          actas,
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      clasificacionesAlerta,
+      entregasMismoDia,
+      entregasMesClasificacion,
+    });
+  } catch (err) {
+    console.error('[actas] POST /api/verificar-entregas-previas:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Candado en memoria por usuario para evitar doble creación concurrente en POST /api/actas
+const usuariosGuardandoActa = new Set();
+
 // ═════ API: POST /api/actas (crear, Estado inicial = Pendiente) ═════
 router.post('/api/actas', upload.single('evidenciaFile'), async (req, res) => {
+  const usuarioLock = req.body && req.body.usuario ? String(req.body.usuario).trim() : '';
+  if (usuarioLock && usuariosGuardandoActa.has(usuarioLock)) {
+    return res.status(429).json({ error: 'Ya se está guardando un acta para tu usuario. Por favor espera un momento.' });
+  }
+  if (usuarioLock) usuariosGuardandoActa.add(usuarioLock);
+
   const conn = await pool.getConnection();
   try {
     const { identificacion, operacion, categoria, fechaEntrega, observaciones, usuario, items, idSolicitud, email, celular } = req.body;
@@ -825,6 +1274,25 @@ router.post('/api/actas', upload.single('evidenciaFile'), async (req, res) => {
       if (!item.IdArticulo || !item.Cantidad || item.Cantidad <= 0) {
         return res.status(400).json({ error: 'Cada artículo requiere IdArticulo y Cantidad > 0' });
       }
+    }
+
+    // Evitar duplicado exacto por doble clic o reintento en pocos segundos (Config_Parametros)
+    const { segundosBloqueoDuplicado } = await obtenerConfigControlEntregasActas();
+    const dupReciente = await buscarDuplicadoRecienteActa({
+      executor: conn,
+      usuario,
+      identificacion,
+      operacion,
+      categoria,
+      fechaEntrega,
+      items: itemsParsed,
+      segundos: segundosBloqueoDuplicado,
+    });
+    if (dupReciente) {
+      return res.status(409).json({
+        error: `Ya se registró un acta idéntica (#${dupReciente.IdActa}) hace unos segundos para este trabajador con los mismos artículos. Revisa el listado antes de volver a guardar.`,
+        idActaDuplicada: dupReciente.IdActa,
+      });
     }
 
     // Validar stock disponible: solo aplica (y solo mueve Kardex) si la Condicion es 'Definitivo'.
@@ -921,6 +1389,7 @@ router.post('/api/actas', upload.single('evidenciaFile'), async (req, res) => {
     console.error('[actas] POST /api/actas:', err);
     res.status(500).json({ error: err.message });
   } finally {
+    if (usuarioLock) usuariosGuardandoActa.delete(usuarioLock);
     conn.release();
   }
 });

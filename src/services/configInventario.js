@@ -65,6 +65,8 @@ const PAC = {
   HORAS_ENLACE:     'Horas de vigencia del enlace de firma de actas',
   PERSONAL_RETIRADO: 'Roles que pueden generar actas a personal retirado',
   CARGA_MASIVA:     'Roles que pueden usar la carga masiva de actas en grid',
+  CLASIFICACIONES_ALERTA_MES: 'Clasificaciones con alerta de entrega repetida en el mes',
+  SEGUNDOS_BLOQUEO_DUPLICADO: 'Segundos de bloqueo contra duplicado exacto en Actas',
 };
 
 // Artículos
@@ -160,6 +162,8 @@ const DEFAULTS = {
     [PAC.HORAS_ENLACE]: '48',
     [PAC.PERSONAL_RETIRADO]: 'Inventario, Sistema',
     [PAC.CARGA_MASIVA]: 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial',
+    [PAC.CLASIFICACIONES_ALERTA_MES]: 'GUANTES',
+    [PAC.SEGUNDOS_BLOQUEO_DUPLICADO]: '60',
   },
   [SECCION_SOLICITUDES]: {
     [PS.EDITAR_CERRADAS]: 'Sistema',
@@ -505,6 +509,21 @@ async function obtenerConfigArticulos(rol) {
 }
 
 // ── Pestaña Actas ───────────────────────────────────────────────────────────
+function parsearClasificacionesAlerta(texto) {
+  return [...new Set(
+    lista(texto)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean)
+  )];
+}
+
+function parsearSegundosBloqueo(texto) {
+  const raw = String(texto == null ? '' : texto).trim();
+  if (raw === '') return 60;
+  const n = parseInt(raw, 10);
+  return !isNaN(n) && n >= 0 ? n : 60;
+}
+
 async function obtenerConfigActas(rol) {
   const p = await obtenerParametros(SECCION_ACTAS);
   return {
@@ -513,6 +532,17 @@ async function obtenerConfigActas(rol) {
     puedeGestionarLogica: enLista(valor(p, SECCION_ACTAS, PAC.LOGICA), rol),
     puedePersonalRetirado: enLista(valor(p, SECCION_ACTAS, PAC.PERSONAL_RETIRADO), rol),
     puedeCargaMasiva: enLista(valor(p, SECCION_ACTAS, PAC.CARGA_MASIVA, 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial'), rol),
+    clasificacionesAlerta: parsearClasificacionesAlerta(valor(p, SECCION_ACTAS, PAC.CLASIFICACIONES_ALERTA_MES)),
+    segundosBloqueoDuplicado: parsearSegundosBloqueo(valor(p, SECCION_ACTAS, PAC.SEGUNDOS_BLOQUEO_DUPLICADO)),
+  };
+}
+
+// Reglas de control de duplicados y alerta mensual de entregas repetidas en Actas.
+async function obtenerConfigControlEntregasActas() {
+  const p = await obtenerParametros(SECCION_ACTAS);
+  return {
+    clasificacionesAlerta: parsearClasificacionesAlerta(valor(p, SECCION_ACTAS, PAC.CLASIFICACIONES_ALERTA_MES)),
+    segundosBloqueoDuplicado: parsearSegundosBloqueo(valor(p, SECCION_ACTAS, PAC.SEGUNDOS_BLOQUEO_DUPLICADO)),
   };
 }
 
@@ -625,6 +655,7 @@ module.exports = {
   obtenerConfigArticulos,
   PARAMETROS_ARTICULOS: PA,
   obtenerConfigActas,
+  obtenerConfigControlEntregasActas,
   puedeCrearActasRetirados,
   puedeCargaMasivaActas,
   horasVigenciaEnlaceActas,
