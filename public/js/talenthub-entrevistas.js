@@ -3,7 +3,8 @@
  * encuentren los puntos a mejorar: indicadores, aspectos peor calificados, resultados por operación y
  * coordinador, y la tabla de entrevistas con su documento.
  * Ver la pestaña: Maestro_Menu talenthub / EntrevistasRetiro. Regenerar y campana: Config_Parametros
- * talenthub / Entrevistas de Retiro. API: /talenthub/api/entrevistas-retiro.
+ * talenthub / Entrevistas de Retiro (también quién descarga el reporte Excel / CSV y sus límites de filas).
+ * API: /talenthub/api/entrevistas-retiro.
  * Usa del index de Talent Hub: CONFIG, esc(), showToast().
  */
 (function () {
@@ -28,6 +29,8 @@
     iniciado: false,
     datos: [],
     puedeRegenerar: false,
+    puedeDescargar: false,
+    limitesReporte: { excel: 10000, csv: 100000 },
     orden: { col: 'fecha', dir: 'desc' },
     ordenCoord: { col: 'indice', dir: 'asc' },
     timer: null,
@@ -155,6 +158,10 @@
       <div class="card">
         <div class="card-title" style="justify-content: space-between; flex-wrap: wrap; gap: 10px;">
           <div style="display:flex; align-items:center; gap:8px;"><span>🗣️</span> Entrevistas de retiro <span id="evrTotal" style="font-size:0.75rem; color:var(--text-muted); font-weight:normal;"></span></div>
+          <div style="display:flex; align-items:center; gap:8px;">
+          <button type="button" class="btn" id="evrBtnReporte" onclick="evrAbrirReporte()" style="display:none; background:var(--success); color:#fff; border:1px solid var(--success); padding:7px 10px;" title="Descargar reporte de Entrevistas de Retiro (Excel o CSV)" aria-label="Descargar reporte de Entrevistas de Retiro">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+          </button>
           <div style="position: relative;">
             <button type="button" class="btn-notif-bell" id="evrBell" onclick="evrToggleNotif()" title="Nuevas entrevistas de retiro" aria-label="Nuevas entrevistas de retiro">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
@@ -167,6 +174,7 @@
               </div>
               <div class="notif-dropdown-body" id="evrNotifLista"></div>
             </div>
+          </div>
           </div>
         </div>
         <div class="req-table-wrapper">
@@ -189,6 +197,36 @@
             </tr></thead>
             <tbody id="evrBody"><tr><td colspan="20" style="text-align:center; padding:24px; color:var(--text-muted);">Cargando entrevistas...</td></tr></tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="modal-backdrop" id="evrModalReporte" style="z-index: 1060;">
+        <div class="modal-box" style="max-width: 520px; max-height:92vh; display:flex; flex-direction:column; overflow:hidden; padding:0;">
+          <div class="modal-hdr" style="padding:16px 22px; border-bottom:1.5px solid var(--border); margin-bottom:0; flex-shrink:0;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+              <div>
+                <h3 style="color:var(--text); margin:0; font-size:1.15rem; display:flex; align-items:center; gap:8px;"><span>📥</span> Descargar Reporte</h3>
+                <p style="margin:4px 0 0; font-size:0.82rem; color:var(--text-muted);">Entrevistas de retiro de las operaciones que tu rol puede ver, con sus respuestas e índice de satisfacción.</p>
+              </div>
+              <button type="button" class="btn btn-outline" style="padding:4px 9px;" onclick="evrCerrarReporte()">✕</button>
+            </div>
+          </div>
+          <div class="modal-body" style="padding:18px 22px; overflow-y:auto; flex:1; margin-bottom:0; display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:0.88rem;">
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                <input type="radio" name="evrReporteModo" value="filtradas" checked onchange="evrInfoReporte()"> <span id="evrReporteLblFiltradas">Las que se ven con los filtros aplicados</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                <input type="radio" name="evrReporteModo" value="todas" onchange="evrInfoReporte()"> <span id="evrReporteLblTodas">Todas</span>
+              </label>
+            </div>
+            <div id="evrReporteInfo" style="background:var(--bg-elevated); border:1px solid var(--border); border-radius:8px; padding:10px 12px; font-size:0.84rem; color:var(--text-muted);"></div>
+          </div>
+          <div class="modal-ftr" style="padding:12px 22px; border-top:1px solid var(--border); background:var(--bg-elevated); flex-shrink:0; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline" onclick="evrCerrarReporte()">Cancelar</button>
+            <button type="button" class="btn btn-outline" id="evrBtnReporteCsv" onclick="evrDescargarReporte('csv')" disabled>📄 Descargar CSV</button>
+            <button type="button" class="btn btn-primary" id="evrBtnReporteExcel" onclick="evrDescargarReporte('xlsx')" disabled>📊 Descargar Excel</button>
+          </div>
         </div>
       </div>`;
     activarRedimension('#evrTabla');
@@ -224,10 +262,13 @@
       const d = await api('');
       st.datos = (d.entrevistas || []).map(r => ({ ...r, indice: r.completada ? indiceSatisfaccion(r) : null }));
       st.puedeRegenerar = !!d.puedeRegenerar;
+      st.puedeDescargar = !!d.puedeDescargar;
+      if (d.limitesReporte) st.limitesReporte = d.limitesReporte;
     } catch (err) {
       st.datos = [];
       toast(err.message, 'error');
     }
+    $('evrBtnReporte').style.display = st.puedeDescargar ? 'inline-flex' : 'none';
     aplicar();
   }
 
@@ -520,6 +561,86 @@
   }
 
   // ── Funciones globales (onclick) ─────────────────────────────────────────
+  // ── Reporte (Excel / CSV) ────────────────────────────────────────────────
+  // "Filtradas" manda los id de las entrevistas que se ven (filtros y búsqueda); el servidor vuelve a
+  // consultarlas dentro del alcance del usuario. Límites: Config_Parametros talenthub / Entrevistas de Retiro.
+  const modoReporte = () => (document.querySelector('input[name="evrReporteModo"]:checked') || {}).value || 'filtradas';
+
+  function infoReporte() {
+    const fmt = (n) => Number(n).toLocaleString('es-CO');
+    const filtradas = filtrar().length;
+    const todas = st.datos.length;
+    $('evrReporteLblFiltradas').innerHTML = `Las que se ven con los filtros aplicados <strong>(${fmt(filtradas)})</strong>`;
+    $('evrReporteLblTodas').innerHTML = `Todas <strong>(${fmt(todas)})</strong>`;
+    const total = modoReporte() === 'todas' ? todas : filtradas;
+    const { excel, csv } = st.limitesReporte;
+    const info = $('evrReporteInfo');
+    info.style.color = 'var(--text-muted)';
+    $('evrBtnReporteExcel').disabled = !(total > 0 && total <= excel);
+    $('evrBtnReporteCsv').disabled = !(total > 0 && total <= csv);
+    if (!total) info.textContent = 'No hay entrevistas para descargar con esta opción.';
+    else if (total <= excel) info.innerHTML = `<strong style="color:var(--text);">${fmt(total)}</strong> filas. Puedes descargarlo en Excel o CSV.`;
+    else if (total <= csv) info.innerHTML = `<strong style="color:var(--text);">${fmt(total)}</strong> filas. Supera el límite de Excel (${fmt(excel)} filas), solo se puede descargar en CSV.`;
+    else {
+      info.style.color = 'var(--danger)';
+      info.innerHTML = `<strong>${fmt(total)}</strong> filas. Supera el máximo permitido (${fmt(csv)} filas). Aplica más filtros.`;
+    }
+  }
+
+  function cerrarReporte() {
+    const el = $('evrModalReporte');
+    if (!el || el.style.display !== 'flex') return;
+    el.style.display = 'none';
+    if (typeof cerrarModalBack === 'function') cerrarModalBack(el._backEntry); // botón "Atrás" del navegador
+    el._backEntry = null;
+  }
+
+  async function descargarReporte(formato) {
+    const btn = $(formato === 'csv' ? 'evrBtnReporteCsv' : 'evrBtnReporteExcel');
+    const textoBtn = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Generando...';
+    try {
+      const todas = modoReporte() === 'todas';
+      const cuerpo = todas ? { formato, todas: true } : { formato, ids: filtrar().map(r => r.id_evaluacion) };
+      const res = await fetch(`${API}/reporte?usuario=${usuario()}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
+      });
+      if (!res.ok) {
+        let msg = 'No se pudo generar el reporte.';
+        try { msg = (await res.json()).error || msg; } catch (_) { /* sin cuerpo */ }
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const disp = res.headers.get('Content-Disposition') || '';
+      const m = disp.match(/filename\*=UTF-8''([^;]+)/) || disp.match(/filename="([^"]+)"/);
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = m ? decodeURIComponent(m[1]) : `Entrevistas_Retiro.${formato}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+      toast('Reporte descargado.', 'success');
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      btn.innerHTML = textoBtn;
+      infoReporte();
+    }
+  }
+
+  window.evrAbrirReporte = () => {
+    const el = $('evrModalReporte');
+    document.querySelector('input[name="evrReporteModo"][value="filtradas"]').checked = true;
+    infoReporte();
+    el.style.display = 'flex';
+    if (typeof registrarModalBack === 'function') el._backEntry = registrarModalBack(() => cerrarReporte());
+  };
+  window.evrInfoReporte = infoReporte;
+  window.evrCerrarReporte = cerrarReporte;
+  window.evrDescargarReporte = descargarReporte;
+
   window.evrToggleFiltros = () => {
     const cuerpo = $('evrCuerpoFiltros');
     const abrir = cuerpo.style.display === 'none';
