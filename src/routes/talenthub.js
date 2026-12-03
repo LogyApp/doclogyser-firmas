@@ -77,7 +77,7 @@ const TABLES = [
   { table: 'Maestro_pazysalvo', column: 'identificacion' },
   { table: 'Maestro_responsablegastos', column: 'identificacion' },
   { table: 'Dynamic_hv_aspirante', column: 'identificacion' },
-  { table: 'Dynamic_Logueo_Trabajadores', column: 'Identificación' },
+  // Dynamic_Logueo_Trabajadores se retiró en la Fase 4 de la Auditoría de cambios (ver Auditoria_Cambios)
   { table: 'Dynamic_formato_itemsAsistencia', column: 'identificacion' },
   { table: 'Dynamic_gasto_trabajador', column: 'identificacion' },
   { table: 'Dynamic_gastos', column: 'numero_identificacion' },

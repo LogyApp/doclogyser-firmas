@@ -3,6 +3,7 @@ const router = express.Router();
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoCloudDocs } = require('../services/clouddocsAccess');
 
 const HTML_FORM_PATH = path.join(__dirname, '../views/formvalidarcap/form.html');
@@ -129,6 +130,16 @@ router.post('/api/validar', async (req, res) => {
        WHERE Identificación = ?`,
       [estado, validadorName, formattedDate, identificacion]
     );
+
+    // Auditoría de cambios: un evento resumen por carpeta validada
+    if (result.affectedRows > 0) {
+      await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+        modulo: 'CloudDocs', seccion: 'Validar carpeta', tabla: 'Maestro_docTrabajador', registroId: String(identificacion),
+        referencia: String(identificacion), accion: 'EDITAR',
+        cambios: { 'Validación (todos los documentos)': { antes: null, despues: estado }, Documentos: { antes: null, despues: result.affectedRows } },
+        motivo: `Validación de carpeta ${idCargue}`,
+      });
+    }
 
     await conn.commit();
     res.json({ ok: true, idCargue, affectedRows: result.affectedRows });

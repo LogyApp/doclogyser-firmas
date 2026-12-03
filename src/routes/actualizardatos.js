@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { randomUUID } = require('crypto');
 const { subirCertificadoBancario } = require('../services/storage');
 const { notificarCambiosDotacion, notificarCambiosPersonales, notificarCambiosBancos } = require('../services/email');
@@ -220,7 +221,7 @@ router.post('/api/guardar', async (req, res) => {
     // Si no es auxiliar logístico, no se debe alterar el valor antiguo de "Numero" (lo dejamos igual)
     const numeroFinal = esAuxLogistico ? (numero || null) : segOld.Numero;
 
-    await conn.execute(
+    await auditoria.editarFilaEn(conn, auditoria.contextoTrabajador(req, identificacion, 'Actualizar datos'), auditoria.metaSegmentacion(identificacion, 'Portal Actualizar datos'), (c) => c.execute(
       `UPDATE Maestro_Segmentación
        SET 
          Celular = ?,
@@ -248,7 +249,7 @@ router.post('/api/guardar', async (req, res) => {
         nCuentaBancaria || null,
         identificacion
       ]
-    );
+    ));
 
     await conn.commit();
 

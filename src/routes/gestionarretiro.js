@@ -3,6 +3,7 @@ const fs      = require('fs');
 const path    = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { reconstruirToken, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenPZ, generarTokenAutCesantias } = require('../services/token');
 const { obtenerCondicionRetiro, obtenerEstadoLogysign, obtenerPrefijoDoc, ID_DOC_TCR, ID_DOC_TCRP, tipoDocTerminacion, puedeGenerarDocumentosRetiro, obtenerPermisosRetiro, obtenerPendientesLegalizacion, motivoEnvioSinFirma } = require('../services/configRetiro');
 const { comunicacionesVinculacion, procesarEnvioSinFirma, correoValido } = require('../services/comunicacionRetiro');
@@ -655,10 +656,10 @@ router.post('/api/actualizar-fecha-retiro', async (req, res) => {
     const fechaAnterior  = toDateStr(vinRows[0]['Fecha de Retiro']);
     if (fechaAnterior === nuevaFecha) return res.json({ ok: true, sinCambios: true });
 
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Retiros', 'Cambio de fecha de retiro'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\` SET \`Fecha de Retiro\` = ?, Usuario = ?, \`Fecha Actualización\` = ? WHERE \`Id Vinculación\` = ?`,
       [nuevaFecha, usuario, fechaHoraBogota(), idVinculacion]
-    );
+    ));
     programarRellenoVinculacion(idVinculacion, [fechaAnterior]); // mueve los días de Retirado a la nueva fecha
 
     const { regenerados, errores, reenvio } = await regenerarDocumentosRetiro(idVinculacion, identificacion, fechaIngreso, { usuario, req });

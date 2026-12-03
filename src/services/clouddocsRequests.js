@@ -1,4 +1,5 @@
 const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT } = require('./email');
+const auditoria = require('./auditoria');
 
 const EMAIL_FROM = process.env.EMAIL_FROM || 'noreply@logyser.com';
 
@@ -24,6 +25,12 @@ async function obtenerCorreoUsuario(pool, usuarioId) {
   };
 }
 
+// Auditoría de cambios de documentos de trabajadores (módulo Cloud Docs)
+const metaDocTrabajador = (id, seccion, motivo = null) => ({
+  modulo: 'CloudDocs', seccion, tabla: 'Maestro_docTrabajador', llave: 'id', registroId: id,
+  referencia: (f) => f && f['Identificación'], motivo,
+});
+
 async function crearSolicitudAcceso(pool, payload) {
   const { id_documento, justificacion, usuario, tipo_registro } = payload;
 
@@ -34,12 +41,12 @@ async function crearSolicitudAcceso(pool, payload) {
   let docInfo = null;
 
   if (tipo_registro === 'Trabajador') {
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaDocTrabajador(id_documento, 'Solicitudes', 'Solicitud de acceso'), (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador
        SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente'
        WHERE id = ?`,
       [justificacion, usuario, id_documento]
-    );
+    ));
 
     const [rows] = await pool.execute(
       `SELECT t.Identificación, t.Prefijo, c.Documento, v.Trabajador
@@ -149,7 +156,7 @@ ${encabezadoLogo('#1e3c72')}
 }
 
 async function gestionarSolicitudAcceso(pool, payload) {
-  const { id_documento, tipo_registro, visualizar, observaciones, estado_solicitud } = payload;
+  const { id_documento, tipo_registro, visualizar, observaciones, estado_solicitud, usuario_gestor } = payload;
 
   if (!id_documento || !tipo_registro || !estado_solicitud) {
     throw new Error('Parámetros incompletos');
@@ -197,12 +204,12 @@ async function gestionarSolicitudAcceso(pool, payload) {
   const vizValue = visualizar === 'OK' ? 'OK' : null;
 
   if (tipo_registro === 'Trabajador') {
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario_gestor), metaDocTrabajador(id_documento, 'Solicitudes', `Solicitud de acceso: ${estado_solicitud}`), (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador
        SET Visualizar = ?, Observaciones = ?, Estado_Solicitud = ?
        WHERE id = ?`,
       [vizValue, observaciones || null, estado_solicitud, id_documento]
-    );
+    ));
   } else {
     await pool.execute(
       `UPDATE Maestro_docEmpresa

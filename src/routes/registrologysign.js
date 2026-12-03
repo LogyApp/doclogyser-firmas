@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { storage } = require('../services/storage');
 const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
@@ -396,10 +397,10 @@ router.post('/api/actualizar-contacto', async (req, res) => {
     }
 
     // 1. Actualizar en Maestro_Segmentación
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaSegmentacion(identificacion, 'Contacto (LogySign)'), (conn) => conn.execute(
       'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
       [celular || null, email || null, identificacion]
-    );
+    ));
 
     // 2. Actualizar en Dynamic_Logysign
     await pool.execute(

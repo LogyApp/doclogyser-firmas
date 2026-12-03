@@ -1,4 +1,5 @@
 const pool = require('./db');
+const auditoria = require('./auditoria');
 const crypto = require('crypto');
 const { reglasHabilitadas, validarAsistenciaDiaria, validarNovedadRango } = require('./reglasAsistencia');
 
@@ -1576,6 +1577,11 @@ async function obtenerMetricasAsistencia({
 /**
  * Elimina un registro de asistencia validando permisos y bloqueo
  */
+// Auditoría de cambios de asistencia (módulo Nómina)
+const META_AUDITORIA_ASISTENCIA = {
+  modulo: 'nomina', seccion: 'Asistencia', tabla: 'Dynamic_Asistencia', llave: 'IdAsistencia',
+};
+
 async function eliminarRegistroAsistencia({ idAsistencia, usuario, rol, operacionesPermitidas = [], sinFiltro = false }) {
   const [rows] = await pool.query(`
     SELECT da.IdAsistencia, da.Origen as operacion, da.Novedad as novedad, 
@@ -1617,7 +1623,7 @@ async function eliminarRegistroAsistencia({ idAsistencia, usuario, rol, operacio
     if (b.bloqueado) throw new Error(b.mensaje);
   }
 
-  await pool.query('DELETE FROM Dynamic_Asistencia WHERE IdAsistencia = ?', [idAsistencia]);
+  await auditoria.eliminarFila(await auditoria.contextoDeUsuario(null, usuario), { ...META_AUDITORIA_ASISTENCIA, registroId: idAsistencia, referencia: (f) => f && f['Cédula'] }, (conn) => conn.query('DELETE FROM Dynamic_Asistencia WHERE IdAsistencia = ?', [idAsistencia]));
   return { ok: true, idAsistencia };
 }
 
@@ -1697,10 +1703,21 @@ async function eliminarRegistrosAsistenciaLote({ idsAsistencia = [], usuario, ro
   }
 
   const delPlaceholders = eliminables.map(() => '?').join(',');
-  await pool.query(
-    `DELETE FROM Dynamic_Asistencia WHERE IdAsistencia IN (${delPlaceholders})`,
-    eliminables
-  );
+  // Auditoría de cambios: un ELIMINAR por registro, todos en la misma transacción del borrado
+  const ctxAuditoria = await auditoria.contextoDeUsuario(null, usuario);
+  await auditoria.conTransaccion(async (conn) => {
+    const [filasBorradas] = await conn.query('SELECT * FROM Dynamic_Asistencia WHERE IdAsistencia IN (?) FOR UPDATE', [eliminables]);
+    await conn.query(
+      `DELETE FROM Dynamic_Asistencia WHERE IdAsistencia IN (${delPlaceholders})`,
+      eliminables
+    );
+    for (const f of filasBorradas) {
+      await auditoria.registrar(conn, ctxAuditoria, {
+        ...META_AUDITORIA_ASISTENCIA, registroId: f.IdAsistencia, referencia: f['Cédula'], accion: 'ELIMINAR',
+        cambios: auditoria.filaComoCambios(f, 'antes'), motivo: 'Eliminación en lote',
+      });
+    }
+  });
 
   return {
     ok: true,
@@ -1836,7 +1853,7 @@ async function editarRegistroAsistencia({
   const actualizarDisponible1 = esAsistencia && disponible1 !== undefined;
   const disponible1Final = actualizarDisponible1 ? (disponible1 || area || rec.area || null) : null;
 
-  await pool.query(`
+  await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), { ...META_AUDITORIA_ASISTENCIA, registroId: idAsistencia, referencia: (f) => f && f['Cédula'] }, (conn) => conn.query(`
     UPDATE Dynamic_Asistencia SET
       \`Hora Llegada\` = ?,
       \`Hora Salida\` = ?,
@@ -1868,7 +1885,7 @@ async function editarRegistroAsistencia({
     diagFinal,
     observaciones !== undefined ? observaciones : null,
     idAsistencia
-  ]);
+  ]));
 
   return { ok: true, idAsistencia, horaEntrada: horaEntradaFinal, horaSalida: horaSalidaFinal, tiempoLaborado };
 }

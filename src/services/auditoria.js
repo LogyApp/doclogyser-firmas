@@ -38,6 +38,8 @@ const ORIGENES = ['APP', 'OFFLINE', 'PROCESO', 'BD'];
 // Columnas que nunca se guardan con su valor (en cualquier tabla)
 const PATRON_SENSIBLE = /(contrase|password|passwd|secret|token)/i;
 const VALOR_OCULTO = '(modificado)';
+// Columnas técnicas que nunca se auditan (tokens de enlaces de firma y su vencimiento)
+const PATRON_RUIDO = /^token_|_expira$/i;
 const MAX_TEXTO = 500;
 
 function normalizar(valor) {
@@ -98,7 +100,7 @@ function calcularCambios(antes, despues, { ignorar = [] } = {}) {
   const columnas = new Set([...Object.keys(antes || {}), ...Object.keys(despues || {})]);
   const cambios = {};
   columnas.forEach((col) => {
-    if (omitir.has(normalizar(col))) return;
+    if (omitir.has(normalizar(col)) || PATRON_RUIDO.test(col)) return;
     const a = valorAuditable(col, antes ? antes[col] : null);
     const d = valorAuditable(col, despues ? despues[col] : null);
     if (iguales(a, d)) {
@@ -117,6 +119,7 @@ function calcularCambios(antes, despues, { ignorar = [] } = {}) {
 function filaComoCambios(fila, lado) {
   const cambios = {};
   Object.keys(fila || {}).forEach((col) => {
+    if (PATRON_RUIDO.test(col)) return;
     const v = valorAuditable(col, fila[col]);
     if (v === null) return;
     cambios[col] = lado === 'antes' ? { antes: v, despues: null } : { antes: null, despues: v };
@@ -138,6 +141,39 @@ function contexto(req, acceso, { origen = 'APP', fechaOrigen = null } = {}) {
     fechaOrigen,
   };
 }
+
+// Contexto a partir del ID del usuario (rutas que no tienen el objeto de acceso con nombre y rol)
+async function contextoDeUsuario(req, usuarioId, opciones = {}) {
+  let u = null;
+  if (usuarioId) {
+    try {
+      const [rows] = await pool.execute('SELECT ID, Nombre, Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [String(usuarioId)]);
+      u = rows[0] || null;
+    } catch (_) { /* si falla la lectura, queda solo el ID */ }
+  }
+  return contexto(req, { usuarioId: usuarioId || 'desconocido', usuarioNombre: (u && u.Nombre) || usuarioId, rol: u ? u.Rol : null }, opciones);
+}
+
+// Contexto para el propio trabajador desde un portal público (sin usuario del ERP)
+function contextoTrabajador(req, identificacion, portal) {
+  return contexto(req, {
+    usuarioId: `trabajador-${String(identificacion || '').slice(0, 30)}`,
+    usuarioNombre: `Trabajador ${identificacion || ''} (${portal})`.slice(0, 120),
+    rol: null,
+  });
+}
+
+// ── Datos del trabajador: se registran en Talent Hub, sin importar desde qué módulo se cambien ──
+// (así quien gestiona personal ve en un solo lugar quién cambió datos de un trabajador)
+const IGNORAR_TRABAJADOR = ['usuarioactualiza', 'Fecha Actualización', 'Fecha de Actualización', 'Usuario'];
+const metaVinculacion = (idVinculacion, seccion, motivo = null) => ({
+  modulo: 'talenthub', seccion, tabla: 'Maestro_Vinculación', llave: 'Id Vinculación', registroId: idVinculacion,
+  referencia: (f) => f && f['Identificación'], ignorar: IGNORAR_TRABAJADOR, motivo,
+});
+const metaSegmentacion = (identificacion, seccion, motivo = null) => ({
+  modulo: 'talenthub', seccion, tabla: 'Maestro_Segmentación', llave: 'Identificación', registroId: identificacion,
+  referencia: String(identificacion), ignorar: IGNORAR_TRABAJADOR, motivo,
+});
 
 // Contexto para procesos automáticos (sin usuario)
 function contextoProceso(nombreProceso) {
@@ -442,7 +478,8 @@ async function historialPorReferencia(modulosPermitidos, referencia, modulo = nu
 
 module.exports = {
   MODULOS, ACCIONES,
-  contexto, contextoProceso,
+  contexto, contextoProceso, contextoDeUsuario, contextoTrabajador,
+  IGNORAR_TRABAJADOR, metaVinculacion, metaSegmentacion,
   registrar, conTransaccion, editarFila, editarFilaEn, editarFilas, eliminarFila, eliminarFilaEn, registrarCreacionEn,
   calcularCambios, filaComoCambios, valorAuditable,
   permisosDelRol, computarAccesoAuditoria,
