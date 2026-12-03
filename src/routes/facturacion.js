@@ -7629,6 +7629,80 @@ router.get('/api/tickets/metricas', async (req, res) => {
   }
 });
 
+// ── GET /api/tickets/dashboard (subpestaña Dashboard de Tickets) ────────────────
+// Tickets del módulo Servicios agrupados por mes (fecha_registro, hora de Bogotá), regional, operación,
+// motivo, estado y calificación, dentro de las operaciones del rol (Maestro_Menu facturacion / Tickets).
+// El navegador cruza los filtros (regional, operación, motivo, estado) sobre estos grupos.
+// desde / hasta: 'YYYY-MM' (por defecto, los últimos 12 meses).
+router.get('/api/tickets/dashboard', async (req, res) => {
+  try {
+    const { usuario } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
+    const acceso = await computarAccesoFacturacion(usuario, 'Tickets');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const reMes = /^\d{4}-(0[1-9]|1[0-2])$/;
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7);
+    const [ay, am] = hoy.split('-').map(Number);
+    const haceOnce = new Date(Date.UTC(ay, am - 12, 1)).toISOString().slice(0, 7);
+    const where = ["t.modulo = 'Servicios'"];
+    const params = [];
+    if (!acceso.sinFiltro) {
+      if (!acceso.operacionesFiltro || !acceso.operacionesFiltro.length) {
+        return res.json({ desde: haceOnce, hasta: hoy, primerMes: null, grupos: [] });
+      }
+      where.push(`t.\`Operación\` IN (${acceso.operacionesFiltro.map(() => '?').join(',')})`);
+      params.push(...acceso.operacionesFiltro);
+    }
+    const whereAlcance = where.join(' AND ');
+
+    const [[rango]] = await pool.query(
+      `SELECT DATE_FORMAT(MIN(t.fecha_registro), '%Y-%m') AS primerMes FROM Dynamic_Tickets t WHERE ${whereAlcance}`, params
+    );
+    // Sin desde: los últimos 12 meses, pero no antes del primer mes con tickets
+    let desde = reMes.test(req.query.desde || '') ? req.query.desde
+      : (rango.primerMes && rango.primerMes > haceOnce && rango.primerMes <= hoy ? rango.primerMes : haceOnce);
+    let hasta = reMes.test(req.query.hasta || '') ? req.query.hasta : hoy;
+    if (desde > hasta) [desde, hasta] = [hasta, desde];
+    const [hy, hm] = hasta.split('-').map(Number);
+    const finExclusivo = new Date(Date.UTC(hy, hm, 1)).toISOString().slice(0, 10);
+
+    const [grupos] = await pool.query(`
+      SELECT DATE_FORMAT(t.fecha_registro, '%Y-%m') AS mes,
+             COALESCE(NULLIF(TRIM(mo.REGIONAL), ''), 'SIN REGIONAL') AS regional,
+             COALESCE(NULLIF(TRIM(t.\`Operación\`), ''), 'SIN OPERACIÓN') AS operacion,
+             CASE WHEN NULLIF(TRIM(t.motivo), '') IS NULL THEN 'Sin motivo'
+                  WHEN TRIM(t.motivo) = 'Otros' THEN 'Otro' ELSE TRIM(t.motivo) END AS motivo,
+             COALESCE(NULLIF(TRIM(t.Estado), ''), 'Sin estado') AS estado,
+             ${SQL_ETIQUETA_CALIFICACION} AS calificacion,
+             COUNT(*) AS n,
+             SUM(CASE WHEN t.satisfaccion BETWEEN 1 AND 5 THEN t.satisfaccion ELSE 0 END) AS estrellas,
+             SUM(t.satisfaccion BETWEEN 1 AND 5) AS calificadas,
+             SUM(CASE WHEN t.fecha_finalizacion >= t.fecha_registro
+                      THEN TIMESTAMPDIFF(MINUTE, t.fecha_registro, t.fecha_finalizacion) ELSE 0 END) AS minutos,
+             SUM(t.fecha_finalizacion >= t.fecha_registro) AS conRespuesta
+        FROM Dynamic_Tickets t
+        LEFT JOIN Maestro_Operaciones mo ON mo.OPERACIÓN = t.\`Operación\`
+       WHERE ${whereAlcance} AND t.fecha_registro >= ? AND t.fecha_registro < ?
+       GROUP BY mes, regional, operacion, motivo, estado, calificacion
+       ORDER BY mes`, [...params, `${desde}-01`, finExclusivo]);
+
+    res.json({
+      desde,
+      hasta,
+      primerMes: rango.primerMes || null,
+      grupos: grupos.map((g) => ({
+        mes: g.mes, regional: g.regional, operacion: g.operacion, motivo: g.motivo, estado: g.estado,
+        calificacion: g.calificacion, n: Number(g.n), estrellas: Number(g.estrellas), calificadas: Number(g.calificadas),
+        minutos: Number(g.minutos), conRespuesta: Number(g.conRespuesta),
+      })),
+    });
+  } catch (err) {
+    console.error('[facturacion] GET /api/tickets/dashboard:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── POST /api/tickets/:ticket/estado (Gestionar Ticket) ────────────────────────
 router.post('/api/tickets/:ticket/estado', async (req, res) => {
   try {

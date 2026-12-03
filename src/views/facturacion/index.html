@@ -3116,6 +3116,15 @@
         </div>
       </div>
 
+      <!-- Subpestañas: la tabla de tickets y el dashboard (lógica en /js/facturacion-tickets-dashboard.js) -->
+      <div class="resumen-subtabs" id="tickets-subtabs-bar">
+        <button type="button" class="resumen-subtab-btn active" id="subtab-btn-tk-lista" onclick="switchSubTabTickets('lista')">🎫 Tickets</button>
+        <button type="button" class="resumen-subtab-btn" id="subtab-btn-tk-dashboard" onclick="switchSubTabTickets('dashboard')">📊 Dashboard</button>
+      </div>
+
+      <div id="subtab-content-tk-dashboard" style="display: none;"></div>
+
+      <div id="subtab-content-tk-lista">
       <!-- Chips de Estado -->
       <div class="card" style="padding: 16px; margin-bottom: 16px;">
         <div style="font-weight: 700; font-size: 0.85rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px; margin-bottom: 12px;">
@@ -3192,6 +3201,7 @@
             <tr><td colspan="13" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando tickets...</td></tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
 
@@ -5167,6 +5177,7 @@
     // Estado de Subpestañas dentro de la pestaña Clientes y Resumen
     let activeSubTabClientes = 'clientes';
     let activeSubTabResumen = 'diario';
+    let activeSubTabTickets = 'lista'; // 'lista' (tabla) | 'dashboard'
     let allMaestroClientes = [];
     let maestroClientesCargados = false;
     let sortMaestroClientesState = { col: 'fechaRegistro', order: 'desc' };
@@ -5274,6 +5285,7 @@
           const subInicial = (p.get('subtab') || '').toLowerCase().trim();
           if (SUBTABS_CLIENTES.includes(subInicial)) activeSubTabClientes = subInicial;
           if (['diario', 'reportes'].includes(subInicial)) activeSubTabResumen = subInicial;
+          if (['lista', 'dashboard'].includes(subInicial) && (p.get('tab') || '').toLowerCase().startsWith('ticket')) activeSubTabTickets = subInicial;
           switchMainTab(TAB_INICIAL[(p.get('tab') || '').toLowerCase().trim()] || 'recibos', { soloVista: true });
         }
       }
@@ -5519,6 +5531,7 @@
       } else if (tabParam === 'bloqueo' || tabParam === 'bloqueos') {
         switchMainTab('bloqueo');
       } else if (tabParam === 'tickets' || tabParam === 'ticket') {
+        if (['lista', 'dashboard'].includes(subtabParam)) activeSubTabTickets = subtabParam;
         switchMainTab('tickets');
       } else if (tabParam === 'ajustes') {
         switchMainTab('ajustes');
@@ -5689,6 +5702,8 @@
         url.searchParams.set('subtab', activeSubTabClientes || 'clientes');
       } else if (tab === 'resumen') {
         url.searchParams.set('subtab', activeSubTabResumen || 'diario');
+      } else if (tab === 'tickets') {
+        url.searchParams.set('subtab', activeSubTabTickets || 'lista');
       } else {
         url.searchParams.delete('subtab');
       }
@@ -5732,13 +5747,33 @@
       } else if (tab === 'impuestos') {
         cargarImpuestos();
       } else if (tab === 'tickets') {
+        switchSubTabTickets(activeSubTabTickets || 'lista');
+      } else {
+        switchSubTabClientes(activeSubTabClientes || 'clientes');
+      }
+    }
+
+    // Subpestañas de Tickets: la tabla (carga los tickets la primera vez) y el Dashboard (resumen por mes)
+    function switchSubTabTickets(subtab) {
+      if (!['lista', 'dashboard'].includes(subtab)) subtab = 'lista';
+      activeSubTabTickets = subtab;
+      ['lista', 'dashboard'].forEach(s => {
+        document.getElementById('subtab-btn-tk-' + s).classList.toggle('active', s === subtab);
+        document.getElementById('subtab-content-tk-' + s).style.display = s === subtab ? 'block' : 'none';
+      });
+      const url = new URL(window.location);
+      if (url.searchParams.get('tab') === 'tickets' && url.searchParams.get('subtab') !== subtab) {
+        url.searchParams.set('subtab', subtab);
+        actualizarUrl(url, 'replace');
+      }
+      if (subtab === 'dashboard') {
+        if (typeof window.inicializarDashboardTickets === 'function') window.inicializarDashboardTickets();
+      } else {
         makeTableResizable(document.getElementById('tabla-tickets'));
         if (!allTickets || !allTickets.length) {
           cargarTickets();
           cargarMetricasTickets();
         }
-      } else {
-        switchSubTabClientes(activeSubTabClientes || 'clientes');
       }
     }
 
@@ -16589,6 +16624,7 @@
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/facturacion-resumen.js?v=20261119c" defer></script>
+  <script src="/js/facturacion-tickets-dashboard.js?v=20261203a" defer></script>
   <script src="/js/facturacion-offline.js?v=20261127a" defer></script>
   <script src="/js/auditoria-historial.js?v=20261202b" defer></script>
   <script>
