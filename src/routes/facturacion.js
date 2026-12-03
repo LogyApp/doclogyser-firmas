@@ -132,10 +132,12 @@ router.get('/', async (req, res) => {
     // Subpestañas de la pestaña Clientes: Clientes, Clientes_credito, Proveedor, Transportadora, Placas.
     const [
       accesoServicios, accesoRecibos, accesoBloqueo, accesoClientes, accesoTickets,
-      accesoMaestroClientes, accesoProveedor, accesoTransportadora, accesoPlacas, accesoAjustes, accesoResumen, accesoReportes, accesoImpuestos
+      accesoMaestroClientes, accesoProveedor, accesoTransportadora, accesoPlacas, accesoAjustes, accesoResumen, accesoReportes, accesoImpuestos,
+      accesoTarifas
     ] = await Promise.all([
       'Servicios', 'Recibos', 'Bloqueo_datos', 'Clientes_credito', 'Tickets',
-      'Clientes', 'Proveedor', 'Transportadora', 'Placas', 'Ajustes_Servicios', 'Resumen', 'Reportes', 'Impuestos'
+      'Clientes', 'Proveedor', 'Transportadora', 'Placas', 'Ajustes_Servicios', 'Resumen', 'Reportes', 'Impuestos',
+      'Tarifas'
     ].map(seccion => computarAccesoFacturacion(usuario, seccion)));
     const accesoPestanaClientes = accesoMaestroClientes || accesoClientes || accesoProveedor
       || accesoTransportadora || accesoPlacas;
@@ -223,6 +225,7 @@ router.get('/', async (req, res) => {
         resumen_diario: resumenAcceso(accesoResumen),
         resumen_reportes: resumenAcceso(accesoReportes || accesoResumen),
         impuestos: resumenAcceso(accesoImpuestos),
+        tarifas: resumenAcceso(accesoTarifas), // Maestro_Menu facturacion / Tarifas
       },
       permisosImpuestos: {
         puedeAgregar: await puedeAgregarImpuestos(base.rol),
@@ -2912,10 +2915,13 @@ router.get('/api/servicios', async (req, res) => {
         OR mt.Transportadora LIKE ? 
         OR s.Proveedor LIKE ? 
         OR r.\`Cliente a Facturar\` LIKE ? 
-        OR CAST(r.Nit AS CHAR) LIKE ? 
+        OR CAST(r.Nit AS CHAR) LIKE ?
         OR mc.\`Razón social\` LIKE ?
+        OR s.Auxiliares LIKE ?
+        OR s.Origen LIKE ?
+        OR s.Destino LIKE ?
       )`);
-      for (let i = 0; i < 10; i++) params.push(qLike);
+      for (let i = 0; i < 13; i++) params.push(qLike);
     }
 
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -3196,10 +3202,13 @@ router.get('/api/servicios/metricas', async (req, res) => {
         OR s.IdRecibo LIKE ? 
         OR r.\`Consecutivo Recibo\` LIKE ?
         OR s.Proveedor LIKE ? 
-        OR r.\`Cliente a Facturar\` LIKE ? 
+        OR r.\`Cliente a Facturar\` LIKE ?
         OR CAST(r.Nit AS CHAR) LIKE ?
+        OR s.Auxiliares LIKE ?
+        OR s.Origen LIKE ?
+        OR s.Destino LIKE ?
       )`);
-      for (let i = 0; i < 6; i++) commonParams.push(qLike);
+      for (let i = 0; i < 9; i++) commonParams.push(qLike);
     }
     // Color (Estado): aplica a todas las agrupaciones
     const filtroEstado = sqlEstadoServicio(req.query.estado, commonParams);
@@ -7764,6 +7773,9 @@ router.get('/api/config-servicios', async (req, res) => {
     res.status(500).json({});
   }
 });
+
+// Pestaña Tarifas (administrar Maestro_Tarifas): /api/tarifas...
+router.use(require('./facturacionTarifas'));
 
 // ── GET /api/tarifa (Valor Unitario según Maestro_Tarifas) ─────────────────────
 // actividad, unidad, vehiculo, transportadora (ID) y proveedores (IDs separados por coma).
