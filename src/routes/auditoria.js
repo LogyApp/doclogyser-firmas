@@ -28,6 +28,7 @@ function filtrosDe(q) {
   return {
     modulo: q.modulo || '', desde: q.desde || '', hasta: q.hasta || '', accion: q.accion || '',
     seccion: q.seccion || '', usuario: q.quien || '', texto: q.texto || '',
+    bajadas: q.bajadas === '1',
     pagina: q.pagina, porPagina: q.porPagina,
   };
 }

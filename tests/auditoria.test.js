@@ -152,3 +152,20 @@ test('editarFilas deja un evento por cada fila que cambió, con el mismo request
     pool.getConnection = original;
   }
 });
+
+test('el filtro "bajadas de valor" busca Cantidad o Valor Unitario que bajaron y excluye las formas de pago configuradas', () => {
+  const f = auditoria.construirFiltro(['facturacion'], { bajadas: true, formasExcluidas: '3,7' });
+  assert.match(f.where, /tabla = 'Dynamic_Servicios' AND accion = 'EDITAR'/);
+  assert.match(f.where, /\$\."Valor Unitario"\.despues/);
+  assert.match(f.where, /\$\."Cantidad"\.antes/);
+  assert.match(f.where, /FIND_IN_SET/);
+  assert.equal(f.params[f.params.length - 1], '3,7');
+});
+
+test('la vista Auditoria_Servicios conserva su nombre y columnas para el Excel (Power Query)', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'migraciones', '2026-12-03_auditoria_bajadas_valor.sql'), 'utf8');
+  assert.match(sql, /CREATE OR REPLACE VIEW Auditoria_Servicios AS/);
+  ['IdLogueo', 'Estado', 'Operación', 'IdRecibo', 'Recibo', 'IdServicio', 'Campo', 'Dato', 'Fecha Registro', 'Usuario', 'Quincena']
+    .forEach((c) => assert.ok(sql.includes(`AS \`${c}\``), `falta la columna ${c}`));
+  assert.match(sql, /INSERT INTO Config_Parametros \(Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion\)/);
+});
