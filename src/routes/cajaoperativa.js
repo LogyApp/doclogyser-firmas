@@ -4,6 +4,17 @@ const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
+
+// Metadatos de auditoría (Contabilidad › Caja operativa). Se audita lo que se edita o borra.
+const metaCaja = (seccion, tabla, llave, id, referencia, motivo) => ({
+  modulo: 'contabilidad', seccion: `Caja operativa: ${seccion}`, tabla, llave, registroId: id, referencia, motivo,
+});
+const metaGasto = (id, motivo) => metaCaja('Gastos', 'Dynamic_gastos', 'idgasto', id,
+  (f) => f && [f.tipo_gasto, f.operacion, f.numero_identificacion].filter(Boolean).join(' · '), motivo);
+const metaGastoTrabajador = (id, motivo) => metaCaja('Reembolsos', 'Dynamic_gasto_trabajador', 'idgasto_trabajador', id,
+  (f) => f && [f.tipo_gasto, f.identificacion].filter(Boolean).join(' · '), motivo);
+const metaResponsable = (id, motivo) => metaCaja('Responsables', 'Maestro_responsablegastos', 'idresponsable', id,
+  (f) => f && [f.identificacion, f.operacionprincipal].filter(Boolean).join(' · '), motivo);
 const { subirSoporteGasto, storage } = require('../services/storage');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
 
@@ -463,7 +474,7 @@ router.put('/api/responsables/:idresponsable', async (req, res) => {
       return res.status(400).json({ error: 'Cédula, regional, operación y base autorizada son obligatorios.' });
     }
 
-    await pool.execute(
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaResponsable(idresponsable), (conn) => conn.execute(
       `UPDATE Maestro_responsablegastos 
        SET identificacion = ?, regional = ?, operacionprincipal = ?, banco = ?, 
            numerocuenta = ?, base_autorizada = ?, observaciones = ?
@@ -473,7 +484,7 @@ router.put('/api/responsables/:idresponsable', async (req, res) => {
         numerocuenta ? numerocuenta.trim() : null, base_autorizada, observaciones ? observaciones.trim() : null,
         idresponsable
       ]
-    );
+    ));
 
     // Recalculate balances for the active/latest period of this responsible if exists!
     const [pRows] = await pool.execute(
@@ -498,7 +509,8 @@ router.delete('/api/responsables/:id', async (req, res) => {
       return res.status(403).json({ error: 'No autorizado.' });
     }
 
-    await pool.execute('DELETE FROM Maestro_responsablegastos WHERE idresponsable = ?', [req.params.id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaResponsable(req.params.id),
+      (conn) => conn.execute('DELETE FROM Maestro_responsablegastos WHERE idresponsable = ?', [req.params.id]));
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -647,12 +659,14 @@ router.post('/api/reintegros/:id/aprobar', async (req, res) => {
       await conn.beginTransaction();
 
       // 1. Update reintegro status
-      await conn.execute(
-        `UPDATE Dynamic_gastos_reintegro 
-         SET estado = 'APROBADO', fecha_reintegro = NOW(), valor = ?, observaciones_aprobador = ?, usuarioaprueba = ?
-         WHERE idreintegro = ?`,
-        [approvedVal, observaciones_aprobador || null, acceso.usuarioNombre, id]
-      );
+      await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+        metaCaja('Reintegros', 'Dynamic_gastos_reintegro', 'idreintegro', id, (f) => f && f.idresponsable, 'Reintegro aprobado'),
+        (c) => c.execute(
+          `UPDATE Dynamic_gastos_reintegro 
+           SET estado = 'APROBADO', fecha_reintegro = NOW(), valor = ?, observaciones_aprobador = ?, usuarioaprueba = ?
+           WHERE idreintegro = ?`,
+          [approvedVal, observaciones_aprobador || null, acceso.usuarioNombre, id]
+        ));
 
       // Recalculation will be handled by recargarSaldosPeriodo right after committing
       await conn.commit();
@@ -958,12 +972,13 @@ router.post('/api/gastos/registrar', async (req, res) => {
 
       // If linking an existing pending reimbursement (Anticipado)
       if (idreembolso_pendiente) {
-        await conn.execute(
-          `UPDATE Dynamic_gasto_trabajador 
-           SET idgasto = ?, estado = 'VINCULADO' 
-           WHERE idgasto_trabajador = ?`,
-          [idgasto, idreembolso_pendiente]
-        );
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGastoTrabajador(idreembolso_pendiente, 'Vinculado a un gasto nuevo'),
+          (c) => c.execute(
+            `UPDATE Dynamic_gasto_trabajador 
+             SET idgasto = ?, estado = 'VINCULADO' 
+             WHERE idgasto_trabajador = ?`,
+            [idgasto, idreembolso_pendiente]
+          ));
       }
 
       await conn.commit();
@@ -1075,10 +1090,8 @@ router.delete('/api/gastos/:idgasto/colaboradores/:idgasto_trabajador', async (r
       return res.status(400).json({ error: 'No se puede eliminar el colaborador automático de un gasto de transporte.' });
     }
 
-    await pool.execute(
-      'DELETE FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ?',
-      [idgasto_trabajador]
-    );
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Colaborador quitado del gasto'),
+      (conn) => conn.execute('DELETE FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ?', [idgasto_trabajador]));
 
     res.json({ ok: true });
   } catch (err) {
@@ -1146,10 +1159,8 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
         );
       }
 
-      await pool.execute(
-        'UPDATE Dynamic_gastos SET url_soporte = ? WHERE idgasto = ?',
-        [finalSoporte, idgasto]
-      );
+      await auditoria.editarFila(auditoria.contexto(req, acceso), metaGasto(idgasto, 'Cambio de soporte'),
+        (conn) => conn.execute('UPDATE Dynamic_gastos SET url_soporte = ? WHERE idgasto = ?', [finalSoporte, idgasto]));
     } else {
       // mode is ALL
       let finalSoporte = eliminar_soporte ? null : (url_soporte || existing.url_soporte);
@@ -1199,7 +1210,7 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
       try {
         await conn.beginTransaction();
 
-        await conn.execute(
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGasto(idgasto), (c) => c.execute(
           `UPDATE Dynamic_gastos 
            SET fechamovimiento = ?, tipo_identificacion = ?, numero_identificacion = ?,
                tipo_gasto = ?, descripcion = ?, valor = ?, url_soporte = ?, observaciones = ?
@@ -1209,7 +1220,7 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
             tipo_gasto, descripcion || '', valor, finalSoporte, observaciones || null,
             idgasto
           ]
-        );
+        ));
 
         // Update Dynamic_gasto_trabajador if it exists
         await conn.execute(
@@ -1251,7 +1262,8 @@ router.post('/api/gastos/:idgasto/validar-operacion', async (req, res) => {
     if (!gRows.length) return res.status(404).json({ error: 'Gasto no encontrado' });
     const idperiodo = gRows[0].idperiodo;
 
-    await pool.execute('UPDATE Dynamic_gastos SET valida_operacion = ? WHERE idgasto = ?', [estado, idgasto]);
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaGasto(idgasto, 'Validación de operación'),
+      (conn) => conn.execute('UPDATE Dynamic_gastos SET valida_operacion = ? WHERE idgasto = ?', [estado, idgasto]));
     
     await recargarSaldosPeriodo(idperiodo);
     res.json({ ok: true });
@@ -1273,7 +1285,8 @@ router.post('/api/gastos/:idgasto/validar-contable', async (req, res) => {
     if (!gRows.length) return res.status(404).json({ error: 'Gasto no encontrado' });
     const idperiodo = gRows[0].idperiodo;
 
-    await pool.execute('UPDATE Dynamic_gastos SET valida_contable = ? WHERE idgasto = ?', [estado, idgasto]);
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaGasto(idgasto, 'Validación contable'),
+      (conn) => conn.execute('UPDATE Dynamic_gastos SET valida_contable = ? WHERE idgasto = ?', [estado, idgasto]));
     
     await recargarSaldosPeriodo(idperiodo);
     res.json({ ok: true });
@@ -1318,7 +1331,10 @@ router.post('/api/gastos/validar-masivo', async (req, res) => {
     if (aplicables.length) {
       const columna = area === 'operacion' ? 'valida_operacion' : 'valida_contable';
       const ph2 = aplicables.map(() => '?').join(',');
-      await pool.query(`UPDATE Dynamic_gastos SET ${columna} = ? WHERE idgasto IN (${ph2})`, [estado, ...aplicables.map(r => r.idgasto)]);
+      const idsAplicables = aplicables.map(r => r.idgasto);
+      await auditoria.editarFilas(auditoria.contexto(req, acceso), {
+        ...metaGasto(null, area === 'operacion' ? 'Validación de operación (masiva)' : 'Validación contable (masiva)'), ids: idsAplicables,
+      }, (conn) => conn.query(`UPDATE Dynamic_gastos SET ${columna} = ? WHERE idgasto IN (${ph2})`, [estado, ...idsAplicables]));
       for (const idp of new Set(aplicables.map(r => r.idperiodo))) await recargarSaldosPeriodo(idp);
     }
     res.json({ ok: true, actualizados: aplicables.map(r => r.idgasto), omitidos: lista.length - aplicables.length });
@@ -1370,7 +1386,7 @@ router.put('/api/reembolsos/firmar-gasto-trabajador/:id', async (req, res) => {
     }
 
     const [rows] = await pool.execute(
-      'SELECT idgasto FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? LIMIT 1',
+      'SELECT idgasto, identificacion FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? LIMIT 1',
       [id]
     );
     if (!rows.length) {
@@ -1380,10 +1396,8 @@ router.put('/api/reembolsos/firmar-gasto-trabajador/:id', async (req, res) => {
     const idgasto = rows[0].idgasto;
     const estado = idgasto ? 'VINCULADO' : 'PENDIENTE';
 
-    await pool.execute(
-      'UPDATE Dynamic_gasto_trabajador SET firma = ?, estado = ? WHERE idgasto_trabajador = ?',
-      [firma, estado, id]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, rows[0].identificacion, 'Caja operativa'), metaGastoTrabajador(id, 'Firma del colaborador'),
+      (conn) => conn.execute('UPDATE Dynamic_gasto_trabajador SET firma = ?, estado = ? WHERE idgasto_trabajador = ?', [firma, estado, id]));
 
     res.json({ ok: true });
   } catch (err) {
@@ -1552,18 +1566,14 @@ router.post('/api/reembolsos/vincular', async (req, res) => {
           ]
         );
 
-        await conn.execute(
-          'UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?',
-          [idgasto, idgasto_trabajador]
-        );
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Vinculado a un gasto de transporte nuevo'),
+          (c) => c.execute('UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?', [idgasto, idgasto_trabajador]));
 
         await conn.commit();
         await recargarSaldosPeriodo(targetId);
       } else {
-        await conn.execute(
-          'UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?',
-          [targetId, idgasto_trabajador]
-        );
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Vinculado a un gasto existente'),
+          (c) => c.execute('UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?', [targetId, idgasto_trabajador]));
 
         const [gRows] = await conn.execute('SELECT idperiodo FROM Dynamic_gastos WHERE idgasto = ? LIMIT 1', [targetId]);
         await conn.commit();
@@ -1757,15 +1767,26 @@ router.put('/api/proveedores/:originalNit', async (req, res) => {
     try {
       await conn.beginTransaction();
 
+      const [[antes]] = await conn.execute('SELECT * FROM Maestro_proveedorcompra WHERE nit = ? FOR UPDATE', [originalNit]);
       await conn.execute(
         'UPDATE Maestro_proveedorcompra SET nit = ?, razon_social = ? WHERE nit = ?',
         [trimmedNit, trimmedRazon, originalNit]
       );
 
-      await conn.execute(
+      const [movGastos] = await conn.execute(
         "UPDATE Dynamic_gastos SET numero_identificacion = ? WHERE tipo_identificacion = 'NIT' AND numero_identificacion = ?",
         [trimmedNit, originalNit]
       );
+
+      // El NIT es la llave: se registra el cambio con el NIT nuevo y el número de gastos que lo heredaron
+      const cambios = antes ? auditoria.calcularCambios(antes, { ...antes, nit: trimmedNit, razon_social: trimmedRazon }) : null;
+      if (cambios) {
+        await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+          ...metaCaja('Proveedores', 'Maestro_proveedorcompra', 'nit', trimmedNit, trimmedRazon,
+            cambios.nit ? `NIT corregido; ${movGastos.affectedRows || 0} gasto(s) pasaron al NIT nuevo` : null),
+          accion: 'EDITAR', cambios,
+        });
+      }
 
       await conn.commit();
     } catch (err) {

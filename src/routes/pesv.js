@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, puedeProcesarRetiradosSst } = require('../services/configSst');
 const { subirFirma, obtenerUrlFirmaReciente, descargarFirmaBase64PorUrl } = require('../services/storage');
@@ -316,12 +317,20 @@ router.delete('/api/registro/:id', async (req, res) => {
     if (!a || !enAlcance(acceso, a.operacion)) return res.status(404).json({ error: 'No se encontró la declaración.' });
     if (a.url_doc) {
       if (!(await rolPuedeSst(acceso.rol, pesv.SECCION, 'eliminarFirmado'))) return res.status(403).json({ error: 'Su rol no puede eliminar una declaración firmada.' });
-      await pool.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [a.identificacion, pesv.PREFIJO_DOC, a.url_doc]);
     } else {
       if (!(await rolPuedeSst(acceso.rol, pesv.SECCION, 'eliminar'))) return res.status(403).json({ error: 'Su rol no puede eliminar declaraciones PESV.' });
       if (acceso.rol !== 'Sistema' && a.usuario !== acceso.usuarioId) return res.status(403).json({ error: 'Solo puede eliminar las declaraciones que usted generó.' });
     }
-    await pool.execute('DELETE FROM Dynamic_pesv WHERE id_pesv = ?', [a.id_pesv]);
+    // Se borra el registro (y, si estaba firmado, su documento en la carpeta del trabajador) en una transacción auditada
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'PESV', tabla: 'Dynamic_pesv', llave: 'id_pesv', registroId: a.id_pesv,
+      referencia: (f) => f && f.identificacion, motivo: a.url_doc ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminado pendiente',
+    }, async (conn) => {
+      if (a.url_doc) {
+        await conn.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [a.identificacion, pesv.PREFIJO_DOC, a.url_doc]);
+      }
+      return conn.execute('DELETE FROM Dynamic_pesv WHERE id_pesv = ?', [a.id_pesv]);
+    });
     res.json({ ok: true });
   } catch (err) {
     console.error('[pesv] DELETE:', err);

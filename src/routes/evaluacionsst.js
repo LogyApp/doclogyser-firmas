@@ -4,6 +4,11 @@ const path    = require('path');
 const crypto  = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaEvaluacion = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Evaluaciones', tabla: 'Maestro_evaluacionsst', llave: 'id_evaluacion', registroId: id,
+  referencia: (f) => f && [f.identificacion, f.tipo].filter(Boolean).join(' · '), motivo,
+});
 const { subirFirma, obtenerFirmaBase64Reciente } = require('../services/storage');
 const { notificarFirmaEvaluacionSST, notificarEvaluacionSSTCompletada } = require('../services/email');
 const {
@@ -244,12 +249,13 @@ router.post('/api/actualizar-contacto', async (req, res) => {
       return res.status(400).json({ error: 'identificacion requerida' });
     }
 
-    await pool.execute(
-      `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-      [identificacion, email || null, celular || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Evaluaciones SST'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Evaluaciones SST)'), (conn) => conn.execute(
+        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+        [identificacion, email || null, celular || null]
+      ));
 
     res.json({ ok: true });
   } catch (err) {
@@ -930,10 +936,8 @@ router.put('/api/evaluacion/:id', async (req, res) => {
       return res.status(403).json({ error: 'Tu rol no tiene permiso para editar evaluaciones.' });
     }
 
-    await pool.execute(
-      'UPDATE Maestro_evaluacionsst SET fecha = ?, tipo = ? WHERE id_evaluacion = ?',
-      [String(fecha).slice(0, 10), tipo, id]
-    );
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaEvaluacion(id, estaFirmado ? 'Editada firmada (se regenera el PDF)' : null),
+      (conn) => conn.execute('UPDATE Maestro_evaluacionsst SET fecha = ?, tipo = ? WHERE id_evaluacion = ?', [String(fecha).slice(0, 10), tipo, id]));
 
     let urlDoc = ev.url_doc;
     if (estaFirmado) {
@@ -1042,7 +1046,8 @@ router.delete('/api/evaluacion/:id', async (req, res) => {
       }
     }
 
-    await pool.execute('DELETE FROM Maestro_evaluacionsst WHERE id_evaluacion = ?', [id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaEvaluacion(id, estaFirmado ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminada pendiente'),
+      (conn) => conn.execute('DELETE FROM Maestro_evaluacionsst WHERE id_evaluacion = ?', [id]));
     res.json({ ok: true, id_evaluacion: id });
   } catch (err) {
     console.error('[evaluacionsst] DELETE /api/evaluacion/:id:', err);

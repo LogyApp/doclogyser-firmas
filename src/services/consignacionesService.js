@@ -1,4 +1,11 @@
 const pool = require('./db');
+const auditoria = require('./auditoria');
+
+// Metadatos de auditoría de una consignación (una por Día y Operación)
+const metaConsignacion = (id, motivo) => ({
+  modulo: 'contabilidad', seccion: 'Consignaciones', tabla: 'Maestro_Consignaciones', llave: 'Id', registroId: id,
+  referencia: (f) => f && `${f['Operación']} ${f['Día'] instanceof Date ? f['Día'].toISOString().slice(0, 10) : f['Día']}`, motivo,
+});
 const crypto = require('crypto');
 const { subirComprobanteConsignacion } = require('./storage');
 
@@ -395,7 +402,7 @@ async function obtenerConsignaciones(filtros = {}, acceso) {
 /**
  * Guarda o actualiza una consignación en Maestro_Consignaciones.
  */
-async function guardarConsignacion(data, acceso, file = null) {
+async function guardarConsignacion(data, acceso, file = null, ctx = null) {
   const { dia, operacion, banco, entidad, cuenta, comprobante, fechaConsignacion, valorConsignado, observaciones } = data;
 
   if (!dia || !operacion) {
@@ -460,7 +467,7 @@ async function guardarConsignacion(data, acceso, file = null) {
   }
 
   if (filaExistente) {
-    await pool.execute(
+    await auditoria.editarFila(ctx || auditoria.contexto(null, acceso), metaConsignacion(filaExistente.Id), (conn) => conn.execute(
       `UPDATE Maestro_Consignaciones
        SET Banco = ?, Entidad = ?, Cuenta = ?, Comprobante = ?, \`Fecha consignación\` = ?,
            \`Valor Consignado\` = ?, \`Foto Consignación\` = ?, \`Url Consignación\` = ?,
@@ -483,7 +490,7 @@ async function guardarConsignacion(data, acceso, file = null) {
         dia,
         operacion,
       ]
-    );
+    ));
     return { ok: true, id: filaExistente.Id, accion: 'actualizado', fotoUrl, validado: validadoFinal };
   } else {
     const nuevoId = crypto.randomBytes(4).toString('hex');
@@ -588,7 +595,7 @@ async function obtenerServiciosAsociados(dia, operacion, acceso) {
 /**
  * Valida o desvalida una consignación (Acción rápida desde visor o interfaz).
  */
-async function alternarValidacion(dia, operacion, nuevoEstado, acceso) {
+async function alternarValidacion(dia, operacion, nuevoEstado, acceso, ctx = null) {
   const puedeVal = await puedeValidarConsignaciones(acceso.rol);
   if (!puedeVal) {
     throw new Error('No tiene permisos para validar o desvalidar consignaciones.');
@@ -605,17 +612,14 @@ async function alternarValidacion(dia, operacion, nuevoEstado, acceso) {
   }
   const usuarioNombre = acceso.usuarioNombre || acceso.usuarioId;
   const esValidado = (nuevoEstado === 'SI' || nuevoEstado === true || nuevoEstado === '1');
-  if (esValidado) {
-    await pool.execute(
+  const meta = metaConsignacion(rows[0].Id, esValidado ? 'Validada' : 'Quitada la validación');
+  await auditoria.editarFila(ctx || auditoria.contexto(null, acceso), meta, (conn) => (esValidado
+    ? conn.execute(
       'UPDATE Maestro_Consignaciones SET Validado = ?, Usuario_Valida = ?, Fecha_Validacion = NOW() WHERE `Día` = ? AND `Operación` = ?',
-      ['SI', usuarioNombre, dia, operacion]
-    );
-  } else {
-    await pool.execute(
+      ['SI', usuarioNombre, dia, operacion])
+    : conn.execute(
       'UPDATE Maestro_Consignaciones SET Validado = ?, Usuario_Valida = NULL, Fecha_Validacion = NULL WHERE `Día` = ? AND `Operación` = ?',
-      ['NO', dia, operacion]
-    );
-  }
+      ['NO', dia, operacion])));
   return { ok: true, validado: esValidado ? 'SI' : 'NO', usuarioValida: esValidado ? usuarioNombre : null };
 }
 
@@ -631,7 +635,7 @@ async function puedeEliminarFotoConsignacion(rol) {
 /**
  * Elimina la foto o soporte bancario de una consignación en Maestro_Consignaciones.
  */
-async function eliminarFotoConsignacion(dia, operacion, acceso) {
+async function eliminarFotoConsignacion(dia, operacion, acceso, ctx = null) {
   const puedeEliminar = await puedeEliminarFotoConsignacion(acceso.rol);
   if (!puedeEliminar) {
     throw new Error('No tiene permisos para eliminar el soporte de consignación.');
@@ -640,10 +644,13 @@ async function eliminarFotoConsignacion(dia, operacion, acceso) {
     throw new Error('Día y Operación requeridos.');
   }
 
-  await pool.execute(
-    'UPDATE Maestro_Consignaciones SET `Foto Consignación` = NULL, `Url Consignación` = NULL WHERE `Día` = ? AND `Operación` = ?',
-    [dia, operacion]
-  );
+  const [fila] = await pool.execute('SELECT Id FROM Maestro_Consignaciones WHERE `Día` = ? AND `Operación` = ? LIMIT 1', [dia, operacion]);
+  if (!fila.length) return { ok: true };
+  await auditoria.editarFila(ctx || auditoria.contexto(null, acceso), metaConsignacion(fila[0].Id, 'Se eliminó el soporte de la consignación'),
+    (conn) => conn.execute(
+      'UPDATE Maestro_Consignaciones SET `Foto Consignación` = NULL, `Url Consignación` = NULL WHERE `Día` = ? AND `Operación` = ?',
+      [dia, operacion]
+    ));
 
   return { ok: true };
 }

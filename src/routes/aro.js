@@ -8,6 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, puedeProcesarRetiradosSst } = require('../services/configSst');
 const { subirFirma, obtenerUrlFirmaReciente, descargarFirmaBase64PorUrl } = require('../services/storage');
@@ -315,12 +316,20 @@ router.delete('/api/aro/:id', async (req, res) => {
     if (!a || !enAlcance(acceso, a.operacion)) return res.status(404).json({ error: 'No se encontró el ARO.' });
     if (a.url_doc) {
       if (!(await rolPuedeSst(acceso.rol, aro.SECCION, 'eliminarFirmado'))) return res.status(403).json({ error: 'Su rol no puede eliminar un ARO firmado.' });
-      await pool.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [a.identificacion, aro.PREFIJO_DOC, a.url_doc]);
     } else {
       if (!(await rolPuedeSst(acceso.rol, aro.SECCION, 'eliminar'))) return res.status(403).json({ error: 'Su rol no puede eliminar ARO.' });
       if (acceso.rol !== 'Sistema' && a.usuario !== acceso.usuarioId) return res.status(403).json({ error: 'Solo puede eliminar los ARO que usted generó.' });
     }
-    await pool.execute('DELETE FROM Dynamic_aro WHERE id_aro = ?', [a.id_aro]);
+    // Se borra el registro (y, si estaba firmado, su documento en la carpeta del trabajador) en una transacción auditada
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), {
+      modulo: 'sst', seccion: 'ARO', tabla: 'Dynamic_aro', llave: 'id_aro', registroId: a.id_aro,
+      referencia: (f) => f && f.identificacion, motivo: a.url_doc ? 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)' : 'Eliminado pendiente',
+    }, async (conn) => {
+      if (a.url_doc) {
+        await conn.execute('DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?', [a.identificacion, aro.PREFIJO_DOC, a.url_doc]);
+      }
+      return conn.execute('DELETE FROM Dynamic_aro WHERE id_aro = ?', [a.id_aro]);
+    });
     res.json({ ok: true });
   } catch (err) {
     console.error('[aro] DELETE:', err);

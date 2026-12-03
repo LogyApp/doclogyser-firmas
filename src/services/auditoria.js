@@ -318,6 +318,28 @@ async function eliminarFila(ctx, meta, eliminar, opciones = {}) {
   return conTransaccion((conn) => eliminarFilaEn(conn, ctx, meta, eliminar, opciones));
 }
 
+// Igual que eliminarFila, pero para un DELETE de varias filas a la vez (ej. borrado por lote).
+// Deja un ELIMINAR con el contenido completo de cada fila, todos con el mismo request_id.
+// meta: { modulo, seccion, tabla, llave, ids: [...], referencia?: (fila) => texto, motivo? }
+async function eliminarFilas(ctx, meta, eliminar) {
+  const ids = [...new Set((meta.ids || []).map(String))];
+  if (!ids.length) return eliminar(pool);
+  return conTransaccion(async (conn) => {
+    const [filas] = await conn.query(
+      `SELECT * FROM ${identificador(meta.tabla)} WHERE ${identificador(meta.llave)} IN (?) FOR UPDATE`, [ids]
+    );
+    const resultado = await eliminar(conn);
+    for (const fila of filas) {
+      const referencia = typeof meta.referencia === 'function' ? meta.referencia(fila) : meta.referencia;
+      await registrar(conn, ctx, {
+        modulo: meta.modulo, seccion: meta.seccion, tabla: meta.tabla, registroId: String(fila[meta.llave]),
+        referencia, accion: 'ELIMINAR', cambios: filaComoCambios(fila, 'antes'), motivo: meta.motivo,
+      });
+    }
+    return resultado;
+  });
+}
+
 // ── Permisos ────────────────────────────────────────────────────────────────
 async function leerPermisos() {
   try {
@@ -480,7 +502,7 @@ module.exports = {
   MODULOS, ACCIONES,
   contexto, contextoProceso, contextoDeUsuario, contextoTrabajador,
   IGNORAR_TRABAJADOR, metaVinculacion, metaSegmentacion,
-  registrar, conTransaccion, editarFila, editarFilaEn, editarFilas, eliminarFila, eliminarFilaEn, registrarCreacionEn,
+  registrar, conTransaccion, editarFila, editarFilaEn, editarFilas, eliminarFila, eliminarFilaEn, eliminarFilas, registrarCreacionEn,
   calcularCambios, filaComoCambios, valorAuditable,
   permisosDelRol, computarAccesoAuditoria,
   construirFiltro, consultar, consultarTodo, historial, historialPorReferencia,

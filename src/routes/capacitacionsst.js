@@ -4,6 +4,15 @@ const path    = require('path');
 const crypto  = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool    = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaCapacitacion = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Capacitaciones', tabla: 'Maestro_capacitacionsst', llave: 'id_capacitacion', registroId: id,
+  referencia: (f) => f && [f.identificacion, f.tema].filter(Boolean).join(' · '), motivo,
+});
+const metaPlantillaCap = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Capacitaciones: cuestionarios', tabla: 'Maestro_capacitacionsst_plantilla', llave: 'id_plantilla', registroId: id,
+  referencia: (f) => f && `v${f.version} ${f.tema || ''}`.trim(), motivo,
+});
 const { subirFirma, obtenerFirmaBase64Reciente } = require('../services/storage');
 const { notificarFirmaCapacitacionSST, notificarCapacitacionSSTCompletada } = require('../services/email');
 const {
@@ -327,12 +336,13 @@ router.post('/api/actualizar-contacto', async (req, res) => {
       return res.status(400).json({ error: 'identificacion requerida' });
     }
 
-    await pool.execute(
-      `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-      [identificacion, email || null, celular || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Capacitaciones SST'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Capacitaciones SST)'), (conn) => conn.execute(
+        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+        [identificacion, email || null, celular || null]
+      ));
 
     res.json({ ok: true });
   } catch (err) {
@@ -373,12 +383,13 @@ router.put('/api/capacitacion/:id/contacto', async (req, res) => {
 
       const correoActualizado = email.trim();
       const celularActualizado = celular.trim();
-      await conn.execute(
-        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-         VALUES (?, ?, ?)
-         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-        [cap.identificacion, correoActualizado || null, celularActualizado || null]
-      );
+      await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+        auditoria.metaSegmentacion(cap.identificacion, 'Contacto (Capacitaciones SST)'), (c) => c.execute(
+          `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+           VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+          [cap.identificacion, correoActualizado || null, celularActualizado || null]
+        ));
       return { ok: true, email: correoActualizado, celular: celularActualizado };
     });
 
@@ -1109,10 +1120,8 @@ router.put('/api/capacitacion/:id', async (req, res) => {
     const nuevoTema = tema ? String(tema).trim() : cap.tema;
     const nuevaFecha = String(fecha).slice(0, 10);
 
-    await pool.execute(
-      'UPDATE Maestro_capacitacionsst SET fecha = ?, tema = ? WHERE id_capacitacion = ?',
-      [nuevaFecha, nuevoTema, id]
-    );
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaCapacitacion(id, estaFirmado ? 'Editada firmada (se regenera el PDF)' : null),
+      (conn) => conn.execute('UPDATE Maestro_capacitacionsst SET fecha = ?, tema = ? WHERE id_capacitacion = ?', [nuevaFecha, nuevoTema, id]));
 
     let urlDoc = cap.url_doc;
     if (estaFirmado) {
@@ -1221,8 +1230,12 @@ router.delete('/api/capacitacion/:id', async (req, res) => {
       }
     }
 
-    await pool.execute('DELETE FROM Maestro_capacitacionsst_items WHERE id_capacitacion = ?', [id]);
-    await pool.execute('DELETE FROM Maestro_capacitacionsst WHERE id_capacitacion = ?', [id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso),
+      metaCapacitacion(id, estaFirmado ? 'Eliminada firmada (se quitó el documento de la carpeta del trabajador)' : 'Eliminada pendiente'),
+      async (conn) => {
+        await conn.execute('DELETE FROM Maestro_capacitacionsst_items WHERE id_capacitacion = ?', [id]);
+        return conn.execute('DELETE FROM Maestro_capacitacionsst WHERE id_capacitacion = ?', [id]);
+      });
     res.json({ ok: true, id_capacitacion: id });
   } catch (err) {
     console.error('[capacitacionsst] DELETE /api/capacitacion/:id:', err);
@@ -1291,10 +1304,11 @@ router.post('/api/plantilla/activar', async (req, res) => {
       return res.status(403).json({ error: 'No autorizado para cambiar la plantilla activa.' });
     }
 
-    // Desactivar todas
-    await pool.execute('UPDATE Maestro_capacitacionsst_plantilla SET activo = 0');
-    // Activar la seleccionada
-    await pool.execute('UPDATE Maestro_capacitacionsst_plantilla SET activo = 1 WHERE id_plantilla = ?', [id_plantilla]);
+    // Desactivar todas y activar la seleccionada (auditado sobre la versión que queda activa)
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaPlantillaCap(id_plantilla, 'Versión del cuestionario activada'), async (conn) => {
+      await conn.execute('UPDATE Maestro_capacitacionsst_plantilla SET activo = 0');
+      return conn.execute('UPDATE Maestro_capacitacionsst_plantilla SET activo = 1 WHERE id_plantilla = ?', [id_plantilla]);
+    });
 
     res.json({ ok: true });
   } catch (err) {
@@ -1322,12 +1336,13 @@ router.post('/api/plantilla/guardar', async (req, res) => {
 
       if (id_plantilla) {
         // 1. Modificar plantilla existente
-        await conn.execute(
-          `UPDATE Maestro_capacitacionsst_plantilla 
-           SET tema = ?, objetivo = ?, periodo = ? 
-           WHERE id_plantilla = ?`,
-          [tema, objetivo, periodo || null, id_plantilla]
-        );
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+          metaPlantillaCap(id_plantilla, `Cuestionario modificado (${preguntas.length} pregunta(s) guardadas)`), (c) => c.execute(
+            `UPDATE Maestro_capacitacionsst_plantilla 
+             SET tema = ?, objetivo = ?, periodo = ? 
+             WHERE id_plantilla = ?`,
+            [tema, objetivo, periodo || null, id_plantilla]
+          ));
 
         // 2. Eliminar preguntas antiguas
         await conn.execute(
@@ -1414,11 +1429,11 @@ router.delete('/api/plantilla/:id', async (req, res) => {
     try {
       await conn.beginTransaction();
 
-      // 1. Eliminar ítems de la plantilla
-      await conn.execute('DELETE FROM Maestro_capacitacionsst_plantilla_items WHERE id_plantilla = ?', [id]);
-
-      // 2. Eliminar la plantilla principal
-      await conn.execute('DELETE FROM Maestro_capacitacionsst_plantilla WHERE id_plantilla = ?', [id]);
+      // Eliminar ítems y la plantilla principal (auditado)
+      await auditoria.eliminarFilaEn(conn, auditoria.contexto(req, acceso), metaPlantillaCap(id, 'Cuestionario eliminado'), async (c) => {
+        await c.execute('DELETE FROM Maestro_capacitacionsst_plantilla_items WHERE id_plantilla = ?', [id]);
+        return c.execute('DELETE FROM Maestro_capacitacionsst_plantilla WHERE id_plantilla = ?', [id]);
+      });
 
       await conn.commit();
       res.json({ ok: true });

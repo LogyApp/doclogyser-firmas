@@ -4,6 +4,18 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
+
+// Metadatos de auditoría (Inventario). Se audita lo que se edita o borra a mano.
+const refKardex = (f) => f && [f.TipoMovimiento, f['Operación'], f.IdArticulo && `Art. ${f.IdArticulo}`].filter(Boolean).join(' · ');
+const refArticulo = (f) => f && [f.Elemento, f.Talla, f.Placa && `Placa ${f.Placa}`].filter(Boolean).join(' · ');
+const metaKardex = (id, motivo) => ({ modulo: 'inventario', seccion: 'Kardex', tabla: 'Dynamic_Kardex', llave: 'IdKardex', registroId: id, referencia: refKardex, motivo });
+const metaArticulo = (id, motivo) => ({ modulo: 'inventario', seccion: 'Artículos', tabla: 'Dynamic_Articulos', llave: 'Id', registroId: id, referencia: refArticulo, motivo });
+// Edita todos los artículos de un Elemento (nombre, imagen, costo, proveedor) y deja un evento por artículo
+async function editarArticulosDeElemento(ctx, elemento, motivo, actualizar) {
+  const e = String(elemento || '').trim();
+  const [rows] = await pool.query('SELECT Id FROM Dynamic_Articulos WHERE Elemento = ? OR Elemento = ?', [e, e.toUpperCase()]);
+  return auditoria.editarFilas(ctx, { ...metaArticulo(null, motivo), ids: rows.map((r) => r.Id) }, actualizar);
+}
 const { obtenerFirmaBase64Reciente, obtenerUrlFirmaReciente, subirFirma, subirPDFConfirmacionInventario, storage } = require('../services/storage');
 const { notificarConfirmacionInventario, notificarTransferenciaDespachada, notificarTransferenciaRecibida, notificarActaFirma } = require('../services/email');
 const { generarPDF } = require('../services/renderer');
@@ -444,10 +456,11 @@ router.post('/api/placa', async (req, res) => {
     }
 
     // Actualizar placa en la base de datos
-    const [result] = await pool.execute(
-      'UPDATE Dynamic_Articulos SET Placa = ? WHERE Id = ?',
-      [placa && placa.trim() !== '' ? placa.trim() : null, idArticulo]
-    );
+    const [result] = await auditoria.editarFila(auditoria.contexto(req, acceso), metaArticulo(idArticulo, 'Cambio de placa'),
+      (conn) => conn.execute(
+        'UPDATE Dynamic_Articulos SET Placa = ? WHERE Id = ?',
+        [placa && placa.trim() !== '' ? placa.trim() : null, idArticulo]
+      ));
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Artículo no encontrado en la base de datos' });
@@ -1252,7 +1265,7 @@ router.post('/api/kardex/eliminar', async (req, res) => {
 
     const placeholders = ids.map(() => '?').join(',');
     const query = `DELETE FROM Dynamic_Kardex WHERE IdKardex IN (${placeholders})`;
-    await pool.execute(query, ids);
+    await auditoria.eliminarFilas(auditoria.contexto(req, acceso), { ...metaKardex(null), ids }, (conn) => conn.execute(query, ids));
 
     res.json({ success: true, message: `${ids.length} registro(s) eliminado(s) exitosamente.` });
   } catch (err) {
@@ -1339,7 +1352,7 @@ router.post('/api/kardex/editar', async (req, res) => {
       IdKardex
     ];
 
-    await pool.execute(query, params);
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaKardex(IdKardex), (conn) => conn.execute(query, params));
     res.json({ success: true, message: 'Registro de Kardex actualizado exitosamente.' });
   } catch (err) {
     console.error('[inventario] POST /api/kardex/editar error:', err);
@@ -1590,7 +1603,7 @@ router.post('/api/articulos/guardar', upload.single('imagenArchivo'), async (req
         placaFinal,
         parseInt(id)
       ];
-      await pool.execute(query, params);
+      await auditoria.editarFila(auditoria.contexto(req, acceso), metaArticulo(parseInt(id)), (conn) => conn.execute(query, params));
       cachedLookupsBase = null; // invalidar cache de kardex-lookups (cambió un Articulo)
       res.json({ success: true, message: 'Artículo actualizado exitosamente.', url: publicUrl });
     } else {
@@ -1721,7 +1734,8 @@ router.post('/api/articulos/eliminar', async (req, res) => {
 
     const placeholders = ids.map(() => '?').join(',');
     const query = `DELETE FROM Dynamic_Articulos WHERE Id IN (${placeholders})`;
-    await pool.execute(query, ids.map(id => parseInt(id)));
+    const idsNum = ids.map(id => parseInt(id));
+    await auditoria.eliminarFilas(auditoria.contexto(req, acceso), { ...metaArticulo(null), ids: idsNum }, (conn) => conn.execute(query, idsNum));
 
     cachedLookupsBase = null; // invalidar cache de kardex-lookups (Artículos eliminados)
     res.json({ success: true, message: `${ids.length} artículos eliminados exitosamente.` });
@@ -1915,10 +1929,8 @@ router.post('/api/articulos/elementos/guardar-imagen', upload.single('imagen'), 
     const publicUrl = `https://storage.googleapis.com/${bucketName}/${fullPath}`;
 
     // Actualizar todos los registros de ese elemento
-    await pool.execute(
-      'UPDATE Dynamic_Articulos SET Imagen = ? WHERE Elemento = ?',
-      [publicUrl, elemento.trim()]
-    );
+    await editarArticulosDeElemento(await auditoria.contextoDeUsuario(req, req.body.usuario), elemento, 'Nueva imagen del elemento',
+      (conn) => conn.execute('UPDATE Dynamic_Articulos SET Imagen = ? WHERE Elemento = ?', [publicUrl, elemento.trim()]));
 
     res.json({
       message: `Imagen subida y asociada a todos los registros de "${elemento.trim()}" exitosamente.`,
@@ -1956,10 +1968,8 @@ router.post('/api/articulos/elementos/aplicar-sugerencia', async (req, res) => {
 
     const mostRecentUrl = rows[0].Imagen;
 
-    await pool.execute(
-      'UPDATE Dynamic_Articulos SET Imagen = ? WHERE Elemento = ?',
-      [mostRecentUrl, elemento.trim()]
-    );
+    await editarArticulosDeElemento(await auditoria.contextoDeUsuario(req, req.body.usuario), elemento, 'Imagen sugerida aplicada al elemento',
+      (conn) => conn.execute('UPDATE Dynamic_Articulos SET Imagen = ? WHERE Elemento = ?', [mostRecentUrl, elemento.trim()]));
 
     res.json({
       message: `Sugerencia aplicada: Se asignó la imagen más reciente a todos los registros de "${elemento.trim()}".`,
@@ -1999,10 +2009,11 @@ router.post('/api/articulos/elementos/editar-nombre', async (req, res) => {
     }
 
     // Actualizar todos los artículos en Dynamic_Articulos
-    const [resultArt] = await pool.execute(
-      'UPDATE Dynamic_Articulos SET Elemento = ? WHERE Elemento = ? OR Elemento = ?',
-      [cleanNuevo, cleanActual, cleanActual.toUpperCase()]
-    );
+    const [resultArt] = await editarArticulosDeElemento(await auditoria.contextoDeUsuario(req, usuario), cleanActual,
+      `Elemento renombrado a ${cleanNuevo}`, (conn) => conn.execute(
+        'UPDATE Dynamic_Articulos SET Elemento = ? WHERE Elemento = ? OR Elemento = ?',
+        [cleanNuevo, cleanActual, cleanActual.toUpperCase()]
+      ));
 
     // Sincronizar en Maestro_Dotacion_Cargos si aplica
     await pool.execute(
@@ -2050,10 +2061,11 @@ router.post('/api/articulos/elementos/editar-costo', async (req, res) => {
     }
 
     // Actualizar Costo en Dynamic_Articulos para todos los registros del Elemento
-    const [result] = await pool.execute(
-      'UPDATE Dynamic_Articulos SET Costo = ? WHERE Elemento = ? OR Elemento = ?',
-      [costoNum, cleanElemento, cleanElemento.toUpperCase()]
-    );
+    const [result] = await editarArticulosDeElemento(await auditoria.contextoDeUsuario(req, usuario), cleanElemento, 'Costo del elemento',
+      (conn) => conn.execute(
+        'UPDATE Dynamic_Articulos SET Costo = ? WHERE Elemento = ? OR Elemento = ?',
+        [costoNum, cleanElemento, cleanElemento.toUpperCase()]
+      ));
 
     cachedLookupsBase = null; // invalidar cache de kardex-lookups
 
@@ -2086,10 +2098,11 @@ router.post('/api/articulos/elementos/editar-proveedor', async (req, res) => {
     const proveedorStr = (nuevoProveedor == null || String(nuevoProveedor).trim() === '') ? null : String(nuevoProveedor).trim();
 
     // Actualizar Proveedor en Dynamic_Articulos para todos los registros del Elemento
-    const [result] = await pool.execute(
-      'UPDATE Dynamic_Articulos SET Proveedor = ? WHERE Elemento = ? OR Elemento = ?',
-      [proveedorStr, cleanElemento, cleanElemento.toUpperCase()]
-    );
+    const [result] = await editarArticulosDeElemento(await auditoria.contextoDeUsuario(req, usuario), cleanElemento, 'Proveedor del elemento',
+      (conn) => conn.execute(
+        'UPDATE Dynamic_Articulos SET Proveedor = ? WHERE Elemento = ? OR Elemento = ?',
+        [proveedorStr, cleanElemento, cleanElemento.toUpperCase()]
+      ));
 
     cachedLookupsBase = null; // invalidar cache de kardex-lookups
 
@@ -3047,11 +3060,21 @@ router.delete('/api/kardex-pendiente/:id', async (req, res) => {
       const ph = itemsSolicitud.map(() => '?').join(',');
       await conn.execute(`UPDATE Dynamic_Solicitudes_Items SET IdKardex = NULL WHERE IdElemento IN (${ph})`, itemsSolicitud);
     }
+    const ctxAud = await auditoria.contextoDeUsuario(req, usuario);
+    const motivoAud = `Eliminado con el pedido pendiente ${id}`;
     if (idsKardex.length) {
       const ph = idsKardex.map(() => '?').join(',');
+      const [filasKardex] = await conn.query(`SELECT * FROM Dynamic_Kardex WHERE IdKardex IN (${ph}) FOR UPDATE`, idsKardex);
       await conn.execute(`DELETE FROM Dynamic_Kardex WHERE IdKardex IN (${ph})`, idsKardex);
+      for (const f of filasKardex) {
+        await auditoria.registrar(conn, ctxAud, {
+          ...metaKardex(String(f.IdKardex), motivoAud), referencia: refKardex(f), accion: 'ELIMINAR', cambios: auditoria.filaComoCambios(f, 'antes'),
+        });
+      }
     }
-    await conn.execute('DELETE FROM Kardex_Pendiente WHERE Id = ?', [id]);
+    await auditoria.eliminarFilaEn(conn, ctxAud,
+      { modulo: 'inventario', seccion: 'Pendiente por recibir', tabla: 'Kardex_Pendiente', llave: 'Id', registroId: id, referencia: (f) => f && f.OperacionDestino, motivo: 'Pedido pendiente eliminado' },
+      (c) => c.execute('DELETE FROM Kardex_Pendiente WHERE Id = ?', [id]));
 
     await conn.commit();
     console.log(`[inventario] Pedido pendiente ${id} eliminado por ${usuario}: ${transferencias.length} transferencia(s), ${entradas.length} entrada(s) automática(s)`);
@@ -3117,16 +3140,13 @@ router.patch('/api/kardex-pendiente/:id/novedad', async (req, res) => {
 
     if (idKardex) {
       // Update item novelty in Dynamic_Kardex
-      await pool.execute(
-        'UPDATE Dynamic_Kardex SET Novedad = ? WHERE IdKardex = ?',
-        [novedad || '', idKardex]
-      );
+      await auditoria.editarFila(auditoria.contexto(req, acceso), metaKardex(idKardex, 'Novedad del artículo'),
+        (conn) => conn.execute('UPDATE Dynamic_Kardex SET Novedad = ? WHERE IdKardex = ?', [novedad || '', idKardex]));
     } else {
       // Update general novelty on Kardex_Pendiente
-      await pool.execute(
-        'UPDATE Kardex_Pendiente SET NovedadGeneral = ? WHERE Id = ?',
-        [novedad || '', pedido.Id]
-      );
+      await auditoria.editarFila(auditoria.contexto(req, acceso),
+        { modulo: 'inventario', seccion: 'Pendiente por recibir', tabla: 'Kardex_Pendiente', llave: 'Id', registroId: pedido.Id, referencia: (f) => f && f.OperacionDestino, motivo: 'Novedad general del pedido' },
+        (conn) => conn.execute('UPDATE Kardex_Pendiente SET NovedadGeneral = ? WHERE Id = ?', [novedad || '', pedido.Id]));
     }
 
     res.json({ ok: true, message: 'Novedad registrada exitosamente.' });
