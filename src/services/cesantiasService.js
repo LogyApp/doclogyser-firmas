@@ -2,6 +2,7 @@ const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const path = require('path');
 const pool = require('./db');
+const auditoria = require('./auditoria');
 const {
   subirSoporteCesantias,
   subirCedulaTrabajador,
@@ -604,7 +605,7 @@ async function crearSolicitudCesantias(datos, files = []) {
     try {
       const cleanEmail = email ? String(email).trim().toLowerCase() : null;
       const cleanCelular = celular ? String(celular).trim() : null;
-      await pool.execute(
+      await auditoria.editarFila(usuario ? await auditoria.contextoDeUsuario(null, usuario) : auditoria.contextoTrabajador(null, identificacion, 'Cesantías'), auditoria.metaSegmentacion(identificacion, 'Contacto (Cesantías)'), (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET \`Celular\` = COALESCE(?, \`Celular\`),
              \`Email\` = COALESCE(?, \`Email\`),
@@ -612,7 +613,7 @@ async function crearSolicitudCesantias(datos, files = []) {
              \`Usuario\` = ?
          WHERE \`Identificación\` = ?`,
         [cleanCelular, cleanEmail, usuario || 'sistema', identificacion]
-      );
+      ));
       if (cleanEmail) worker.email = cleanEmail;
       if (cleanCelular) worker.telefono = cleanCelular;
     } catch (eSeg) {
@@ -929,6 +930,12 @@ async function obtenerDetalleCesantia(idCesantia) {
 }
 
 // ── Transición de Estado ─────────────────────────────────────────────────────
+// Auditoría de cambios de cesantías (módulo Nómina)
+const metaAuditoriaCesantia = (idCesantia, motivo = null) => ({
+  modulo: 'nomina', seccion: 'Cesantías', tabla: 'Dynamic_Cesantias', llave: 'Id', registroId: idCesantia,
+  referencia: (f) => f && f.identificacion, ignorar: ['fecha_actualizacion'], motivo,
+});
+
 async function actualizarEstadoCesantia(idCesantia, nuevoEstado, usuario, observaciones = '', rolUsuario = null) {
   let estadoNormalizado = nuevoEstado === 'cancelado' ? 'anulado' : nuevoEstado;
   const estadosValidos = ['pendiente', 'validado', 'aprobado', 'tramitado', 'rechazado', 'anulado', 'devuelto'];
@@ -973,14 +980,14 @@ async function actualizarEstadoCesantia(idCesantia, nuevoEstado, usuario, observ
       throw new Error('Solo quien radicó la solicitud o un rol autorizado puede corregirla y reenviarla.');
     }
     const nota = `Reenviada a revisión por ${usuario} el ${fechaHoraBogota()}${observaciones ? ': ' + observaciones : ''}`;
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaAuditoriaCesantia(idCesantia, 'Reenviada a revisión'), (conn) => conn.execute(
       `UPDATE Dynamic_Cesantias
           SET estado = 'pendiente',
               observaciones = CONCAT(COALESCE(observaciones, ''), IF(COALESCE(observaciones, '') = '', '', ' | '), ?),
               fecha_actualizacion = NOW()
         WHERE Id = ? AND estado = 'devuelto'`,
       [nota, idCesantia]
-    );
+    ));
     return { ok: true, estado: 'pendiente' };
   }
 
@@ -1032,7 +1039,7 @@ async function actualizarEstadoCesantia(idCesantia, nuevoEstado, usuario, observ
     params = [estadoNormalizado, observaciones, observaciones, idCesantia];
   }
 
-  await pool.execute(query, params);
+  await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaAuditoriaCesantia(idCesantia, `Cambio de estado a ${estadoNormalizado}`), (conn) => conn.execute(query, params));
 
   // Req. 6: Al rechazar debe agregar a la columna Observaciones de los registros en Maestro_docTrabajador la expresión " - Rechazado por "&[usuario]
   if (estadoNormalizado === 'rechazado') {
@@ -1302,7 +1309,7 @@ async function tramitarSolicitudCesantias({ idCesantia, usuario, file, observaci
 
   // 3. Actualizar estado a 'tramitado' en Dynamic_Cesantias
   const fechaActual = fechaHoraBogota();
-  await pool.execute(
+  await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaAuditoriaCesantia(idCesantia, 'Trámite (pago)'), (conn) => conn.execute(
     `UPDATE Dynamic_Cesantias 
      SET estado = 'tramitado',
          tramitado_por = ?,
@@ -1312,7 +1319,7 @@ async function tramitarSolicitudCesantias({ idCesantia, usuario, file, observaci
          fecha_actualizacion = NOW()
      WHERE Id = ?`,
     [usuario, fechaActual, medioPagoFinal, observaciones, observaciones, idCesantia]
-  );
+  ));
 
   // 4. Enviar notificación por correo con el enlace del documento
   setImmediate(async () => {
@@ -1369,11 +1376,14 @@ async function eliminarSolicitudCesantias(idCesantia, usuario, rolUsuario = null
     }
   }
 
-  // Eliminar filas en Maestro_docTrabajador
-  await pool.execute('DELETE FROM Maestro_docTrabajador WHERE recurso = ?', [idCesantia]);
-
-  // Eliminar fila en Dynamic_Cesantias
-  await pool.execute('DELETE FROM Dynamic_Cesantias WHERE Id = ?', [idCesantia]);
+  // Eliminar soportes (Maestro_docTrabajador) y la solicitud (Dynamic_Cesantias) en una transacción,
+  // dejando en la Auditoría de cambios la solicitud y cada soporte borrado
+  await auditoria.eliminarFila(await auditoria.contextoDeUsuario(null, usuario), metaAuditoriaCesantia(idCesantia, 'Eliminación de la solicitud'),
+    async (conn) => {
+      await conn.execute('DELETE FROM Maestro_docTrabajador WHERE recurso = ?', [idCesantia]);
+      return conn.execute('DELETE FROM Dynamic_Cesantias WHERE Id = ?', [idCesantia]);
+    },
+    { hijos: [{ tabla: 'Maestro_docTrabajador', llave: 'id', llavePadre: 'recurso', seccion: 'Cesantías - Soportes' }] });
 
   return { ok: true, id: idCesantia, mensaje: 'Registro de cesantía y sus soportes eliminados correctamente.' };
 }
@@ -1381,7 +1391,7 @@ async function eliminarSolicitudCesantias(idCesantia, usuario, rolUsuario = null
 // ── Firma del Trabajador ─────────────────────────────────────────────────────
 async function registrarFirmaTrabajador(idCesantia, firmaBase64, ipCliente) {
   const fechaActual = fechaHoraBogota();
-  await pool.execute(
+  await auditoria.editarFila(auditoria.contexto({ headers: {}, ip: ipCliente }, { usuarioId: 'trabajador-firma', usuarioNombre: 'Trabajador (firma de cesantías)' }), metaAuditoriaCesantia(idCesantia, 'Firma del trabajador'), (conn) => conn.execute(
     `UPDATE Dynamic_Cesantias 
      SET firma_trabajador = ?,
          fecha_firma = ?,
@@ -1389,7 +1399,7 @@ async function registrarFirmaTrabajador(idCesantia, firmaBase64, ipCliente) {
          fecha_actualizacion = NOW()
      WHERE Id = ?`,
     [firmaBase64, fechaActual, ipCliente || null, idCesantia]
-  );
+  ));
 
   return await generarYGuardarPDFCesantias(idCesantia, 'trabajador');
 }

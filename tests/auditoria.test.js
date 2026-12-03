@@ -220,3 +220,57 @@ test('Talent Hub tiene el botón Historial por cédula en la ficha del trabajado
   assert.match(html, /id="btnHistorialSocio"/);
   assert.match(html, /referencia: String\(t\.identificacion\), modulo: 'talenthub'/);
 });
+
+test('Fase 4: retiros y traslados quedan en la auditoría como datos del trabajador (Talent Hub)', () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  assert.equal((leer('routes/nomina.js').match(/auditoria\.metaVinculacion\(idVinculacion/g) || []).length, 4);
+  assert.equal((leer('routes/formretiro.js').match(/auditoria\.metaVinculacion\(/g) || []).length, 3);
+  assert.match(leer('routes/gestionarretiro.js'), /Cambio de fecha de retiro/);
+  assert.equal((leer('services/retiroJuridica.js').match(/auditoria\.metaVinculacion\(/g) || []).length, 3);
+  assert.match(leer('services/trasladoVinculacion.js'), /Traslados \(Nómina\)/);
+  const meta = auditoria.metaVinculacion('V1', 'Retiros');
+  assert.equal(meta.modulo, 'talenthub');
+  assert.ok(meta.ignorar.includes('usuarioactualiza'));
+});
+
+test('Fase 4: celular y correo cambiados desde portales y otros módulos quedan en la auditoría', () => {
+  const archivos = ['services/cesantiasService.js', 'services/clouddocsFirmas.js', 'routes/logysign.js', 'routes/descuentonomina.js',
+    'routes/cajaoperativa.js', 'routes/actualizardatos.js', 'routes/registrologysign.js', 'routes/dotacionley.js', 'routes/actas.js',
+    'routes/formretiro.js'];
+  archivos.forEach((f) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+    assert.match(src, /auditoria\.metaSegmentacion\(/, `${f}: falta auditar el cambio de contacto`);
+  });
+  const ctx = auditoria.contextoTrabajador({ headers: {} }, '123', 'Actualizar datos');
+  assert.equal(ctx.usuarioId, 'trabajador-123');
+});
+
+test('Fase 4: asistencia, cesantías y CloudDocs quedan en la auditoría', () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  const asis = leer('services/asistenciaService.js');
+  assert.match(asis, /META_AUDITORIA_ASISTENCIA = \{\s*modulo: 'nomina', seccion: 'Asistencia'/);
+  assert.match(asis, /motivo: 'Eliminación en lote'/);
+  assert.equal((leer('services/cesantiasService.js').match(/metaAuditoriaCesantia\(idCesantia/g) || []).length, 5);
+  assert.match(leer('routes/clouddocs.js'), /modulo: 'CloudDocs', seccion: 'Validación'/);
+  assert.match(leer('routes/formvalidarcap.js'), /seccion: 'Validar carpeta'/);
+  assert.equal((leer('services/clouddocsRequests.js').match(/metaDocTrabajador\(id_documento/g) || []).length, 2);
+});
+
+test('los tokens de firma y su vencimiento nunca se auditan', () => {
+  const c = auditoria.calcularCambios(
+    { Estado: 'Activo', token_firma_ar: 'abc', token_firma_ar_expira: '2026-12-01' },
+    { Estado: 'Retirado', token_firma_ar: null, token_firma_ar_expira: null });
+  assert.deepEqual(c, { Estado: { antes: 'Activo', despues: 'Retirado' } });
+});
+
+test('Fase 4: la bitácora vieja de trabajadores ya no está en las listas de tablas con cédula y su retiro conserva 4 meses', () => {
+  ['integridad.js', 'talenthub.js'].forEach((f) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', f), 'utf8');
+    assert.doesNotMatch(src, /\{ table: 'Dynamic_Logueo_Trabajadores'/, `${f} todavía la tiene en la lista`);
+  });
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'migraciones', '2026-12-03_retirar_logueo_trabajadores.sql'), 'utf8');
+  assert.ok(sql.indexOf('INSERT IGNORE INTO Dynamic_Logueo_Trabajadores_Hist') < sql.indexOf('DROP TABLE IF EXISTS Dynamic_Logueo_Trabajadores;'));
+  assert.equal((sql.match(/DROP TRIGGER IF EXISTS trg_/g) || []).length, 6);
+  const respaldo = fs.readFileSync(path.join(__dirname, '..', 'migraciones', 'respaldos', '2026-12-03_respaldo_logueo_trabajadores.sql'), 'utf8');
+  assert.equal((respaldo.match(/CREATE TRIGGER/g) || []).length, 6);
+});

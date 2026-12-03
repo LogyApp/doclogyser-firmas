@@ -3,6 +3,7 @@ const fs      = require('fs');
 const path    = require('path');
 const multer  = require('multer');
 const pool    = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoNomina } = require('../services/accesoNomina');
 const { seccionesDelRol, accesoSeccion } = require('../services/maestroMenu');
 const { obtenerPermisosProduccion } = require('../services/configProduccion');
@@ -1208,12 +1209,12 @@ router.post('/api/tomo-cargo', async (req, res) => {
     }
 
     const fechaActualizacion = fechaHoraBogota();
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Activos (Nómina)', 'Confirmó que tomó el cargo'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\`
        SET \`Motivo del Retiro\` = 'SI', usuarioactualiza = ?, \`Fecha Actualización\` = ?
        WHERE \`Id Vinculación\` = ?`,
       [usuario, fechaActualizacion, idVinculacion]
-    );
+    ));
     res.json({ ok: true });
 
     // Notificación por correo asíncrona (no bloquea la respuesta del endpoint)
@@ -1304,13 +1305,13 @@ router.post('/api/no-tomo-cargo', async (req, res) => {
     }
 
     const ahora = fechaHoraBogota();
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Retiros (Nómina)', 'No tomó el cargo'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\`
        SET Estado = 'Retirado', \`Motivo del Retiro\` = ?, \`Fecha de Retiro\` = \`Fecha de Ingreso\`,
            Usuario = ?, usuarioactualiza = ?, \`Fecha Actualización\` = ?
        WHERE \`Id Vinculación\` = ? AND Estado = 'Activo'`,
       [MOTIVO_NO_TOMO_CARGO, usuario, usuario, ahora, idVinculacion]
-    );
+    ));
     programarRellenoVinculacion(idVinculacion, [vin.fechaRetiro].filter(Boolean));
     res.json({ ok: true });
 
@@ -1365,10 +1366,10 @@ router.post('/api/confirmar-estado-retirado', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Este registro aún no tiene un motivo de retiro registrado' });
     }
 
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Retiros (Nómina)', 'Se marca como retirado'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\` SET Estado = 'Retirado', usuarioactualiza = ?, \`Fecha Actualización\` = ? WHERE \`Id Vinculación\` = ?`,
       [usuario, fechaHoraBogota(), idVinculacion]
-    );
+    ));
     programarRellenoVinculacion(idVinculacion); // Retirado en los días siguientes de la quincena
 
     // Este es el momento en que Estado realmente pasa a Retirado (caso Antioquia,
@@ -1552,10 +1553,10 @@ router.post('/api/vinculacion/:id', async (req, res) => {
       "SELECT DATE_FORMAT(`Fecha de Ingreso`, '%Y-%m-%d') AS fi FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1",
       [idVinculacion]
     );
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Activos (Nómina)'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\` SET ${campos.join(', ')} WHERE \`Id Vinculación\` = ?`,
       valores
-    );
+    ));
     // Fecha de ingreso u operación pueden cambiar: se acomoda el relleno de asistencia (Nuevo/Retirado/Traslado)
     programarRellenoVinculacion(idVinculacion, antes.length ? [antes[0].fi] : []);
     await liberarEdicion(idVinculacion, usuario);

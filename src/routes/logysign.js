@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { storage, obtenerFirmaBase64Reciente } = require('../services/storage');
 const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT } = require('../services/email');
 const { enviarCorreoSolicitud, registrarApertura } = require('../services/logysignEnvios');
@@ -439,10 +440,10 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
     }
 
     // 1. Update celular/email in Maestro_Segmentación
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuarioId), auditoria.metaSegmentacion(identificacion, 'Contacto (LogySign)'), (conn) => conn.execute(
       'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
       [celularTrabajador, emailTrabajador, identificacion]
-    );
+    ));
 
     // Save custom causa in Config_Motivos_Documento if new
     if (pideCausa && causa && causa.trim()) {

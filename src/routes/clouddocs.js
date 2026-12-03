@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const {
   computarAccesoCloudDocs,
   construirFiltroRolTrabajador,
@@ -2261,10 +2262,14 @@ router.post('/api/docretiros/validacion-masiva', async (req, res) => {
       return res.status(500).json({ error: 'No se pudo guardar el registro de la validación; no se cambió nada. Avisa a Sistemas.' });
     }
 
-    await pool.execute(
+    // Auditoría de cambios: un evento por documento (además del Historial_Validacion_CloudDocs de arriba)
+    await auditoria.editarFilas(auditoria.contexto(req, acceso), {
+      modulo: 'CloudDocs', seccion: 'Validación', tabla: 'Maestro_docTrabajador', llave: 'id',
+      ids: docs.map(d => d.id), referencia: (f) => f['Identificación'], motivo: motivo ? motivo.slice(0, 255) : null,
+    }, (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador SET \`Validación\` = ? WHERE id IN (${docs.map(() => '?').join(',')})`,
       [validacion, ...docs.map(d => d.id)]
-    );
+    ));
 
     // Aviso por correo si es ERROR (agrupado por operación)
     if (validacion === 'ERROR') {

@@ -1,4 +1,5 @@
 const pool = require('./db');
+const auditoria = require('./auditoria');
 const { programarRellenoVinculacion } = require('./rellenoAsistencia');
 const { normalizarTexto } = require('./configRetiro');
 
@@ -106,14 +107,14 @@ async function confirmarRetiroJuridica({ idLogysign, identificacion, motivo, fec
   const programado = fechaRetiro > hoyBogota();
   const ahora = fechaHoraBogota();
 
-  await pool.execute(
+  await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), auditoria.metaVinculacion(vin.idVin, 'Retiros (Jurídica)', `Retiro por Jurídica: ${motivo.nombre}`), (conn) => conn.execute(
     `UPDATE \`Maestro_Vinculación\`
         SET \`Fecha de Retiro\` = ?, \`Motivo del Retiro\` = ?, \`Origen Retiro\` = 'Juridica',
             \`Id Logysign Retiro\` = ?, \`Fecha Actualización\` = ?, Usuario = ?
             ${programado ? '' : ", Estado = 'Retirado'"}
       WHERE \`Id Vinculación\` = ?`,
     [fechaRetiro, motivo.nombre, idLogysign, ahora, usuario, vin.idVin]
-  );
+  ));
   await pool.execute(
     `UPDATE Dynamic_Logysign
         SET id_condicion_retiro = ?, fecha_retiro = ?, retiro_confirmado_por = ?,
@@ -148,10 +149,10 @@ async function aplicarRetirosProgramados() {
     );
     for (const v of rows) {
       const ahora = fechaHoraBogota();
-      const [upd] = await pool.execute(
+      const [upd] = await auditoria.editarFila(auditoria.contextoProceso('Retiro programado (Jurídica)'), auditoria.metaVinculacion(v.idVin, 'Retiros (Jurídica)', 'Se cumplió la fecha de retiro programada'), (conn) => conn.execute(
         "UPDATE `Maestro_Vinculación` SET Estado = 'Retirado', `Fecha Actualización` = ? WHERE `Id Vinculación` = ? AND Estado <> 'Retirado'",
         [ahora, v.idVin]
-      );
+      ));
       // La tarea corre en los dos servicios de producción (y puede haber varias instancias): solo
       // notifica la que de verdad cambió el Estado, para que el correo no salga repetido.
       if (!upd.affectedRows) continue;
@@ -202,14 +203,16 @@ async function revertirRetiroJuridica(conn, idLogysign, usuario) {
     idLogysign: (ant && ant.idLogysign) || null,
   };
 
-  await conn.execute(
+  await auditoria.editarFilaEn(conn, await auditoria.contextoDeUsuario(null, usuario),
+    auditoria.metaVinculacion(vin.idVin, 'Retiros (Jurídica)', 'Se anuló el retiro por Jurídica'),
+    (c) => c.execute(
     `UPDATE \`Maestro_Vinculación\`
         SET Estado = ?, \`Fecha de Retiro\` = ?, \`Motivo del Retiro\` = ?, \`Origen Retiro\` = ?,
             \`Id Logysign Retiro\` = ?, \`Fecha Actualización\` = ?, Usuario = ?
       WHERE \`Id Vinculación\` = ?`,
     [restaurado.estado, restaurado.fechaRetiro, restaurado.motivo, restaurado.origen,
      restaurado.idLogysign, fechaHoraBogota(), usuario, vin.idVin]
-  );
+  ));
   return { idVin: vin.idVin, vin, anuladoFecha: aIso(vin.fechaRetiro), anuladoMotivo: vin.motivo, restaurado };
 }
 

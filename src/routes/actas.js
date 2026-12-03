@@ -1,6 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { generarToken } = require('../services/token');
 const { subirEvidenciaActa } = require('../services/storage');
 const {
@@ -74,7 +75,7 @@ async function trabajadorRetirado(identificacion) {
 }
 
 // Actualiza Email/Celular en Maestro_Segmentación (tabla maestra compartida del trabajador).
-async function actualizarContactoTrabajador(identificacion, email, celular) {
+async function actualizarContactoTrabajador(identificacion, email, celular, req = null) {
   if (!identificacion) return;
   const sets = [];
   const params = [];
@@ -82,7 +83,11 @@ async function actualizarContactoTrabajador(identificacion, email, celular) {
   if (celular !== undefined && celular !== null && celular !== '') { sets.push('Celular = ?'); params.push(celular); }
   if (!sets.length) return;
   params.push(identificacion);
-  await pool.execute(`UPDATE \`Maestro_Segmentación\` SET ${sets.join(', ')} WHERE Identificación = ?`, params);
+  // Auditoría de cambios: quien registra o envía el acta (si viene el usuario), o el proceso de Actas
+  const usuario = req && ((req.body && req.body.usuario) || (req.query && req.query.usuario));
+  const ctx = usuario ? await auditoria.contextoDeUsuario(req, usuario) : auditoria.contextoProceso('Actas');
+  await auditoria.editarFila(ctx, auditoria.metaSegmentacion(identificacion, 'Contacto (Actas)'),
+    (conn) => conn.execute(`UPDATE \`Maestro_Segmentación\` SET ${sets.join(', ')} WHERE Identificación = ?`, params));
 }
 
 async function computarAccesoActas(usuarioId) {
@@ -1360,7 +1365,7 @@ router.post('/api/actas', upload.single('evidenciaFile'), async (req, res) => {
           );
         }
         if (email || celular) {
-          await actualizarContactoTrabajador(parseInt(identificacion), email, celular);
+          await actualizarContactoTrabajador(parseInt(identificacion), email, celular, req);
         }
         const contacto = await obtenerContactoTrabajador(parseInt(identificacion));
         const emailDestino = (email && email.trim()) || contacto.email;
@@ -1588,7 +1593,7 @@ router.post('/api/acta/:id/contacto', async (req, res) => {
     // Seguridad: el acta debe estar en el alcance del usuario (misma regla del listado)
     if (!(await puedeVerActa(acceso, acta))) return res.status(403).json({ error: 'No tiene acceso a esta acta.' });
 
-    await actualizarContactoTrabajador(acta.identificacion, email, celular);
+    await actualizarContactoTrabajador(acta.identificacion, email, celular, req);
     res.json({ ok: true });
   } catch (err) {
     console.error('[actas] POST /api/acta/:id/contacto:', err);
@@ -1615,7 +1620,7 @@ router.post('/api/acta/:id/correo', async (req, res) => {
       return res.status(400).json({ error: 'El acta ya no está pendiente de firma' });
     }
 
-    await actualizarContactoTrabajador(acta.identificacion, email, celular);
+    await actualizarContactoTrabajador(acta.identificacion, email, celular, req);
     if (await trabajadorRetirado(acta.identificacion)) {
       return res.json({ ok: true, enviado: false, motivo: 'El trabajador está Retirado: no se le envía el correo del acta.' });
     }

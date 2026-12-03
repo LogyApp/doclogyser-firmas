@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const path = require('path');
 const { Storage } = require('@google-cloud/storage');
 const pool = require('./db');
+const auditoria = require('./auditoria');
 const { obtenerDocsFirmaParaOperacion, obtenerDocsSeleccion, ID_HOJA_VIDA } = require('./docsSeleccion');
 const { enviarCorreoPortalAspirante, correoUsuarioPorId } = require('./email');
 
@@ -265,12 +266,12 @@ async function actualizarContactoTrabajador({ identificacion, telefono, correo, 
     [tel, cor, identificacion]
   );
 
-  await pool.execute(
+  await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), auditoria.metaSegmentacion(identificacion, 'Contacto (Cloud Docs)'), (conn) => conn.execute(
     `UPDATE Maestro_Segmentación 
      SET Celular = ?, Email = ?, \`Fecha de Actualización\` = CURRENT_TIMESTAMP, usuarioactualiza = ?
      WHERE Identificación = ?`,
     [tel, cor, usuario || 'CloudDocs', identificacion]
-  );
+  ));
 
   return { ok: true };
 }

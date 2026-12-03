@@ -3,6 +3,7 @@ const fs       = require('fs');
 const path     = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool     = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { obtenerPlantilla } = require('../services/plantilla');
 const {
   obtenerUrlFirmaReciente,
@@ -391,10 +392,10 @@ router.post('/api/actualizar-contacto', async (req, res) => {
     if (celular !== undefined) { campos.push('`Celular` = ?'); valores.push(celular); }
     valores.push(identificacion);
 
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, req.body.usuario || req.query.usuario), auditoria.metaSegmentacion(identificacion, 'Retiros - Contacto'), (conn) => conn.execute(
       `UPDATE \`Maestro_Segmentación\` SET ${campos.join(', ')} WHERE \`Identificación\` = ?`,
       valores
-    );
+    ));
     res.json({ ok: true });
   } catch (err) {
     console.error('[actualizar-contacto]', err);
@@ -590,18 +591,18 @@ router.post('/api/confirmar-responsable', async (req, res) => {
     const nombreFirmante = limpiarNombre(usuData.Colaborador || usuData.Nombre).toUpperCase();
 
     const ciudadDoc = ciudadRegional.trim();
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Retiros', 'Legalización del retiro'), (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\`
        SET ar_ciudad_regional = ?, \`Fecha Legalización Retiro\` = ?, \`Quien Legaliza el Retiro\` = ?
        WHERE \`Id Vinculación\` = ?`,
       [ciudadDoc, fechaHoraBogota().slice(0, 10), usuario, idVinculacion]
-    );
+    ));
 
     if (condicion?.RequiereTipoRenuncia && tipoRenuncia) {
-      await pool.execute(
+      await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVinculacion, 'Retiros', 'Tipo de renuncia'), (conn) => conn.execute(
         `UPDATE \`Maestro_Vinculación\` SET \`Archivo Vinculación\` = ? WHERE \`Id Vinculación\` = ?`,
         [tipoRenuncia, idVinculacion]
-      );
+      ));
     }
 
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
@@ -1001,7 +1002,7 @@ router.post('/:idVinculacion', async (req, res) => {
     query += ` WHERE \`Id Vinculación\` = ?`;
     params.push(idVin);
 
-    await pool.execute(query, params);
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, usuario), auditoria.metaVinculacion(idVin, 'Retiros', estado === 'Retirado' ? 'Registro de retiro (Retirado)' : 'Registro o edición del retiro'), (conn) => conn.execute(query, params));
     // Retirado en los días siguientes de la quincena (o se mueven si se corrigió la fecha)
     programarRellenoVinculacion(idVin, [vin['Fecha de Retiro']]);
 

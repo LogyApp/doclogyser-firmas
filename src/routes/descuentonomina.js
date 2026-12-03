@@ -4,6 +4,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const {
   subirFirma,
   subirPDFDescuentoNomina,
@@ -430,10 +431,10 @@ router.post('/api/actualizar-contacto', async (req, res) => {
       return res.status(403).json({ error: 'No tiene acceso a este trabajador.' });
     }
 
-    await pool.execute(
+    await auditoria.editarFila(await auditoria.contextoDeUsuario(req, req.body.usuario || req.query.usuario), auditoria.metaSegmentacion(identificacion, 'Contacto (Descuento de nómina)'), (conn) => conn.execute(
       'UPDATE Maestro_Segmentación SET Email = ?, Celular = ? WHERE Identificación = ?',
       [email || null, celular || null, identificacion]
-    );
+    ));
 
     res.json({ ok: true });
   } catch (err) {

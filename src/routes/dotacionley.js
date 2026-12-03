@@ -1,5 +1,6 @@
 const express = require('express');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { computarAccesoInventario } = require('../services/accesoInventario');
 const { obtenerConfigDotacion, normalizarTexto, obtenerLimitesReporte } = require('../services/configInventario');
 const { notificarDotacionLey } = require('../services/email');
@@ -392,12 +393,12 @@ router.post('/api/actualizar-campo', async (req, res) => {
     }
     const valToSave = cleanVal !== '' ? cleanVal : null;
 
-    await pool.execute(
+    await auditoria.editarFila(auditoria.contexto(req, acceso), auditoria.metaSegmentacion(identificacion, 'Dotación de ley - Tallas'), (conn) => conn.execute(
       `UPDATE \`Maestro_Segmentación\` 
        SET \`${campo}\` = ?, \`Usuario\` = ?, \`Fecha de Actualización\` = NOW() 
        WHERE \`Identificación\` = ?`,
       [valToSave, acceso.usuarioNombre || usuario, identificacion]
-    );
+    ));
 
     invalidarCache();
 

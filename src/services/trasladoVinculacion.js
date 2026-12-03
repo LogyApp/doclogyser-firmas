@@ -1,4 +1,5 @@
 const pool = require('./db');
+const auditoria = require('./auditoria');
 
 // ── Traslados → Operación del trabajador en Maestro_Vinculación (Activos) ───
 // Al generarse el documento de traslado (firma o "No firma") la Operación del
@@ -89,7 +90,19 @@ async function actualizarOperacionActiva(t) {
     ? [t.operacion_destino, areaDestino, t.Usuario, ahoraBogota(), t['Identificación']]
     : [t.operacion_destino, t.Usuario, ahoraBogota(), t['Identificación']];
 
-  const [result] = await pool.execute(sql, params);
+  // Auditoría de cambios: la vinculación activa más reciente es la que cambia el UPDATE
+  const [vinActiva] = await pool.execute(
+    "SELECT `Id Vinculación` AS id FROM `Maestro_Vinculación` WHERE `Identificación` = ? AND Estado = 'Activo' ORDER BY `Fecha de Ingreso` DESC LIMIT 1",
+    [t['Identificación']]
+  );
+  const ctxAuditoria = t.Usuario
+    ? await auditoria.contextoDeUsuario(null, t.Usuario)
+    : auditoria.contextoProceso('Traslado programado');
+  const [result] = vinActiva.length
+    ? await auditoria.editarFila(ctxAuditoria,
+      auditoria.metaVinculacion(vinActiva[0].id, 'Traslados (Nómina)', `Traslado ${t.IdTraslado || ''} a ${t.operacion_destino || ''}`.trim()),
+      (conn) => conn.execute(sql, params))
+    : await pool.execute(sql, params);
   if (!result.affectedRows) {
     console.warn(`[trasladoVinculacion] ${t['Identificación']} no tiene vinculación activa: no se cambia la operación (traslado ${t.IdTraslado}).`);
   }

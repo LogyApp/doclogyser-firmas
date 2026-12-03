@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { subirSoporteGasto, storage } = require('../services/storage');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
 
@@ -1405,10 +1406,11 @@ router.put('/api/reembolsos/contacto-colaborador/:identificacion', async (req, r
     );
 
     if (rows.length) {
-      await pool.execute(
-        'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
-        [telefono || '', email || '', identificacion]
-      );
+      await auditoria.editarFila(auditoria.contexto(req, acceso), auditoria.metaSegmentacion(identificacion, 'Contacto (Caja operativa)'),
+        (conn) => conn.execute(
+          'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
+          [telefono || '', email || '', identificacion]
+        ));
     } else {
       await pool.execute(
         'INSERT INTO Maestro_Segmentación (Identificación, Celular, Email) VALUES (?, ?, ?)',
@@ -1659,10 +1661,11 @@ router.post('/api/reembolsos/solicitar-publico', async (req, res) => {
           [identificacion]
         );
         if (existingSeg.length) {
-          await conn.execute(
-            'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
-            [telefono || '', email || '', identificacion]
-          );
+          await auditoria.editarFilaEn(conn, auditoria.contextoTrabajador(req, identificacion, 'Caja operativa'),
+            auditoria.metaSegmentacion(identificacion, 'Contacto (Caja operativa)'), (c) => c.execute(
+              'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
+              [telefono || '', email || '', identificacion]
+            ));
         } else {
           await conn.execute(
             'INSERT INTO Maestro_Segmentación (Identificación, Celular, Email) VALUES (?, ?, ?)',
