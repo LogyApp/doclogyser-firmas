@@ -193,21 +193,33 @@ async function leerFila(conn, tabla, llave, id, bloquear) {
   return rows[0] || null;
 }
 
-// Edita una fila y registra lo que cambió, todo en una transacción.
+// Edita una fila con una conexión que YA está en transacción y registra lo que cambió.
 // meta: { modulo, seccion, tabla, llave, registroId, referencia?, motivo?, ignorar? }
 // actualizar(conn): hace el UPDATE con esa conexión. Devuelve lo que devuelva actualizar.
+async function editarFilaEn(conn, ctx, meta, actualizar) {
+  const antes = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
+  const resultado = await actualizar(conn);
+  const despues = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, false);
+  const cambios = calcularCambios(antes, despues, { ignorar: meta.ignorar || [] });
+  if (cambios) {
+    const referencia = typeof meta.referencia === 'function' ? meta.referencia(despues || antes) : meta.referencia;
+    await registrar(conn, ctx, { ...meta, referencia, accion: 'EDITAR', cambios });
+  }
+  return resultado;
+}
+
+// Edita una fila y registra lo que cambió, todo en una transacción nueva.
 async function editarFila(ctx, meta, actualizar) {
-  return conTransaccion(async (conn) => {
-    const antes = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
-    const resultado = await actualizar(conn);
-    const despues = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, false);
-    const cambios = calcularCambios(antes, despues, { ignorar: meta.ignorar || [] });
-    if (cambios) {
-      const referencia = typeof meta.referencia === 'function' ? meta.referencia(despues || antes) : meta.referencia;
-      await registrar(conn, ctx, { ...meta, referencia, accion: 'EDITAR', cambios });
-    }
-    return resultado;
-  });
+  return conTransaccion((conn) => editarFilaEn(conn, ctx, meta, actualizar));
+}
+
+// Registra una fila recién creada (con una conexión en transacción). Solo para tablas donde
+// la creación importa (ej. Config_Parametros); por regla general la creación no se audita.
+async function registrarCreacionEn(conn, ctx, meta) {
+  const fila = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, false);
+  if (!fila) return false;
+  const referencia = typeof meta.referencia === 'function' ? meta.referencia(fila) : meta.referencia;
+  return registrar(conn, ctx, { ...meta, referencia, accion: 'CREAR', cambios: filaComoCambios(fila, 'despues') });
 }
 
 // Igual que editarFila, pero para un UPDATE que toca varias filas a la vez (ej. validación masiva).
@@ -236,35 +248,38 @@ async function editarFilas(ctx, meta, actualizar) {
   });
 }
 
-// Elimina una fila y guarda su contenido completo, todo en una transacción.
+// Elimina una fila con una conexión que YA está en transacción y guarda su contenido completo.
 // hijos: filas que se borran en cascada (ej. servicios de un recibo):
 //   [{ tabla, llave, llavePadre, seccion, referencia? }] — cada una queda como su propio ELIMINAR.
-async function eliminarFila(ctx, meta, eliminar, { hijos = [] } = {}) {
-  return conTransaccion(async (conn) => {
-    const fila = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
-    const filasHijas = [];
-    for (const h of hijos) {
-      const [rows] = await conn.query(
-        `SELECT * FROM ${identificador(h.tabla)} WHERE ${identificador(h.llavePadre)} = ? FOR UPDATE`,
-        [meta.registroId]
-      );
-      rows.forEach((r) => filasHijas.push({ h, r }));
+async function eliminarFilaEn(conn, ctx, meta, eliminar, { hijos = [] } = {}) {
+  const fila = await leerFila(conn, meta.tabla, meta.llave, meta.registroId, true);
+  const filasHijas = [];
+  for (const h of hijos) {
+    const [rows] = await conn.query(
+      `SELECT * FROM ${identificador(h.tabla)} WHERE ${identificador(h.llavePadre)} = ? FOR UPDATE`,
+      [meta.registroId]
+    );
+    rows.forEach((r) => filasHijas.push({ h, r }));
+  }
+  const resultado = await eliminar(conn);
+  if (fila) {
+    const referencia = typeof meta.referencia === 'function' ? meta.referencia(fila) : meta.referencia;
+    await registrar(conn, ctx, { ...meta, referencia, accion: 'ELIMINAR', cambios: filaComoCambios(fila, 'antes') });
+    for (const { h, r } of filasHijas) {
+      const refHija = typeof h.referencia === 'function' ? h.referencia(r) : (h.referencia || referencia);
+      await registrar(conn, ctx, {
+        modulo: meta.modulo, seccion: h.seccion || meta.seccion, tabla: h.tabla, registroId: r[h.llave],
+        referencia: refHija, accion: 'ELIMINAR', cambios: filaComoCambios(r, 'antes'),
+        motivo: meta.motivo || `Eliminado junto con ${meta.tabla} ${meta.registroId}`,
+      });
     }
-    const resultado = await eliminar(conn);
-    if (fila) {
-      const referencia = typeof meta.referencia === 'function' ? meta.referencia(fila) : meta.referencia;
-      await registrar(conn, ctx, { ...meta, referencia, accion: 'ELIMINAR', cambios: filaComoCambios(fila, 'antes') });
-      for (const { h, r } of filasHijas) {
-        const refHija = typeof h.referencia === 'function' ? h.referencia(r) : (h.referencia || referencia);
-        await registrar(conn, ctx, {
-          modulo: meta.modulo, seccion: h.seccion || meta.seccion, tabla: h.tabla, registroId: r[h.llave],
-          referencia: refHija, accion: 'ELIMINAR', cambios: filaComoCambios(r, 'antes'),
-          motivo: meta.motivo || `Eliminado junto con ${meta.tabla} ${meta.registroId}`,
-        });
-      }
-    }
-    return resultado;
-  });
+  }
+  return resultado;
+}
+
+// Elimina una fila y guarda su contenido completo, todo en una transacción nueva.
+async function eliminarFila(ctx, meta, eliminar, opciones = {}) {
+  return conTransaccion((conn) => eliminarFilaEn(conn, ctx, meta, eliminar, opciones));
 }
 
 // ── Permisos ────────────────────────────────────────────────────────────────
@@ -411,11 +426,25 @@ async function historial(modulosPermitidos, tabla, registroId) {
   return rows.map(parseFila);
 }
 
+// Línea de tiempo por referencia (ej. todos los cambios de un trabajador por su cédula, en varias tablas)
+async function historialPorReferencia(modulosPermitidos, referencia, modulo = null) {
+  if (!modulosPermitidos || !modulosPermitidos.length || !referencia) return null;
+  const modulos = modulo ? modulosPermitidos.filter((m) => m === modulo) : modulosPermitidos;
+  if (!modulos.length) return null;
+  const [rows] = await pool.query(
+    `SELECT * FROM Auditoria_Cambios
+      WHERE referencia = ? AND modulo IN (${modulos.map(() => '?').join(',')})
+      ORDER BY fecha DESC, id DESC LIMIT 500`,
+    [String(referencia).slice(0, 120), ...modulos]
+  );
+  return rows.map(parseFila);
+}
+
 module.exports = {
   MODULOS, ACCIONES,
   contexto, contextoProceso,
-  registrar, conTransaccion, editarFila, editarFilas, eliminarFila,
+  registrar, conTransaccion, editarFila, editarFilaEn, editarFilas, eliminarFila, eliminarFilaEn, registrarCreacionEn,
   calcularCambios, filaComoCambios, valorAuditable,
   permisosDelRol, computarAccesoAuditoria,
-  construirFiltro, consultar, consultarTodo, historial,
+  construirFiltro, consultar, consultarTodo, historial, historialPorReferencia,
 };

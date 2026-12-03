@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { storage } = require('../services/storage');
 
 const router = express.Router();
@@ -130,6 +131,21 @@ router.get('/api/buscar/:identificacion', async (req, res) => {
   }
 });
 
+// Auditoría de cambios: resumen del trabajador que se elimina (no se guardan todos sus datos personales)
+async function resumenTrabajadorParaAuditoria(conn, identificacion) {
+  const [rows] = await conn.query(
+    'SELECT Trabajador, `Operación`, Estado FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1',
+    [identificacion]
+  );
+  const r = rows[0] || {};
+  return {
+    'Identificación': { antes: String(identificacion), despues: null },
+    Trabajador: { antes: r.Trabajador || null, despues: null },
+    'Operación': { antes: r['Operación'] || null, despues: null },
+    Estado: { antes: r.Estado || null, despues: null },
+  };
+}
+
 // API: Eliminar trabajador
 router.post('/api/eliminar', async (req, res) => {
   const { identificacion, usuario, soloSociodemografica } = req.body;
@@ -152,6 +168,7 @@ router.post('/api/eliminar', async (req, res) => {
 
       // Desactivar temporalmente revisión de claves foráneas para esta sesión/conexión
       await conn.execute('SET foreign_key_checks = 0');
+      const cambiosAuditoria = await resumenTrabajadorParaAuditoria(conn, identificacion);
 
       // 1. Eliminar dependencias por Id Vinculación de Maestro_Vinculación antes de borrar la vinculación
       await conn.execute(
@@ -206,6 +223,12 @@ router.post('/api/eliminar', async (req, res) => {
           [identificacion]
         );
       }
+
+      await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+        modulo: 'talenthub', seccion: 'Integridad', tabla: 'Maestro_Segmentación', registroId: identificacion,
+        referencia: identificacion, accion: 'ELIMINAR', cambios: cambiosAuditoria,
+        motivo: esSoloSociodemo ? 'Eliminación de la sociodemográfica (Integridad)' : 'Eliminación total del trabajador en todas las tablas (Integridad)',
+      });
 
       // Activar nuevamente revisión de claves foráneas
       await conn.execute('SET foreign_key_checks = 1');
@@ -311,6 +334,13 @@ router.post('/api/modificar', async (req, res) => {
         "UPDATE `Dynamic_hv_documentos` SET `observaciones` = REPLACE(`observaciones`, ?, ?) WHERE `observaciones` LIKE ?",
         [oldIdentificacion, newIdentificacion, `Versión del aspirante:%${oldIdentificacion}%`]
       );
+
+      await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+        modulo: 'talenthub', seccion: 'Integridad', tabla: 'Maestro_Segmentación', registroId: newIdentificacion,
+        referencia: newIdentificacion, accion: 'EDITAR',
+        cambios: { 'Identificación': { antes: String(oldIdentificacion), despues: String(newIdentificacion) } },
+        motivo: 'Cambio de identificación en todas las tablas (Integridad)',
+      });
 
       // Activar nuevamente revisión de claves foráneas
       await conn.execute('SET foreign_key_checks = 1');

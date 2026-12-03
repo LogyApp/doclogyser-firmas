@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { obtenerFirmaBase64Reciente, obtenerUrlFirmaReciente, subirFirma, subirPDFConfirmacionInventario, storage } = require('../services/storage');
 const { notificarConfirmacionInventario, notificarTransferenciaDespachada, notificarTransferenciaRecibida, notificarActaFirma } = require('../services/email');
 const { generarPDF } = require('../services/renderer');
@@ -4419,10 +4420,14 @@ router.put('/api/parametros/:id', async (req, res) => {
       return res.status(400).json({ error: 'La descripción admite como máximo 500 caracteres.' });
     }
 
-    await pool.execute(
+    // Auditoría de cambios (se ve en Configuración)
+    await auditoria.editarFila(auditoria.contexto(req, acceso), {
+      modulo: 'configuracion', seccion: 'Parámetros (Inventario)', tabla: 'Config_Parametros', llave: 'id', registroId: id,
+      referencia: (f) => f && `${f.Modulo} / ${f.Seccion} / ${f.Concepto}`.slice(0, 120),
+    }, (conn) => conn.execute(
       'UPDATE Config_Parametros SET Parametro = ?, Descripcion = ? WHERE id = ? AND Modulo = ?',
       [finalParam, nuevaDesc, id, 'inventario']
-    );
+    ));
 
     console.log(`[inventario-parametros] Parámetro id=${id} ("${row.Concepto}" - ${row.Seccion}) actualizado por ${acceso.usuarioId}: "${finalParam}"`);
     res.json({ ok: true, mensaje: 'Parámetro actualizado exitosamente.' });

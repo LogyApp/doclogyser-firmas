@@ -169,3 +169,54 @@ test('la vista Auditoria_Servicios conserva su nombre y columnas para el Excel (
     .forEach((c) => assert.ok(sql.includes(`AS \`${c}\``), `falta la columna ${c}`));
   assert.match(sql, /INSERT INTO Config_Parametros \(Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion\)/);
 });
+
+test('Fase 3: la ficha del trabajador en Talent Hub audita sus 7 secciones y la condición, sin columnas de ruido', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'talenthub.js'), 'utf8');
+  ['Colaboradores', 'Exámenes', 'Datos generales', 'Información personal', 'Dotación', 'Información bancaria', 'Seguridad social']
+    .forEach((sec) => assert.ok(src.includes(`'${sec}', (conn) => conn.execute(`), `falta auditar ${sec}`));
+  assert.match(src, /seccion: 'Sociodemográfica - Condición'/);
+  assert.match(src, /AUDIT_IGNORAR_TRABAJADOR = \['usuarioactualiza', 'Fecha Actualización', 'Fecha de Actualización'\]/);
+});
+
+test('Fase 3: borrar un trabajador y cambiar su cédula quedan en la auditoría (Integridad y Talent Hub)', () => {
+  ['integridad.js', 'talenthub.js'].forEach((f) => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', f), 'utf8');
+    assert.match(src, /accion: 'ELIMINAR', cambios: cambiosAuditoria/, `${f}: falta auditar la eliminación`);
+    assert.match(src, /Cambio de identificación en todas las tablas \(Integridad\)/, `${f}: falta auditar el cambio de cédula`);
+    assert.match(src, /resumenTrabajadorParaAuditoria/, `${f}: la eliminación debe guardar solo un resumen`);
+  });
+});
+
+test('Fase 3: Configuración audita parámetros y menú (crear, editar y eliminar) dentro de su transacción', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'configuracion.js'), 'utf8');
+  assert.equal((src.match(/auditoria\.registrarCreacionEn\(conn/g) || []).length, 2);
+  assert.equal((src.match(/auditoria\.editarFilaEn\(conn/g) || []).length, 2);
+  assert.match(src, /auditoria\.eliminarFila\(auditoria\.contexto\(req, acceso\), metaParametro/);
+  assert.match(src, /auditoria\.eliminarFilaEn\(conn, auditoria\.contexto\(req, acceso\), metaMenu/);
+  ['talenthub.js', 'inventario.js'].forEach((f) => {
+    const s2 = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', f), 'utf8');
+    assert.match(s2, /tabla: 'Config_Parametros', llave: 'id'/, `${f}: faltan los parámetros del módulo`);
+  });
+});
+
+test('editarFilaEn registra con la conexión recibida, sin abrir otra transacción', async () => {
+  const insertados = [];
+  let lecturas = 0;
+  const conn = {
+    query: async () => [[lecturas++ === 0 ? { id: 7, Parametro: 'Sistema' } : { id: 7, Parametro: 'Sistema, Nomina' }]],
+    execute: async (sql, p) => { if (/INSERT INTO Auditoria_Cambios/.test(sql)) insertados.push(p); return [{ affectedRows: 1 }]; },
+    beginTransaction: async () => { throw new Error('no debe abrir transacción'); },
+  };
+  const r = await auditoria.editarFilaEn(conn, auditoria.contextoProceso('prueba'),
+    { modulo: 'configuracion', seccion: 'Parámetros', tabla: 'Config_Parametros', llave: 'id', registroId: 7 },
+    (c) => c.execute('UPDATE Config_Parametros SET Parametro = ? WHERE id = ?', ['Sistema, Nomina', 7]));
+  assert.equal(r[0].affectedRows, 1);
+  assert.equal(insertados.length, 1);
+  assert.deepEqual(JSON.parse(insertados[0][11]), { Parametro: { antes: 'Sistema', despues: 'Sistema, Nomina' } });
+});
+
+test('Talent Hub tiene el botón Historial por cédula en la ficha del trabajador', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'src', 'views', 'talenthub', 'index.html'), 'utf8');
+  assert.match(html, /id="btnHistorialSocio"/);
+  assert.match(html, /referencia: String\(t\.identificacion\), modulo: 'talenthub'/);
+});

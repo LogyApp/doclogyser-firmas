@@ -96,6 +96,20 @@ router.get('/api/historial/:tabla/:registroId', async (req, res) => {
   }
 });
 
+// Todos los cambios de una referencia (ej. un trabajador por su cédula) dentro de un módulo
+router.get('/api/historial-referencia/:referencia', async (req, res) => {
+  try {
+    const acceso = await exigir(req, res);
+    if (!acceso) return;
+    const registros = await auditoria.historialPorReferencia(acceso.modulos, req.params.referencia, req.query.modulo || null);
+    if (!registros) return res.status(403).json({ error: 'Tu rol no tiene permiso para ver ese módulo.' });
+    res.json({ ok: true, registros });
+  } catch (err) {
+    console.error('[auditoria] GET /api/historial-referencia:', err);
+    res.status(500).json({ error: 'No se pudo consultar el historial.' });
+  }
+});
+
 // Descarga en CSV (abre en Excel). Solo roles de "Exportar auditoría"; la descarga queda registrada.
 function celdaCsv(v) {
   const t = v == null ? '' : String(v);
