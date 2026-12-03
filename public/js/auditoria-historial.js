@@ -58,7 +58,7 @@
   const MAX_CAMPOS_VISIBLES = 8;
 
   // HTML de un evento: quién, cuándo, qué acción y la tabla Campo / Antes / Después
-  function renderEvento(r, { mostrarModulo = false } = {}) {
+  function renderEvento(r, { mostrarModulo = false, mostrarTabla = false } = {}) {
     estilos();
     const a = ACCION[r.accion] || { texto: r.accion, color: 'var(--text-muted)' };
     const campos = Object.entries(r.cambios || {});
@@ -71,7 +71,7 @@
     const extra = campos.length > MAX_CAMPOS_VISIBLES
       ? `<button type="button" class="aud-mas" onclick="this.closest('.aud-evento').querySelectorAll('.aud-oculta').forEach(f=>f.style.display='');this.remove()">Ver los ${campos.length} campos</button>`
       : '';
-    const donde = [mostrarModulo ? r.moduloNombre : '', r.seccion, r.referencia ? `Ref. ${r.referencia}` : '']
+    const donde = [mostrarModulo ? r.moduloNombre : '', r.seccion, mostrarTabla ? '' : (r.referencia ? `Ref. ${r.referencia}` : '')]
       .filter(Boolean).map(esc).join(' · ');
     const origen = r.origen && r.origen !== 'APP' ? ` · ${esc(r.origen)}` : '';
     return `
@@ -108,7 +108,8 @@
   function escCerrar(e) { if (e.key === 'Escape') cerrarModal(); }
 
   // Modal con la línea de tiempo de un registro
-  async function abrirHistorial({ usuario, tabla, registroId, titulo }) {
+  // Por registro ({ tabla, registroId }) o por referencia ({ referencia, modulo }: ej. todo lo de un trabajador)
+  async function abrirHistorial({ usuario, tabla, registroId, referencia, modulo, titulo }) {
     estilos();
     cerrarModal();
     const o = document.createElement('div');
@@ -126,11 +127,14 @@
     document.body.appendChild(o);
     const cuerpo = o.querySelector('.aud-modal-bd');
     try {
-      const r = await fetch(`/auditoria/api/historial/${encodeURIComponent(tabla)}/${encodeURIComponent(registroId)}?usuario=${encodeURIComponent(usuario)}`);
+      const url = referencia
+        ? `/auditoria/api/historial-referencia/${encodeURIComponent(referencia)}?usuario=${encodeURIComponent(usuario)}${modulo ? `&modulo=${encodeURIComponent(modulo)}` : ''}`
+        : `/auditoria/api/historial/${encodeURIComponent(tabla)}/${encodeURIComponent(registroId)}?usuario=${encodeURIComponent(usuario)}`;
+      const r = await fetch(url);
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || 'No se pudo cargar el historial.');
       cuerpo.innerHTML = data.registros.length
-        ? data.registros.map((x) => renderEvento(x)).join('')
+        ? data.registros.map((x) => renderEvento(x, { mostrarTabla: !!referencia })).join('')
         : '<div class="aud-estado">Todavía no hay cambios registrados para este registro.<br><small>La auditoría registra los cambios desde el 2 de diciembre de 2026.</small></div>';
     } catch (err) {
       cuerpo.innerHTML = `<div class="aud-estado">${esc(err.message)}</div>`;
@@ -146,7 +150,7 @@
     boton.style.display = 'inline-flex';
     boton.addEventListener('click', () => {
       const d = obtener && obtener();
-      if (d && d.registroId) abrirHistorial({ usuario, ...d });
+      if (d && (d.registroId || d.referencia)) abrirHistorial({ usuario, ...d });
     });
   }
 

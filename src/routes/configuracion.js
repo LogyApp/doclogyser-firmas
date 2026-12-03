@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
 const { normalizar } = require('../services/maestroMenu');
 const { computarAccesoConfiguracion, listaRoles, rolEnLista, MODULO, ROL_PROTEGIDO } = require('../services/accesoConfiguracion');
 
@@ -59,6 +60,16 @@ function errorDuplicado(err) {
 }
 
 // Ejecuta el cambio en una transacción y verifica que Sistema conserve el módulo; si no, lo deshace.
+// Auditoría de cambios: qué se registra de Config_Parametros y Maestro_Menu
+const metaParametro = (id) => ({
+  modulo: 'configuracion', seccion: 'Parámetros', tabla: 'Config_Parametros', llave: 'id', registroId: id,
+  referencia: (f) => f && `${f.Modulo} / ${f.Seccion} / ${f.Concepto}`.slice(0, 120),
+});
+const metaMenu = (id) => ({
+  modulo: 'configuracion', seccion: 'Visual', tabla: 'Maestro_Menu', llave: 'ID', registroId: id,
+  referencia: (f) => f && `${f.Modulo} / ${f.Seccion} / acceso ${f.Acceso}`.slice(0, 120),
+});
+
 async function conProteccion(cambio, verificar) {
   const conn = await pool.getConnection();
   try {
@@ -227,6 +238,8 @@ router.post('/api/parametros', async (req, res) => {
         'INSERT INTO Config_Parametros (Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion) VALUES (?, ?, ?, ?, ?, ?)',
         [p.modulo, p.seccion, p.concepto, p.condicion, p.parametro, p.descripcion]
       );
+      // Auditoría de cambios: en los parámetros también se registra la creación (cambian permisos y reglas)
+      await auditoria.registrarCreacionEn(conn, auditoria.contexto(req, acceso), metaParametro(r.insertId));
       return r.insertId;
     }, verificarParametrosSistema);
     console.log(`[configuracion] ${acceso.usuarioId} creó Config_Parametros ${id}: ${p.modulo} / ${p.seccion} / ${p.concepto}`);
@@ -243,10 +256,10 @@ router.put('/api/parametros/:id', async (req, res) => {
     if (!acceso) return;
     const p = leerParametro(req.body || {});
     const filas = await conProteccion(async (conn) => {
-      const [r] = await conn.execute(
+      const [r] = await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaParametro(req.params.id), (c) => c.execute(
         'UPDATE Config_Parametros SET Modulo = ?, Seccion = ?, Concepto = ?, Condicion = ?, Parametro = ?, Descripcion = ? WHERE id = ?',
         [p.modulo, p.seccion, p.concepto, p.condicion, p.parametro, p.descripcion || null, req.params.id]
-      );
+      ));
       return r.affectedRows;
     }, verificarParametrosSistema);
     if (!filas) return res.status(404).json({ error: 'El parámetro ya no existe.' });
@@ -264,7 +277,8 @@ router.delete('/api/parametros/:id', async (req, res) => {
     if (!acceso) return;
     const [[fila]] = await pool.execute('SELECT Modulo, Seccion, Concepto, Parametro FROM Config_Parametros WHERE id = ?', [req.params.id]);
     if (!fila) return res.status(404).json({ error: 'El parámetro ya no existe.' });
-    await pool.execute('DELETE FROM Config_Parametros WHERE id = ?', [req.params.id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaParametro(req.params.id),
+      (conn) => conn.execute('DELETE FROM Config_Parametros WHERE id = ?', [req.params.id]));
     console.log(`[configuracion] ${acceso.usuarioId} eliminó Config_Parametros ${req.params.id}: ${fila.Modulo} / ${fila.Seccion} / ${fila.Concepto} = ${fila.Parametro}`);
     res.json({ ok: true });
   } catch (err) {
@@ -336,6 +350,7 @@ router.post('/api/menu', async (req, res) => {
     const m = leerMenu(req.body || {});
     const id = await conProteccion(async (conn) => {
       const [r] = await conn.execute(`INSERT INTO Maestro_Menu SET ${COLUMNAS_MENU}`, valoresMenu(m));
+      await auditoria.registrarCreacionEn(conn, auditoria.contexto(req, acceso), metaMenu(r.insertId));
       return r.insertId;
     }, verificarMenuSistema);
     console.log(`[configuracion] ${acceso.usuarioId} creó Maestro_Menu ${id}: ${m.modulo} / ${m.seccion} / acceso ${m.acceso} = ${m.rol}`);
@@ -352,7 +367,8 @@ router.put('/api/menu/:id', async (req, res) => {
     if (!acceso) return;
     const m = leerMenu(req.body || {});
     const filas = await conProteccion(async (conn) => {
-      const [r] = await conn.execute(`UPDATE Maestro_Menu SET ${COLUMNAS_MENU} WHERE ID = ?`, [...valoresMenu(m), req.params.id]);
+      const [r] = await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaMenu(req.params.id),
+        (c) => c.execute(`UPDATE Maestro_Menu SET ${COLUMNAS_MENU} WHERE ID = ?`, [...valoresMenu(m), req.params.id]));
       return r.affectedRows;
     }, verificarMenuSistema);
     if (!filas) return res.status(404).json({ error: 'La fila ya no existe.' });
@@ -370,7 +386,8 @@ router.delete('/api/menu/:id', async (req, res) => {
     if (!acceso) return;
     const [[fila]] = await pool.execute('SELECT Modulo, Seccion, Acceso, Rol FROM Maestro_Menu WHERE ID = ?', [req.params.id]);
     if (!fila) return res.status(404).json({ error: 'La fila ya no existe.' });
-    await conProteccion((conn) => conn.execute('DELETE FROM Maestro_Menu WHERE ID = ?', [req.params.id]), verificarMenuSistema);
+    await conProteccion((conn) => auditoria.eliminarFilaEn(conn, auditoria.contexto(req, acceso), metaMenu(req.params.id),
+      (c) => c.execute('DELETE FROM Maestro_Menu WHERE ID = ?', [req.params.id])), verificarMenuSistema);
     console.log(`[configuracion] ${acceso.usuarioId} eliminó Maestro_Menu ${req.params.id}: ${fila.Modulo} / ${fila.Seccion} / acceso ${fila.Acceso} = ${fila.Rol}`);
     res.json({ ok: true });
   } catch (err) {

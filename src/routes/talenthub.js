@@ -12,6 +12,15 @@ const { calcularSlaRequisiciones, calcularAnsSeleccion } = require('../services/
 const { obtenerReporteAnsSeleccion } = require('../services/reportesSeleccionService');
 const { obtenerPermisosActivos } = require('../services/configActivos');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
+const auditoria = require('../services/auditoria');
+
+// Auditoría de cambios: columnas que cambian en cada guardado y no aportan (quién y cuándo ya quedan en el evento)
+const AUDIT_IGNORAR_TRABAJADOR = ['usuarioactualiza', 'Fecha Actualización', 'Fecha de Actualización'];
+// Cambios de Config_Parametros hechos desde las pestañas de parámetros del módulo (se ven en Configuración)
+const metaParametroAuditoria = (id, desde) => ({
+  modulo: 'configuracion', seccion: `Parámetros (${desde})`, tabla: 'Config_Parametros', llave: 'id', registroId: id,
+  referencia: (f) => f && `${f.Modulo} / ${f.Seccion} / ${f.Concepto}`.slice(0, 120),
+});
 const {
   obtenerNotificacionesUsuario,
   marcarNotificacionesLeidas,
@@ -480,6 +489,21 @@ router.get('/api/integridad/historial', async (req, res) => {
 });
 
 // ── API: Eliminar trabajador con reporte en GCS y registro en Maestro_integridad ───
+// Auditoría de cambios: resumen del trabajador que se elimina (no se guardan todos sus datos personales)
+async function resumenTrabajadorParaAuditoria(conn, identificacion) {
+  const [rows] = await conn.query(
+    'SELECT Trabajador, `Operación`, Estado FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1',
+    [identificacion]
+  );
+  const r = rows[0] || {};
+  return {
+    'Identificación': { antes: String(identificacion), despues: null },
+    Trabajador: { antes: r.Trabajador || null, despues: null },
+    'Operación': { antes: r['Operación'] || null, despues: null },
+    Estado: { antes: r.Estado || null, despues: null },
+  };
+}
+
 router.post('/api/integridad/eliminar', async (req, res) => {
   const { identificacion, usuario, soloSociodemografica } = req.body;
   if (!identificacion || !usuario) {
@@ -524,6 +548,7 @@ router.post('/api/integridad/eliminar', async (req, res) => {
     try {
       await conn.beginTransaction();
       await conn.execute('SET foreign_key_checks = 0');
+      const cambiosAuditoria = await resumenTrabajadorParaAuditoria(conn, identificacion);
 
       // 1. Eliminar dependencias por Id Vinculación de Maestro_Vinculación
       const [rAuto] = await conn.execute(
@@ -611,6 +636,13 @@ router.post('/api/integridad/eliminar', async (req, res) => {
         }
       }
 
+      cambiosAuditoria['Registros eliminados'] = { antes: totalEliminados, despues: null };
+      cambiosAuditoria['Tablas afectadas'] = { antes: Object.keys(resumenEliminacion).length, despues: null };
+      await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+        modulo: 'talenthub', seccion: 'Integridad', tabla: 'Maestro_Segmentación', registroId: identificacion,
+        referencia: identificacion, accion: 'ELIMINAR', cambios: cambiosAuditoria,
+        motivo: esSoloSociodemo ? 'Eliminación de la sociodemográfica (Integridad)' : 'Eliminación total del trabajador en todas las tablas (Integridad)',
+      });
       await conn.execute('SET foreign_key_checks = 1');
       await conn.commit();
       console.log(`[talenthub-integridad] DB completada con éxito. Registros eliminados: ${totalEliminados} (SoloSociodemo: ${esSoloSociodemo})`);
@@ -879,6 +911,16 @@ router.post('/api/integridad/modificar', async (req, res) => {
         "UPDATE `Maestro_Segmentación` SET usuarioactualiza = ?, `Fecha de Actualización` = CONVERT_TZ(NOW(), 'SYSTEM', '-05:00') WHERE `Identificación` = ?",
         [usuario, newIdentificacion]
       );
+
+      // Auditoría de cambios: un solo evento con el cambio de número y/o de tipo de documento
+      const cambiosAuditoria = {};
+      if (cambiaNumero) cambiosAuditoria['Identificación'] = { antes: String(oldIdentificacion), despues: String(newIdentificacion) };
+      if (cambiaTipo) cambiosAuditoria['Tipo de Documento'] = { antes: tipoActual || null, despues: tipo.descripcion };
+      await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+        modulo: 'talenthub', seccion: 'Integridad', tabla: 'Maestro_Segmentación', registroId: newIdentificacion,
+        referencia: newIdentificacion, accion: 'EDITAR', cambios: cambiosAuditoria,
+        motivo: cambiaNumero ? 'Cambio de identificación en todas las tablas (Integridad)' : 'Cambio de tipo de documento (Integridad)',
+      });
 
       await conn.execute('SET foreign_key_checks = 1');
       await conn.commit();
@@ -2464,10 +2506,10 @@ router.put(['/api/parametros/:id', '/api/parametros/requisiciones/:id'], async (
       return res.status(400).json({ error: 'La descripción admite como máximo 500 caracteres.' });
     }
 
-    await pool.execute(
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaParametroAuditoria(id, 'Talent Hub'), (conn) => conn.execute(
       'UPDATE Config_Parametros SET Parametro = ?, Descripcion = ? WHERE id = ? AND Modulo = ?',
       [finalParam, nuevaDesc, id, 'talenthub']
-    );
+    ));
 
     console.log(`[talenthub-parametros] Parámetro id=${id} ("${row.Concepto}" - ${row.Seccion}) actualizado por ${acceso.usuarioId}: "${finalParam}"`);
     limpiarCacheParametrosTalenthub();
@@ -2540,12 +2582,12 @@ router.post('/api/parametros/requisiciones', async (req, res) => {
           }
         }
 
-        await pool.execute(
+        await auditoria.editarFila(auditoria.contexto(req, acceso), metaParametroAuditoria(p.id, 'Talent Hub'), (conn) => conn.execute(
           `UPDATE Config_Parametros 
            SET Parametro = ? 
            WHERE id = ? AND Modulo = 'talenthub' AND Seccion = 'Requisiciones' AND Concepto != 'Editar parametros de Requisiciones'`,
           [finalParam, p.id]
-        );
+        ));
       }
     }
 
@@ -3969,7 +4011,7 @@ router.post('/api/sociodemografica/condicion-contrato', async (req, res) => {
     }
 
     const [exist] = await pool.execute(
-      'SELECT `Id Vinculación`, `Operación` FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1',
+      'SELECT `Id Vinculación`, `Identificación`, `Operación` FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1',
       [String(id_vinculacion)]
     );
     if (!exist.length) return res.status(404).json({ error: 'Registro de vinculación no encontrado.' });
@@ -3978,14 +4020,17 @@ router.post('/api/sociodemografica/condicion-contrato', async (req, res) => {
     }
 
     const usuarioAuditoria = `${acceso.usuarioNombre} - ${acceso.usuarioId}`;
-    await pool.execute(
+    await auditoria.editarFila(auditoria.contexto(req, acceso), {
+      modulo: 'talenthub', seccion: 'Sociodemográfica - Condición', tabla: 'Maestro_Vinculación', llave: 'Id Vinculación',
+      registroId: exist[0]['Id Vinculación'], referencia: exist[0]['Identificación'], ignorar: AUDIT_IGNORAR_TRABAJADOR,
+    }, (conn) => conn.execute(
       `UPDATE \`Maestro_Vinculación\`
        SET Condicion = ?,
            usuarioactualiza = ?,
            \`Fecha Actualización\` = CONVERT_TZ(NOW(), 'SYSTEM', '-05:00')
        WHERE \`Id Vinculación\` = ?`,
       [nuevaCondicion, usuarioAuditoria, exist[0]['Id Vinculación']]
-    );
+    ));
 
     return res.json({ ok: true, condicion: nuevaCondicion, mensaje: `Condición actualizada a "${nuevaCondicion}".` });
   } catch (err) {
@@ -4018,6 +4063,11 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
     }
 
     const usuarioAuditoria = `${acceso.usuarioNombre} - ${acceso.usuarioId}`;
+    const ctxAuditoria = auditoria.contexto(req, acceso);
+    const auditarFila = (tabla, llave, registroId, referencia, seccion, actualizar) => auditoria.editarFila(ctxAuditoria, {
+      modulo: 'talenthub', seccion: `Sociodemográfica - ${seccion}`, tabla, llave, registroId, referencia,
+      ignorar: AUDIT_IGNORAR_TRABAJADOR,
+    }, actualizar);
     const limpiarFecha = (val) => (val && String(val).trim() ? String(val).trim().slice(0, 10) : null);
     const limpiarTexto = (val) => (val !== undefined && val !== null && String(val).trim() !== '' ? String(val).trim() : null);
 
@@ -4045,7 +4095,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
       const nuevoAuxTransporte = limpiarTexto(datos.auxilio_transporte);
       const nuevasObsVinc = limpiarTexto(datos.observaciones_vinculacion);
 
-      await pool.execute(
+      await auditarFila('Maestro_Vinculación', 'Id Vinculación', exist[0]['Id Vinculación'], exist[0]['Identificación'], 'Colaboradores', (conn) => conn.execute(
         `UPDATE \`Maestro_Vinculación\`
          SET Regional = ?,
              \`Operación\` = ?,
@@ -4068,7 +4118,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           nuevoSalario, nuevoAuxTransporte, nuevasObsVinc,
           usuarioAuditoria, exist[0]['Id Vinculación']
         ]
-      );
+      ));
       programarRellenoVinculacion(exist[0]['Id Vinculación'], [exist[0].fi, exist[0].fr]);
 
       return res.json({ ok: true, mensaje: 'Registro de Colaboradores actualizado correctamente.' });
@@ -4123,7 +4173,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
         return res.json({ ok: true, mensaje: 'Registro de Exámenes creado y actualizado correctamente.' });
       }
 
-      await pool.execute(
+      await auditarFila('Maestro_Examenes', 'Id Vinculación', exist[0]['Id Vinculación'], exist[0]['Identificación'], 'Exámenes', (conn) => conn.execute(
         `UPDATE \`Maestro_Examenes\`
          SET \`Fecha Examen Medico Ingreso\` = ?,
              \`Fecha Examen Medico Periodico\` = ?,
@@ -4150,7 +4200,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           limpiarTexto(datos.estudio_seguridad),
           limpiarTexto(datos.observaciones_examenes), usuarioAuditoria, exist[0]['Id Vinculación']
         ]
-      );
+      ));
 
       return res.json({ ok: true, mensaje: 'Registro de Exámenes actualizado correctamente.' });
     }
@@ -4186,7 +4236,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
       const nombreCompleto = [pNombre, sNombre, pApellido, sApellido].filter(Boolean).join(' ');
       const trabajadorStr = `${id} ** ${nombreCompleto}`;
 
-      await pool.execute(
+      await auditarFila('Maestro_Segmentación', 'Identificación', id, id, 'Datos generales', (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET \`Tipo de Documento\` = ?,
              \`Cod. Tipo Doc\` = COALESCE(?, \`Cod. Tipo Doc\`),
@@ -4203,7 +4253,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
              \`Fecha de Actualización\` = CONVERT_TZ(NOW(), 'SYSTEM', '-05:00')
          WHERE \`Identificación\` = ?`,
         [tipoDoc, codTipoDoc, pNombre || null, sNombre, pApellido || null, sApellido, trabajadorStr, genero, fechaNac, rh, fechaExp, usuarioAuditoria, id]
-      );
+      ));
 
       // Sincronizar también en Maestro_Vinculación y Maestro_Examenes mientras persista la columna Trabajador
       await Promise.all([
@@ -4215,7 +4265,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
     }
 
     if (opcionKey === 'info_personal') {
-      await pool.execute(
+      await auditarFila('Maestro_Segmentación', 'Identificación', id, id, 'Información personal', (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET \`Estado Civil\` = ?,
              Celular = ?,
@@ -4242,12 +4292,12 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           usuarioAuditoria,
           id
         ]
-      );
+      ));
       return res.json({ ok: true, mensaje: 'Información Personal actualizada correctamente.' });
     }
 
     if (opcionKey === 'dotacion') {
-      await pool.execute(
+      await auditarFila('Maestro_Segmentación', 'Identificación', id, id, 'Dotación', (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET Camiseta = ?,
              Numero = ?,
@@ -4268,12 +4318,12 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           usuarioAuditoria,
           id
         ]
-      );
+      ));
       return res.json({ ok: true, mensaje: 'Dotación actualizada correctamente.' });
     }
 
     if (opcionKey === 'info_bancaria') {
-      await pool.execute(
+      await auditarFila('Maestro_Segmentación', 'Identificación', id, id, 'Información bancaria', (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET Banco = ?,
              \`N° Cuenta Bancaria\` = ?,
@@ -4286,12 +4336,12 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           usuarioAuditoria,
           id
         ]
-      );
+      ));
       return res.json({ ok: true, mensaje: 'Información Bancaria actualizada correctamente.' });
     }
 
     if (opcionKey === 'seguridad_social') {
-      await pool.execute(
+      await auditarFila('Maestro_Segmentación', 'Identificación', id, id, 'Seguridad social', (conn) => conn.execute(
         `UPDATE \`Maestro_Segmentación\`
          SET EPS = ?,
              \`Radicacion EPS\` = ?,
@@ -4320,7 +4370,7 @@ router.put('/api/sociodemografica/:opcion/:id', async (req, res) => {
           usuarioAuditoria,
           id
         ]
-      );
+      ));
       return res.json({ ok: true, mensaje: 'Seguridad Social actualizada correctamente.' });
     }
 

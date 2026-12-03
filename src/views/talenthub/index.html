@@ -3031,7 +3031,10 @@
                   <div id="modalSocioSubtitulo" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 3px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;"></div>
                 </div>
               </div>
-              <button type="button" class="btn btn-outline" style="padding: 4px 9px; font-size: 0.8rem; flex-shrink: 0;" onclick="cerrarDetalleSocio()" title="Cerrar panel de detalle">✕</button>
+              <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                <button type="button" class="btn btn-outline" id="btnHistorialSocio" style="display: none; padding: 4px 10px; font-size: 0.78rem; font-weight: 700;" title="Ver quién cambió los datos de este trabajador y qué cambió">🕘 Historial</button>
+                <button type="button" class="btn btn-outline" style="padding: 4px 9px; font-size: 0.8rem;" onclick="cerrarDetalleSocio()" title="Cerrar panel de detalle">✕</button>
+              </div>
             </div>
 
             <!-- Barra de Acciones del Trabajador: Editar, Documentos, Tomó Cargo, Retirar -->
@@ -11990,5 +11993,25 @@
   <script src="/js/talenthub-entrevistas.js?v=20261119a" defer></script>
   <script src="/js/talenthub-ans-seleccion.js?v=20261127j" defer></script>
   <script src="/js/talenthub-educativo.js?v=20261202a" defer></script>
+  <script src="/js/auditoria-historial.js?v=20261203a" defer></script>
+  <script>
+    // Botón 🕘 Historial de la ficha del trabajador (Auditoría de cambios): todo lo de Talent Hub con esa cédula.
+    // Solo aparece si el rol ve la auditoría de Talent Hub (Config_Parametros configuracion / Auditoria).
+    window.addEventListener('DOMContentLoaded', () => {
+      if (!window.AuditoriaUI) return;
+      const usuario = (typeof CONFIG !== 'undefined' && CONFIG.usuarioId) || new URLSearchParams(location.search).get('usuario');
+      AuditoriaUI.prepararBoton(document.getElementById('btnHistorialSocio'), {
+        usuario, modulo: 'talenthub',
+        obtener: () => {
+          const t = (typeof _socioDetalleConsolidado !== 'undefined' && _socioDetalleConsolidado)
+            || (typeof _socioRegistroEditando !== 'undefined' && _socioRegistroEditando);
+          return t && t.identificacion && {
+            referencia: String(t.identificacion), modulo: 'talenthub',
+            titulo: t.trabajador || t.nombre || String(t.identificacion),
+          };
+        },
+      });
+    });
+  </script>
 </body>
 </html>
