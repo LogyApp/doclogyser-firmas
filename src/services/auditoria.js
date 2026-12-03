@@ -356,7 +356,7 @@ function construirFiltro(modulosPermitidos, filtros = {}) {
   if (filtros.accion && ACCIONES.includes(filtros.accion)) { where.push('accion = ?'); params.push(filtros.accion); }
   if (filtros.seccion) { where.push('seccion = ?'); params.push(String(filtros.seccion).slice(0, 60)); }
   if (filtros.bajadas) {
-    // Bajadas de valor: a un servicio le bajaron la Cantidad o el Valor Unitario (misma regla que la vista Auditoria_Servicios)
+    // Bajadas de valor: a un servicio le bajaron la Cantidad o el Valor Unitario (misma regla que tenía la vista vieja de AppSheet)
     where.push(`tabla = 'Dynamic_Servicios' AND accion = 'EDITAR' AND (${SQL_BAJADA('Valor Unitario')} OR ${SQL_BAJADA('Cantidad')})
       AND NOT EXISTS (
         SELECT 1 FROM Dynamic_Servicios ds WHERE ds.IdServicio = Auditoria_Cambios.registro_id
