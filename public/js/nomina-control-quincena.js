@@ -48,13 +48,18 @@ function cqCabeceraDia(iso) {
 function switchAsisSubVista(vista, opciones = {}) {
   document.getElementById('asisSubBtnRegistros').classList.toggle('active', vista === 'registros');
   document.getElementById('asisSubBtnControl').classList.toggle('active', vista === 'control');
+  const btnTa = document.getElementById('asisSubBtnTicketsAdmin');
+  if (btnTa) btnTa.classList.toggle('active', vista === 'ticketsAdmin');
   document.getElementById('asisVistaRegistros').style.display = vista === 'registros' ? 'block' : 'none';
   document.getElementById('asisVistaControl').style.display = vista === 'control' ? 'block' : 'none';
+  const vTa = document.getElementById('asisVistaTicketsAdmin');
+  if (vTa) vTa.style.display = vista === 'ticketsAdmin' ? 'block' : 'none';
   if (vista === 'control' && (!_cq.iniciado || opciones.operacion || opciones.fecha)) iniciarControlQuincena(opciones);
+  if (vista === 'ticketsAdmin' && typeof iniciarTicketsAdminAsistencia === 'function') iniciarTicketsAdminAsistencia(opciones);
   // Refleja la subpestaña en la URL (para compartir o recargar el enlace)
   try {
     const url = new URL(window.location);
-    if (vista === 'control') url.searchParams.set('subtab', 'control'); else url.searchParams.delete('subtab');
+    if (vista === 'control' || vista === 'ticketsAdmin') url.searchParams.set('subtab', vista); else url.searchParams.delete('subtab');
     history.replaceState(null, '', url);
   } catch (_) { /* sin cambio de URL */ }
 }
