@@ -7766,15 +7766,30 @@ router.post('/api/tickets/:ticket/estado', async (req, res) => {
 // Las usa el formulario al escoger Operación y Modalidad; ya considera el rol del usuario.
 router.get('/api/config-servicios', async (req, res) => {
   try {
-    const { usuario, seccion, operacion, modalidad, clienteAFacturar } = req.query;
+    const { usuario, seccion, operacion, modalidad, clienteAFacturar, categoria } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
     if (!configServicios.SECCIONES.includes(seccion)) return res.status(400).json({ error: 'Sección inválida' });
-    res.json(await configServicios.resolverConfig({ seccion, operacion, modalidad, rol: acceso.rol, contexto: { clienteAFacturar } }));
+    res.json(await configServicios.resolverConfig({ seccion, operacion, modalidad, rol: acceso.rol, contexto: { clienteAFacturar, categoria } }));
   } catch (err) {
     console.error('[facturacion] GET /api/config-servicios:', err);
     res.status(500).json({});
+  }
+});
+
+// ── GET /api/productos-maquila?codigo= (Producto de Maestro_Productos_Maquila por su Código) ──
+// Lo usa el formulario de servicio cuando un campo toma el producto del código escrito en Manifiesto.
+router.get('/api/productos-maquila', async (req, res) => {
+  try {
+    const { usuario, codigo } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
+    const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+    res.json({ producto: await configServicios.productoMaquila(codigo) });
+  } catch (err) {
+    console.error('[facturacion] GET /api/productos-maquila:', err);
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -7862,7 +7877,32 @@ function leerAjusteServicio(body) {
   const condicionCampo = String(body.condicion_campo || '').trim();
   if (condicionCampo && !configServicios.CONDICIONES[condicionCampo]) return { error: 'La condición escogida no se puede usar.' };
   const condicionValores = condicionCampo ? limpiarLista(body.condicion_valores) : '';
-  if (condicionCampo && !condicionValores) return { error: `Escoja con qué ${condicionCampo} se muestra el campo, o quite la condición.` };
+  if (condicionCampo && !condicionValores) return { error: `Escoja con qué ${condicionCampo.replace(' no es', '')} se muestra el campo, o quite la condición.` };
+  // Condición por la Actividad del servicio: solo campos del Servicio de una operación
+  if (condicionCampo && configServicios.CONDICIONES[condicionCampo].porServicio) {
+    if (seccion !== 'Servicio') return { error: 'La condición por Actividad solo se usa en los campos del Servicio.' };
+    if (!operacion) return { error: 'Las actividades son de cada operación: para mostrar el campo según la actividad escoja una Operación.' };
+    if (campo.columna === 'Actividad') return { error: 'La Actividad no puede mostrarse según ella misma.' };
+  }
+  // Etiqueta según la Actividad: solo campos del servicio de una operación (los IDs de actividad son de cada operación)
+  const reglasEnviadas = Array.isArray(body.etiqueta_por_actividad) ? body.etiqueta_por_actividad : [];
+  const etiquetasActividad = configServicios.leerEtiquetasActividad(JSON.stringify(reglasEnviadas));
+  if (reglasEnviadas.length) {
+    if (seccion !== 'Servicio') return { error: 'La etiqueta según la actividad solo se usa en los campos del Servicio.' };
+    if (!operacion) return { error: 'Las actividades son de cada operación: para cambiar la etiqueta según la actividad escoja una Operación.' };
+    if (campo.columna === 'Actividad') return { error: 'La Actividad no puede cambiar su etiqueta según ella misma.' };
+    if (etiquetasActividad.length !== reglasEnviadas.length) return { error: 'Cada etiqueta según la actividad necesita el texto y al menos una actividad.' };
+    const vistas = new Set();
+    for (const regla of etiquetasActividad) {
+      for (const a of regla.actividades) {
+        if (vistas.has(a)) return { error: 'Una actividad quedó en dos etiquetas distintas: déjela solo en una.' };
+        vistas.add(a);
+      }
+    }
+  }
+  // Valor por defecto según la Actividad del servicio o la Categoría del recibo
+  const { defectoCondicional, error: errorCondicional } = leerDefectoCondicionalAjuste(body.defecto_condicional, { seccion, operacion, campo, tipoDato, habilitados });
+  if (errorCondicional) return { error: errorCondicional };
   return {
     fila: {
       seccion,
@@ -7870,8 +7910,10 @@ function leerAjusteServicio(body) {
       modalidad,
       columna_origen: campo.columna,
       etiqueta_columna: String(body.etiqueta_columna || '').trim().slice(0, 100) || null,
+      etiqueta_por_actividad: etiquetasActividad.length ? JSON.stringify(etiquetasActividad) : null,
       datos_habilitados: habilitados || null,
       valor_defecto: defecto.slice(0, 255) || null,
+      defecto_condicional: defectoCondicional ? JSON.stringify(defectoCondicional) : null,
       tipo_dato: tipoDato || null,
       visible: Number(body.visible) === 0 ? 0 : 1,
       obligatorio: Number(body.obligatorio) === 1 ? 1 : 0,
@@ -7884,6 +7926,48 @@ function leerAjusteServicio(body) {
   };
 }
 
+// Campos que pueden tomar valor por defecto según la Actividad: los de texto y las listas Unidad,
+// Vehículo y Duración. Según la Categoría del recibo: cualquiera con valor por defecto (menos Hora Inicio).
+function segunesDefectoCondicional(campo) {
+  if (campo.columna === 'Hora Inicio' || campo.defectoBusqueda || !['lista', 'texto'].includes(campo.tipo)) return [];
+  const porActividad = campo.columna !== 'Actividad' && campo.columna !== 'Area'
+    && (campo.tipo === 'texto' || ['unidad', 'vehiculo', 'duracion'].includes(campo.catalogo));
+  return porActividad ? ['Actividad', 'Categoria'] : ['Categoria'];
+}
+function leerDefectoCondicionalAjuste(valor, { seccion, operacion, campo, tipoDato, habilitados }) {
+  if (!valor || !valor.segun) return { defectoCondicional: null };
+  const reglas = Array.isArray(valor.reglas) ? valor.reglas : [];
+  if (!reglas.length) return { defectoCondicional: null };
+  if (seccion !== 'Servicio') return { error: 'El valor por defecto según la actividad o la categoría solo se usa en los campos del Servicio.' };
+  if (!operacion) return { error: 'Las actividades y categorías son de cada operación: para el valor por defecto según ellas escoja una Operación.' };
+  if (!configServicios.SEGUN_DEFECTO.includes(valor.segun) || !segunesDefectoCondicional(campo).includes(valor.segun)) {
+    return { error: `El campo ${campo.etiqueta} no puede tomar valor por defecto según ${valor.segun === 'Categoria' ? 'la categoría' : 'la actividad'}.` };
+  }
+  const nombre = valor.segun === 'Categoria' ? 'categoría' : 'actividad';
+  const vistos = new Set();
+  const limpias = [];
+  for (const r of reglas) {
+    const valores = [...new Set((Array.isArray(r && r.valores) ? r.valores : []).map((v) => String(v).trim()).filter(Boolean))];
+    const productoMaquila = !!(r && r.productoMaquila);
+    const defecto = productoMaquila ? '' : String((r && r.defecto) || '').trim().slice(0, 255);
+    if (!valores.length) return { error: `Cada valor por defecto según la ${nombre} necesita al menos una ${nombre}.` };
+    if (productoMaquila && (valor.segun !== 'Actividad' || campo.tipo !== 'texto' || campo.columna === 'Manifiesto')) {
+      return { error: 'Buscar el producto por el código del Manifiesto solo se usa según la actividad, en un campo de texto distinto del Manifiesto.' };
+    }
+    if (!productoMaquila && !defecto) return { error: `Cada valor por defecto según la ${nombre} necesita el valor.` };
+    if (defecto && tipoDato === 'Número' && !configServicios.esNumero(defecto)) return { error: `El valor por defecto "${defecto}" debe ser un número.` };
+    if (defecto && habilitados && !configServicios.lista(habilitados).some((h) => configServicios.normalizar(h) === configServicios.normalizar(defecto))) {
+      return { error: `El valor por defecto "${defecto}" debe estar entre los datos habilitados.` };
+    }
+    for (const v of valores) {
+      if (vistos.has(v)) return { error: `Una ${nombre} quedó en dos valores por defecto distintos: déjela solo en uno.` };
+      vistos.add(v);
+    }
+    limpias.push(productoMaquila ? { valores, productoMaquila: true } : { valores, defecto });
+  }
+  return { defectoCondicional: { segun: valor.segun, reglas: limpias } };
+}
+
 function textoAjuste(f) {
   return `${f.seccion} / ${f.operacion || 'Todas'} / ${f.modalidad || 'Ambas'} / ${f.columna_origen}`;
 }
@@ -7893,7 +7977,7 @@ router.get('/api/ajustes-servicios', async (req, res) => {
   try {
     if (!(await accesoAjustesServicios(req, res))) return;
     const [rows] = await pool.query(
-      `SELECT id, seccion, COALESCE(operacion, '') AS operacion, modalidad, columna_origen, etiqueta_columna, datos_habilitados, valor_defecto, tipo_dato,
+      `SELECT id, seccion, COALESCE(operacion, '') AS operacion, modalidad, columna_origen, etiqueta_columna, etiqueta_por_actividad, datos_habilitados, valor_defecto, defecto_condicional, tipo_dato,
               visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, DATE_FORMAT(fecha_registro, '%Y-%m-%d %H:%i') AS fecha_registro
        FROM Config_Servicios ORDER BY operacion, seccion, modalidad, COALESCE(orden, 999), columna_origen`
     );
@@ -7939,6 +8023,37 @@ async function guardarAjusteServicio(req, res, id) {
       && !(await configServicios.opcionesCatalogo(campoAjuste.catalogo, '', { id: fila.valor_defecto })).length) {
       return res.status(400).json({ error: `El valor por defecto no existe en el maestro de ${campoAjuste.etiqueta}.` });
     }
+    // Valor por defecto según la Actividad o la Categoría: los datos deben ser de la operación del ajuste,
+    // y en las listas el valor debe existir en su catálogo
+    if (fila.defecto_condicional) {
+      const dc = JSON.parse(fila.defecto_condicional);
+      const catalogoCond = await configServicios.opcionesCatalogo(dc.segun === 'Categoria' ? 'categoria' : 'actividad', fila.operacion);
+      const validos = new Set(catalogoCond.map((o) => String(o.valor)));
+      if (dc.reglas.some((r) => r.valores.some((v) => !validos.has(v)))) {
+        return res.status(400).json({ error: `Hay ${dc.segun === 'Categoria' ? 'categorías' : 'actividades'} en el valor por defecto que no son de la operación ${fila.operacion}.` });
+      }
+      if (campoAjuste.tipo === 'lista') {
+        const opciones = (await configServicios.opcionesCatalogo(campoAjuste.catalogo, fila.operacion)).map((o) => configServicios.normalizar(o.valor));
+        const malo = dc.reglas.find((r) => r.defecto && !opciones.includes(configServicios.normalizar(r.defecto)));
+        if (malo) return res.status(400).json({ error: `El valor por defecto "${malo.defecto}" no existe en ${campoAjuste.etiqueta}.` });
+      }
+    }
+    // Mostrar solo si (o no) la Actividad es…: las actividades deben ser de la operación del ajuste
+    if (fila.condicion_campo && configServicios.CONDICIONES[fila.condicion_campo].porServicio) {
+      const ids = configServicios.lista(fila.condicion_valores);
+      const [delOp] = await pool.query('SELECT ID FROM Config_Actividad WHERE ID IN (?) AND `Operación` = ?', [ids, fila.operacion]);
+      if (delOp.length !== new Set(ids).size) {
+        return res.status(400).json({ error: `Hay actividades en "Mostrar solo si" que no son de la operación ${fila.operacion}.` });
+      }
+    }
+    // Etiqueta según la Actividad: las actividades deben ser de la operación del ajuste
+    if (fila.etiqueta_por_actividad) {
+      const ids = JSON.parse(fila.etiqueta_por_actividad).flatMap((r) => r.actividades);
+      const [delOp] = await pool.query('SELECT ID FROM Config_Actividad WHERE ID IN (?) AND `Operación` = ?', [ids, fila.operacion]);
+      if (delOp.length !== ids.length) {
+        return res.status(400).json({ error: `Hay actividades en la etiqueta según la actividad que no son de la operación ${fila.operacion}.` });
+      }
+    }
     // La fila de todas las operaciones queda con operacion NULL y la llave única no la compara:
     // el repetido se revisa aquí
     const [repetida] = await pool.execute(
@@ -7950,12 +8065,12 @@ async function guardarAjusteServicio(req, res, id) {
       return res.status(409).json({ error: 'Ya existe un ajuste para ese campo con la misma Sección, Operación y Modalidad. Edítelo en lugar de crear otro.' });
     }
     const usuarioVal = acceso.usuarioId || req.query.usuario;
-    const valores = [fila.seccion, fila.operacion, fila.modalidad, fila.columna_origen, fila.etiqueta_columna, fila.datos_habilitados,
-      fila.valor_defecto, fila.tipo_dato, fila.visible, fila.obligatorio, fila.editable_validado, fila.rol, fila.condicion_campo, fila.condicion_valores, fila.orden, usuarioVal, formatearAhoraBogota()];
+    const valores = [fila.seccion, fila.operacion, fila.modalidad, fila.columna_origen, fila.etiqueta_columna, fila.etiqueta_por_actividad, fila.datos_habilitados,
+      fila.valor_defecto, fila.defecto_condicional, fila.tipo_dato, fila.visible, fila.obligatorio, fila.editable_validado, fila.rol, fila.condicion_campo, fila.condicion_valores, fila.orden, usuarioVal, formatearAhoraBogota()];
     if (id) {
       const [r] = await pool.execute(
-        `UPDATE Config_Servicios SET seccion = ?, operacion = ?, modalidad = ?, columna_origen = ?, etiqueta_columna = ?,
-           datos_habilitados = ?, valor_defecto = ?, tipo_dato = ?, visible = ?, obligatorio = ?, editable_validado = ?, rol = ?, condicion_campo = ?, condicion_valores = ?,
+        `UPDATE Config_Servicios SET seccion = ?, operacion = ?, modalidad = ?, columna_origen = ?, etiqueta_columna = ?, etiqueta_por_actividad = ?,
+           datos_habilitados = ?, valor_defecto = ?, defecto_condicional = ?, tipo_dato = ?, visible = ?, obligatorio = ?, editable_validado = ?, rol = ?, condicion_campo = ?, condicion_valores = ?,
            orden = ?, usuario = ?, fecha_registro = ?
          WHERE id = ?`,
         [...valores, id]
@@ -7963,9 +8078,9 @@ async function guardarAjusteServicio(req, res, id) {
       if (!r.affectedRows) return res.status(404).json({ error: 'Ajuste no encontrado.' });
     } else {
       const [r] = await pool.execute(
-        `INSERT INTO Config_Servicios (seccion, operacion, modalidad, columna_origen, etiqueta_columna, datos_habilitados,
-           valor_defecto, tipo_dato, visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, fecha_registro)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO Config_Servicios (seccion, operacion, modalidad, columna_origen, etiqueta_columna, etiqueta_por_actividad, datos_habilitados,
+           valor_defecto, defecto_condicional, tipo_dato, visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, fecha_registro)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         valores
       );
       id = r.insertId;
@@ -8101,6 +8216,8 @@ router.put('/api/impuestos/:id', (req, res) => guardarImpuesto(req, res, parseIn
 // ── POST /api/ajustes-servicios/copiar (copiar los ajustes de una operación a otra) ──
 // Área y Actividad guardan IDs que son propios de cada operación: se copian sus reglas
 // (visible, obligatorio, etiqueta, rol) pero sin datos habilitados ni valor por defecto.
+// La etiqueta según la actividad tampoco se copia (usa IDs de actividad de la operación de origen);
+// al sobrescribir, la operación de destino conserva la que ya tenía.
 router.post('/api/ajustes-servicios/copiar', async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -8122,8 +8239,11 @@ router.post('/api/ajustes-servicios/copiar', async (req, res) => {
     for (const f of origen) {
       const campo = configServicios.campoDe(f.seccion, f.columna_origen);
       const propioDeOperacion = campo && ['area', 'actividad'].includes(campo.catalogo);
+      // La condición por Actividad usa IDs de la operación de origen: no se copia
+      const condPorServicio = !!(configServicios.CONDICIONES[f.condicion_campo] || {}).porServicio;
       const datos = [f.etiqueta_columna, propioDeOperacion ? null : f.datos_habilitados, propioDeOperacion ? null : f.valor_defecto,
-        f.tipo_dato || null, f.visible, f.obligatorio, f.editable_validado || 0, f.rol, f.condicion_campo, f.condicion_valores, f.orden, usuarioVal, ahora];
+        f.tipo_dato || null, f.visible, f.obligatorio, f.editable_validado || 0, f.rol,
+        condPorServicio ? null : f.condicion_campo, condPorServicio ? null : f.condicion_valores, f.orden, usuarioVal, ahora];
       const [existe] = await conn.execute(
         'SELECT id FROM Config_Servicios WHERE seccion = ? AND operacion = ? AND modalidad = ? AND columna_origen = ?',
         [f.seccion, hacia, f.modalidad, f.columna_origen]

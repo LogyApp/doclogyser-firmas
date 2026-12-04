@@ -4273,6 +4273,7 @@
               <select id="mr-cliente-facturar" onchange="onModalRecioClienteFacturarChange()">
                 <option value="">— Seleccione Cliente a Facturar —</option>
               </select>
+              <div id="mr-cliente-facturar-botones" style="display:none; flex-wrap:wrap; gap:8px;"></div>
             </div>
             <div class="form-group" id="mr-categoria-wrap" style="display:none;">
               <label>Categoría</label>
@@ -4398,6 +4399,12 @@
           <label>Etiqueta en el formulario</label>
           <input type="text" id="aj-etiqueta" maxlength="100" placeholder="Vacío = el nombre de siempre">
         </div>
+        <div class="form-group" id="aj-etq-act-wrap" style="display:none;">
+          <label>Etiqueta según la actividad <small style="font-weight:400; text-transform:none; color:var(--text-muted);">(con otra actividad se usa la etiqueta de arriba)</small></label>
+          <div id="aj-etq-act-reglas" style="display:flex; flex-direction:column; gap:10px;"></div>
+          <button type="button" class="btn-reset" id="aj-etq-act-agregar" style="margin-top:8px; align-self:flex-start;" onclick="agregarEtiquetaActividadAjuste()">➕ Agregar etiqueta</button>
+          <small id="aj-etq-act-nota" style="color: var(--text-muted); font-size: 0.76rem;"></small>
+        </div>
         <div id="aj-visible-obligatorio-wrap" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="form-group">
             <label>Visible</label>
@@ -4434,6 +4441,13 @@
           <input type="text" id="aj-defecto-busqueda" list="aj-defecto-busqueda-lista" autocomplete="off" style="display:none;" placeholder="Escriba para buscar y escoja de la lista (vacío = sin valor por defecto)" oninput="buscarDefectoAjuste()">
           <datalist id="aj-defecto-busqueda-lista"></datalist>
         </div>
+        <div class="form-group" id="aj-defcond-wrap" style="display:none;">
+          <label>Valor por defecto según… <small style="font-weight:400; text-transform:none; color:var(--text-muted);">(sin regla para el dato se usa el valor por defecto de arriba)</small></label>
+          <select id="aj-defcond-segun" onchange="onSegunDefectoAjusteChange()"></select>
+          <div id="aj-defcond-reglas" style="display:flex; flex-direction:column; gap:10px; margin-top:8px;"></div>
+          <button type="button" class="btn-reset" id="aj-defcond-agregar" style="margin-top:8px; align-self:flex-start; display:none;" onclick="agregarDefectoCondicionalAjuste()">➕ Agregar valor</button>
+          <small id="aj-defcond-nota" style="color: var(--text-muted); font-size: 0.76rem;"></small>
+        </div>
         <div class="form-group" id="aj-tipo-dato-wrap" style="display:none;">
           <label>Tipo de dato</label>
           <div class="btn-grupo">
@@ -4453,11 +4467,14 @@
           <div id="aj-roles" style="display:flex; flex-wrap:wrap; gap:6px; max-height:160px; overflow-y:auto;"></div>
         </div>
         <div class="form-group">
-          <label>Mostrar solo si <small style="font-weight:400; text-transform:none; color:var(--text-muted);">(sin condición = siempre; si el recibo no la cumple, el campo no aparece)</small></label>
-          <select id="aj-condicion-campo" onchange="onCondicionAjusteChange()">
+          <label>Mostrar solo si <small style="font-weight:400; text-transform:none; color:var(--text-muted);">(sin condición = siempre; si no se cumple, el campo no aparece ni es obligatorio)</small></label>
+          <select id="aj-condicion-campo" onchange="ajCondSel.clear(); onCondicionAjusteChange()">
             <option value="">Sin condición</option>
             <option value="Cliente a Facturar">El Cliente a Facturar del recibo es…</option>
+            <option value="Actividad" class="aj-cond-servicio">La Actividad del servicio es…</option>
+            <option value="Actividad no es" class="aj-cond-servicio">La Actividad del servicio NO es…</option>
           </select>
+          <small id="aj-condicion-nota" style="color: var(--text-muted); font-size: 0.76rem;"></small>
           <div id="aj-condicion-valores" style="display:flex; flex-wrap:wrap; gap:6px; max-height:160px; overflow-y:auto; margin-top:8px;"></div>
         </div>
         <div class="form-group">
@@ -4649,7 +4666,7 @@
 
           <div class="form-group" id="ms-manifiesto-wrap" style="display:none;">
             <label>Manifiesto</label>
-            <input type="text" id="ms-manifiesto">
+            <input type="text" id="ms-manifiesto" oninput="onManifiestoServicioInput()">
           </div>
 
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
@@ -11962,6 +11979,7 @@
         .forEach(id => { document.getElementById(id).disabled = hay; });
       // Cliente a Facturar con servicios: solo los roles de Config_Parametros (facturacion / Recibos)
       document.getElementById('mr-cliente-facturar').disabled = (hay || mrServiciosCount > 0) && !PERMISOS_RECIBOS.cambiarClienteAFacturar;
+      pintarBotonesClienteFacturarRecibo();
       mostrarCamposReciboSegunServicios();
       actualizarTotalesRecibo();
       if (hay) recalcularSugerenciaRetenciones(); // con el subtotal de los servicios agregados
@@ -12069,7 +12087,30 @@
       wrap.style.display = (ajuste && !ajuste.visible) ? 'none' : 'block';
     }
 
+    // Cliente a Facturar: con MAX_BOTONES_CLIENTE_FACTURAR opciones o menos (por ejemplo, cuando los
+    // Ajustes de la operación limitan la lista) va en botones; con más, en lista. Los botones escriben
+    // en el <select id="mr-cliente-facturar">, que es el que se guarda, y copian si está bloqueado.
+    const MAX_BOTONES_CLIENTE_FACTURAR = 5;
+    function pintarBotonesClienteFacturarRecibo() {
+      const sel = document.getElementById('mr-cliente-facturar');
+      const cont = document.getElementById('mr-cliente-facturar-botones');
+      const opciones = [...sel.options].filter(o => o.value);
+      const enBotones = opciones.length > 0 && opciones.length <= MAX_BOTONES_CLIENTE_FACTURAR;
+      sel.style.display = enBotones ? 'none' : '';
+      cont.style.display = enBotones ? 'flex' : 'none';
+      cont.innerHTML = enBotones ? opciones.map(o => `
+        <button type="button" class="btn-grupo-opt ${o.value === sel.value ? 'sel' : ''}" style="flex:none; padding:7px 14px;" ${sel.disabled ? 'disabled' : ''}
+          onclick="seleccionarClienteFacturarRecibo(this.dataset.valor)" data-valor="${esc(o.value)}">${esc(o.textContent)}</button>`).join('') : '';
+    }
+    function seleccionarClienteFacturarRecibo(valor) {
+      const sel = document.getElementById('mr-cliente-facturar');
+      if (sel.disabled || sel.value === valor) return; // es obligatorio: tocar el escogido no lo desmarca
+      sel.value = valor;
+      onModalRecioClienteFacturarChange();
+    }
+
     function onModalRecioClienteFacturarChange() {
+      pintarBotonesClienteFacturarRecibo();
       actualizarBotonAgregarServicioRecibo();
       cargarCategoriasModalRecibo();
       aplicarAjustesRecibo(); // campos que dependen del Cliente a Facturar
@@ -12695,11 +12736,11 @@
           <td>${esc(a.seccion)}</td>
           <td>${a.modalidad ? esc(a.modalidad) : '<span style="color:var(--text-muted);">Ambas</span>'}</td>
           <td><strong>${esc(a.columna_origen)}</strong>${['Número', 'Lista'].includes(a.tipo_dato) ? ` <small style="color:var(--text-muted);">(${esc(a.tipo_dato)})</small>` : ''}${Number(a.editable_validado) === 1 ? '<br><small style="color:var(--success-dark); font-weight:700;">✓ Editable en verde</small>' : ''}</td>
-          <td>${esc(a.etiqueta_columna || '')}</td>
+          <td>${esc(a.etiqueta_columna || '')}${(() => { const n = reglasEtiquetaActividad(a.etiqueta_por_actividad).length; return n ? `<div style="font-size:0.72rem; color:var(--text-muted);">+ ${n} según actividad</div>` : ''; })()}</td>
           <td style="text-align:center">${si(a.visible, 'Sí')}</td>
           <td style="text-align:center">${si(a.obligatorio, 'Sí')}</td>
           <td>${a.datos_habilitados ? esc(a.datos_habilitados) : '<span style="color:var(--text-muted);">Todos</span>'}</td>
-          <td>${esc(a.valor_defecto || '')}</td>
+          <td>${esc(a.valor_defecto || '')}${(() => { const dc = leerDefectoCondicionalAjuste(a.defecto_condicional); return dc ? `<div style="font-size:0.72rem; color:var(--text-muted);">+ ${dc.reglas.length} según ${dc.segun === 'Categoria' ? 'categoría' : 'actividad'}</div>` : ''; })()}</td>
           <td>${a.rol ? esc(a.rol) : '<span style="color:var(--text-muted);">Todos</span>'}</td>
           <td>${a.condicion_campo ? `${esc(a.condicion_campo)}: <strong>${esc(a.condicion_valores || '')}</strong>` : '<span style="color:var(--text-muted);">Siempre</span>'}</td>
           <td>${a.orden ?? ''}</td>
@@ -12751,6 +12792,7 @@
       }
       defSel.style.display = esLista ? '' : 'none';
       defTxt.style.display = esLista ? 'none' : '';
+      renderDefectoCondicionalAjuste();
     }
 
     function setAjusteBool(nombre, valor) {
@@ -12777,6 +12819,11 @@
       pintarCamposAjuste();
       if (a.columna_origen) document.getElementById('aj-columna').value = a.columna_origen;
       document.getElementById('aj-etiqueta').value = a.etiqueta_columna || '';
+      ajEtqAct = reglasEtiquetaActividad(a.etiqueta_por_actividad).map(r => ({ etiqueta: r.etiqueta, actividades: new Set(r.actividades) }));
+      ajEtqActClave = null;
+      const dc = leerDefectoCondicionalAjuste(a.defecto_condicional);
+      ajDefCond = { segun: dc ? dc.segun : '', reglas: dc ? dc.reglas.map(r => ({ valores: new Set(r.valores), defecto: r.defecto || '', productoMaquila: !!r.productoMaquila })) : [] };
+      ajDefCondClave = null;
       document.getElementById('aj-orden').value = a.orden ?? '';
       setAjusteBool('visible', ajEditando ? Number(a.visible) : 1);
       setAjusteBool('obligatorio', ajEditando ? Number(a.obligatorio) : 0);
@@ -12788,6 +12835,7 @@
       ajRolesSel = new Set(String(a.rol || '').split(',').map(s => s.trim()).filter(Boolean));
       ajCondSel = new Set(String(a.condicion_valores || '').split(',').map(s => s.trim()).filter(Boolean));
       document.getElementById('aj-condicion-campo').value = a.condicion_campo || '';
+      onCondicionAjusteChange.operacion = undefined; // recién abierto: las actividades guardadas son de su operación
       onCondicionAjusteChange();
       document.getElementById('aj-defecto-texto').value = a.valor_defecto || '';
       pintarRolesAjuste();
@@ -12816,10 +12864,39 @@
     // "Mostrar solo si": valores del dato del recibo con los que el campo aparece
     let ajCondSel = new Set();
     let ajCondCatalogo = null;
+    const esCondicionActividad = (campo) => campo === 'Actividad' || campo === 'Actividad no es';
+    const ajCondActCat = {}; // operación → actividades [{ valor, texto }]
     async function onCondicionAjusteChange() {
-      const campo = document.getElementById('aj-condicion-campo').value;
+      const sel = document.getElementById('aj-condicion-campo');
+      const seccion = document.getElementById('aj-seccion').value;
+      const columna = document.getElementById('aj-columna').value;
+      const operacion = document.getElementById('aj-operacion').value;
+      // La condición por Actividad: solo en campos del Servicio (menos la misma Actividad)
+      const actividadPermitida = seccion === 'Servicio' && columna !== 'Actividad';
+      sel.querySelectorAll('.aj-cond-servicio').forEach(o => { o.hidden = !actividadPermitida; });
+      if (!actividadPermitida && esCondicionActividad(sel.value)) { sel.value = ''; ajCondSel.clear(); }
+      const campo = sel.value;
       const cont = document.getElementById('aj-condicion-valores');
+      const nota = document.getElementById('aj-condicion-nota');
+      nota.textContent = '';
       if (!campo) { cont.innerHTML = ''; return; }
+      if (esCondicionActividad(campo)) {
+        // Las actividades son de cada operación: al cambiar de operación las marcadas ya no aplican
+        if (ajCondSel.size && onCondicionAjusteChange.operacion !== undefined && onCondicionAjusteChange.operacion !== operacion) ajCondSel.clear();
+        onCondicionAjusteChange.operacion = operacion;
+        if (!operacion) { cont.innerHTML = ''; nota.textContent = 'Las actividades son de cada operación: escoja una Operación.'; return; }
+        nota.textContent = campo === 'Actividad'
+          ? 'El campo aparece solo cuando el servicio tiene una de estas actividades.'
+          : 'El campo aparece con todas las actividades menos estas (también con las que se creen después).';
+        if (!ajCondActCat[operacion]) {
+          cont.innerHTML = '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando...</span>';
+          try {
+            const r = await fetch(ajUrl('/opciones', { seccion: 'Servicio', columna: 'Actividad', operacion }));
+            ajCondActCat[operacion] = r.ok ? (await r.json()).opciones || [] : [];
+          } catch (e) { ajCondActCat[operacion] = []; }
+        }
+        return pintarCondicionAjuste();
+      }
       if (!ajCondCatalogo) {
         cont.innerHTML = '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando...</span>';
         try {
@@ -12830,14 +12907,257 @@
       pintarCondicionAjuste();
     }
     function pintarCondicionAjuste() {
-      const valores = [...new Set([...(ajCondCatalogo || []).map(o => o.valor), ...ajCondSel])];
-      document.getElementById('aj-condicion-valores').innerHTML = valores.map(v =>
-        chipAjuste(v, v, ajCondSel.has(v), 'toggleCondicionAjuste(this.dataset.valor)')).join('');
+      const campo = document.getElementById('aj-condicion-campo').value;
+      const catalogo = esCondicionActividad(campo)
+        ? (ajCondActCat[document.getElementById('aj-operacion').value] || []).map(o => ({ valor: String(o.valor), texto: o.texto }))
+        : (ajCondCatalogo || []).map(o => ({ valor: o.valor, texto: o.valor }));
+      const opciones = [...catalogo, ...[...ajCondSel].filter(v => !catalogo.some(o => o.valor === v)).map(v => ({ valor: v, texto: esCondicionActividad(campo) ? `${v} (no existe)` : v }))];
+      document.getElementById('aj-condicion-valores').innerHTML = opciones.map(o =>
+        chipAjuste(o.valor, o.texto, ajCondSel.has(o.valor), 'toggleCondicionAjuste(this.dataset.valor)')).join('');
       if (!ajPuede('editar')) document.querySelectorAll('#aj-condicion-valores button').forEach(b => { b.disabled = true; });
     }
     function toggleCondicionAjuste(valor) {
       if (ajCondSel.has(valor)) ajCondSel.delete(valor); else ajCondSel.add(valor);
       pintarCondicionAjuste();
+    }
+
+    // Etiqueta según la Actividad (Config_Servicios.etiqueta_por_actividad), solo campos del Servicio de
+    // una operación: [{ etiqueta, actividades: Set(IDs de Config_Actividad) }]. Una actividad va en una sola etiqueta.
+    let ajEtqAct = [];
+    let ajEtqActClave = null;    // operación de las actividades cargadas (null = recién abierto el ajuste)
+    let ajEtqActCatalogo = [];   // [{ valor: ID, texto: Actividad }] de esa operación
+    function reglasEtiquetaActividad(texto) {
+      try {
+        const reglas = JSON.parse(texto || '[]');
+        return Array.isArray(reglas) ? reglas.filter(r => r && r.etiqueta && Array.isArray(r.actividades))
+          .map(r => ({ etiqueta: String(r.etiqueta), actividades: r.actividades.map(String) })) : [];
+      } catch (e) { return []; }
+    }
+    function etiquetasActividadAplican() {
+      return document.getElementById('aj-seccion').value === 'Servicio' && document.getElementById('aj-columna').value !== 'Actividad'
+        && !!document.getElementById('aj-operacion').value;
+    }
+    async function pintarEtiquetasActividadAjuste() {
+      const seccion = document.getElementById('aj-seccion').value;
+      const columna = document.getElementById('aj-columna').value;
+      const operacion = document.getElementById('aj-operacion').value;
+      const wrap = document.getElementById('aj-etq-act-wrap');
+      const nota = document.getElementById('aj-etq-act-nota');
+      wrap.style.display = (seccion === 'Servicio' && columna !== 'Actividad') ? '' : 'none';
+      if (wrap.style.display === 'none') return;
+      if (!operacion) {
+        document.getElementById('aj-etq-act-reglas').innerHTML = '';
+        document.getElementById('aj-etq-act-agregar').style.display = 'none';
+        nota.textContent = 'Las actividades son de cada operación: escoja una Operación para cambiar la etiqueta según la actividad.';
+        return;
+      }
+      document.getElementById('aj-etq-act-agregar').style.display = ajPuede('editar') ? '' : 'none';
+      nota.textContent = `Actividades de la operación ${operacion}. Al escoger una de ellas en el servicio, el campo toma esa etiqueta.`;
+      if (ajEtqActClave === operacion) return renderEtiquetasActividadAjuste();
+      if (ajEtqActClave !== null) ajEtqAct = []; // cambió la operación: las actividades marcadas eran de la otra
+      ajEtqActClave = operacion;
+      ajEtqActCatalogo = [];
+      document.getElementById('aj-etq-act-reglas').innerHTML = ajEtqAct.length ? '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando actividades...</span>' : '';
+      try {
+        const r = await fetch(ajUrl('/opciones', { seccion: 'Servicio', columna: 'Actividad', operacion }));
+        const opciones = r.ok ? (await r.json()).opciones || [] : [];
+        if (ajEtqActClave !== operacion) return; // se cambió de operación mientras cargaba
+        ajEtqActCatalogo = opciones.map(o => ({ valor: String(o.valor), texto: o.texto }));
+      } catch (e) { ajEtqActCatalogo = []; }
+      renderEtiquetasActividadAjuste();
+    }
+    function renderEtiquetasActividadAjuste() {
+      const puedeEditar = ajPuede('editar');
+      const dis = puedeEditar ? '' : 'disabled';
+      document.getElementById('aj-etq-act-reglas').innerHTML = ajEtqAct.map((regla, i) => {
+        // Actividades guardadas que ya no existen en la operación se muestran para poder quitarlas
+        const catalogo = [...ajEtqActCatalogo, ...[...regla.actividades].filter(id => !ajEtqActCatalogo.some(o => o.valor === id)).map(id => ({ valor: id, texto: `${id} (no existe)` }))];
+        return `
+          <div style="border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+              <input type="text" maxlength="100" placeholder="Etiqueta, ej.: Cantidad Horas" value="${esc(regla.etiqueta)}" ${dis}
+                oninput="ajEtqAct[${i}].etiqueta = this.value" style="flex:1;">
+              <button type="button" class="btn-reset" style="margin-top:0;" title="Quitar esta etiqueta" ${dis} onclick="quitarEtiquetaActividadAjuste(${i})">🗑️</button>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:140px; overflow-y:auto;">
+              ${catalogo.length ? catalogo.map(o => chipAjuste(o.valor, o.texto, regla.actividades.has(o.valor), `toggleEtiquetaActividadAjuste(${i}, this.dataset.valor)`)).join('')
+                : '<span style="color:var(--text-muted); font-size:0.82rem;">La operación no tiene actividades.</span>'}
+            </div>
+          </div>`;
+      }).join('');
+      if (!puedeEditar) document.querySelectorAll('#aj-etq-act-reglas button').forEach(b => { b.disabled = true; });
+    }
+    function agregarEtiquetaActividadAjuste() {
+      ajEtqAct.push({ etiqueta: '', actividades: new Set() });
+      renderEtiquetasActividadAjuste();
+      const inputs = document.querySelectorAll('#aj-etq-act-reglas input');
+      if (inputs.length) inputs[inputs.length - 1].focus();
+    }
+    function quitarEtiquetaActividadAjuste(i) {
+      ajEtqAct.splice(i, 1);
+      renderEtiquetasActividadAjuste();
+    }
+    function toggleEtiquetaActividadAjuste(i, id) {
+      const regla = ajEtqAct[i];
+      if (regla.actividades.has(id)) regla.actividades.delete(id);
+      else {
+        ajEtqAct.forEach(r => r.actividades.delete(id)); // una actividad va en una sola etiqueta
+        regla.actividades.add(id);
+      }
+      renderEtiquetasActividadAjuste();
+    }
+
+    // Valor por defecto según la Actividad del servicio o la Categoría del recibo
+    // (Config_Servicios.defecto_condicional): { segun, reglas: [{ valores: Set(IDs), defecto, productoMaquila }] }.
+    // Un dato (actividad o categoría) va en un solo valor.
+    let ajDefCond = { segun: '', reglas: [] };
+    let ajDefCondClave = null;  // campo y operación de las reglas (null = recién abierto el ajuste)
+    const ajDefCondCat = {};    // `${segun}|${operacion}` → [{ valor, texto }]
+    function leerDefectoCondicionalAjuste(texto) {
+      try {
+        const d = JSON.parse(texto || 'null');
+        if (!d || !['Actividad', 'Categoria'].includes(d.segun) || !Array.isArray(d.reglas) || !d.reglas.length) return null;
+        return { segun: d.segun, reglas: d.reglas.map(r => ({ valores: (r.valores || []).map(String), defecto: r.defecto || '', productoMaquila: !!r.productoMaquila })) };
+      } catch (e) { return null; }
+    }
+    // Igual que el servidor: según la Actividad, los campos de texto y las listas Unidad, Vehículo y
+    // Duración; según la Categoría, cualquiera con valor por defecto (menos Hora Inicio)
+    function segunesDefectoAjuste() {
+      if (document.getElementById('aj-seccion').value !== 'Servicio') return [];
+      const columna = document.getElementById('aj-columna').value;
+      const campo = ajCampo('Servicio', columna) || {};
+      if (columna === 'Hora Inicio' || campo.defectoBusqueda || !['lista', 'texto'].includes(campo.tipo)) return [];
+      const porActividad = columna !== 'Actividad' && columna !== 'Area'
+        && (campo.tipo === 'texto' || ['unidad', 'vehiculo', 'duracion'].includes(campo.catalogo));
+      return porActividad ? ['Actividad', 'Categoria'] : ['Categoria'];
+    }
+    async function pintarDefectoCondicionalAjuste() {
+      const columna = document.getElementById('aj-columna').value;
+      const operacion = document.getElementById('aj-operacion').value;
+      const segunes = segunesDefectoAjuste();
+      const wrap = document.getElementById('aj-defcond-wrap');
+      const sel = document.getElementById('aj-defcond-segun');
+      const nota = document.getElementById('aj-defcond-nota');
+      wrap.style.display = segunes.length ? '' : 'none';
+      if (!segunes.length) return;
+      // Cambió el campo o la operación: las actividades y categorías marcadas ya no aplican
+      const clave = `${columna}|${operacion}`;
+      if (ajDefCondClave !== null && ajDefCondClave !== clave) ajDefCond = { segun: '', reglas: [] };
+      ajDefCondClave = clave;
+      if (!operacion) {
+        sel.style.display = 'none';
+        document.getElementById('aj-defcond-reglas').innerHTML = '';
+        document.getElementById('aj-defcond-agregar').style.display = 'none';
+        nota.textContent = 'Las actividades y categorías son de cada operación: escoja una Operación para poner un valor por defecto según ellas.';
+        return;
+      }
+      if (ajDefCond.segun && !segunes.includes(ajDefCond.segun)) ajDefCond = { segun: '', reglas: [] };
+      sel.style.display = '';
+      sel.innerHTML = '<option value="">Sin condición</option>' + segunes.map(s =>
+        `<option value="${s}">${s === 'Actividad' ? 'La Actividad del servicio es…' : 'La Categoría del recibo es…'}</option>`).join('');
+      sel.value = ajDefCond.segun;
+      sel.disabled = !ajPuede('editar');
+      await cargarCatalogoDefectoCondicional();
+      renderDefectoCondicionalAjuste();
+    }
+    async function cargarCatalogoDefectoCondicional() {
+      const operacion = document.getElementById('aj-operacion').value;
+      const segun = ajDefCond.segun;
+      const clave = `${segun}|${operacion}`;
+      if (!segun || !operacion || ajDefCondCat[clave]) return;
+      document.getElementById('aj-defcond-reglas').innerHTML = '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando...</span>';
+      try {
+        const params = segun === 'Categoria' ? { seccion: 'Recibo', columna: 'Categoria', operacion } : { seccion: 'Servicio', columna: 'Actividad', operacion };
+        const r = await fetch(ajUrl('/opciones', params));
+        ajDefCondCat[clave] = (r.ok ? (await r.json()).opciones || [] : []).map(o => ({ valor: String(o.valor), texto: o.texto }));
+      } catch (e) { ajDefCondCat[clave] = []; }
+    }
+    async function onSegunDefectoAjusteChange() {
+      const segun = document.getElementById('aj-defcond-segun').value;
+      ajDefCond = { segun, reglas: segun ? [{ valores: new Set(), defecto: '', productoMaquila: false }] : [] };
+      await cargarCatalogoDefectoCondicional();
+      renderDefectoCondicionalAjuste();
+    }
+    // Opciones del valor: las del catálogo del campo (con sus datos habilitados) o las de su lista propia
+    function opcionesValorDefectoCondicional() {
+      const campo = ajCampo('Servicio', document.getElementById('aj-columna').value) || {};
+      if (campo.tipo === 'lista') return (ajHabSel.size ? ajCatalogo.filter(o => ajHabSel.has(o.valor)) : ajCatalogo).map(o => ({ valor: String(o.valor), texto: o.texto }));
+      if (campo.tipoDato && ajTipoDato === 'Lista') return opcionesListaAjuste().map(o => ({ valor: o, texto: o }));
+      return null; // se escribe
+    }
+    function renderDefectoCondicionalAjuste() {
+      const wrap = document.getElementById('aj-defcond-wrap');
+      const cont = document.getElementById('aj-defcond-reglas');
+      const btnAgregar = document.getElementById('aj-defcond-agregar');
+      const nota = document.getElementById('aj-defcond-nota');
+      const operacion = document.getElementById('aj-operacion').value;
+      if (wrap.style.display === 'none' || !operacion) return;
+      const segun = ajDefCond.segun;
+      const puedeEditar = ajPuede('editar');
+      btnAgregar.style.display = segun && puedeEditar ? '' : 'none';
+      if (!segun) { cont.innerHTML = ''; nota.textContent = ''; return; }
+      const nombre = segun === 'Categoria' ? 'categoría' : 'actividad';
+      nota.textContent = segun === 'Categoria'
+        ? `Categorías de la operación ${operacion}. Al crear un servicio en un recibo con esa categoría, el campo llega con ese valor.`
+        : `Actividades de la operación ${operacion}. Al escoger una de ellas en un servicio nuevo, el campo toma ese valor (si la persona no lo ha cambiado).`;
+      const catalogo = ajDefCondCat[`${segun}|${operacion}`];
+      if (!catalogo) { cont.innerHTML = '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando...</span>'; return; }
+      const columna = document.getElementById('aj-columna').value;
+      const campo = ajCampo('Servicio', columna) || {};
+      const opcionesValor = opcionesValorDefectoCondicional();
+      const permiteProducto = segun === 'Actividad' && campo.tipo === 'texto' && columna !== 'Manifiesto';
+      const dis = puedeEditar ? '' : 'disabled';
+      cont.innerHTML = ajDefCond.reglas.map((regla, i) => {
+        const datos = [...catalogo, ...[...regla.valores].filter(v => !catalogo.some(o => o.valor === v)).map(v => ({ valor: v, texto: `${v} (no existe)` }))];
+        const opciones = opcionesValor ? [...opcionesValor] : null;
+        if (opciones && regla.defecto && !opciones.some(o => o.valor === regla.defecto)) opciones.push({ valor: regla.defecto, texto: `${regla.defecto} (no está en la lista)` });
+        const control = opciones
+          ? `<select ${dis} ${regla.productoMaquila ? 'disabled' : ''} onchange="ajDefCond.reglas[${i}].defecto = this.value" style="flex:1;">
+               <option value="">— Escoja el valor —</option>
+               ${opciones.map(o => `<option value="${esc(o.valor)}" ${o.valor === regla.defecto ? 'selected' : ''}>${esc(o.texto)}</option>`).join('')}
+             </select>`
+          : `<input type="${campo.tipoDato && ajTipoDato === 'Número' ? 'number' : 'text'}" maxlength="255" placeholder="Valor" value="${esc(regla.defecto)}" ${dis} ${regla.productoMaquila ? 'disabled' : ''}
+               oninput="ajDefCond.reglas[${i}].defecto = this.value" style="flex:1;">`;
+        return `
+          <div style="border:1px solid var(--border); border-radius:8px; padding:10px;">
+            <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
+              <span style="font-size:0.8rem; font-weight:600;">Valor:</span>
+              ${control}
+              <button type="button" class="btn-reset" style="margin-top:0;" title="Quitar este valor" ${dis} onclick="quitarDefectoCondicionalAjuste(${i})">🗑️</button>
+            </div>
+            ${permiteProducto ? `<label style="display:flex; gap:6px; align-items:center; font-size:0.8rem; font-weight:400; text-transform:none; margin-bottom:8px; cursor:pointer;">
+              <input type="checkbox" ${regla.productoMaquila ? 'checked' : ''} ${dis} onchange="setProductoMaquilaAjuste(${i}, this.checked)" style="width:auto;">
+              En lugar de un valor fijo, el Producto de Productos Maquila con el código escrito en Manifiesto</label>` : ''}
+            <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:140px; overflow-y:auto;">
+              ${datos.length ? datos.map(o => chipAjuste(o.valor, o.texto, regla.valores.has(o.valor), `toggleDefectoCondicionalAjuste(${i}, this.dataset.valor)`)).join('')
+                : `<span style="color:var(--text-muted); font-size:0.82rem;">La operación no tiene ${nombre === 'categoría' ? 'categorías' : 'actividades'}.</span>`}
+            </div>
+          </div>`;
+      }).join('');
+      if (!puedeEditar) cont.querySelectorAll('button, input, select').forEach(el => { el.disabled = true; });
+    }
+    function agregarDefectoCondicionalAjuste() {
+      ajDefCond.reglas.push({ valores: new Set(), defecto: '', productoMaquila: false });
+      renderDefectoCondicionalAjuste();
+    }
+    function quitarDefectoCondicionalAjuste(i) {
+      ajDefCond.reglas.splice(i, 1);
+      if (!ajDefCond.reglas.length) { ajDefCond.segun = ''; document.getElementById('aj-defcond-segun').value = ''; }
+      renderDefectoCondicionalAjuste();
+    }
+    function setProductoMaquilaAjuste(i, valor) {
+      ajDefCond.reglas[i].productoMaquila = valor;
+      if (valor) ajDefCond.reglas[i].defecto = '';
+      renderDefectoCondicionalAjuste();
+    }
+    function toggleDefectoCondicionalAjuste(i, valor) {
+      const regla = ajDefCond.reglas[i];
+      if (regla.valores.has(valor)) regla.valores.delete(valor);
+      else {
+        ajDefCond.reglas.forEach(r => r.valores.delete(valor)); // un dato va en un solo valor
+        regla.valores.add(valor);
+      }
+      renderDefectoCondicionalAjuste();
     }
 
     function pintarRolesAjuste() {
@@ -12878,6 +13198,9 @@
       selModalidad.disabled = esModalidad || !ajPuede('editar');
 
       document.getElementById('aj-tipo-dato-wrap').style.display = campo.tipoDato ? '' : 'none';
+      pintarEtiquetasActividadAjuste();
+      pintarDefectoCondicionalAjuste();
+      onCondicionAjusteChange(); // la condición por Actividad depende de la sección, el campo y la operación
       // Foto Transferencia: aparece según la Forma de Pago; aquí solo se ajusta "Editable en verde"
       document.getElementById('aj-visible-obligatorio-wrap').style.display = campo.soloEditableValidado ? 'none' : 'grid';
       habWrap.style.display = campo.tipo === 'lista' ? '' : 'none';
@@ -12936,6 +13259,7 @@
         opciones.map(o => `<option value="${esc(o.valor)}">${esc(o.texto)}</option>`).join('');
       defSel.value = opciones.some(o => o.valor === actual) ? actual : '';
       if (!ajPuede('editar')) document.querySelectorAll('#aj-habilitados button').forEach(b => { b.disabled = true; });
+      renderDefectoCondicionalAjuste(); // las opciones del valor dependen de los datos habilitados
     }
     function toggleHabilitadoAjuste(valor) {
       if (ajHabSel.has(valor)) ajHabSel.delete(valor); else ajHabSel.add(valor);
@@ -12985,6 +13309,12 @@
         operacion: document.getElementById('aj-operacion').value,
         modalidad: document.getElementById('aj-modalidad').value,
         etiqueta_columna: document.getElementById('aj-etiqueta').value,
+        etiqueta_por_actividad: etiquetasActividadAplican()
+          ? ajEtqAct.map(r => ({ etiqueta: r.etiqueta.trim(), actividades: [...r.actividades] })) : [],
+        defecto_condicional: (segunesDefectoAjuste().length && ajDefCond.segun && ajDefCond.reglas.length) ? {
+          segun: ajDefCond.segun,
+          reglas: ajDefCond.reglas.map(r => r.productoMaquila ? { valores: [...r.valores], productoMaquila: true } : { valores: [...r.valores], defecto: r.defecto.trim() }),
+        } : null,
         visible: ajBool.visible,
         obligatorio: ajBool.obligatorio,
         editable_validado: ajBool.editable,
@@ -12998,6 +13328,10 @@
         condicion_valores: document.getElementById('aj-condicion-campo').value ? [...ajCondSel].join(', ') : '',
         orden: document.getElementById('aj-orden').value,
       };
+      const reglaIncompleta = payload.etiqueta_por_actividad.find(r => !r.etiqueta || !r.actividades.length);
+      if (reglaIncompleta) return alert('En "Etiqueta según la actividad" cada etiqueta necesita el texto y al menos una actividad (o quítela con 🗑️).');
+      const defIncompleto = (payload.defecto_condicional?.reglas || []).find(r => !r.valores.length || (!r.productoMaquila && !r.defecto));
+      if (defIncompleto) return alert('En "Valor por defecto según…" cada valor necesita el dato (actividad o categoría) y el valor (o quítelo con 🗑️).');
       if (ajBool.obligatorio === 1 && ajBool.visible === 0) {
         if (!confirm('El campo es obligatorio pero no aparece: solo se exigirá a quien lo vea. ¿Guardar de todas formas?')) return;
       }
@@ -13101,10 +13435,10 @@
     let msAjustes = {}; // reglas vigentes del formulario de servicio
     let mrAjustes = {}; // reglas vigentes del formulario de recibo
 
-    async function obtenerAjustesFormulario(seccion, operacion, modalidad, clienteAFacturar) {
+    async function obtenerAjustesFormulario(seccion, operacion, modalidad, clienteAFacturar, categoria) {
       if (!operacion) return {};
       try {
-        const params = new URLSearchParams({ usuario: CONFIG.usuario, seccion, operacion, modalidad: modalidad || '', clienteAFacturar: clienteAFacturar || '' });
+        const params = new URLSearchParams({ usuario: CONFIG.usuario, seccion, operacion, modalidad: modalidad || '', clienteAFacturar: clienteAFacturar || '', categoria: categoria || '' });
         const r = await fetch(`/facturacion/api/config-servicios?${params}`);
         return r.ok ? await r.json() : {};
       } catch (e) { return {}; }
@@ -13128,9 +13462,53 @@
         if (label && label.dataset.original === undefined) label.dataset.original = label.textContent;
         const c = ajustes[columna];
         if (label) label.textContent = (c ? c.etiqueta : label.dataset.original) + (c && c.obligatorio && c.visible ? ' *' : '');
+        // Lo que ocultó la actividad de otra operación vuelve a la normalidad
+        if (grupo.dataset.ocultoActividad === '1') { grupo.style.display = ''; delete grupo.dataset.ocultoActividad; }
         if (CAMPOS_VISIBILIDAD_PROPIA.includes(id)) return;
         if (grupo.dataset.ocultoAjuste === '1') { grupo.style.display = ''; delete grupo.dataset.ocultoAjuste; }
         if (c && !c.visible) { grupo.style.display = 'none'; grupo.dataset.ocultoAjuste = '1'; }
+      });
+      if (seccion === 'Servicio') { aplicarEtiquetasPorActividad(); aplicarVisibilidadPorActividad(); }
+    }
+
+    // "Mostrar solo si la Actividad (no) es…" de Ajustes Servicios (por ejemplo en Pepsico B/quilla, Origen
+    // solo con CARGUE o DESCARGUE). Sin actividad escogida, "es" no aparece y "no es" sí.
+    function cumpleCondicionActividadServicio(c) {
+      const cond = c && c.condicionActividad;
+      if (!cond) return true;
+      const esta = msActividadSeleccionada != null && cond.valores.includes(String(msActividadSeleccionada));
+      return cond.negar ? !esta : esta;
+    }
+    function aplicarVisibilidadPorActividad() {
+      Object.entries(msAjustes || {}).forEach(([columna, c]) => {
+        if (!c.condicionActividad || !c.visible) return; // sin condición, o ya oculto por el ajuste
+        const id = CAMPOS_FORM_AJUSTES.Servicio[columna];
+        const grupo = id && grupoCampoFormulario(document.getElementById(id));
+        if (!grupo) return;
+        if (cumpleCondicionActividadServicio(c)) {
+          if (grupo.dataset.ocultoActividad === '1') {
+            grupo.style.display = CAMPOS_VISIBILIDAD_PROPIA.includes(id) ? 'block' : '';
+            delete grupo.dataset.ocultoActividad;
+          }
+        } else {
+          grupo.style.display = 'none';
+          grupo.dataset.ocultoActividad = '1';
+        }
+      });
+    }
+
+    // Campos del servicio cuya etiqueta cambia según la Actividad escogida (Ajustes Servicios, por
+    // ejemplo Cantidad en Pepsico B/quilla: "Cantidad Inicial" con REEMPAQUE). Sin regla para la
+    // actividad, el campo usa la etiqueta de la operación o su nombre de siempre.
+    function aplicarEtiquetasPorActividad() {
+      const actividad = msActividadSeleccionada == null ? '' : String(msActividadSeleccionada);
+      Object.entries(msAjustes || {}).forEach(([columna, c]) => {
+        if (!(c.etiquetasActividad && c.etiquetasActividad.length) && !c.condicionActividad) return;
+        const id = CAMPOS_FORM_AJUSTES.Servicio[columna];
+        const label = id && grupoCampoFormulario(document.getElementById(id))?.querySelector('label');
+        if (!label) return;
+        const regla = (c.etiquetasActividad || []).find(r => r.actividades.includes(actividad));
+        label.textContent = (regla ? regla.etiqueta : c.etiqueta) + (c.obligatorio && c.visible && cumpleCondicionActividadServicio(c) ? ' *' : '');
       });
     }
 
@@ -13145,14 +13523,16 @@
 
     // Se aplica al abrir el formulario de servicio, cuando ya cargaron áreas, actividades y listas
     async function aplicarAjustesServicio(crear) {
-      msAjustes = await obtenerAjustesFormulario('Servicio', msContexto.operacion, msContexto.modalidad, msContexto.clienteAFacturar);
+      msAjustes = await obtenerAjustesFormulario('Servicio', msContexto.operacion, msContexto.modalidad, msContexto.clienteAFacturar, msContexto.categoria);
       const a = msAjustes;
       aplicarEtiquetasYVisibilidad('Servicio', a);
       // Manifiesto y Teléfono son de CREDITO, salvo que la operación diga otra cosa
       ['Manifiesto', 'Telefono'].forEach(col => {
         const wrap = document.getElementById(col === 'Manifiesto' ? 'ms-manifiesto-wrap' : 'ms-telefono-wrap');
         wrap.style.display = (a[col] ? a[col].visible : msContexto.modalidad === 'CREDITO') ? 'block' : 'none';
+        delete wrap.dataset.ocultoActividad;
       });
+      aplicarVisibilidadPorActividad(); // Manifiesto también puede depender de la actividad
 
       // Origen, Destino, Etapa y Muelle: número o texto según la operación (tipo_dato). Un texto que el
       // servicio ya tenía guardado se respeta para no perderlo.
@@ -13312,7 +13692,7 @@
         'Foto Evidencia': () => vacioEl('ms-foto-evidencia') && !(msServicioExistente && msServicioExistente['Foto Evidencia']),
       };
       return Object.entries(msAjustes)
-        .filter(([col, c]) => c.visible && c.obligatorio)
+        .filter(([col, c]) => c.visible && c.obligatorio && cumpleCondicionActividadServicio(c))
         .filter(([col]) => valores[col] ? valores[col]() : vacioEl(CAMPOS_FORM_AJUSTES.Servicio[col]))
         .map(([, c]) => c.etiqueta);
     }
@@ -13367,6 +13747,7 @@
       mostrarCamposReciboSegunServicios();
       bloquearCamposReciboValidado(modalRecibo.modo === 'editar' && !PERMISOS_RECIBOS.editarValidados
         && reciboDetalleActual?.estadoColor === 'Green');
+      pintarBotonesClienteFacturarRecibo(); // con la lista ya filtrada y el bloqueo de verde aplicado
     }
 
     // Recibo validado (verde) para quien no edita validados: solo quedan habilitados los campos
@@ -13487,11 +13868,13 @@
         operacion: document.getElementById('mr-operacion').value,
         modalidad: modalRecibo.modoActual,
         clienteAFacturar: document.getElementById('mr-cliente-facturar').value || null,
+        categoria: document.getElementById('mr-categoria').value || null,
         nit: null
       } : {
         operacion: reciboDetalleActual.recibo['Operación'],
         modalidad: reciboDetalleActual.recibo.Modalidad,
         clienteAFacturar: reciboDetalleActual.recibo['Cliente a Facturar'],
+        categoria: reciboDetalleActual.recibo.Categoria || null,
         nit: reciboDetalleActual.recibo.Nit
       };
 
@@ -13516,6 +13899,8 @@
       msAreaSeleccionada = existente ? existente.Area : null;
       msActividadSeleccionada = existente ? existente.Actividad : null;
       msUnidadManual = !!existente && !duplicando; // en un servicio ya registrado no se cambia la Unidad que ya tiene
+      msCreandoServicio = !existente || duplicando; // los valores por defecto según la actividad son solo al crear
+      msDefectosAuto = {};
       msValorManual = !!existente && !duplicando; // ni el Valor Unitario: la tarifa solo se busca al crear (y al duplicar)
       document.getElementById('ms-tarifa-info').textContent = '';
       // Origen, Destino, Etapa y Muelle vuelven a texto; los ajustes de la operación los pasan a número o
@@ -13876,6 +14261,8 @@
     }
     function seleccionarActividadServicio(id) {
       msActividadSeleccionada = id;
+      aplicarEtiquetasPorActividad();
+      aplicarVisibilidadPorActividad();
       recalcularTarifaServicio();
       document.querySelectorAll('.ms-actividad-btn').forEach(b => b.classList.toggle('sel', Number(b.dataset.id) === Number(id)));
       // Unidad por defecto de la Actividad (Config_Actividad.Unidad_Defecto), mientras no se haya cambiado a mano
@@ -13883,6 +14270,80 @@
       const selUnidad = document.getElementById('ms-unidad');
       if (unidad && !msUnidadManual && [...selUnidad.options].some(o => o.value === unidad)) selUnidad.value = unidad;
       pintarUnidadServicio();
+      aplicarDefectosPorActividad();
+    }
+
+    // ── Valores por defecto según la Actividad (Ajustes Servicios, por ejemplo en Pepsico B/quilla:
+    // REEMPAQUE → Unidad UNIDAD y Duración 1 Hora). Solo en servicios nuevos, y solo si la persona no
+    // ha cambiado el campo: msDefectosAuto guarda el último valor que puso la actividad.
+    let msCreandoServicio = false;
+    let msDefectosAuto = {};
+    function valorCampoServicio(columna) {
+      const el = document.getElementById(CAMPOS_FORM_AJUSTES.Servicio[columna]);
+      return el ? String(el.value ?? '') : '';
+    }
+    function ponerValorCampoServicio(columna, valor) {
+      const id = CAMPOS_FORM_AJUSTES.Servicio[columna];
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (el.tagName === 'SELECT' && valor && ![...el.options].some(o => o.value === valor)) return; // no está en la lista
+      el.value = valor;
+      if (columna === 'Unidad') { pintarUnidadServicio(); recalcularTarifaServicio(); }
+      else if (columna === 'Vehiculo') recalcularTarifaServicio();
+      else if (columna === 'Duración') onDuracionServicioChange();
+      else if (columna === 'Cantidad' || columna === 'Valor Unitario') actualizarValoresServicio();
+      if (COLUMNAS_TIPO_DATO_SERVICIO.includes(columna)) { // Origen, Destino, Etapa y Muelle en lista o botones
+        const sel = document.getElementById(`${id}-lista`);
+        if (sel) sel.value = valor;
+        document.querySelectorAll(`#${id}-botones .btn-grupo-opt`).forEach(b => b.classList.toggle('sel', b.dataset.valor === valor));
+      }
+    }
+    function reglaDefectoActividad(c) {
+      const actividad = msActividadSeleccionada == null ? '' : String(msActividadSeleccionada);
+      return (c.defectosActividad || []).find(r => r.valores.includes(actividad)) || null;
+    }
+    function aplicarDefectosPorActividad() {
+      Object.entries(msAjustes || {}).forEach(([columna, c]) => {
+        if (!c.defectosActividad || !c.defectosActividad.length) return;
+        const regla = reglaDefectoActividad(c);
+        if (regla && regla.productoMaquila) return buscarProductoMaquilaServicio(columna);
+        if (!msCreandoServicio || (columna === 'Unidad' && msUnidadManual)) return;
+        const actual = valorCampoServicio(columna);
+        const auto = msDefectosAuto[columna];
+        if (actual !== '' && actual !== auto) return; // la persona lo cambió
+        // Sin regla para esta actividad: si el valor lo había puesto otra actividad, vuelve al de la operación
+        const nuevo = regla ? regla.defecto : (auto !== undefined ? (c.defecto || '') : actual);
+        if (nuevo === actual) return;
+        ponerValorCampoServicio(columna, nuevo);
+        msDefectosAuto[columna] = valorCampoServicio(columna);
+      });
+    }
+    // Campo que toma el Producto de Productos Maquila con el código escrito en Manifiesto
+    let msProductoTimer = null;
+    function onManifiestoServicioInput() {
+      clearTimeout(msProductoTimer);
+      msProductoTimer = setTimeout(() => {
+        Object.entries(msAjustes || {}).forEach(([columna, c]) => {
+          const regla = reglaDefectoActividad(c);
+          if (regla && regla.productoMaquila) buscarProductoMaquilaServicio(columna);
+        });
+      }, 300);
+    }
+    async function buscarProductoMaquilaServicio(columna) {
+      const codigo = document.getElementById('ms-manifiesto').value.trim();
+      const actual = valorCampoServicio(columna);
+      if (actual !== '' && actual !== msDefectosAuto[columna]) return; // la persona escribió otro valor
+      let producto = '';
+      if (codigo) {
+        try {
+          const r = await fetch(`/facturacion/api/productos-maquila?${new URLSearchParams({ usuario: CONFIG.usuario, codigo })}`);
+          producto = r.ok ? ((await r.json()).producto || '') : '';
+        } catch (e) { return; }
+      }
+      // Llegó tarde: ya cambiaron el código o el campo
+      if (document.getElementById('ms-manifiesto').value.trim() !== codigo || valorCampoServicio(columna) !== actual) return;
+      ponerValorCampoServicio(columna, producto);
+      msDefectosAuto[columna] = valorCampoServicio(columna);
     }
 
     // ── Valor Unitario según Maestro_Tarifas (antes, fórmula de AppSheet) ──
