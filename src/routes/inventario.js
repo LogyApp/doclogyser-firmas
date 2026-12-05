@@ -4089,6 +4089,13 @@ router.post('/api/inventario/ajustar', async (req, res) => {
       ]
     );
 
+    // Ajuste manual de existencias: queda en la auditoría con el stock de antes y el de después
+    await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
+      modulo: 'inventario', seccion: 'Ajustes de stock', tabla: 'Dynamic_Kardex', registroId: idKardex,
+      referencia: `Art. ${idArticulo} · ${operacion}`, accion: 'CREAR', motivo: 'Ajuste manual de inventario',
+      cambios: { Stock: { antes: parsedActual, despues: parsedNueva }, Diferencia: { antes: null, despues: diff } },
+    });
+
     await conn.commit();
     res.json({ success: true, message: 'Ajuste guardado exitosamente.' });
   } catch (err) {

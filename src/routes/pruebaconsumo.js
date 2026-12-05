@@ -634,7 +634,7 @@ router.put('/api/prueba/:id', async (req, res) => {
 
     const nuevaFecha = String(fecha).slice(0, 10);
     const nuevasObs = observaciones === undefined ? prueba.observaciones : (observaciones || '');
-    await auditoria.editarFila(auditoria.contexto(req, acceso), metaPruebaConsumo(id, estaGenerado ? 'Editada firmada (se regenera el PDF)' : null),
+    await auditoria.editarFila(auditoria.contexto(req, accesoAccion), metaPruebaConsumo(id, estaGenerado ? 'Editada firmada (se regenera el PDF)' : null),
       (conn) => conn.execute(
         `UPDATE Dynamic_pruebaconsumo
          SET ciudad = ?, fecha = ?, cliente = ?, observaciones = ?

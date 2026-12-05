@@ -328,3 +328,19 @@ test('Fase 5: Contabilidad (consignaciones y caja operativa), Inventario y SST a
     assert.match(leer(`routes/${f}.js`), /metaSegmentacion\(/, `${f}: el contacto del trabajador debe quedar auditado`);
   }
 });
+
+test('cada ruta que audita con auditoria.contexto(req, acceso) tiene la variable acceso definida', () => {
+  const dir = path.join(__dirname, '..', 'src', 'routes');
+  const faltan = [];
+  for (const archivo of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
+    const lineas = fs.readFileSync(path.join(dir, archivo), 'utf8').split('\n');
+    let inicioRuta = 0;
+    lineas.forEach((l, i) => {
+      if (/router\.(get|post|put|delete|patch)\(/.test(l)) inicioRuta = i;
+      if (!/auditoria\.contexto\(req, acceso[),]/.test(l)) return;
+      const cuerpo = lineas.slice(inicioRuta, i).join('\n');
+      if (!/\bacceso\s*=|\{[^}]*\bacceso\b[^}]*\}\s*=|\(acceso\b|,\s*acceso\s*[,)]/.test(cuerpo)) faltan.push(`${archivo}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(faltan, [], `rutas que usan "acceso" sin definirlo: ${faltan.join(', ')}`);
+});
