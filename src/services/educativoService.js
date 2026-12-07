@@ -3,9 +3,18 @@ const pool = require('./db');
 const { normalizarTexto } = require('./configEducativo');
 const { emitirYRegistrarCertificado } = require('./certificadoEducativo');
 const {
+  obtenerFirmaBase64Reciente,
+  obtenerUrlFirmaReciente,
+  subirFirma,
+} = require('./storage');
+const {
   generarRegistrosParticipacionParaCurso,
   listarRegistrosParticipacionDeCurso,
 } = require('./participacionEducativo');
+
+function normalizarFormatoDocumento(val) {
+  return String(val || '').trim().toUpperCase() === 'EVALUACION' ? 'EVALUACION' : 'CERTIFICADO';
+}
 
 const limpiarNombre = (v) => {
   const s = String(v || '').trim();
@@ -182,6 +191,7 @@ async function listarCursosAdmin(cfg, filtros = {}) {
     obligatorio: !!r.obligatorio,
     requiere_evaluacion: !!r.requiere_evaluacion,
     emite_certificado: !!r.emite_certificado,
+    formato_documento: normalizarFormatoDocumento(r.formato_documento),
   }));
 }
 
@@ -229,6 +239,7 @@ async function obtenerCursoCompletoAdmin(cursoId, cfg) {
     obligatorio: !!curso.obligatorio,
     requiere_evaluacion: !!curso.requiere_evaluacion,
     emite_certificado: !!curso.emite_certificado,
+    formato_documento: normalizarFormatoDocumento(curso.formato_documento),
     modulos: modulos.map((m) => ({
       ...m,
       lecciones: leccionesPorModulo.get(m.id) || [],
@@ -265,10 +276,13 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
     : Math.max(1, Math.min(30000, Math.round((Number(payload.duracion_horas) || 1) * 60)));
   const duracionHoras = Math.max(0.02, Math.min(500, Number((duracionMinutos / 60).toFixed(2))));
   const obligatorio = payload.obligatorio ? 1 : 0;
-  const requiereEvaluacion = payload.requiere_evaluacion ? 1 : 0;
+  const emiteCertificado = payload.emite_certificado === false ? 0 : 1;
+  const formatoDocumento = normalizarFormatoDocumento(payload.formato_documento);
+  const requiereEvaluacion = (emiteCertificado === 1 && formatoDocumento === 'EVALUACION')
+    ? 1
+    : (payload.requiere_evaluacion ? 1 : 0);
   const notaMinima = Math.max(10, Math.min(100, parseInt(payload.nota_minima, 10) || 80));
   const intentosMaximos = Math.max(0, Math.min(20, parseInt(payload.intentos_maximos, 10) ?? 3));
-  const emiteCertificado = payload.emite_certificado === false ? 0 : 1;
   const alcanceTipo = ['TODOS', 'SEGMENTADO', 'MANUAL'].includes(payload.alcance_tipo) ? payload.alcance_tipo : 'SEGMENTADO';
   const alcanceFiltro = normalizarFiltroAlcance(payload.alcance_filtro);
   const vigenciaDias = payload.vigencia_dias ? Math.max(1, parseInt(payload.vigencia_dias, 10) || 0) : null;
@@ -301,6 +315,16 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
 
   const modulos = Array.isArray(payload.modulos) ? payload.modulos : [];
   const preguntas = Array.isArray(payload.preguntas) ? payload.preguntas : [];
+  const preguntasValidas = preguntas.filter((p) => {
+    const enun = String(p.enunciado || '').trim();
+    const ops = Array.isArray(p.opciones) ? p.opciones.map((o) => String(o || '').trim()).filter(Boolean) : [];
+    return enun && ops.length >= 2;
+  });
+  if (estado === 'PUBLICADO' && emiteCertificado === 1 && formatoDocumento === 'EVALUACION' && preguntasValidas.length === 0) {
+    const err = new Error('El formato "Documento de Evaluación de Capacitación" requiere al menos una pregunta configurada en la evaluación antes de publicar.');
+    err.status = 400;
+    throw err;
+  }
 
   const conn = await pool.getConnection();
   let cursoId = esEdicion ? Number(payload.id) : null;
@@ -331,14 +355,14 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
         `UPDATE Edu_Cursos
             SET titulo = ?, descripcion = ?, categoria = ?, area_propietaria = ?, portada_url = ?,
                 duracion_horas = ?, duracion_minutos = ?, obligatorio = ?, requiere_evaluacion = ?, nota_minima = ?,
-                intentos_maximos = ?, emite_certificado = ?, alcance_tipo = ?, alcance_filtro = ?,
+                intentos_maximos = ?, emite_certificado = ?, formato_documento = ?, alcance_tipo = ?, alcance_filtro = ?,
                 vigencia_dias = ?, fecha_programacion = ?, generar_registro_participacion = ?, responsable_usuario_id = ?, responsable_nombre = ?, responsable_cargo = ?,
                 estado = ?, actualizado_por = ?
           WHERE id = ?`,
         [
           titulo, descripcion, categoria, areaPropietaria, portadaUrl,
           duracionHoras, duracionMinutos, obligatorio, requiereEvaluacion, notaMinima,
-          intentosMaximos, emiteCertificado, alcanceTipo, JSON.stringify(alcanceFiltro),
+          intentosMaximos, emiteCertificado, formatoDocumento, alcanceTipo, JSON.stringify(alcanceFiltro),
           vigenciaDias, fechaProgramacion, generarRegistroParticipacion, respUidFinal, respNombreFinal, responsableCargo,
           estado, usuario.usuarioId, cursoId,
         ]
@@ -353,13 +377,13 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
       const [ins] = await conn.execute(
         `INSERT INTO Edu_Cursos
           (codigo, titulo, descripcion, categoria, area_propietaria, portada_url, duracion_horas, duracion_minutos,
-           obligatorio, requiere_evaluacion, nota_minima, intentos_maximos, emite_certificado,
+           obligatorio, requiere_evaluacion, nota_minima, intentos_maximos, emite_certificado, formato_documento,
            alcance_tipo, alcance_filtro, vigencia_dias, fecha_programacion, generar_registro_participacion, responsable_usuario_id, responsable_nombre,
            responsable_cargo, estado, creado_por, actualizado_por)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           codigo, titulo, descripcion, categoria, areaPropietaria, portadaUrl, duracionHoras, duracionMinutos,
-          obligatorio, requiereEvaluacion, notaMinima, intentosMaximos, emiteCertificado,
+          obligatorio, requiereEvaluacion, notaMinima, intentosMaximos, emiteCertificado, formatoDocumento,
           alcanceTipo, JSON.stringify(alcanceFiltro), vigenciaDias, fechaProgramacion, generarRegistroParticipacion, responsableUsuarioId,
           responsableNombre, responsableCargo, estado, usuario.usuarioId, usuario.usuarioId,
         ]
@@ -545,6 +569,14 @@ async function cambiarEstadoCurso(cursoId, estado, usuario, cfg) {
     err.status = 403;
     throw err;
   }
+  if (estado === 'PUBLICADO' && curso.emite_certificado && normalizarFormatoDocumento(curso.formato_documento) === 'EVALUACION') {
+    const [[pregCount]] = await pool.execute('SELECT COUNT(*) AS total FROM Edu_Preguntas WHERE curso_id = ?', [cursoId]);
+    if (!Number(pregCount?.total)) {
+      const err = new Error('Este curso tiene formato "Documento de Evaluación de Capacitación". Debes agregar al menos una pregunta antes de publicarlo.');
+      err.status = 400;
+      throw err;
+    }
+  }
   await pool.execute('UPDATE Edu_Cursos SET estado = ?, actualizado_por = ? WHERE id = ?', [estado, usuario.usuarioId, cursoId]);
 
   let participacionGenerada = null;
@@ -583,6 +615,8 @@ async function duplicarCurso(cursoId, usuario, cfg) {
     nota_minima: orig.nota_minima,
     intentos_maximos: orig.intentos_maximos,
     emite_certificado: orig.emite_certificado,
+    formato_documento: normalizarFormatoDocumento(orig.formato_documento),
+    generar_registro_participacion: orig.generar_registro_participacion,
     alcance_tipo: orig.alcance_tipo === 'MANUAL' && !(orig.asignadosManuales || []).length ? 'SEGMENTADO' : orig.alcance_tipo,
     alcance_filtro: orig.alcance_filtro,
     manualIdentificaciones: (orig.asignadosManuales || []).map((a) => a.identificacion),
@@ -836,8 +870,8 @@ async function obtenerTrabajadorPorVinculacion(idVinculacion) {
 }
 
 function cursoAplicaATrabajador(curso, trabajador, inscripcion) {
-  // Si el colaborador ya completó/certificó el curso, siempre lo puede consultar
-  if (inscripcion && (inscripcion.estado === 'COMPLETADO' || inscripcion.certificado_url)) return true;
+  // Si el colaborador ya completó/aprobó/certificó el curso, siempre lo puede consultar
+  if (inscripcion && (inscripcion.estado === 'COMPLETADO' || inscripcion.aprobado || inscripcion.certificado_url)) return true;
   if (curso.estado !== 'PUBLICADO') return false;
   // Si el curso tiene fecha de programación futura, todavía no se habilita para cursar
   const fechaProg = formatearFechaISO(curso.fecha_programacion);
@@ -906,6 +940,7 @@ async function listarCursosParaEmpleado(idVinculacion) {
       nota_minima: Number(c.nota_minima) || 80,
       intentos_maximos: Number(c.intentos_maximos) || 0,
       emite_certificado: !!c.emite_certificado,
+      formato_documento: normalizarFormatoDocumento(c.formato_documento),
       total_modulos: Number(c.total_modulos) || 0,
       total_lecciones: totalLecciones,
       total_preguntas: Number(c.total_preguntas) || 0,
@@ -918,6 +953,7 @@ async function listarCursosParaEmpleado(idVinculacion) {
         mejor_puntaje: insc.mejor_puntaje !== null ? Number(insc.mejor_puntaje) : null,
         intentos_usados: Number(insc.intentos_usados) || 0,
         aprobado: !!insc.aprobado,
+        pendiente_firma_documento: !!(insc.aprobado && c.emite_certificado && normalizarFormatoDocumento(c.formato_documento) === 'EVALUACION' && !insc.certificado_url),
         fecha_inicio: insc.fecha_inicio,
         fecha_completado: insc.fecha_completado,
         codigo_certificado: insc.codigo_certificado,
@@ -931,6 +967,7 @@ async function listarCursosParaEmpleado(idVinculacion) {
         mejor_puntaje: null,
         intentos_usados: 0,
         aprobado: false,
+        pendiente_firma_documento: false,
         fecha_inicio: null,
         fecha_completado: null,
         codigo_certificado: null,
@@ -1059,6 +1096,7 @@ async function obtenerDetalleCursoEmpleado(idVinculacion, cursoId) {
       nota_minima: Number(curso.nota_minima) || 80,
       intentos_maximos: Number(curso.intentos_maximos) || 0,
       emite_certificado: !!curso.emite_certificado,
+      formato_documento: normalizarFormatoDocumento(curso.formato_documento),
       responsable_nombre: curso.responsable_nombre,
       responsable_cargo: curso.responsable_cargo,
     },
@@ -1071,6 +1109,8 @@ async function obtenerDetalleCursoEmpleado(idVinculacion, cursoId) {
       mejor_puntaje: insc.mejor_puntaje !== null ? Number(insc.mejor_puntaje) : null,
       intentos_usados: Number(insc.intentos_usados) || 0,
       aprobado: !!insc.aprobado,
+      pendiente_firma_documento: !!(insc.aprobado && curso.emite_certificado && normalizarFormatoDocumento(curso.formato_documento) === 'EVALUACION' && !insc.certificado_url),
+      fecha_firma_trabajador: insc.fecha_firma_trabajador || null,
       codigo_certificado: insc.codigo_certificado,
       certificado_url: insc.certificado_url,
       fecha_certificado: insc.fecha_certificado,
@@ -1171,7 +1211,8 @@ async function marcarLeccionCompletadaEmpleado(idVinculacion, cursoId, leccionId
   );
 
   let certificado = null;
-  if (nuevoEstado === 'COMPLETADO' && curso.emite_certificado && !insc.certificado_url) {
+  const formatoDoc = normalizarFormatoDocumento(curso.formato_documento);
+  if (nuevoEstado === 'COMPLETADO' && curso.emite_certificado && formatoDoc !== 'EVALUACION' && !insc.certificado_url) {
     const [[inscActual]] = await pool.execute('SELECT * FROM Edu_Inscripciones WHERE id = ?', [insc.id]);
     certificado = await emitirYRegistrarCertificado({ inscripcion: inscActual, curso, trabajador });
   } else if (insc.certificado_url) {
@@ -1179,6 +1220,7 @@ async function marcarLeccionCompletadaEmpleado(idVinculacion, cursoId, leccionId
       codigoCertificado: insc.codigo_certificado,
       certificadoUrl: insc.certificado_url,
       idDocTrabajador: insc.id_doc_trabajador,
+      formatoDocumento: formatoDoc,
     };
   }
 
@@ -1237,11 +1279,22 @@ async function calificarEvaluacionEmpleado(idVinculacion, cursoId, respuestas = 
   }
 
   let aciertos = 0;
-  const detalle = preguntas.map((p) => {
+  const respuestasSnapshot = [];
+  const detalle = preguntas.map((p, idx) => {
     const sel = respuestas[String(p.id)] ?? respuestas[p.id];
     const selNum = sel !== undefined && sel !== null && sel !== '' ? Number(sel) : -1;
-    const esCorrecta = selNum === Number(p.respuesta_correcta);
+    const respCorrecta = Number(p.respuesta_correcta);
+    const esCorrecta = selNum === respCorrecta;
     if (esCorrecta) aciertos += 1;
+    respuestasSnapshot.push({
+      preguntaId: p.id,
+      orden: p.orden || idx + 1,
+      enunciado: p.enunciado,
+      opciones: parseJsonSeguro(p.opciones, []),
+      respuesta_correcta: respCorrecta,
+      seleccionada: selNum,
+      correcta: esCorrecta,
+    });
     return {
       preguntaId: p.id,
       seleccionada: selNum,
@@ -1256,18 +1309,41 @@ async function calificarEvaluacionEmpleado(idVinculacion, cursoId, respuestas = 
   const nuevoAprobado = insc.aprobado || aproboIntento ? 1 : 0;
   const mejorPuntaje = Math.max(Number(insc.mejor_puntaje) || 0, puntaje);
   const intentosUsados = (Number(insc.intentos_usados) || 0) + 1;
-  const nuevoEstado = nuevoAprobado ? 'COMPLETADO' : 'REPROBADO';
+  const formatoDoc = normalizarFormatoDocumento(curso.formato_documento);
+  const requiereFirmaPendiente = !!(nuevoAprobado && curso.emite_certificado && formatoDoc === 'EVALUACION' && !insc.certificado_url);
+  const nuevoEstado = nuevoAprobado
+    ? (requiereFirmaPendiente ? 'EN_PROGRESO' : 'COMPLETADO')
+    : 'REPROBADO';
 
-  await pool.execute(
-    `UPDATE Edu_Inscripciones
-        SET intentos_usados = ?, mejor_puntaje = ?, aprobado = ?, estado = ?,
-            fecha_completado = IF(? = 1, COALESCE(fecha_completado, NOW()), fecha_completado)
-      WHERE id = ?`,
-    [intentosUsados, mejorPuntaje, nuevoAprobado, nuevoEstado, nuevoAprobado, insc.id]
-  );
+  // Guardar snapshot de respuestas cuando aprueba (si aún no tiene documento emitido)
+  const actualizarSnapshot = aproboIntento && !insc.certificado_url;
+  if (actualizarSnapshot) {
+    await pool.execute(
+      `UPDATE Edu_Inscripciones
+          SET intentos_usados = ?, mejor_puntaje = ?, aprobado = ?, estado = ?,
+              respuestas_evaluacion = ?,
+              fecha_completado = IF(? = 'COMPLETADO', COALESCE(fecha_completado, NOW()), fecha_completado)
+        WHERE id = ?`,
+      [intentosUsados, mejorPuntaje, nuevoAprobado, nuevoEstado, JSON.stringify(respuestasSnapshot), nuevoEstado, insc.id]
+    );
+  } else {
+    await pool.execute(
+      `UPDATE Edu_Inscripciones
+          SET intentos_usados = ?, mejor_puntaje = ?, aprobado = ?, estado = ?,
+              fecha_completado = IF(? = 'COMPLETADO', COALESCE(fecha_completado, NOW()), fecha_completado)
+        WHERE id = ?`,
+      [intentosUsados, mejorPuntaje, nuevoAprobado, nuevoEstado, nuevoEstado, insc.id]
+    );
+  }
 
   let certificado = null;
-  if (nuevoAprobado && curso.emite_certificado && !insc.certificado_url) {
+  let tieneFirmaRegistrada = false;
+  let firmaRegistradaBase64 = null;
+
+  if (requiereFirmaPendiente) {
+    firmaRegistradaBase64 = await obtenerFirmaBase64Reciente(trabajador.identificacion).catch(() => null);
+    tieneFirmaRegistrada = !!firmaRegistradaBase64;
+  } else if (nuevoAprobado && curso.emite_certificado && !insc.certificado_url) {
     const [[inscActual]] = await pool.execute('SELECT * FROM Edu_Inscripciones WHERE id = ?', [insc.id]);
     certificado = await emitirYRegistrarCertificado({ inscripcion: inscActual, curso, trabajador });
   } else if (insc.certificado_url) {
@@ -1275,6 +1351,7 @@ async function calificarEvaluacionEmpleado(idVinculacion, cursoId, respuestas = 
       codigoCertificado: insc.codigo_certificado,
       certificadoUrl: insc.certificado_url,
       idDocTrabajador: insc.id_doc_trabajador,
+      formatoDocumento: formatoDoc,
     };
   }
 
@@ -1289,6 +1366,151 @@ async function calificarEvaluacionEmpleado(idVinculacion, cursoId, respuestas = 
     intentosMaximos: maxIntentos,
     intentosRestantes: maxIntentos > 0 ? Math.max(0, maxIntentos - intentosUsados) : null,
     detalle,
+    formatoDocumento: formatoDoc,
+    requiereFirmaDocumento: requiereFirmaPendiente,
+    tieneFirmaRegistrada,
+    firmaRegistradaBase64,
+    certificado,
+  };
+}
+
+async function obtenerFirmaPreviaEmpleado(idVinculacion, cursoId) {
+  const trabajador = await obtenerTrabajadorPorVinculacion(idVinculacion);
+  if (!trabajador) {
+    const err = new Error('Vinculación no encontrada.');
+    err.status = 404;
+    throw err;
+  }
+  const [[curso]] = await pool.execute('SELECT * FROM Edu_Cursos WHERE id = ?', [cursoId]);
+  if (!curso) {
+    const err = new Error('Curso no encontrado.');
+    err.status = 404;
+    throw err;
+  }
+  const [[insc]] = await pool.execute(
+    'SELECT * FROM Edu_Inscripciones WHERE curso_id = ? AND identificacion = ?',
+    [cursoId, trabajador.identificacion]
+  );
+  if (!insc || !insc.aprobado) {
+    const err = new Error('Debes aprobar la evaluación antes de firmar el documento.');
+    err.status = 400;
+    throw err;
+  }
+  if (insc.certificado_url) {
+    return {
+      yaEmitido: true,
+      tieneFirmaRegistrada: true,
+      firmaRegistradaBase64: null,
+      certificado: {
+        codigoCertificado: insc.codigo_certificado,
+        certificadoUrl: insc.certificado_url,
+        idDocTrabajador: insc.id_doc_trabajador,
+        formatoDocumento: normalizarFormatoDocumento(curso.formato_documento),
+      },
+    };
+  }
+  const firmaRegistradaBase64 = await obtenerFirmaBase64Reciente(trabajador.identificacion).catch(() => null);
+  return {
+    yaEmitido: false,
+    tieneFirmaRegistrada: !!firmaRegistradaBase64,
+    firmaRegistradaBase64: firmaRegistradaBase64 || null,
+    certificado: null,
+  };
+}
+
+async function firmarYEmitirDocumentoEvaluacion(idVinculacion, cursoId, { aceptarExistente = false, firmaBase64 = null } = {}) {
+  const trabajador = await obtenerTrabajadorPorVinculacion(idVinculacion);
+  if (!trabajador) {
+    const err = new Error('Vinculación no encontrada.');
+    err.status = 404;
+    throw err;
+  }
+  const [[curso]] = await pool.execute('SELECT * FROM Edu_Cursos WHERE id = ?', [cursoId]);
+  if (!curso) {
+    const err = new Error('Curso no encontrado.');
+    err.status = 404;
+    throw err;
+  }
+  const [[insc]] = await pool.execute(
+    'SELECT * FROM Edu_Inscripciones WHERE curso_id = ? AND identificacion = ?',
+    [cursoId, trabajador.identificacion]
+  );
+  if (!insc || !insc.aprobado) {
+    const err = new Error('Debes aprobar la evaluación antes de firmar y generar el documento.');
+    err.status = 400;
+    throw err;
+  }
+
+  const formatoDoc = normalizarFormatoDocumento(curso.formato_documento);
+  if (insc.certificado_url) {
+    return {
+      yaExistia: true,
+      estadoCurso: 'COMPLETADO',
+      certificado: {
+        codigoCertificado: insc.codigo_certificado,
+        certificadoUrl: insc.certificado_url,
+        idDocTrabajador: insc.id_doc_trabajador,
+        formatoDocumento: formatoDoc,
+      },
+    };
+  }
+
+  let firmaUrl = null;
+  let firmaB64Final = null;
+
+  if (aceptarExistente) {
+    const [urlReciente, b64Reciente] = await Promise.all([
+      obtenerUrlFirmaReciente(trabajador.identificacion).catch(() => null),
+      obtenerFirmaBase64Reciente(trabajador.identificacion).catch(() => null),
+    ]);
+    if (!urlReciente || !b64Reciente) {
+      const err = new Error('No encontramos una firma registrada para tu identificación. Por favor dibuja tu firma.');
+      err.status = 400;
+      throw err;
+    }
+    firmaUrl = urlReciente;
+    firmaB64Final = b64Reciente;
+  } else {
+    const raw = String(firmaBase64 || '').trim();
+    const match = raw.match(/^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/);
+    if (!match) {
+      const err = new Error('Debes dibujar tu firma antes de confirmar y generar el documento.');
+      err.status = 400;
+      throw err;
+    }
+    const buf = Buffer.from(match[1].replace(/\s+/g, ''), 'base64');
+    if (buf.length < 200 || buf.length > 2 * 1024 * 1024) {
+      const err = new Error('La firma dibujada no es válida. Intenta trazarla nuevamente.');
+      err.status = 400;
+      throw err;
+    }
+    firmaUrl = await subirFirma(trabajador.identificacion, buf);
+    firmaB64Final = `data:image/png;base64,${buf.toString('base64')}`;
+  }
+
+  const fechaFirma = new Date();
+  await pool.execute(
+    `UPDATE Edu_Inscripciones
+        SET firma_trabajador_url = ?,
+            fecha_firma_trabajador = NOW(),
+            estado = 'COMPLETADO',
+            fecha_completado = COALESCE(fecha_completado, NOW())
+      WHERE id = ?`,
+    [firmaUrl, insc.id]
+  );
+
+  const [[inscActual]] = await pool.execute('SELECT * FROM Edu_Inscripciones WHERE id = ?', [insc.id]);
+  const certificado = await emitirYRegistrarCertificado({
+    inscripcion: inscActual,
+    curso,
+    trabajador,
+    firmaTrabajadorBase64: firmaB64Final,
+    fechaFirmaTrabajador: fechaFirma,
+  });
+
+  return {
+    yaExistia: false,
+    estadoCurso: 'COMPLETADO',
     certificado,
   };
 }
@@ -1308,5 +1530,7 @@ module.exports = {
   obtenerDetalleCursoEmpleado,
   marcarLeccionCompletadaEmpleado,
   calificarEvaluacionEmpleado,
+  obtenerFirmaPreviaEmpleado,
+  firmarYEmitirDocumentoEvaluacion,
   cursoAplicaATrabajador,
 };

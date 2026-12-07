@@ -286,7 +286,7 @@
               <span>📖 ${c.total_lecciones} lec.</span>
               <span>⏱️ ${c.duracion_minutos || Math.max(1, Math.round((Number(c.duracion_horas) || 1) * 60))} min</span>
               ${c.requiere_evaluacion ? `<span>📝 Quiz (${c.total_preguntas})</span>` : ''}
-              ${c.emite_certificado ? '<span>🏅 Certificado</span>' : ''}
+              ${c.emite_certificado ? (c.formato_documento === 'EVALUACION' ? '<span>📋 Evaluación PDF</span>' : '<span>🏅 Certificado</span>') : ''}
             </div>
             <div class="edu-progress-wrap">
               <div class="edu-progress-head">
@@ -329,6 +329,7 @@
       nota_minima: 80,
       intentos_maximos: 3,
       emite_certificado: true,
+      formato_documento: 'CERTIFICADO',
       alcance_tipo: 'SEGMENTADO',
       alcance_filtro: { cargos: [], operaciones: [], regionales: [], gruposNomina: [] },
       vigencia_dias: '',
@@ -376,7 +377,7 @@
           <button type="button" class="edu-step-tab ${st.editorStep === 1 ? 'active' : ''}" onclick="eduAdminStep(1)">1. Información y Público</button>
           <button type="button" class="edu-step-tab ${st.editorStep === 2 ? 'active' : ''}" onclick="eduAdminStep(2)">2. Contenido y Materiales (${totalLecciones})</button>
           <button type="button" class="edu-step-tab ${st.editorStep === 3 ? 'active' : ''}" onclick="eduAdminStep(3)">3. Evaluación (${d.preguntas.length})</button>
-          <button type="button" class="edu-step-tab ${st.editorStep === 4 ? 'active' : ''}" onclick="eduAdminStep(4)">4. Certificado</button>
+          <button type="button" class="edu-step-tab ${st.editorStep === 4 ? 'active' : ''}" onclick="eduAdminStep(4)">4. Documento / Certificado</button>
         </div>
 
         <div class="edu-builder-body">
@@ -869,14 +870,19 @@
   }
 
   function renderStepEvaluacion(d) {
+    const exigeEvalPorFormato = !!(d.emite_certificado && d.formato_documento === 'EVALUACION');
     return `
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
-        <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
-          <input type="checkbox" ${d.requiere_evaluacion ? 'checked' : ''} onchange="eduDraftSet('requiere_evaluacion', this.checked, true)" style="width:auto;">
-          <span>Requiere aprobar evaluación final para completar el curso y emitir certificado</span>
+        <label style="display:inline-flex; align-items:center; gap:8px; cursor:${exigeEvalPorFormato ? 'not-allowed' : 'pointer'}; font-weight:700;">
+          <input type="checkbox" ${d.requiere_evaluacion ? 'checked' : ''} ${exigeEvalPorFormato ? 'disabled' : ''} onchange="eduDraftSet('requiere_evaluacion', this.checked, true)" style="width:auto;">
+          <span>Requiere aprobar evaluación final para completar el curso y emitir el documento</span>
         </label>
         ${d.requiere_evaluacion ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPregAgregar()">＋ Agregar Pregunta</button>` : ''}
       </div>
+      ${exigeEvalPorFormato ? `
+        <div class="edu-modal-alert ok" style="margin-bottom:14px;">
+          📋 Este curso usa el formato <strong>Documento de Evaluación de Capacitación</strong> (Paso 4), por lo que la evaluación es obligatoria y requiere al menos <strong>1 pregunta</strong> para publicar.
+        </div>` : ''}
 
       ${d.requiere_evaluacion ? `
         <div class="edu-form-grid" style="margin-bottom:18px;">
@@ -917,28 +923,88 @@
 
       <div style="display:flex; justify-content:space-between; margin-top:20px;">
         <button type="button" class="edu-btn edu-btn-ghost" onclick="eduAdminStep(2)">← Anterior</button>
-        <button type="button" class="edu-btn edu-btn-navy" onclick="eduAdminStep(4)">Siguiente: Certificado →</button>
+        <button type="button" class="edu-btn edu-btn-navy" onclick="eduAdminStep(4)">Siguiente: Documento / Certificado →</button>
       </div>`;
   }
 
   function renderStepCertificado(d) {
     const nombreResp = limpiarNombre(d.responsable_nombre || '');
+    const formato = String(d.formato_documento || 'CERTIFICADO').toUpperCase() === 'EVALUACION'
+      ? 'EVALUACION'
+      : 'CERTIFICADO';
+    const esEval = formato === 'EVALUACION';
+    const esSst = norm(d.area_propietaria) === 'sst';
+    const pregValidas = (d.preguntas || []).filter((p) => {
+      const en = String(p.enunciado || '').trim();
+      const ops = Array.isArray(p.opciones) ? p.opciones.map((o) => String(o || '').trim()).filter(Boolean) : [];
+      return en && ops.length >= 2;
+    }).length;
+
     return `
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
         <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
           <input type="checkbox" ${d.emite_certificado ? 'checked' : ''} onchange="eduDraftSet('emite_certificado', this.checked, true)" style="width:auto;">
-          <span>Emitir Certificado PDF oficial y guardarlo en el expediente del trabajador</span>
+          <span>Emitir documento PDF oficial al aprobar y guardarlo en el expediente del trabajador</span>
         </label>
-        ${d.emite_certificado ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPreviewCertificado()">🏅 Previsualizar Certificado PDF</button>` : ''}
+        ${d.emite_certificado ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPreviewCertificado()">${esEval ? '📋 Previsualizar Evaluación PDF' : '🏅 Previsualizar Certificado PDF'}</button>` : ''}
       </div>
 
       ${d.emite_certificado ? `
-        <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
-          <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">🏛️ Respaldo de firmas en el certificado</div>
-          <div style="font-size:0.84rem; color:var(--text);">
-            Cada certificado emitido lleva automáticamente la <strong>firma digital registrada del Director de Talento Humano</strong> junto con los datos y firma registrada (si existe) del <strong>Responsable del curso</strong>.
-          </div>
+        <div style="font-size:0.82rem; font-weight:700; color:var(--text); margin-bottom:8px;">Selecciona el diseño del documento a emitir (elige una sola opción):</div>
+        <div class="edu-format-grid">
+          <button type="button" class="edu-format-card ${!esEval ? 'active' : ''}" onclick="eduSeleccionarFormatoDoc('CERTIFICADO')">
+            <div class="edu-format-card-top">
+              <span class="edu-format-card-title">🏅 Certificado Corporativo</span>
+              <span class="edu-format-card-check">✓</span>
+            </div>
+            <div class="edu-format-card-desc">
+              Diploma horizontal institucional por defecto. Incluye nombre del colaborador, duración, calificación (si aplica) y firmas del Director de Talento Humano y el Responsable del curso.
+            </div>
+            <div class="edu-format-tags">
+              <span class="edu-format-tag">Horizontal A4</span>
+              <span class="edu-format-tag">Emisión inmediata</span>
+            </div>
+          </button>
+
+          <button type="button" class="edu-format-card ${esEval ? 'active' : ''}" onclick="eduSeleccionarFormatoDoc('EVALUACION')">
+            <div class="edu-format-card-top">
+              <span class="edu-format-card-title">📋 Documento de Evaluación de Capacitación</span>
+              <span class="edu-format-card-check">✓</span>
+            </div>
+            <div class="edu-format-card-desc">
+              Formato vertical estilo Capacitación SST. Muestra todas las preguntas, la respuesta marcada, la respuesta correcta, el puntaje y la firma digital del colaborador al aprobar.
+            </div>
+            <div class="edu-format-tags">
+              <span class="edu-format-tag">Vertical A4</span>
+              <span class="edu-format-tag">Requiere evaluación (≥ 1 preg.)</span>
+              <span class="edu-format-tag">Firma del trabajador</span>
+            </div>
+          </button>
         </div>
+
+        ${esEval ? `
+          <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
+            <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">📋 Detalles del Documento de Evaluación</div>
+            <div style="font-size:0.84rem; color:var(--text); line-height:1.5;">
+              • <strong>Encabezado y declaración dinámicos:</strong> se generará como <strong>${esSst ? 'EVALUACIÓN DE CAPACITACIÓN SST' : `EVALUACIÓN DE CAPACITACIÓN · Área ${esc(d.area_propietaria || 'Talento Humano')}`}</strong>.<br>
+              • <strong>Solo al aprobar:</strong> el PDF se emite únicamente cuando el trabajador supera la nota mínima (${esc(d.nota_minima)}%).<br>
+              • <strong>Firma del colaborador:</strong> al aprobar, el colaborador confirma su firma registrada con un clic (o la dibuja si aún no tiene) y se genera el PDF oficial en su expediente.
+            </div>
+          </div>
+          ${pregValidas === 0 ? `
+            <div class="edu-modal-alert warn" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <span>⚠️ Este formato requiere <strong>al menos 1 pregunta válida</strong> en la evaluación para poder publicar el curso.</span>
+              <button type="button" class="edu-btn edu-btn-primary edu-btn-sm" onclick="eduAdminStep(3)">📝 Ir al Paso 3: Evaluación</button>
+            </div>` : ''}
+        ` : `
+          <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
+            <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">🏛️ Respaldo de firmas en el certificado</div>
+            <div style="font-size:0.84rem; color:var(--text);">
+              Cada certificado emitido lleva automáticamente la <strong>firma digital registrada del Director de Talento Humano</strong> junto con los datos y firma registrada (si existe) del <strong>Responsable del curso</strong>.
+            </div>
+          </div>
+        `}
+
         <div class="edu-form-grid">
           <div class="edu-field">
             <label>Nombre del responsable del curso</label>
@@ -1170,6 +1236,16 @@
     if (!st.draft) return;
     st.draft[campo] = valor;
     if (rerender) render();
+  };
+
+  window.eduSeleccionarFormatoDoc = (formato) => {
+    if (!st.draft) return;
+    const fmt = String(formato || '').toUpperCase() === 'EVALUACION' ? 'EVALUACION' : 'CERTIFICADO';
+    st.draft.formato_documento = fmt;
+    if (fmt === 'EVALUACION') {
+      st.draft.requiere_evaluacion = true;
+    }
+    render();
   };
 
   async function cargarAudienciaPreview() {
@@ -1436,8 +1512,21 @@
         render();
         return;
       }
-      if (st.draft.requiere_evaluacion && st.draft.preguntas.filter((p) => p.enunciado.trim()).length === 0) {
-        toast('Activaste evaluación obligatoria pero no hay preguntas. Agrega preguntas o desactiva la evaluación.', 'error');
+      const pregValidas = (st.draft.preguntas || []).filter((p) => {
+        const en = String(p.enunciado || '').trim();
+        const ops = Array.isArray(p.opciones) ? p.opciones.map((o) => String(o || '').trim()).filter(Boolean) : [];
+        return en && ops.length >= 2;
+      });
+      if (st.draft.emite_certificado && st.draft.formato_documento === 'EVALUACION') {
+        st.draft.requiere_evaluacion = true;
+        if (pregValidas.length === 0) {
+          toast('El formato "Documento de Evaluación de Capacitación" requiere al menos una pregunta válida (enunciado y 2 opciones).', 'error');
+          st.editorStep = 3;
+          render();
+          return;
+        }
+      } else if (st.draft.requiere_evaluacion && pregValidas.length === 0) {
+        toast('Activaste evaluación obligatoria pero no hay preguntas válidas. Agrega preguntas o desactiva la evaluación.', 'error');
         st.editorStep = 3;
         render();
         return;
@@ -1745,7 +1834,8 @@
 
   window.eduPreviewCertificado = async () => {
     try {
-      toast('Generando vista previa del Certificado PDF...', 'info');
+      const esEval = st.draft && st.draft.formato_documento === 'EVALUACION';
+      toast(esEval ? 'Generando vista previa del Documento de Evaluación PDF...' : 'Generando vista previa del Certificado PDF...', 'info');
       const res = await apiFetch('/cursos/preview-certificado', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

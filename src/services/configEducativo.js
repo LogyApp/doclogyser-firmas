@@ -20,6 +20,8 @@ const P = {
   PLANTILLA_OBJ_PART: 'Plantilla objetivo registro participacion educativo',
   ROLES_GESTION_PART_SST: 'Roles gestionan registros educativos en SST',
   ROLES_GESTION_PART_TH: 'Roles gestionan registros educativos en TalentHub',
+  DECL_EVAL_SST: 'Declaracion evaluacion educativa SST',
+  DECL_EVAL_GENERAL: 'Declaracion evaluacion educativa General',
 };
 
 const DEFAULTS = {
@@ -39,6 +41,8 @@ const DEFAULTS = {
   [P.PLANTILLA_OBJ_PART]: 'Informar y retroalimentar a los colaboradores asignados sobre la habilitación de la capacitación "{titulo}" en el Portal del Empleado (digital.logyser.com/empleado, pestaña Capacitaciones), indicando los pasos de ingreso para su realización oportuna.',
   [P.ROLES_GESTION_PART_SST]: 'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema',
   [P.ROLES_GESTION_PART_TH]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, Contratación, CoorSelección, Directorth, Selección, Selección Centro, Generalista, Calidad, Nomina, Facturación, Contabilidad, Cuentas, Inventario, Juridica, LiderSst, AdmSst, AnaSst, AuxSst, Asistencial, Archivo, subgerente, Sistema',
+  [P.DECL_EVAL_SST]: 'Declaro que he recibido y comprendido la capacitación en Seguridad y Salud en el Trabajo, incluyendo las políticas, normas, procedimientos, riesgos asociados a mi labor, medidas de prevención, reporte de incidentes y accidentes, uso adecuado de los elementos de protección personal y demás aspectos aplicables a mis funciones. Me comprometo a cumplir las normas SST establecidas por la empresa. En constancia, firmo el presente documento.',
+  [P.DECL_EVAL_GENERAL]: 'Declaro que he recibido, revisado y comprendido el contenido completo de la capacitación corporativa, sus lineamientos, políticas y procedimientos aplicables a mi cargo, y me comprometo a aplicarlos en el desarrollo de mis funciones dentro de la organización. En constancia, firmo el presente documento.',
 };
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -153,6 +157,12 @@ async function rolGestionaRegistroEducativo(rol, modulo = 'sst') {
   return parsearLista(params[clave]).some((r) => normalizarTexto(r) === rolNorm);
 }
 
+async function obtenerDeclaracionEvaluacion(areaPropietaria) {
+  const params = await leerParametrosEducativo();
+  const esSst = normalizarTexto(areaPropietaria) === 'sst';
+  return String(esSst ? (params[P.DECL_EVAL_SST] || DEFAULTS[P.DECL_EVAL_SST]) : (params[P.DECL_EVAL_GENERAL] || DEFAULTS[P.DECL_EVAL_GENERAL])).trim();
+}
+
 function limpiarCacheConfigEducativo() {
   cache = { t: 0, params: null };
 }
@@ -162,5 +172,6 @@ module.exports = {
   normalizarTexto,
   obtenerConfigEducativoParaRol,
   rolGestionaRegistroEducativo,
+  obtenerDeclaracionEvaluacion,
   limpiarCacheConfigEducativo,
 };
