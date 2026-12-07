@@ -17,6 +17,7 @@ const { reemplazarVariables } = require('./plantilla');
 const { obtenerFirmaBase64Reciente } = require('./storage');
 const { obtenerDocsFirmaParaOperacion } = require('./docsSeleccion');
 const { obtenerManualPublicado } = require('./manualFunciones');
+const renovacionDocs = require('./renovacionDocs');
 const {
   obtenerDatosAspiranteParaFirma, obtenerPartesDocumento, htmlParte, motivoBloqueoFirma
 } = require('./seleccionFirmas');
@@ -67,9 +68,14 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
     }
   }
 
-  const motivoBloqueo = (!a.IdRequisicion && !operacion)
+  let motivoBloqueo = (!a.IdRequisicion && !operacion)
     ? 'Aún no tienes una requisición vinculada ni registro laboral. Selección te avisará cuando puedas firmar.'
     : motivoBloqueoFirma(a, null);
+
+  // Renovación de documentos (Cloud-Docs): esos documentos se firman otra vez aunque ya estén firmados o
+  // aprobados, y mientras haya renovaciones la firma única muestra solo esos (salvo ?doc= o ?todos=1)
+  const renovar = await renovacionDocs.pendientesSeleccion(a.identificacion).catch(() => new Set());
+  if (renovar.size && motivoBloqueo && !String(motivoBloqueo).includes('bloqueado')) motivoBloqueo = null;
 
   const [cargados] = await pool.execute(
     'SELECT id_config_doc, estado, gcs_path FROM Dynamic_hv_documentos WHERE id_aspirante = ?',
@@ -98,7 +104,7 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
   const documentos = [];
   for (const doc of docs) {
     const fila = mapa[doc.id];
-    const est = estadoDoc(fila);
+    const est = renovar.has(doc.id) ? '' : estadoDoc(fila);
     const item = { id: doc.id, nombre: doc.etiqueta || doc.nombre, gcsPath: fila && fila.gcs_path || null, estado: 'pendiente', motivo: null };
     documentos.push(item);
     if (est === 'aprobado') { item.estado = 'aprobado'; continue; }
@@ -115,7 +121,11 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
       }
     }
 
-    const incluir = soloDoc ? Number(soloDoc) === doc.id : (todos || item.estado === 'pendiente');
+    const incluir = soloDoc ? Number(soloDoc) === doc.id
+      : todos ? true
+      : renovar.size ? renovar.has(doc.id)
+      : item.estado === 'pendiente';
+    if (renovar.has(doc.id)) item.renovar = true;
     if (!incluir) continue;
 
     const partes = await obtenerPartesDocumento(doc.id);

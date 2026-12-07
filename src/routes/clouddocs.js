@@ -31,6 +31,9 @@ const router = express.Router();
 
 const HTML_INDEX_PATH = path.join(__dirname, '../views/clouddocs/index.html');
 
+// Pestaña Renovación de documentos: /api/renovacion...
+router.use(require('./clouddocsRenovacion'));
+
 // Servir la interfaz
 router.get('/', async (req, res) => {
   try {
