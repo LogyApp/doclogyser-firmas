@@ -297,3 +297,68 @@ test('notificacionEducativo: lotes BCC, parámetros en Config_Parametros, HTML c
   assert.equal(preview.tamanoLote, 40);
   assert.equal(preview.limiteDiario, 2000);
 });
+
+test('integración Logyser Educativo -> Registro de Participación (SST y TalentHub, agrupado por Operación, solo quitar y sin evaluación de eficacia)', async () => {
+  require('dotenv').config({ path: path.join(ROOT, '.env') });
+  const { obtenerConfigEducativoParaRol, rolGestionaRegistroEducativo } = require('../src/services/configEducativo');
+  const {
+    moduloDestinoParticipacion,
+    construirTextosParticipacion,
+    agruparColaboradoresPorOperacion,
+  } = require('../src/services/participacionEducativo');
+
+  // Migración presente e idempotente
+  const sql = fs.readFileSync(path.join(ROOT, 'migraciones', '2026-12-07_logyser_educativo_participacion.sql'), 'utf8');
+  assert.match(sql, /edu_curso_id/);
+  assert.match(sql, /generar_registro_participacion/);
+  assert.match(sql, /Plantilla tema registro participacion educativo/);
+  assert.match(sql, /Plantilla objetivo registro participacion educativo/);
+
+  // Destino según Área Propietaria
+  assert.equal(moduloDestinoParticipacion('SST'), 'sst');
+  assert.equal(moduloDestinoParticipacion('sst'), 'sst');
+  assert.equal(moduloDestinoParticipacion('Talento Humano'), 'talenthub');
+  assert.equal(moduloDestinoParticipacion('Nómina'), 'talenthub');
+  assert.equal(moduloDestinoParticipacion('Facturación'), 'talenthub');
+
+  // Agrupación estricta por Operación (1 grupo por operación incluso con 1 persona)
+  const grupos = agruparColaboradoresPorOperacion([
+    { identificacion: '1', operacion: 'Pepsico Guarne', regional: 'ANTIOQUIA' },
+    { identificacion: '2', operacion: 'Pepsico Guarne', regional: 'ANTIOQUIA' },
+    { identificacion: '3', operacion: 'Cedi Vegas', regional: 'ANTIOQUIA' },
+  ]);
+  assert.equal(grupos.length, 2);
+  assert.equal(grupos.find((g) => g.operacion === 'Cedi Vegas').colaboradores.length, 1);
+  assert.equal(grupos.find((g) => g.operacion === 'Pepsico Guarne').colaboradores.length, 2);
+
+  // Textos desde Config_Parametros y roles autorizados por módulo
+  const cfg = await obtenerConfigEducativoParaRol('CoorSelección');
+  const textos = construirTextosParticipacion({
+    titulo: 'Manejo Seguro de Cargas',
+    fecha_programacion: '2099-12-20',
+  }, cfg);
+  assert.match(textos.tema, /Manejo Seguro de Cargas/);
+  assert.match(textos.objetivo, /Manejo Seguro de Cargas/);
+  assert.match(textos.objetivo, /20\/12\/2099/);
+
+  assert.equal(await rolGestionaRegistroEducativo('AuxSst', 'sst'), true);
+  assert.equal(await rolGestionaRegistroEducativo('Coordinador', 'sst'), false);
+  assert.equal(await rolGestionaRegistroEducativo('Coordinador', 'talenthub'), true);
+  assert.equal(await rolGestionaRegistroEducativo('Auxiliar', 'talenthub'), true);
+
+  // Verificación de blindaje en participacion.js, form.html y vistas
+  const partJs = fs.readFileSync(path.join(ROOT, 'src', 'routes', 'participacion.js'), 'utf8');
+  const formHtml = fs.readFileSync(path.join(ROOT, 'src', 'views', 'formparticipacion', 'form.html'), 'utf8');
+  const thHtml = fs.readFileSync(path.join(ROOT, 'src', 'views', 'talenthub', 'index.html'), 'utf8');
+  const sstHtml = fs.readFileSync(path.join(ROOT, 'src', 'views', 'sst', 'index.html'), 'utf8');
+  const eduAdminJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'talenthub-educativo.js'), 'utf8');
+
+  assert.match(partJs, /soloQuitarAsistentes:\s*esEducativo/);
+  assert.match(partJs, /solo puedes quitar participantes, no adicionar nuevos/);
+  assert.match(partJs, /WHEN a\.edu_curso_id IS NOT NULL THEN 'COMPLETADO'/);
+  assert.match(partJs, /no requieren evaluación de eficacia/);
+  assert.match(formHtml, /renderListaSoloQuitarEdu/);
+  assert.match(thHtml, /it\.formacion_eficaz != null \|\| it\.edu_curso_id/);
+  assert.match(sstHtml, /Logyser Educativo/);
+  assert.match(eduAdminJs, /renderBloqueGenerarParticipacion/);
+});

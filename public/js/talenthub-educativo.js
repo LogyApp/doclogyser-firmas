@@ -333,6 +333,8 @@
       alcance_filtro: { cargos: [], operaciones: [], regionales: [], gruposNomina: [] },
       vigencia_dias: '',
       fecha_programacion: '',
+      generar_registro_participacion: false,
+      registrosParticipacion: [],
       responsable_usuario_id: u.id || usuarioActual(),
       responsable_nombre: limpiarNombre(u.nombre || usuarioActual()),
       responsable_cargo: u.cargo || '',
@@ -527,6 +529,87 @@
       </div>`;
   }
 
+  function renderBloqueGenerarParticipacion(d, fac) {
+    if (!['SEGMENTADO', 'MANUAL'].includes(d.alcance_tipo)) return '';
+    const esSst = norm(d.area_propietaria) === 'sst';
+    const destinoTxt = esSst ? 'SST › Participación' : 'TalentHub › Registro de participación';
+    const destinoQuien = esSst
+      ? 'el personal de SST de cada operación'
+      : 'los Coordinadores y Auxiliares administrativos de cada operación';
+
+    // Calcular operaciones que coinciden actualmente (1 registro por Operación)
+    const opsPreview = [];
+    if (d.alcance_tipo === 'SEGMENTADO') {
+      const f = d.alcance_filtro || {};
+      const sG = new Set((f.gruposNomina || []).map(norm));
+      const sR = new Set((f.regionales || []).map(norm));
+      const sC = new Set((f.cargos || []).map(norm));
+      const sO = new Set((f.operaciones || []).map(norm));
+      const mapa = new Map();
+      (st.catalogos?.audienciaMatriz || []).forEach((row) => {
+        if (sG.size && !sG.has(norm(row.grupoNomina))) return;
+        if (sR.size && !sR.has(norm(row.regional))) return;
+        if (sC.size && !sC.has(norm(row.cargo))) return;
+        if (sO.size && !sO.has(norm(row.operacion))) return;
+        const op = String(row.operacion || '').trim();
+        if (!op) return;
+        const k = norm(op);
+        const prev = mapa.get(k);
+        if (prev) prev.total += row.total;
+        else mapa.set(k, { operacion: op, total: row.total });
+      });
+      opsPreview.push(...[...mapa.values()].sort((a, b) => a.operacion.localeCompare(b.operacion, 'es')));
+    } else if (d.alcance_tipo === 'MANUAL') {
+      const mapa = new Map();
+      (d.asignadosManuales || []).forEach((a) => {
+        const op = String(a.operacion || '').trim() || 'Sin Operación';
+        const k = norm(op);
+        const prev = mapa.get(k);
+        if (prev) prev.total += 1;
+        else mapa.set(k, { operacion: op, total: 1 });
+      });
+      opsPreview.push(...[...mapa.values()].sort((a, b) => a.operacion.localeCompare(b.operacion, 'es')));
+    }
+
+    const regs = Array.isArray(d.registrosParticipacion) ? d.registrosParticipacion : [];
+    const historialHtml = regs.length ? `
+      <div style="margin-top:10px; border-top:1px dashed var(--border); padding-top:10px;">
+        <div style="font-size:0.78rem; font-weight:700; margin-bottom:6px;">📋 Registros de participación ya generados para este curso (${regs.length}):</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${regs.map((r) => {
+            const bg = r.estado === 'COMPLETADO' ? '#dcfce7' : r.estado === 'PENDIENTE' ? '#dbeafe' : '#fef3c7';
+            const fg = r.estado === 'COMPLETADO' ? '#166534' : r.estado === 'PENDIENTE' ? '#1d4ed8' : '#92400e';
+            const lbl = r.estado === 'COMPLETADO' ? '✓ PDF' : r.estado === 'PENDIENTE' ? '⏳ Pendiente' : '📝 Borrador';
+            return `<span style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; font-size:0.74rem; font-weight:700; background:${bg}; color:${fg};" title="${esc(r.moduloLabel)} · Responsable: ${esc(r.responsable)}">
+              ${esc(r.operacion)} (${r.total_firmados}/${r.total_asistentes}) · ${lbl}
+              ${r.url_doc ? `<a href="${esc(r.url_doc)}" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline;">PDF↗</a>` : ''}
+            </span>`;
+          }).join('')}
+        </div>
+      </div>` : '';
+
+    return `
+      <div style="margin-top:14px; padding:13px 15px; border-radius:12px; border:1px solid ${d.generar_registro_participacion ? 'var(--accent)' : 'var(--border)'}; background:${d.generar_registro_participacion ? 'rgba(37,99,235,0.05)' : 'var(--bg)'};">
+        <label style="display:inline-flex; align-items:center; gap:9px; cursor:pointer; font-size:0.86rem; font-weight:700; color:var(--text);">
+          <input type="checkbox" ${d.generar_registro_participacion ? 'checked' : ''} onchange="eduDraftSet('generar_registro_participacion', this.checked, true)" style="width:auto;">
+          <span>📋 Generar registro de participación (agrupado por Operación)</span>
+        </label>
+        ${d.generar_registro_participacion ? `
+          <div style="margin-top:9px; font-size:0.8rem; color:var(--text); line-height:1.5;">
+            <div>• <strong>Destino automático:</strong> se creará en <strong>${destinoTxt}</strong> (porque el Área Propietaria es <strong>${esc(d.area_propietaria || '—')}</strong>).</div>
+            <div>• <strong>Registros a generar al publicar:</strong> <strong>${opsPreview.length} registro${opsPreview.length === 1 ? '' : 's'} en Borrador</strong> (1 por cada Operación, así haya 1 sola persona), para que ${destinoQuien} informen al personal y recojan firmas.</div>
+            <div>• <strong>Reglas del registro:</strong> los participantes vienen fijos desde este curso (en la operación solo podrán <strong>quitar</strong> a quienes no asistieron o se retiraron, no adicionar nuevas personas) y <strong>no requiere evaluación de eficacia</strong>.</div>
+            ${opsPreview.length ? `
+              <div style="margin-top:7px; display:flex; flex-wrap:wrap; gap:5px;">
+                ${opsPreview.slice(0, 18).map((o) => `<span style="padding:2px 8px; border-radius:999px; font-size:0.73rem; background:var(--card-bg); border:1px solid var(--border);">${esc(o.operacion)} (${o.total})</span>`).join('')}
+                ${opsPreview.length > 18 ? `<span class="edu-help" style="align-self:center;">+ ${opsPreview.length - 18} operaciones más</span>` : ''}
+              </div>` : ''}
+          </div>
+        ` : `<div class="edu-help" style="margin-top:4px;">Si la activas, al publicar el curso se creará un borrador de registro de participación por cada Operación en <strong>${destinoTxt}</strong> con el personal asignado.</div>`}
+        ${historialHtml}
+      </div>`;
+  }
+
   function renderStepInfo(d) {
     const cat = st.catalogos;
     const fac = calcularFacetasAudiencia(d);
@@ -551,7 +634,7 @@
         </div>
         <div class="edu-field">
           <label>Área Propietaria</label>
-          <select onchange="eduDraftSet('area_propietaria', this.value)" ${cat.esSuperAdmin ? '' : 'disabled'}>
+          <select onchange="eduDraftSet('area_propietaria', this.value, true)" ${cat.esSuperAdmin ? '' : 'disabled'}>
             ${cat.areasDisponibles.map((a) => `<option value="${esc(a)}" ${norm(d.area_propietaria) === norm(a) ? 'selected' : ''}>${esc(a)}</option>`).join('')}
           </select>
           ${!cat.esSuperAdmin ? '<span class="edu-help">Asignada automáticamente según tu rol.</span>' : ''}
@@ -636,6 +719,7 @@
         </div>
         <div class="edu-help" style="margin-top:8px;">Los 4 bloques se ajustan de forma interactiva: al escoger cualquier Cargo, Regional, Operación o Grupo Nómina, los demás bloques muestran únicamente las combinaciones donde hay personal activo.</div>
         ${renderBloqueAudienciaPlegable(d, fac.totalCoinciden)}
+        ${renderBloqueGenerarParticipacion(d, fac)}
       ` : ''}
 
       ${d.alcance_tipo === 'MANUAL' ? `
@@ -654,6 +738,7 @@
               </span>`).join('') || '<span class="edu-help">Aún no hay colaboradores asignados manualmente.</span>'}
           </div>
         </div>
+        ${renderBloqueGenerarParticipacion(d, fac)}
       ` : ''}
 
       <div style="display:flex; justify-content:flex-end; margin-top:20px;">
@@ -1129,6 +1214,7 @@
   window.eduCambiarAlcance = (tipo) => {
     if (!st.draft) return;
     st.draft.alcance_tipo = tipo;
+    if (tipo === 'TODOS') st.draft.generar_registro_participacion = false;
     st.audLista = [];
     if (st.audAbierta && tipo !== 'MANUAL') {
       cargarAudienciaPreview();
@@ -1369,7 +1455,13 @@
         body: JSON.stringify(payload),
       });
       st.draft = data.curso;
-      toast(estadoDestino === 'PUBLICADO' ? '¡Curso guardado y publicado para colaboradores!' : 'Borrador guardado correctamente.', 'success');
+      const pg = data.curso && data.curso.participacionGenerada;
+      let msgOk = estadoDestino === 'PUBLICADO' ? '¡Curso guardado y publicado para colaboradores!' : 'Borrador guardado correctamente.';
+      if (pg && Array.isArray(pg.creados) && pg.creados.length > 0) {
+        const destLbl = pg.moduloDestino === 'sst' ? 'SST › Participación' : 'TalentHub › Registro de participación';
+        msgOk += ` Se crearon ${pg.creados.length} borrador(es) en ${destLbl}.`;
+      }
+      toast(msgOk, 'success');
       await cargarCursos();
       st.vista = 'lista';
       st.draft = null;
@@ -1384,12 +1476,18 @@
   window.eduAdminTogglePublicar = async (id, estadoActual) => {
     const nuevo = estadoActual === 'PUBLICADO' ? 'BORRADOR' : 'PUBLICADO';
     try {
-      await apiFetch(`/cursos/${id}/estado`, {
+      const res = await apiFetch(`/cursos/${id}/estado`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ estado: nuevo }),
       });
-      toast(nuevo === 'PUBLICADO' ? 'Curso publicado' : 'Curso pausado (en borrador)', 'success');
+      const pg = res && res.participacionGenerada;
+      let msg = nuevo === 'PUBLICADO' ? 'Curso publicado' : 'Curso pausado (en borrador)';
+      if (pg && Array.isArray(pg.creados) && pg.creados.length > 0) {
+        const destLbl = pg.moduloDestino === 'sst' ? 'SST › Participación' : 'TalentHub › Registro de participación';
+        msg += ` · Se crearon ${pg.creados.length} borrador(es) en ${destLbl}.`;
+      }
+      toast(msg, 'success');
       await cargarCursos();
       render();
     } catch (err) {

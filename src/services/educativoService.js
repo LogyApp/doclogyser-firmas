@@ -2,6 +2,10 @@ const crypto = require('crypto');
 const pool = require('./db');
 const { normalizarTexto } = require('./configEducativo');
 const { emitirYRegistrarCertificado } = require('./certificadoEducativo');
+const {
+  generarRegistrosParticipacionParaCurso,
+  listarRegistrosParticipacionDeCurso,
+} = require('./participacionEducativo');
 
 const limpiarNombre = (v) => {
   const s = String(v || '').trim();
@@ -234,6 +238,8 @@ async function obtenerCursoCompletoAdmin(cursoId, cfg) {
       opciones: parseJsonSeguro(p.opciones, []),
     })),
     asignadosManuales: manuales,
+    generar_registro_participacion: !!curso.generar_registro_participacion,
+    registrosParticipacion: await listarRegistrosParticipacionDeCurso(curso.id).catch(() => []),
   };
 }
 
@@ -267,6 +273,7 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
   const alcanceFiltro = normalizarFiltroAlcance(payload.alcance_filtro);
   const vigenciaDias = payload.vigencia_dias ? Math.max(1, parseInt(payload.vigencia_dias, 10) || 0) : null;
   const fechaProgramacion = formatearFechaISO(payload.fecha_programacion);
+  const generarRegistroParticipacion = (['SEGMENTADO', 'MANUAL'].includes(alcanceTipo) && payload.generar_registro_participacion) ? 1 : 0;
   const estado = ['BORRADOR', 'PUBLICADO', 'ARCHIVADO'].includes(payload.estado) ? payload.estado : 'BORRADOR';
   const responsableUsuarioId = String(payload.responsable_usuario_id || usuario.usuarioId || '').trim() || null;
   const responsableNombre = limpiarNombre(usuario.colaborador || usuario.usuarioNombre || payload.responsable_nombre || '') || null;
@@ -296,10 +303,10 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
   const preguntas = Array.isArray(payload.preguntas) ? payload.preguntas : [];
 
   const conn = await pool.getConnection();
+  let cursoId = esEdicion ? Number(payload.id) : null;
   try {
     await conn.beginTransaction();
 
-    let cursoId = esEdicion ? Number(payload.id) : null;
     if (esEdicion) {
       const [[existente]] = await conn.execute('SELECT * FROM Edu_Cursos WHERE id = ?', [cursoId]);
       if (!existente) {
@@ -325,14 +332,14 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
             SET titulo = ?, descripcion = ?, categoria = ?, area_propietaria = ?, portada_url = ?,
                 duracion_horas = ?, duracion_minutos = ?, obligatorio = ?, requiere_evaluacion = ?, nota_minima = ?,
                 intentos_maximos = ?, emite_certificado = ?, alcance_tipo = ?, alcance_filtro = ?,
-                vigencia_dias = ?, fecha_programacion = ?, responsable_usuario_id = ?, responsable_nombre = ?, responsable_cargo = ?,
+                vigencia_dias = ?, fecha_programacion = ?, generar_registro_participacion = ?, responsable_usuario_id = ?, responsable_nombre = ?, responsable_cargo = ?,
                 estado = ?, actualizado_por = ?
           WHERE id = ?`,
         [
           titulo, descripcion, categoria, areaPropietaria, portadaUrl,
           duracionHoras, duracionMinutos, obligatorio, requiereEvaluacion, notaMinima,
           intentosMaximos, emiteCertificado, alcanceTipo, JSON.stringify(alcanceFiltro),
-          vigenciaDias, fechaProgramacion, respUidFinal, respNombreFinal, responsableCargo,
+          vigenciaDias, fechaProgramacion, generarRegistroParticipacion, respUidFinal, respNombreFinal, responsableCargo,
           estado, usuario.usuarioId, cursoId,
         ]
       );
@@ -347,13 +354,13 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
         `INSERT INTO Edu_Cursos
           (codigo, titulo, descripcion, categoria, area_propietaria, portada_url, duracion_horas, duracion_minutos,
            obligatorio, requiere_evaluacion, nota_minima, intentos_maximos, emite_certificado,
-           alcance_tipo, alcance_filtro, vigencia_dias, fecha_programacion, responsable_usuario_id, responsable_nombre,
+           alcance_tipo, alcance_filtro, vigencia_dias, fecha_programacion, generar_registro_participacion, responsable_usuario_id, responsable_nombre,
            responsable_cargo, estado, creado_por, actualizado_por)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           codigo, titulo, descripcion, categoria, areaPropietaria, portadaUrl, duracionHoras, duracionMinutos,
           obligatorio, requiereEvaluacion, notaMinima, intentosMaximos, emiteCertificado,
-          alcanceTipo, JSON.stringify(alcanceFiltro), vigenciaDias, fechaProgramacion, responsableUsuarioId,
+          alcanceTipo, JSON.stringify(alcanceFiltro), vigenciaDias, fechaProgramacion, generarRegistroParticipacion, responsableUsuarioId,
           responsableNombre, responsableCargo, estado, usuario.usuarioId, usuario.usuarioId,
         ]
       );
@@ -486,13 +493,39 @@ async function guardarCursoCompleto(payload, usuario, cfg) {
     }
 
     await conn.commit();
-    return obtenerCursoCompletoAdmin(cursoId, cfg);
   } catch (err) {
     await conn.rollback();
     throw err;
   } finally {
     conn.release();
   }
+
+  let participacionGenerada = null;
+  if (estado === 'PUBLICADO' && generarRegistroParticipacion === 1) {
+    try {
+      participacionGenerada = await generarRegistrosParticipacionParaCurso({
+        curso: {
+          id: cursoId,
+          titulo,
+          area_propietaria: areaPropietaria,
+          estado,
+          alcance_tipo: alcanceTipo,
+          alcance_filtro: alcanceFiltro,
+          fecha_programacion: fechaProgramacion,
+          generar_registro_participacion: 1,
+        },
+        usuario,
+        cfg,
+        manualIdentificaciones: cedulasManuales,
+      });
+    } catch (err) {
+      console.error('[educativo] Error generando registros de participación:', err.message);
+      participacionGenerada = { error: err.message, creados: [] };
+    }
+  }
+
+  const detalle = await obtenerCursoCompletoAdmin(cursoId, cfg);
+  return { ...detalle, participacionGenerada };
 }
 
 async function cambiarEstadoCurso(cursoId, estado, usuario, cfg) {
@@ -513,7 +546,21 @@ async function cambiarEstadoCurso(cursoId, estado, usuario, cfg) {
     throw err;
   }
   await pool.execute('UPDATE Edu_Cursos SET estado = ?, actualizado_por = ? WHERE id = ?', [estado, usuario.usuarioId, cursoId]);
-  return { id: cursoId, estado };
+
+  let participacionGenerada = null;
+  if (estado === 'PUBLICADO' && Number(curso.generar_registro_participacion) === 1) {
+    try {
+      participacionGenerada = await generarRegistrosParticipacionParaCurso({
+        curso: { ...curso, estado: 'PUBLICADO', generar_registro_participacion: 1 },
+        usuario,
+        cfg,
+      });
+    } catch (err) {
+      console.error('[educativo] Error generando registros de participación al publicar:', err.message);
+      participacionGenerada = { error: err.message, creados: [] };
+    }
+  }
+  return { id: cursoId, estado, participacionGenerada };
 }
 
 async function duplicarCurso(cursoId, usuario, cfg) {

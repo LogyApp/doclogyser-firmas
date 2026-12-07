@@ -16,6 +16,10 @@ const P = {
   HORAS_ENFRIAMIENTO: 'Horas enfriamiento reenvio curso',
   PAUSA_LOTES_SEG: 'Pausa entre lotes BCC segundos',
   URL_PORTAL_EMPLEADO: 'URL portal empleado notificaciones',
+  PLANTILLA_TEMA_PART: 'Plantilla tema registro participacion educativo',
+  PLANTILLA_OBJ_PART: 'Plantilla objetivo registro participacion educativo',
+  ROLES_GESTION_PART_SST: 'Roles gestionan registros educativos en SST',
+  ROLES_GESTION_PART_TH: 'Roles gestionan registros educativos en TalentHub',
 };
 
 const DEFAULTS = {
@@ -31,6 +35,10 @@ const DEFAULTS = {
   [P.HORAS_ENFRIAMIENTO]: '24',
   [P.PAUSA_LOTES_SEG]: '5',
   [P.URL_PORTAL_EMPLEADO]: 'https://digital.logyser.com/empleado',
+  [P.PLANTILLA_TEMA_PART]: 'Socialización capacitación virtual: {titulo}',
+  [P.PLANTILLA_OBJ_PART]: 'Informar y retroalimentar a los colaboradores asignados sobre la habilitación de la capacitación "{titulo}" en el Portal del Empleado (digital.logyser.com/empleado, pestaña Capacitaciones), indicando los pasos de ingreso para su realización oportuna.',
+  [P.ROLES_GESTION_PART_SST]: 'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema',
+  [P.ROLES_GESTION_PART_TH]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, Contratación, CoorSelección, Directorth, Selección, Selección Centro, Generalista, Calidad, Nomina, Facturación, Contabilidad, Cuentas, Inventario, Juridica, LiderSst, AdmSst, AnaSst, AuxSst, Asistencial, Archivo, subgerente, Sistema',
 };
 
 const CACHE_TTL_MS = 60 * 1000;
@@ -128,7 +136,21 @@ async function obtenerConfigEducativoParaRol(rol) {
     horasEnfriamientoReenvio,
     pausaEntreLotesSeg,
     urlPortalEmpleado,
+    plantillaTemaParticipacion: String(params[P.PLANTILLA_TEMA_PART] || DEFAULTS[P.PLANTILLA_TEMA_PART]).trim(),
+    plantillaObjetivoParticipacion: String(params[P.PLANTILLA_OBJ_PART] || DEFAULTS[P.PLANTILLA_OBJ_PART]).trim(),
+    rolesGestionPartSst: parsearLista(params[P.ROLES_GESTION_PART_SST]),
+    rolesGestionPartTh: parsearLista(params[P.ROLES_GESTION_PART_TH]),
   };
+}
+
+async function rolGestionaRegistroEducativo(rol, modulo = 'sst') {
+  const rolNorm = normalizarTexto(rol);
+  if (!rolNorm) return false;
+  const params = await leerParametrosEducativo();
+  const clave = String(modulo || 'sst').toLowerCase() === 'talenthub'
+    ? P.ROLES_GESTION_PART_TH
+    : P.ROLES_GESTION_PART_SST;
+  return parsearLista(params[clave]).some((r) => normalizarTexto(r) === rolNorm);
 }
 
 function limpiarCacheConfigEducativo() {
@@ -139,5 +161,6 @@ module.exports = {
   PARAMETROS_EDUCATIVO: P,
   normalizarTexto,
   obtenerConfigEducativoParaRol,
+  rolGestionaRegistroEducativo,
   limpiarCacheConfigEducativo,
 };
