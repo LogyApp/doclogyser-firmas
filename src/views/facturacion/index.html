@@ -1929,12 +1929,13 @@
           </div>
         </div>
 
-        <!-- Barra de selección: anular de forma masiva los servicios marcados con las casillas -->
+        <!-- Barra de selección: anular o pasar a un recibo los servicios marcados con las casillas -->
         <div id="serv-barra-seleccion" class="serv-barra-seleccion" style="display: none;">
           <span id="serv-sel-conteo"></span>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="btn-reset" style="margin-top: 0;" onclick="limpiarSeleccionServicios()">Quitar selección</button>
-            <button type="button" class="btn-primary" onclick="abrirModalAnularMasivo()" style="background: var(--danger); border-color: var(--danger);">⛔ Anular seleccionados</button>
+            <button type="button" class="btn-primary" id="btn-serv-sel-reasignar" onclick="abrirModalReasignarMasivo()" style="display: none;">🔀 Pasar a un recibo</button>
+            <button type="button" class="btn-primary" id="btn-serv-sel-anular" onclick="abrirModalAnularMasivo()" style="background: var(--danger); border-color: var(--danger);">⛔ Anular seleccionados</button>
           </div>
         </div>
 
@@ -3514,6 +3515,30 @@
   </div>
 
   <!-- MODAL: ANULAR SERVICIO (detalle del servicio, botón ⛔ Anular) -->
+  <!-- Pasar varios servicios (casillas de la pestaña Servicios) a un solo recibo -->
+  <div class="modal-overlay" id="modal-reasignar-masivo-overlay">
+    <div class="modal-card" style="max-width: 560px;">
+      <div class="modal-header">
+        <span>🔀 Pasar servicios a un recibo</span>
+        <button type="button" class="modal-close-btn" onclick="cerrarModalReasignarMasivo()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="reasig-masivo-quien" style="margin: 0 0 12px; font-size: 0.9rem;"></p>
+        <div class="form-group">
+          <label for="reasig-masivo-buscar">Recibo destino</label>
+          <input type="search" id="reasig-masivo-buscar" autocomplete="off" placeholder="🔍 Escriba para buscar (consecutivo, placa, cliente…)" style="width: 100%;" oninput="filtrarRecibosReasignarMasivo()" onkeydown="if(event.key==='ArrowDown'){event.preventDefault();document.getElementById('reasig-masivo-select').focus();}">
+          <select id="reasig-masivo-select" size="8" style="width: 100%; margin-top: 6px;" onchange="pintarReciboReasignarMasivo()"></select>
+          <small id="reasig-masivo-ayuda" style="color: var(--text-muted); font-size: 0.78rem;"></small>
+        </div>
+        <div id="reasig-masivo-escogido" style="display: none; padding: 9px 12px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; font-size: 0.86rem;"></div>
+      </div>
+      <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn-reset" style="margin-top:0" onclick="cerrarModalReasignarMasivo()">Cancelar</button>
+        <button type="button" class="btn-primary" id="btn-confirmar-reasignar-masivo" onclick="confirmarReasignarMasivo()" disabled>🔀 Pasar servicios</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="modal-anular-servicio-overlay">
     <div class="modal-card" style="max-width: 480px;">
       <div class="modal-header">
@@ -9560,7 +9585,7 @@
       servicios: {
         titulo: 'Servicios', headId: 'tabla-servicios-head', tablaId: 'tabla-servicios',
         sort: () => sortServiciosState, recargar: () => cargarServicios(),
-        conSeleccion: () => puedeAnularServicios(), // casillas para anular de forma masiva
+        conSeleccion: () => conSeleccionServicios(), // casillas para anular o pasar a un recibo de forma masiva
         catalogo: [], personal: null, promesa: null, tGuardar: null
       },
       recibos: {
@@ -9647,7 +9672,7 @@
       const tr = document.getElementById(def.headId);
       if (!tr) return;
       const thSeleccion = (def.conSeleccion && def.conSeleccion())
-        ? '<th class="col-sel"><input type="checkbox" id="sel-todos-servicios" onclick="event.stopPropagation()" onchange="seleccionarTodosServicios(this.checked)" title="Seleccionar todos los que se pueden anular" aria-label="Seleccionar todos"></th>'
+        ? '<th class="col-sel"><input type="checkbox" id="sel-todos-servicios" onclick="event.stopPropagation()" onchange="seleccionarTodosServicios(this.checked)" title="Seleccionar todos" aria-label="Seleccionar todos"></th>'
         : '';
       tr.innerHTML = thSeleccion + colsVista(v).map(c =>
         `<th style="width:${c.ancho}px;${c.alinear !== 'left' ? ` text-align:${c.alinear};` : ''}" data-sort="${esc(c.clave)}" title="${esc(c.titulo)}">${esc(c.titulo)}<span class="sort-indicator"></span></th>`
@@ -9970,7 +9995,7 @@
       });
 
       const cols = colsVista('servicios');
-      const conSeleccion = puedeAnularServicios();
+      const conSeleccion = conSeleccionServicios();
       tbody.innerHTML = allServicios.map(s => `
           <tr onclick="origenReciboId = null; verDetalleServicio('${esc(s.idServicio)}')" style="cursor: pointer;" title="Clic para ver detalle del servicio">
             ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}
@@ -10545,6 +10570,115 @@
         || (!!PERMISOS_RECIBOS.anularServiciosAmarillo && String(estado || '').toLowerCase() === 'yellow');
     }
 
+    function conSeleccionServicios() {
+      return puedeAnularServicios() || !!PERMISOS_RECIBOS.reasignarServiciosMasivo;
+    }
+
+    // ── Pasar varios servicios a un solo recibo ('Roles que pueden pasar varios servicios a otro recibo') ──
+    // El servidor da los recibos de la misma operación (20 días antes o después de los servicios) y revisa
+    // cada servicio; los que no se puedan pasar se informan con el motivo.
+    let reasigMasivo = { ids: [], recibos: [], modalidades: [] };
+
+    async function abrirModalReasignarMasivo() {
+      const ids = [...SERV_SELECCION];
+      if (!ids.length) return;
+      const btn = document.getElementById('btn-serv-sel-reasignar');
+      btn.disabled = true;
+      try {
+        const resp = await fetch(`/facturacion/api/servicios/reasignar-masivo/opciones?usuario=${encodeURIComponent(CONFIG.usuario)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) return alert(data.error || 'No se pudieron cargar los recibos.');
+        reasigMasivo = { ids, recibos: data.recibos || [], modalidades: data.modalidades || [] };
+        document.getElementById('reasig-masivo-quien').innerHTML = (ids.length === 1 ? 'El servicio seleccionado' : `Los <strong>${ids.length}</strong> servicios seleccionados`)
+          + ` de <strong>${esc(data.operacion || 'sin operación')}</strong> ${ids.length === 1 ? 'pasará' : 'pasarán'} al recibo que escoja.`;
+        document.getElementById('reasig-masivo-ayuda').textContent = `Recibos de la operación con servicios ${data.dias} días antes o después de los seleccionados, o recibos nuevos sin servicios.`
+          + (reasigMasivo.modalidades.length === 1 ? ` Solo recibos ${reasigMasivo.modalidades[0] || 'sin modalidad'}.` : '');
+        document.getElementById('reasig-masivo-buscar').value = '';
+        filtrarRecibosReasignarMasivo();
+        const overlay = document.getElementById('modal-reasignar-masivo-overlay');
+        overlay.classList.add('open');
+        if (typeof registrarModalBack === 'function') overlay._backEntry = registrarModalBack(() => cerrarModalReasignarMasivo());
+        setTimeout(() => document.getElementById('reasig-masivo-buscar')?.focus(), 100);
+      } catch (e) {
+        alert('Error de conexión al cargar los recibos.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function cerrarModalReasignarMasivo() {
+      const overlay = document.getElementById('modal-reasignar-masivo-overlay');
+      overlay.classList.remove('open');
+      if (typeof cerrarModalBack === 'function' && overlay._backEntry) {
+        cerrarModalBack(overlay._backEntry);
+        overlay._backEntry = null;
+      }
+    }
+
+    function textoReciboReasignarMasivo(r) {
+      const fechas = r.desde ? (r.desde === r.hasta ? r.desde : `${r.desde} a ${r.hasta}`) : 'sin servicios';
+      return [r.consecutivo || r.idRecibo, r.placa, r.clientePlaca || r.clienteAFacturar, r.modalidad, `${r.servicios} serv.`, fechas].filter(Boolean).join(' — ');
+    }
+
+    function filtrarRecibosReasignarMasivo() {
+      const sel = document.getElementById('reasig-masivo-select');
+      const actual = sel.value;
+      const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const palabras = norm(document.getElementById('reasig-masivo-buscar').value).split(/\s+/).filter(Boolean);
+      // Con una sola modalidad en los servicios, solo los recibos de esa modalidad (el servidor también lo revisa)
+      const mods = reasigMasivo.modalidades;
+      const visibles = reasigMasivo.recibos
+        .filter(r => mods.length !== 1 || r.modalidad === mods[0])
+        .filter(r => r.idRecibo === actual || palabras.every(p => norm(textoReciboReasignarMasivo(r)).includes(p)));
+      sel.innerHTML = visibles.length
+        ? visibles.map(r => `<option value="${esc(r.idRecibo)}" ${r.idRecibo === actual ? 'selected' : ''}>${esc(textoReciboReasignarMasivo(r))}</option>`).join('')
+        : '<option value="" disabled>Ningún recibo coincide con la búsqueda.</option>';
+      if (!visibles.some(r => r.idRecibo === actual)) sel.value = '';
+      pintarReciboReasignarMasivo();
+    }
+
+    function pintarReciboReasignarMasivo() {
+      const sel = document.getElementById('reasig-masivo-select');
+      const r = reasigMasivo.recibos.find(x => x.idRecibo === sel.value);
+      const caja = document.getElementById('reasig-masivo-escogido');
+      caja.style.display = r ? 'block' : 'none';
+      caja.innerHTML = r ? `Recibo escogido: <strong>${esc(textoReciboReasignarMasivo(r))}</strong>` : '';
+      document.getElementById('btn-confirmar-reasignar-masivo').disabled = !r;
+    }
+
+    async function confirmarReasignarMasivo() {
+      const sel = document.getElementById('reasig-masivo-select');
+      const r = reasigMasivo.recibos.find(x => x.idRecibo === sel.value);
+      const ids = reasigMasivo.ids;
+      if (!r || !ids.length) return;
+      if (!confirm(`¿Seguro que quiere pasar ${ids.length === 1 ? 'el servicio seleccionado' : `los ${ids.length} servicios seleccionados`} al recibo ${r.consecutivo || r.idRecibo}?`)) return;
+      const btn = document.getElementById('btn-confirmar-reasignar-masivo');
+      btn.disabled = true;
+      try {
+        const resp = await fetch(`/facturacion/api/servicios/reasignar-masivo?usuario=${encodeURIComponent(CONFIG.usuario)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids, idRecibo: r.idRecibo }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) return alert('No se pudieron pasar los servicios: ' + (data.error || 'error desconocido.'));
+        cerrarModalReasignarMasivo();
+        let msg = `✅ Servicios pasados al recibo ${data.recibo}: ${data.movidos.length}`;
+        if (data.omitidos.length) {
+          msg += `\n\nNo se pasaron ${data.omitidos.length}:\n` + data.omitidos.slice(0, 10).map(o => `• ${o.idServicio}: ${o.motivo}`).join('\n');
+          if (data.omitidos.length > 10) msg += `\n… y ${data.omitidos.length - 10} más.`;
+        }
+        alert(msg);
+        SERV_SELECCION.clear();
+        cargarServicios();
+        cargarMetricasServicios();
+      } catch (e) {
+        alert('Error de conexión al pasar los servicios.');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     function puedeAnularServicios() {
       return !!(PERMISOS_RECIBOS.anularServicios || PERMISOS_RECIBOS.anularServiciosAmarillo);
     }
@@ -10638,11 +10772,11 @@
       }
     }
 
-    // ── Selección de servicios en la tabla (casillas) para anular de forma masiva ──
+    // ── Selección de servicios en la tabla (casillas) para anular o pasar a un recibo de forma masiva ──
     const SERV_SELECCION = new Set();
 
     function celdaSeleccionServicio(s) {
-      if (!servicioAnulable(s)) return '<td class="col-sel" onclick="event.stopPropagation()"></td>';
+      if (!servicioAnulable(s) && !PERMISOS_RECIBOS.reasignarServiciosMasivo) return '<td class="col-sel" onclick="event.stopPropagation()"></td>';
       const id = esc(s.idServicio);
       return `<td class="col-sel" onclick="event.stopPropagation()"><input type="checkbox" class="sel-serv" value="${id}"
         ${SERV_SELECCION.has(s.idServicio) ? 'checked' : ''} onchange="toggleSeleccionServicio(this)" aria-label="Seleccionar ${id}"></td>`;
@@ -10672,6 +10806,8 @@
       if (!barra) return;
       const n = SERV_SELECCION.size;
       barra.style.display = n ? 'flex' : 'none';
+      document.getElementById('btn-serv-sel-reasignar').style.display = PERMISOS_RECIBOS.reasignarServiciosMasivo ? 'inline-flex' : 'none';
+      document.getElementById('btn-serv-sel-anular').style.display = puedeAnularServicios() ? 'inline-flex' : 'none';
       document.getElementById('serv-sel-conteo').textContent = n === 1 ? '1 servicio seleccionado' : `${n} servicios seleccionados`;
       const todos = document.getElementById('sel-todos-servicios');
       if (todos) {

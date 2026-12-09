@@ -7330,6 +7330,149 @@ router.post('/api/servicios/anular-masivo', async (req, res) => {
   }
 });
 
+// ── Pasar varios servicios a un solo recibo (casillas de la pestaña Servicios) ─────────────────
+// Rol: Config_Parametros facturacion / Recibos 'Roles que pueden pasar varios servicios a otro recibo'.
+// El recibo destino debe ser de la misma operación y modalidad que los servicios; cada servicio se
+// revisa igual que al editarlo (validados, quincena del recibo destino) y se dice por qué no los demás.
+const MAX_REASIGNAR_MASIVO = 500;
+const DIAS_RECIBOS_REASIGNAR_MASIVO = 20;
+
+async function accesoReasignarMasivo(usuario, res) {
+  if (!usuario) { res.status(400).json({ error: 'usuario requerido' }); return null; }
+  const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
+  if (!acceso) { res.status(403).json({ error: 'No autorizado' }); return null; }
+  const permisos = await obtenerPermisosRecibos(acceso.rol);
+  if (!permisos.reasignarServiciosMasivo) {
+    res.status(403).json({ error: 'Su rol no tiene permiso para pasar varios servicios a otro recibo.' });
+    return null;
+  }
+  return { acceso, permisos };
+}
+
+function idsUnicos(ids) {
+  return [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id || '').trim()).filter(Boolean))];
+}
+
+async function serviciosParaReasignar(ids) {
+  const [filas] = await pool.query(
+    `SELECT s.IdServicio, s.IdRecibo, s.Estado, DATE_FORMAT(s.\`Hora Inicio\`, '%Y-%m-%d %H:%i:%s') AS horaInicio,
+            r.\`Operación\` AS operacion, UPPER(COALESCE(r.Modalidad, '')) AS modalidad, r.\`Consecutivo Recibo\` AS consecutivo
+       FROM Dynamic_Servicios s LEFT JOIN Dynamic_Recibos r ON r.IdRecibo = s.IdRecibo
+      WHERE s.IdServicio IN (?)`,
+    [ids]
+  );
+  return filas;
+}
+
+// ── POST /api/servicios/reasignar-masivo/opciones  body: { ids } → recibos a los que se pueden pasar ──
+router.post('/api/servicios/reasignar-masivo/opciones', async (req, res) => {
+  try {
+    const a = await accesoReasignarMasivo(req.query.usuario, res);
+    if (!a) return;
+    const ids = idsUnicos(req.body && req.body.ids);
+    if (!ids.length) return res.status(400).json({ error: 'No hay servicios seleccionados.' });
+    if (ids.length > MAX_REASIGNAR_MASIVO) return res.status(400).json({ error: `Máximo ${MAX_REASIGNAR_MASIVO} servicios por vez.` });
+    const filas = await serviciosParaReasignar(ids);
+    if (!filas.length) return res.status(404).json({ error: 'No se encontraron los servicios seleccionados.' });
+    const operaciones = [...new Set(filas.map(f => f.operacion || ''))];
+    if (operaciones.length > 1) {
+      return res.status(400).json({ error: `Los servicios seleccionados son de varias operaciones (${operaciones.join(', ')}). Seleccione servicios de una sola operación.` });
+    }
+    const operacion = operaciones[0];
+    if (!a.acceso.sinFiltro && !(a.acceso.operacionesFiltro || []).includes(operacion)) {
+      return res.status(403).json({ error: 'No tiene acceso a la operación de estos servicios.' });
+    }
+    // Recibos de la operación con servicios hasta 20 días antes o después de los seleccionados
+    const fechas = filas.map(f => f.horaInicio).filter(Boolean).sort();
+    const base = fechas.length ? [fechas[0].slice(0, 10), fechas[fechas.length - 1].slice(0, 10)] : [null, null];
+    const [recibos] = await pool.query(
+      `SELECT r.IdRecibo AS idRecibo, r.\`Consecutivo Recibo\` AS consecutivo, r.Placa AS placa,
+              UPPER(COALESCE(r.Modalidad, '')) AS modalidad, r.\`Cliente a Facturar\` AS clienteAFacturar,
+              r.\`Cliente por Placa\` AS clientePlaca,
+              DATE_FORMAT(MIN(s.\`Hora Inicio\`), '%Y-%m-%d') AS desde, DATE_FORMAT(MAX(s.\`Hora Inicio\`), '%Y-%m-%d') AS hasta,
+              COUNT(s.IdServicio) AS servicios
+         FROM Dynamic_Recibos r LEFT JOIN Dynamic_Servicios s ON s.IdRecibo = r.IdRecibo
+        WHERE r.\`Operación\` = ?
+          AND (
+            (s.\`Hora Inicio\` BETWEEN DATE_SUB(COALESCE(?, CURDATE()), INTERVAL ? DAY) AND DATE_ADD(COALESCE(?, CURDATE()), INTERVAL ? DAY) + INTERVAL 1 DAY)
+            OR (s.IdServicio IS NULL AND r.Fecha >= DATE_SUB(CURDATE(), INTERVAL ? DAY))
+          )
+        GROUP BY r.IdRecibo
+        ORDER BY r.\`Consecutivo Recibo\` DESC
+        LIMIT 1000`,
+      [operacion, base[0], DIAS_RECIBOS_REASIGNAR_MASIVO, base[1], DIAS_RECIBOS_REASIGNAR_MASIVO, DIAS_RECIBOS_REASIGNAR_MASIVO]
+    );
+    res.json({
+      ok: true, operacion, encontrados: filas.length,
+      modalidades: [...new Set(filas.map(f => f.modalidad))],
+      recibos: recibos.map(r => ({ ...r, servicios: Number(r.servicios) || 0 })),
+      dias: DIAS_RECIBOS_REASIGNAR_MASIVO,
+    });
+  } catch (err) {
+    console.error('[facturacion] POST /api/servicios/reasignar-masivo/opciones:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/servicios/reasignar-masivo  body: { ids, idRecibo } ──────────────────────────────
+router.post('/api/servicios/reasignar-masivo', async (req, res) => {
+  try {
+    const a = await accesoReasignarMasivo(req.query.usuario, res);
+    if (!a) return;
+    const { acceso, permisos } = a;
+    const ids = idsUnicos(req.body && req.body.ids);
+    const idRecibo = String((req.body && req.body.idRecibo) || '').trim();
+    if (!ids.length) return res.status(400).json({ error: 'No hay servicios seleccionados.' });
+    if (ids.length > MAX_REASIGNAR_MASIVO) return res.status(400).json({ error: `Máximo ${MAX_REASIGNAR_MASIVO} servicios por vez.` });
+    if (!idRecibo) return res.status(400).json({ error: 'Escoja el recibo al que pasará los servicios.' });
+    const destino = await obtenerContextoRecibo(idRecibo);
+    if (!destino) return res.status(400).json({ error: 'El Recibo destino no existe.' });
+    if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).includes(destino.operacion)) {
+      return res.status(403).json({ error: 'No autorizado para pasar servicios a ese Recibo.' });
+    }
+    const modalidadDestino = String(destino.modalidad || '').toUpperCase();
+    const refDestino = await consecutivoDeRecibo(idRecibo);
+    const ctx = auditoria.contexto(req, acceso);
+    const filas = await serviciosParaReasignar(ids);
+    const porId = new Map(filas.map(f => [f.IdServicio, f]));
+    const estadosRecibo = new Map();
+    const estadoReciboDe = async (id) => {
+      if (!estadosRecibo.has(id)) estadosRecibo.set(id, await obtenerEstadoRecibo(id));
+      return estadosRecibo.get(id);
+    };
+    const movidos = [];
+    const omitidos = [];
+    const origenes = new Set();
+    for (const id of ids) {
+      const s = porId.get(id);
+      let motivo = null;
+      if (!s) motivo = 'Servicio no encontrado.';
+      else if (s.IdRecibo === idRecibo) motivo = 'Ya está en ese recibo.';
+      else if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).includes(s.operacion)) motivo = 'No tiene acceso a la operación de este servicio.';
+      else if (s.operacion !== destino.operacion) motivo = `Es de otra operación (${s.operacion || 'sin operación'}).`;
+      else if (s.modalidad !== modalidadDestino) motivo = `Su recibo es ${s.modalidad || 'sin modalidad'} y el destino ${modalidadDestino || 'sin modalidad'}.`;
+      else if (!permisos.editarValidados && (s.Estado === 'Green' || await estadoReciboDe(s.IdRecibo) === 'Green')) motivo = 'Ya fue validado (verde).';
+      else motivo = await periodoServicios.errorQuincenaRecibo(idRecibo, s.horaInicio, id);
+      if (motivo) { omitidos.push({ idServicio: id, motivo }); continue; }
+      await auditoria.editarFila(ctx, {
+        modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+        registroId: id, referencia: refDestino, motivo: `Pasado del recibo ${s.consecutivo || s.IdRecibo} al ${refDestino || idRecibo}`,
+      }, (conn) => conn.execute('UPDATE Dynamic_Servicios SET IdRecibo = ? WHERE IdServicio = ?', [idRecibo, id]));
+      movidos.push(id);
+      origenes.add(s.IdRecibo);
+    }
+    // Subtotales cambiaron: recalcular retenciones del destino y de los recibos de donde salieron
+    if (movidos.length) {
+      await recalcularRetencionesRecibo(idRecibo);
+      for (const idOrigen of origenes) await recalcularRetencionesRecibo(idOrigen);
+    }
+    res.json({ ok: true, movidos, omitidos, recibo: refDestino || idRecibo });
+  } catch (err) {
+    console.error('[facturacion] POST /api/servicios/reasignar-masivo:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── POST /api/servicios/:idServicio/anular ──────────────────────────────────────
 router.post('/api/servicios/:idServicio/anular', async (req, res) => {
   try {
