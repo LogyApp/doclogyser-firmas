@@ -436,6 +436,96 @@
       box-shadow: var(--focus-ring);
     }
 
+    /* Combobox buscable para Tipo de Documento */
+    .cd-doc-combo {
+      position: relative;
+      width: 100%;
+    }
+    .cd-doc-combo-input {
+      width: 100%;
+      padding: 10px 36px 10px 12px !important;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: .9rem;
+      color: var(--text);
+      background: var(--card-bg);
+      outline: none;
+      transition: border-color 0.2s;
+      text-overflow: ellipsis;
+    }
+    .cd-doc-combo-input:focus {
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
+    }
+    .cd-doc-combo-clear,
+    .cd-doc-combo-arrow {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: .82rem;
+      border-radius: 50%;
+      cursor: pointer;
+      padding: 0;
+    }
+    .cd-doc-combo-clear:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .cd-doc-combo-arrow {
+      pointer-events: none;
+      font-size: .78rem;
+    }
+    .cd-doc-combo-menu {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 60;
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-md, 0 12px 28px rgba(15, 23, 42, 0.18));
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+    .cd-doc-combo-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: .86rem;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1.3;
+    }
+    .cd-doc-combo-item:hover,
+    .cd-doc-combo-item.is-active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .cd-doc-combo-item.is-selected {
+      font-weight: 700;
+      background: rgba(0, 11, 89, 0.08);
+    }
+    .cd-doc-combo-empty {
+      padding: 12px 10px;
+      font-size: .84rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
     /* Content Card */
     .card {
       background: var(--card-bg);
@@ -1250,10 +1340,16 @@
       <div class="filtros-body" id="main-filtros-body" style="display:none">
       <div class="filters-grid">
         <div class="field" id="filter-documento-wrapper" style="display: none;">
-          <label for="filter-documento">Tipo de Documento</label>
-          <select id="filter-documento" onchange="filtrar()">
+          <label for="filter-documento-search">Tipo de Documento</label>
+          <select id="filter-documento" onchange="filtrar()" style="display: none;">
             <option value="">— Todos los tipos —</option>
           </select>
+          <div class="cd-doc-combo" id="filter-documento-combo">
+            <input type="text" id="filter-documento-search" class="cd-doc-combo-input" placeholder="— Todos los tipos — (escribe para buscar)" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="filter-documento-menu">
+            <span class="cd-doc-combo-arrow" id="filter-documento-arrow">▾</span>
+            <button type="button" id="filter-documento-clear" class="cd-doc-combo-clear" title="Quitar tipo de documento" style="display: none;">✕</button>
+            <div id="filter-documento-menu" class="cd-doc-combo-menu" role="listbox" style="display: none;"></div>
+          </div>
         </div>
         <div class="field" id="filter-clasificacion-wrapper" style="display: none;">
           <label for="filter-clasificacion">Clasificación</label>
@@ -3093,10 +3189,236 @@
             option.textContent = `${d.Prefijo} - ${d.Documento}`;
             select.appendChild(option);
           });
+          sincronizarComboTipoDocumento();
         }
       } catch (err) {
         console.error('Error al cargar tipos de documentos para filtro:', err);
       }
+    }
+
+    // ── Combobox buscable para "Tipo de Documento" ──────────────────────────
+    let docComboHighlightIdx = -1;
+    let docComboOpcionesVisibles = [];
+    let docComboInicializado = false;
+
+    function normalizarTextoDocCombo(txt) {
+      return String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function obtenerOpcionesSelectTipoDoc() {
+      const select = document.getElementById('filter-documento');
+      if (!select) return [];
+      return Array.from(select.options).map(opt => ({
+        value: String(opt.value || ''),
+        label: String(opt.textContent || '').trim()
+      }));
+    }
+
+    function sincronizarComboTipoDocumento() {
+      const select = document.getElementById('filter-documento');
+      const input = document.getElementById('filter-documento-search');
+      const clearBtn = document.getElementById('filter-documento-clear');
+      const arrow = document.getElementById('filter-documento-arrow');
+      if (!select || !input) return;
+
+      inicializarComboTipoDocumento();
+
+      const val = String(select.value || '');
+      const selectedOpt = Array.from(select.options).find(o => String(o.value) === val);
+      const estaEnfocado = document.activeElement === input;
+      const menu = document.getElementById('filter-documento-menu');
+      const menuAbierto = menu && menu.style.display === 'block';
+
+      if (!estaEnfocado || !menuAbierto) {
+        input.value = val && selectedOpt ? selectedOpt.textContent.trim() : '';
+      }
+      if (clearBtn) clearBtn.style.display = val ? 'inline-flex' : 'none';
+      if (arrow) arrow.style.display = val ? 'none' : 'inline-flex';
+      if (menuAbierto) {
+        renderMenuComboTipoDocumento(estaEnfocado ? input.value : '');
+      }
+    }
+
+    function renderMenuComboTipoDocumento(termino = '') {
+      const menu = document.getElementById('filter-documento-menu');
+      const select = document.getElementById('filter-documento');
+      if (!menu || !select) return;
+
+      const opciones = obtenerOpcionesSelectTipoDoc();
+      const valActual = String(select.value || '');
+      const tokens = normalizarTextoDocCombo(termino).split(/\s+/).filter(Boolean);
+
+      const filtradas = tokens.length === 0
+        ? opciones
+        : opciones.filter(o => {
+            if (!o.value) return false;
+            const normLbl = normalizarTextoDocCombo(o.label);
+            return tokens.every(tk => normLbl.includes(tk));
+          });
+
+      docComboOpcionesVisibles = filtradas;
+      if (docComboHighlightIdx >= filtradas.length) docComboHighlightIdx = filtradas.length - 1;
+      if (tokens.length > 0 && filtradas.length > 0 && docComboHighlightIdx < 0) {
+        docComboHighlightIdx = 0;
+      }
+
+      if (!filtradas.length) {
+        menu.innerHTML = `<div class="cd-doc-combo-empty">Sin coincidencias para "${esc(termino.trim())}"</div>`;
+        return;
+      }
+
+      menu.innerHTML = filtradas.map((opt, idx) => {
+        const isSel = opt.value === valActual;
+        const isAct = idx === docComboHighlightIdx;
+        return `<div class="cd-doc-combo-item${isSel ? ' is-selected' : ''}${isAct ? ' is-active' : ''}" role="option" aria-selected="${isSel}" data-idx="${idx}" data-val="${esc(opt.value)}">${esc(opt.label)}</div>`;
+      }).join('');
+
+      menu.querySelectorAll('.cd-doc-combo-item').forEach(el => {
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          seleccionarOpcionComboTipoDocumento(el.getAttribute('data-val') || '');
+        });
+      });
+
+      const activeEl = menu.querySelector('.cd-doc-combo-item.is-active');
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function abrirMenuComboTipoDocumento(termino = '') {
+      const menu = document.getElementById('filter-documento-menu');
+      const input = document.getElementById('filter-documento-search');
+      if (!menu || !input) return;
+      docComboHighlightIdx = -1;
+      menu.style.display = 'block';
+      input.setAttribute('aria-expanded', 'true');
+      renderMenuComboTipoDocumento(termino);
+    }
+
+    function cerrarMenuComboTipoDocumento(restaurarTexto = true) {
+      const menu = document.getElementById('filter-documento-menu');
+      const input = document.getElementById('filter-documento-search');
+      if (menu) menu.style.display = 'none';
+      if (input) input.setAttribute('aria-expanded', 'false');
+      docComboHighlightIdx = -1;
+      if (restaurarTexto) sincronizarComboTipoDocumento();
+    }
+
+    function seleccionarOpcionComboTipoDocumento(valor) {
+      const select = document.getElementById('filter-documento');
+      if (!select) return;
+      const cambio = String(select.value || '') !== String(valor || '');
+      select.value = valor;
+      cerrarMenuComboTipoDocumento(true);
+      const input = document.getElementById('filter-documento-search');
+      if (input) input.blur();
+      if (cambio) {
+        filtrar();
+      } else {
+        actualizarBadgeFiltrosCloudDocs();
+      }
+    }
+
+    function inicializarComboTipoDocumento() {
+      if (docComboInicializado) return;
+      const input = document.getElementById('filter-documento-search');
+      const clearBtn = document.getElementById('filter-documento-clear');
+      const combo = document.getElementById('filter-documento-combo');
+      if (!input || !combo) return;
+      docComboInicializado = true;
+
+      input.addEventListener('focus', () => {
+        input.select();
+        abrirMenuComboTipoDocumento('');
+      });
+
+      input.addEventListener('click', () => {
+        const menu = document.getElementById('filter-documento-menu');
+        if (menu && menu.style.display !== 'block') {
+          abrirMenuComboTipoDocumento('');
+        }
+      });
+
+      input.addEventListener('input', () => {
+        const menu = document.getElementById('filter-documento-menu');
+        if (menu && menu.style.display !== 'block') {
+          menu.style.display = 'block';
+          input.setAttribute('aria-expanded', 'true');
+        }
+        docComboHighlightIdx = input.value.trim() ? 0 : -1;
+        renderMenuComboTipoDocumento(input.value);
+      });
+
+      input.addEventListener('keydown', (ev) => {
+        const menu = document.getElementById('filter-documento-menu');
+        const abierto = menu && menu.style.display === 'block';
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          if (!abierto) {
+            abrirMenuComboTipoDocumento(input.value);
+            return;
+          }
+          if (docComboOpcionesVisibles.length) {
+            docComboHighlightIdx = (docComboHighlightIdx + 1) % docComboOpcionesVisibles.length;
+            renderMenuComboTipoDocumento(input.value);
+          }
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (!abierto) {
+            abrirMenuComboTipoDocumento(input.value);
+            return;
+          }
+          if (docComboOpcionesVisibles.length) {
+            docComboHighlightIdx = (docComboHighlightIdx - 1 + docComboOpcionesVisibles.length) % docComboOpcionesVisibles.length;
+            renderMenuComboTipoDocumento(input.value);
+          }
+        } else if (ev.key === 'Enter') {
+          if (abierto) {
+            ev.preventDefault();
+            if (docComboOpcionesVisibles.length > 0) {
+              const idx = docComboHighlightIdx >= 0 ? docComboHighlightIdx : 0;
+              seleccionarOpcionComboTipoDocumento(docComboOpcionesVisibles[idx].value);
+            } else if (!input.value.trim()) {
+              seleccionarOpcionComboTipoDocumento('');
+            }
+          }
+        } else if (ev.key === 'Escape') {
+          if (abierto) {
+            ev.preventDefault();
+            cerrarMenuComboTipoDocumento(true);
+            input.blur();
+          }
+        }
+      });
+
+      input.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (!combo.contains(document.activeElement)) {
+            cerrarMenuComboTipoDocumento(true);
+          }
+        }, 120);
+      });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          seleccionarOpcionComboTipoDocumento('');
+        });
+      }
+
+      document.addEventListener('mousedown', (ev) => {
+        if (!combo.contains(ev.target)) {
+          const menu = document.getElementById('filter-documento-menu');
+          if (menu && menu.style.display === 'block') {
+            cerrarMenuComboTipoDocumento(true);
+          }
+        }
+      });
     }
 
     // Handle Regional select changes to update Operations
@@ -3185,6 +3507,7 @@
       if (select.value !== currentVal) {
         select.value = '';
       }
+      sincronizarComboTipoDocumento();
     }
 
     // Switch between tabs
@@ -3466,6 +3789,7 @@
       document.getElementById('filter-buscar').value = '';
       document.getElementById('filter-estado').value = '';
       document.getElementById('filter-documento').value = '';
+      sincronizarComboTipoDocumento();
       document.getElementById('filter-registro').value = '';
       document.getElementById('filter-todo-validacion').value = '';
       document.getElementById('filter-ret-avance').value = 'faltan';
@@ -3759,6 +4083,7 @@
           if (String(d.Id) === String(documentoVal)) option.selected = true;
           selDocumento.appendChild(option);
         });
+        sincronizarComboTipoDocumento();
       }
     }
 

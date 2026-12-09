@@ -2570,6 +2570,7 @@ router.get('/api/exportar-excel', async (req, res) => {
       const selectTrab = [
         'SELECT',
         "  'Trabajador' AS tipo_registro,",
+        '  t.TipoDocumento,',
         '  c.Documento,',
         '  t.Prefijo,',
         '  t.Identificación AS Identificacion,',
@@ -2580,7 +2581,9 @@ router.get('/api/exportar-excel', async (req, res) => {
         '  t.Validación AS Validacion,',
         "  DATE_FORMAT(t.FechaRegistro, '%Y-%m-%d %H:%i:%s') AS FechaRegistro,",
         '  t.Usuario,',
-        '  t.Observaciones',
+        '  t.Observaciones,',
+        '  t.Visualizar,',
+        '  t.Url',
         'FROM Maestro_docTrabajador t',
         'LEFT JOIN Config_Doc_Trabajador c ON c.Id = t.TipoDocumento',
         'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación',
@@ -2590,6 +2593,7 @@ router.get('/api/exportar-excel', async (req, res) => {
       const selectGen = [
         'SELECT',
         "  'General' AS tipo_registro,",
+        '  e.TipoDocumento,',
         '  c.Documento,',
         '  e.Prefijo,',
         '  NULL AS Identificacion,',
@@ -2600,7 +2604,9 @@ router.get('/api/exportar-excel', async (req, res) => {
         '  e.Validación AS Validacion,',
         "  DATE_FORMAT(e.FechaRegistro, '%Y-%m-%d %H:%i:%s') AS FechaRegistro,",
         '  e.Usuario,',
-        '  e.Observaciones',
+        '  e.Observaciones,',
+        '  e.Visualizar,',
+        '  e.Url',
         'FROM Maestro_docEmpresa e',
         'LEFT JOIN Config_Doc_Trabajador c ON c.Id = e.TipoDocumento',
         whereGen
@@ -2622,7 +2628,8 @@ router.get('/api/exportar-excel', async (req, res) => {
       const [rows] = await pool.query(sql, allParams);
       const sheetTitle = tab === 'docretiros' ? 'Doc Retiros' : 'Consolidado Documentos';
       const sheet = workbook.addWorksheet(sheetTitle);
-      sheet.columns = [
+      const incluirUrl = tab === 'todo';
+      const columnas = [
         { header: 'Tipo Registro', key: 'tipo_registro', width: 14 },
         { header: 'Documento', key: 'Documento', width: 32 },
         { header: 'Prefijo', key: 'Prefijo', width: 12 },
@@ -2636,8 +2643,51 @@ router.get('/api/exportar-excel', async (req, res) => {
         { header: 'Usuario Registro', key: 'Usuario', width: 20 },
         { header: 'Observaciones', key: 'Observaciones', width: 35 }
       ];
+      if (incluirUrl) {
+        columnas.push({ header: 'URL Documento', key: 'Url', width: 52 });
+      }
+      sheet.columns = columnas;
 
-      rows.forEach(r => sheet.addRow(r));
+      const p = acceso.permisos;
+      rows.forEach(r => {
+        if (!incluirUrl) {
+          sheet.addRow(r);
+          return;
+        }
+        let permitido = false;
+        if (r.Visualizar === 'OK') {
+          permitido = true;
+        } else if (r.tipo_registro === 'Trabajador') {
+          const id = r.TipoDocumento;
+          if (r.Estado === 'Activo') {
+            if (p.doc_activo === 'Todo' || (Array.isArray(p.doc_activo) && p.doc_activo.includes(id))) {
+              permitido = true;
+            }
+          } else if (r.Estado === 'Retirado') {
+            if (p.doc_retirado === 'Todo' || (Array.isArray(p.doc_retirado) && p.doc_retirado.includes(id))) {
+              permitido = true;
+            }
+          }
+        } else {
+          const id = r.TipoDocumento;
+          if (p.doc_general === 'Todo' || (Array.isArray(p.doc_general) && p.doc_general.includes(id))) {
+            permitido = true;
+          }
+        }
+
+        const urlLimpia = permitido && r.Url ? String(r.Url).trim() : '';
+        const rowExcel = sheet.addRow({ ...r, Url: urlLimpia });
+        if (urlLimpia && /^https?:\/\//i.test(urlLimpia)) {
+          try {
+            const parsed = new URL(urlLimpia);
+            const cell = rowExcel.getCell('Url');
+            cell.value = { text: urlLimpia, hyperlink: parsed.href };
+            cell.font = { color: { argb: 'FF1D4ED8' }, underline: true };
+          } catch {
+            // Si la URL no es estándar, conservar texto plano
+          }
+        }
+      });
       aplicarEstiloExcelCD(sheet);
 
     } else if (tab === 'duplicados') {
