@@ -4575,6 +4575,7 @@
           <div class="form-group" id="ms-idrecibo-wrap">
             <label>Recibo</label>
             <div id="ms-idrecibo-info" style="padding:9px 12px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:6px; font-size:0.88rem;">-</div>
+            <input type="search" id="ms-idrecibo-buscar" autocomplete="off" placeholder="🔍 Escriba para buscar recibo (consecutivo, placa, cliente…)" style="display:none; margin-top:6px; width:100%;" oninput="filtrarRecibosReasignarServicio()" onkeydown="teclaBuscarReciboServicio(event)">
             <select id="ms-idrecibo-select" style="display:none; margin-top:6px;" onchange="confirmarCambioReciboServicio(this)"></select>
           </div>
 
@@ -13945,6 +13946,11 @@
       document.getElementById('ms-idrecibo-info').textContent = (pendiente ? 'Recibo nuevo (sin guardar)' : (reciboDetalleActual.recibo['Consecutivo Recibo'] || modalServicio.idRecibo)) + ' — ' + (msContexto.operacion || '');
       const puedeReasignar = modo === 'editar' && !!PERMISOS_RECIBOS.reasignarServicios;
       const selRecibo = document.getElementById('ms-idrecibo-select');
+      const buscarRecibo = document.getElementById('ms-idrecibo-buscar');
+      buscarRecibo.value = '';
+      buscarRecibo.style.display = puedeReasignar ? 'block' : 'none';
+      selRecibo._opciones = null;
+      selRecibo.size = 1;
       if (puedeReasignar) {
         selRecibo.style.display = 'block';
         cargarRecibosReasignarServicio(selRecibo, existente?.['Hora Inicio'] ? fechaForm(existente['Hora Inicio']) : '');
@@ -14188,10 +14194,13 @@
         if (!resp.ok) throw new Error('Error al cargar recibos');
         const filas = (await resp.json()).rows || [];
         if (modalServicio.idServicio !== idServicio) return; // se abrió otro servicio mientras cargaba
-        const otros = filas.filter(r => r.idrecibo !== idActual).map(r => opcion(r.idrecibo,
-          [r.consecutivo_recibo || r.idrecibo, r.placa, r.nombres || r.cliente_credito, r.quincena && `${r.quincena} día ${r.dia}`].filter(Boolean).join(' — ')));
+        const otrosDatos = filas.filter(r => r.idrecibo !== idActual).map(r => ({ valor: r.idrecibo,
+          texto: [r.consecutivo_recibo || r.idrecibo, r.placa, r.nombres || r.cliente_credito, r.quincena && `${r.quincena} día ${r.dia}`].filter(Boolean).join(' — ') }));
+        const otros = otrosDatos.map(o => opcion(o.valor, o.texto));
+        sel._opciones = [{ valor: idActual, texto: textoActual }, ...otrosDatos];
         sel.innerHTML = opcion(idActual, textoActual) + otros.join('');
         sel.dataset.anterior = idActual;
+        if (document.getElementById('ms-idrecibo-buscar').value.trim()) filtrarRecibosReasignarServicio();
         if (!otros.length) sel.title = `No hay otros recibos de ${msContexto.operacion || 'esta operación'} con servicios ${DIAS_RECIBOS_REASIGNAR} días antes o después de este servicio.`;
       } catch (err) {
         console.error('[cargarRecibosReasignarServicio]', err);
@@ -14208,6 +14217,42 @@
       const ok = confirm(`¿Seguro que quiere pasar este servicio a otro recibo?\n\nRecibo actual: ${texto(anterior)}\nRecibo nuevo: ${texto(sel.value)}\n\nEl cambio se aplica al guardar el servicio.`);
       if (ok) sel.dataset.anterior = sel.value;
       else sel.value = anterior;
+      // Escogido (o cancelado), se limpia la búsqueda y vuelve la lista completa
+      const buscar = document.getElementById('ms-idrecibo-buscar');
+      if (buscar.value) { buscar.value = ''; filtrarRecibosReasignarServicio(); }
+    }
+
+    // Buscador del recibo al que se pasa el servicio: filtra la lista a medida que se escribe
+    // (todas las palabras, sin importar tildes ni mayúsculas). El recibo escogido siempre se
+    // conserva en la lista para no perder la selección; con texto, la lista se muestra abierta.
+    function filtrarRecibosReasignarServicio() {
+      const sel = document.getElementById('ms-idrecibo-select');
+      const todas = sel._opciones;
+      if (!todas) return;
+      const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      const palabras = norm(document.getElementById('ms-idrecibo-buscar').value).split(/\s+/).filter(Boolean);
+      const actual = sel.value;
+      const coincide = (o) => palabras.every(p => norm(o.texto).includes(p));
+      const visibles = palabras.length ? todas.filter(o => o.valor === actual || coincide(o)) : todas;
+      const opcion = (o) => `<option value="${esc(o.valor)}" ${o.valor === actual ? 'selected' : ''}>${esc(o.texto)}</option>`;
+      sel.innerHTML = visibles.map(opcion).join('');
+      sel.value = actual;
+      const encontrados = visibles.filter(o => o.valor !== actual).length;
+      sel.size = palabras.length ? Math.max(2, Math.min(8, visibles.length)) : 1;
+      sel.title = palabras.length && !encontrados ? 'Ningún recibo coincide con la búsqueda.' : '';
+    }
+
+    // Enter en el buscador: si solo un recibo coincide, se escoge; flecha abajo pasa a la lista.
+    function teclaBuscarReciboServicio(ev) {
+      const sel = document.getElementById('ms-idrecibo-select');
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        const candidatos = [...sel.options].filter(o => o.value !== sel.value);
+        if (candidatos.length === 1) { sel.value = candidatos[0].value; confirmarCambioReciboServicio(sel); }
+      } else if (ev.key === 'ArrowDown' && sel.size > 1) {
+        ev.preventDefault();
+        sel.focus();
+      }
     }
 
     function setEstadoServicio(estado) {
