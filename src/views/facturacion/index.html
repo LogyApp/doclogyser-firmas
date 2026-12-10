@@ -11002,7 +11002,12 @@
       }
     }
 
+    let _ctrlRecibos = null;
     async function cargarRecibos() {
+      if (_ctrlRecibos) _ctrlRecibos.abort();
+      _ctrlRecibos = new AbortController();
+      const { signal } = _ctrlRecibos;
+
       const tbody = document.getElementById('tabla-recibos-body');
       await asegurarVista('recibos');
       tbody.innerHTML = `<tr><td colspan="${colsVista('recibos').length}" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando recibos...</td></tr>`;
@@ -11030,7 +11035,7 @@
         }
         if (activeColorRecibo) params.set('estado', activeColorRecibo);
 
-        const resp = await fetch(`/facturacion/api/recibos?${params.toString()}`);
+        const resp = await fetch(`/facturacion/api/recibos?${params.toString()}`, { signal });
         if (!resp.ok) {
           throw new Error('Error en el servidor al cargar recibos');
         }
@@ -11039,6 +11044,7 @@
         recibosCargados = true;
         renderRecibosTable();
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('[cargarRecibos]', err);
         tbody.innerHTML = `<tr><td colspan="${colsVista('recibos').length}" style="text-align: center; color: var(--danger); padding: 24px;">Error al cargar datos de recibos.</td></tr>`;
       }
@@ -11073,7 +11079,11 @@
         `).join('');
     }
 
+    let _ctrlMetricasRecibos = null;
     async function cargarMetricasRecibos() {
+      if (_ctrlMetricasRecibos) _ctrlMetricasRecibos.abort();
+      _ctrlMetricasRecibos = new AbortController();
+      const { signal } = _ctrlMetricasRecibos;
       try {
         const params = new URLSearchParams({
           usuario: CONFIG.usuario,
@@ -11091,13 +11101,14 @@
           estado: activeColorRecibo
         });
 
-        const resp = await fetch(`/facturacion/api/recibos/metricas?${params.toString()}`);
+        const resp = await fetch(`/facturacion/api/recibos/metricas?${params.toString()}`, { signal });
         if (!resp.ok) return;
         metricasRecibos = await resp.json();
 
         renderModalidadButtons();
         popularFiltrosDropdownsRecibos();
       } catch (err) {
+        if (err && err.name === 'AbortError') return;
         console.error('[cargarMetricasRecibos]', err);
       }
     }

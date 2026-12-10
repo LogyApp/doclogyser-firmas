@@ -5442,21 +5442,44 @@ router.get('/api/recibos/metricas', async (req, res) => {
       commonWhere.push('dr.`Cliente a Facturar` = ?');
       commonParams.push(clienteAFacturar);
     }
+    // Color (Estado del recibo): aplica a todas las agrupaciones
+    const filtroEstado = sqlEstadoRecibo(req.query.estado);
+    if (filtroEstado) commonWhere.push(filtroEstado);
+
     if (q && q.trim()) {
       const qLike = `%${q.trim()}%`;
-      commonWhere.push(`(
+      const qCond = `(
         dr.IdRecibo LIKE ? 
         OR dr.\`Consecutivo Recibo\` LIKE ? 
         OR dr.Placa LIKE ? 
         OR dr.\`Cliente a Facturar\` LIKE ? 
         OR CAST(dr.Nit AS CHAR) LIKE ?
         OR ${SQL_BUSQUEDA_SERVICIOS_RECIBO}
-      )`);
-      for (let i = 0; i < 5 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO; i++) commonParams.push(qLike);
+      )`;
+      const qParams = Array(5 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO).fill(qLike);
+      // Pre-resolver IdRecibo UNA sola vez para no repetir el LIKE + EXISTS en las 6 consultas
+      const preWhere = [...commonWhere, qCond];
+      const preParams = [...commonParams, ...qParams];
+      const [matchRows] = await pool.query(
+        `SELECT dr.IdRecibo
+         FROM Dynamic_Recibos dr
+         LEFT JOIN Maestro_Operaciones mo ON dr.\`Operación\` = mo.OPERACIÓN
+         WHERE ${preWhere.join(' AND ')}
+         LIMIT 2001`,
+        preParams
+      );
+      if (!matchRows.length) {
+        return res.json({ modalidades: [], regionalesOps: [], fechas: [], dias: [], clientes: [], usuarios: [] });
+      }
+      if (matchRows.length <= 2000) {
+        const ids = matchRows.map(r => r.IdRecibo);
+        commonWhere.push(`dr.IdRecibo IN (${ids.map(() => '?').join(',')})`);
+        commonParams.push(...ids);
+      } else {
+        commonWhere.push(qCond);
+        commonParams.push(...qParams);
+      }
     }
-    // Color (Estado del recibo): aplica a todas las agrupaciones
-    const filtroEstado = sqlEstadoRecibo(req.query.estado);
-    if (filtroEstado) commonWhere.push(filtroEstado);
 
     const impuestos = await getImpuestos();
     const ivaTax = impuestos.iva || 0.19;

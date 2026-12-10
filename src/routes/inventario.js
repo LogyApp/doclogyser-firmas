@@ -3919,8 +3919,25 @@ router.get('/api/kardex-pendiente/historial', async (req, res) => {
         a.Categoria,
         a.Talla,
         a.Referencia
-      FROM Kardex_Pendiente kp
-      LEFT JOIN Dynamic_Kardex k ON (k.Kpendiente = kp.Id OR (kp.IdKardexOriginal IS NOT NULL AND k.IdKardex = kp.IdKardexOriginal))
+      FROM (
+        SELECT kp0.Id AS _kp_id, k0.IdKardex AS _k_id
+        FROM Kardex_Pendiente kp0
+        JOIN Dynamic_Kardex k0 ON k0.Kpendiente = kp0.Id
+        WHERE kp0.Procesado = 1
+        UNION
+        SELECT kp0.Id AS _kp_id, k0.IdKardex AS _k_id
+        FROM Kardex_Pendiente kp0
+        JOIN Dynamic_Kardex k0 ON k0.IdKardex = kp0.IdKardexOriginal
+        WHERE kp0.Procesado = 1 AND kp0.IdKardexOriginal IS NOT NULL
+        UNION
+        SELECT kp0.Id AS _kp_id, NULL AS _k_id
+        FROM Kardex_Pendiente kp0
+        WHERE kp0.Procesado = 1
+          AND NOT EXISTS (SELECT 1 FROM Dynamic_Kardex k1 WHERE k1.Kpendiente = kp0.Id)
+          AND (kp0.IdKardexOriginal IS NULL OR NOT EXISTS (SELECT 1 FROM Dynamic_Kardex k2 WHERE k2.IdKardex = kp0.IdKardexOriginal))
+      ) rel
+      JOIN Kardex_Pendiente kp ON kp.Id = rel._kp_id
+      LEFT JOIN Dynamic_Kardex k ON k.IdKardex = rel._k_id
       LEFT JOIN Dynamic_Articulos a ON a.Id = k.IdArticulo
       WHERE ${conds.join(' AND ')}
       ORDER BY kp.FechaRecibido DESC, kp.FechaDespacho DESC

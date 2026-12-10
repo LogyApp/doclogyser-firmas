@@ -8,14 +8,15 @@
  * - No toca los POST/PUT/DELETE: la pantalla guarda en el celular lo que no pudo enviar
  *   (public/js/facturacion-offline.js) y lo sube al volver la conexión.
  */
-const VERSION = 'fac-offline-v1';
+const VERSION = 'fac-offline-v2';
 const CACHE_PAGINAS = `${VERSION}-paginas`;
 const CACHE_API = `${VERSION}-api`;
 // Catálogos en su propia caché (no se recorta ni se borra al cambiar de versión); la escribe la página
 const CACHE_CATALOGOS = 'fac-offline-catalogos';
 const CLAVE_CATALOGOS = '/facturacion/__offline/catalogos';
 const MAX_API = 400;
-const TIMEOUT_RED_MS = 8000;
+const TIMEOUT_RED_MS = 25000;
+const TIMEOUT_ESTATICOS_MS = 10000;
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -118,13 +119,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Archivos de la página
+  // Archivos de la página (Network-First: siempre trae la última versión con internet y usa caché solo sin señal)
   if (/^\/(js|css|img)\//.test(url.pathname) || url.pathname === '/manifest.webmanifest') {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_PAGINAS);
-      const guardado = await cache.match(req);
-      const red = fetch(req).then(r => { if (r.ok) cache.put(req, r.clone()); return r; }).catch(() => null);
-      return guardado || (await red) || new Response('', { status: 504 });
+      try {
+        const resp = await conTimeout(fetch(req), TIMEOUT_ESTATICOS_MS);
+        if (resp.ok) cache.put(req, resp.clone());
+        return resp;
+      } catch (e) {
+        return (await cache.match(req)) || new Response('', { status: 504 });
+      }
     })());
     return;
   }
