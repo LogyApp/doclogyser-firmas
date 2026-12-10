@@ -190,19 +190,27 @@ async function registrar(ejecutor, ctx, { modulo, seccion = null, tabla, registr
   if (!ACCIONES.includes(accion)) throw new Error(`Acción de auditoría desconocida: ${accion}`);
   if (!ctx || !ctx.usuarioId) throw new Error('Auditoría sin usuario');
   if (!cambios || !Object.keys(cambios).length) return false;
-  await (ejecutor || pool).execute(
-    `INSERT INTO Auditoria_Cambios
-       (fecha, fecha_origen, usuario_id, usuario_nombre, rol, modulo, seccion, tabla, registro_id, referencia,
-        accion, cambios, motivo, origen, ip, request_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      new Date(), ctx.fechaOrigen || null, ctx.usuarioId, ctx.usuarioNombre, ctx.rol, modulo,
-      seccion ? String(seccion).slice(0, 60) : null, String(tabla).slice(0, 64), String(registroId).slice(0, 64),
-      referencia == null || referencia === '' ? null : String(referencia).slice(0, 120),
-      accion, JSON.stringify(cambios), motivo ? String(motivo).slice(0, 255) : null,
-      ctx.origen || 'APP', ctx.ip || null, ctx.requestId || null,
-    ]
-  );
+  try {
+    await (ejecutor || pool).execute(
+      `INSERT INTO Auditoria_Cambios
+         (fecha, fecha_origen, usuario_id, usuario_nombre, rol, modulo, seccion, tabla, registro_id, referencia,
+          accion, cambios, motivo, origen, ip, request_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        new Date(), ctx.fechaOrigen || null, ctx.usuarioId, ctx.usuarioNombre, ctx.rol, modulo,
+        seccion ? String(seccion).slice(0, 60) : null, String(tabla).slice(0, 64), String(registroId).slice(0, 64),
+        referencia == null || referencia === '' ? null : String(referencia).slice(0, 120),
+        accion, JSON.stringify(cambios), motivo ? String(motivo).slice(0, 255) : null,
+        ctx.origen || 'APP', ctx.ip || null, ctx.requestId || null,
+      ]
+    );
+  } catch (err) {
+    // El error sigue hacia arriba (la transacción se deshace: no queda un cambio sin rastro) y se avisa por correo
+    try {
+      require('./auditoriaOperacion').notificarFalloAuditoria(err, { modulo, tabla, registroId, usuario: ctx.usuarioNombre || ctx.usuarioId });
+    } catch (_) { /* la alerta nunca tapa el error original */ }
+    throw err;
+  }
   return true;
 }
 
