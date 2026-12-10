@@ -265,8 +265,10 @@ const OBS_DOC = `INGE ${CODIGO_FORMATO}`;
 async function registrarDocumentoTrabajador(e, urlDoc) {
   // Aspirante aún sin vincular (Doc. SST desde Aspirantes): pasa a la carpeta al vincularlo (docSstPortal.alVincular)
   if (await require('./docSstPortal').registroDiferido(e.id_aspirante)) return;
+  // Renovación de documentos (Cloud-Docs): el anterior se conserva como DESACTUALIZADO y el borrado lo salta
+  await require('./renovacionDocs').antesDeRegistrarSst('INGE', e.id_inge, e.identificacion).catch((err) => console.error('[inge] renovación:', err.message));
   await pool.execute(
-    'DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Observaciones LIKE ?',
+    "DELETE FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = ? AND Observaciones LIKE ? AND COALESCE(`Validación`, '') <> 'DESACTUALIZADO'",
     [e.identificacion, PREFIJO_DOC, `${OBS_DOC}%`]
   );
   const [vin] = await pool.execute(

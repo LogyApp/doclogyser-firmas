@@ -436,6 +436,96 @@
       box-shadow: var(--focus-ring);
     }
 
+    /* Combobox buscable para Tipo de Documento */
+    .cd-doc-combo {
+      position: relative;
+      width: 100%;
+    }
+    .cd-doc-combo-input {
+      width: 100%;
+      padding: 10px 36px 10px 12px !important;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-size: .9rem;
+      color: var(--text);
+      background: var(--card-bg);
+      outline: none;
+      transition: border-color 0.2s;
+      text-overflow: ellipsis;
+    }
+    .cd-doc-combo-input:focus {
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
+    }
+    .cd-doc-combo-clear,
+    .cd-doc-combo-arrow {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: .82rem;
+      border-radius: 50%;
+      cursor: pointer;
+      padding: 0;
+    }
+    .cd-doc-combo-clear:hover {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .cd-doc-combo-arrow {
+      pointer-events: none;
+      font-size: .78rem;
+    }
+    .cd-doc-combo-menu {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(100% + 4px);
+      z-index: 60;
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      box-shadow: var(--shadow-md, 0 12px 28px rgba(15, 23, 42, 0.18));
+      max-height: 280px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+    .cd-doc-combo-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      font-size: .86rem;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      line-height: 1.3;
+    }
+    .cd-doc-combo-item:hover,
+    .cd-doc-combo-item.is-active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .cd-doc-combo-item.is-selected {
+      font-weight: 700;
+      background: rgba(0, 11, 89, 0.08);
+    }
+    .cd-doc-combo-empty {
+      padding: 12px 10px;
+      font-size: .84rem;
+      color: var(--text-muted);
+      text-align: center;
+    }
+
     /* Content Card */
     .card {
       background: var(--card-bg);
@@ -1083,6 +1173,33 @@
     .fmt-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.74rem; font-weight:700; }
     .fmt-pill.si { background:var(--success-soft, #dcfce7); color:var(--success, #16a34a); }
     .fmt-pill.no { background:var(--danger-soft, #fee2e2); color:var(--danger, #dc2626); }
+
+    /* ── Pestaña Renovación de documentos (lógica en /js/clouddocs-renovacion.js) ── */
+    .rn-barra { height:8px; border-radius:999px; background:var(--border); overflow:hidden; min-width:90px; }
+    .rn-barra > span { display:block; height:100%; background:var(--success); }
+    .rn-chip { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:.74rem; font-weight:700; margin:2px 4px 2px 0; white-space:nowrap; }
+    .rn-chip.firmado { background:var(--success-soft); color:var(--success-dark); }
+    .rn-chip.pendiente { background:var(--warning-soft); color:var(--warning-dark); }
+    .rn-chip.quitado { background:var(--border); color:var(--text-muted); text-decoration:line-through; }
+    .rn-chip button { border:none; background:transparent; color:inherit; cursor:pointer; font-weight:800; padding:0 0 0 2px; font-size:.85rem; line-height:1; }
+    .rn-acciones { display:flex; gap:6px; flex-wrap:wrap; }
+    .rn-btn { padding:6px 10px; font-size:.78rem; font-weight:700; border-radius:var(--radius-sm); border:1.5px solid var(--border); background:var(--card-bg); color:var(--text); cursor:pointer; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+    .rn-btn:hover:not(:disabled) { border-color:var(--accent); }
+    .rn-btn:disabled { opacity:.45; cursor:not-allowed; }
+    .rn-btn.whatsapp { background:#16a34a; border-color:#16a34a; color:#fff; }
+    .rn-btn.primario { background:var(--primary); border-color:var(--primary); color:var(--text-inverse); }
+    .rn-seccion { border:1px solid var(--border); border-radius:var(--radius-sm); padding:14px; margin-bottom:14px; }
+    .rn-seccion h4 { margin:0 0 10px; font-size:.92rem; color:var(--text); }
+    .rn-docs { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; }
+    .rn-check { display:flex; align-items:center; gap:8px; padding:6px 4px; font-size:.86rem; color:var(--text); font-weight:500; cursor:pointer; }
+    .rn-check input { width:auto; margin:0; }
+    .rn-lista { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:var(--radius-sm); }
+    .rn-lista .rn-check { padding:7px 10px; border-bottom:1px solid var(--border); }
+    .rn-lista .rn-check:last-child { border-bottom:none; }
+    .rn-sub { display:block; font-size:.75rem; color:var(--text-muted); font-weight:400; }
+    .rn-aviso { background:var(--warning-soft); color:var(--warning-dark); border-radius:var(--radius-sm); padding:10px 12px; font-size:.82rem; margin-top:10px; }
+    .rn-filtros { display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-bottom:10px; }
+    @media (max-width: 700px) { .rn-acciones .rn-btn span { display:none; } }
     .fmt-modal-tabs { display:flex; gap:6px; flex-wrap:wrap; padding:10px 24px 0; border-bottom:1px solid var(--border); background:var(--card-bg); }
     .fmt-modal-tabs button { border:none; background:transparent; padding:8px 12px; font-weight:700; font-size:.85rem; color:var(--text-muted); border-bottom:3px solid transparent; cursor:pointer; }
     .fmt-modal-tabs button.active { color:var(--accent); border-bottom-color:var(--accent); }
@@ -1223,10 +1340,16 @@
       <div class="filtros-body" id="main-filtros-body" style="display:none">
       <div class="filters-grid">
         <div class="field" id="filter-documento-wrapper" style="display: none;">
-          <label for="filter-documento">Tipo de Documento</label>
-          <select id="filter-documento" onchange="filtrar()">
+          <label for="filter-documento-search">Tipo de Documento</label>
+          <select id="filter-documento" onchange="filtrar()" style="display: none;">
             <option value="">— Todos los tipos —</option>
           </select>
+          <div class="cd-doc-combo" id="filter-documento-combo">
+            <input type="text" id="filter-documento-search" class="cd-doc-combo-input" placeholder="— Todos los tipos — (escribe para buscar)" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="filter-documento-menu">
+            <span class="cd-doc-combo-arrow" id="filter-documento-arrow">▾</span>
+            <button type="button" id="filter-documento-clear" class="cd-doc-combo-clear" title="Quitar tipo de documento" style="display: none;">✕</button>
+            <div id="filter-documento-menu" class="cd-doc-combo-menu" role="listbox" style="display: none;"></div>
+          </div>
         </div>
         <div class="field" id="filter-clasificacion-wrapper" style="display: none;">
           <label for="filter-clasificacion">Clasificación</label>
@@ -1426,6 +1549,47 @@
 
     <!-- Formatos: plantillas de documentos (Maestro_Plantillas). Ver: Maestro_Menu clouddocs/Formatos;
          editar: Config_Parametros CloudDocs/Formatos -->
+    <!-- Renovación de documentos: listado y detalle (lógica en /js/clouddocs-renovacion.js) -->
+    <section class="card" id="renovacion-container" style="display: none; padding: 20px;">
+      <div id="rn-vista-lista">
+        <div class="fmt-toolbar">
+          <input type="search" id="rn-buscar" placeholder="🔍 Buscar renovación..." oninput="rnPintarLista()" aria-label="Buscar renovación">
+          <button type="button" class="rn-btn primario" onclick="rnAbrirNueva()">➕ Nueva renovación</button>
+        </div>
+        <div class="table-container">
+          <table class="fmt-tabla" style="table-layout:auto; width:100%;">
+            <thead><tr><th>Renovación</th><th>Documentos</th><th>Trabajadores</th><th>Avance</th><th>Creada por</th></tr></thead>
+            <tbody id="rn-tbody"><tr><td colspan="5">Cargando...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <div id="rn-vista-detalle" style="display:none;">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" class="rn-btn" onclick="rnVolverLista()">← Volver</button>
+          <div style="flex:1; min-width:200px;">
+            <div id="rn-det-titulo" style="font-weight:800; font-size:1.05rem; color:var(--text);"></div>
+            <div id="rn-det-sub" class="rn-sub"></div>
+          </div>
+          <button type="button" class="rn-btn" onclick="rnCorreoPendientes()">📧 Correo a pendientes</button>
+          <button type="button" class="rn-btn" onclick="rnDescargarExcel()">⬇ Excel</button>
+        </div>
+        <div class="fmt-toolbar">
+          <input type="search" id="rn-det-buscar" placeholder="🔍 Buscar trabajador, cédula u operación..." oninput="rnPintarDetalle()" aria-label="Buscar trabajador">
+          <select id="rn-det-estado" onchange="rnPintarDetalle()" aria-label="Estado">
+            <option value="">Todos</option>
+            <option value="pendiente" selected>Con pendientes</option>
+            <option value="completo">Completos</option>
+          </select>
+        </div>
+        <div class="table-container">
+          <table class="fmt-tabla" style="table-layout:auto; width:100%;">
+            <thead><tr><th>Trabajador</th><th>Operación</th><th>Documentos</th><th>Avance</th><th>Enviar enlace</th></tr></thead>
+            <tbody id="rn-det-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="formatos-container" style="display: none; padding: 20px;">
       <div class="fmt-toolbar">
         <input type="search" id="fmt-buscar" placeholder="🔍 Buscar por nombre, código o descripción..." oninput="renderFormatos()" aria-label="Buscar formato">
@@ -1645,6 +1809,74 @@
   </div>
 
   <!-- Modal: Editar formato (pestaña Formatos) -->
+  <!-- Nueva renovación de documentos -->
+  <div class="modal-overlay" id="modal-renovacion">
+    <div class="modal-content" style="max-width: 980px;">
+      <div class="modal-header">
+        <h3 class="modal-title">🔄 Nueva renovación de documentos</h3>
+        <button class="modal-close" onclick="closeModal('modal-renovacion')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="rn-seccion">
+          <h4>1. Nombre o motivo</h4>
+          <input type="text" id="rn-nombre" maxlength="150" placeholder="Ej. Auditoría cliente Pepsico — diciembre 2026">
+        </div>
+        <div class="rn-seccion">
+          <h4>2. Documentos a renovar</h4>
+          <div class="rn-docs">
+            <div><strong style="font-size:.85rem;">Selección</strong><div id="rn-docs-seleccion"></div></div>
+            <div><strong style="font-size:.85rem;">SST</strong><div id="rn-docs-sst"></div></div>
+          </div>
+          <div id="rn-aviso-firma" class="rn-aviso" style="display:none;">
+            EVIN, INGE y el Compromiso SST llevan la firma de quien los habilita, y usted no tiene firma registrada: esos documentos quedarían sin su firma.
+          </div>
+        </div>
+        <div class="rn-seccion">
+          <h4>3. Trabajadores activos</h4>
+          <div class="rn-filtros">
+            <div class="field"><label for="rn-regional">Regional</label><select id="rn-regional" onchange="rnCambioRegional()"><option value="">Seleccione…</option></select></div>
+            <div class="field"><label for="rn-operacion">Operación</label><select id="rn-operacion" onchange="rnCargarTrabajadores()"><option value="">Todas</option></select></div>
+            <div class="field"><label for="rn-cargo">Cargo</label><select id="rn-cargo" onchange="rnPintarCandidatos()"><option value="">Todos los cargos</option></select></div>
+            <div class="field"><label for="rn-filtro">Buscar</label><input type="text" id="rn-filtro" placeholder="Nombre o cédula" oninput="rnPintarCandidatos()"></div>
+          </div>
+          <div id="rn-candidatos-wrap" style="display:none;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+              <label class="rn-check" style="padding:0;"><input type="checkbox" id="rn-todos" onchange="rnMarcarTodos(this.checked)"> Seleccionar todos los de la lista</label>
+              <button type="button" class="rn-btn primario" id="rn-btn-agregar" onclick="rnAgregarMarcados()">Agregar seleccionados</button>
+            </div>
+            <div class="rn-lista" id="rn-candidatos"></div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; margin:14px 0 6px; gap:8px;">
+            <strong style="font-size:.85rem;" id="rn-agregados-titulo">Trabajadores agregados (0)</strong>
+            <button type="button" class="rn-btn" onclick="rnQuitarTodos()">Quitar todos</button>
+          </div>
+          <div class="rn-lista" id="rn-agregados"><div style="padding:12px; color:var(--text-muted); font-size:.84rem;">Escoja la regional u operación, marque los trabajadores y presione "Agregar seleccionados".</div></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between; align-items:center; flex-wrap:wrap;">
+        <span id="rn-resumen" class="rn-sub" style="font-size:.85rem;"></span>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="rn-btn" onclick="closeModal('modal-renovacion')">Cancelar</button>
+          <button type="button" class="rn-btn primario" id="rn-btn-crear" onclick="rnCrear()">Crear renovación</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Resultado de crear una renovación (documentos omitidos y su motivo) -->
+  <div class="modal-overlay" id="modal-renovacion-resultado">
+    <div class="modal-content" style="max-width: 760px;">
+      <div class="modal-header">
+        <h3 class="modal-title">Renovación creada</h3>
+        <button class="modal-close" onclick="closeModal('modal-renovacion-resultado')">&times;</button>
+      </div>
+      <div class="modal-body" id="rn-resultado-cuerpo"></div>
+      <div class="modal-footer">
+        <button type="button" class="rn-btn primario" onclick="closeModal('modal-renovacion-resultado')">Entendido</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="modal-formato">
     <div class="modal-content" style="max-width: 1100px;">
       <div class="modal-header">
@@ -2007,7 +2239,8 @@
       logysign:         { icon: '✍️', title: 'LogySign (Firmas)',          subtitle: 'Registros de firma digital integrados' },
       permisos:         { icon: '🔐', title: 'Permisos',                   subtitle: 'Gestión de permisos de acceso por rol' },
       descuentonomina:  { icon: '💳', title: 'Autorizaciones de Descuento', subtitle: 'Autorizaciones de descuento de nómina' },
-      formatos:         { icon: '🧾', title: 'Formatos',                   subtitle: 'Plantillas de los documentos: textos, código, versión y fecha' }
+      formatos:         { icon: '🧾', title: 'Formatos',                   subtitle: 'Plantillas de los documentos: textos, código, versión y fecha' },
+      renovacion:       { icon: '🔄', title: 'Renovación de documentos',   subtitle: 'Volver a firmar documentos de Selección y SST; el anterior se conserva como DESACTUALIZADO' }
     };
 
     function actualizarTabHeaderCD(tab) {
@@ -2805,6 +3038,18 @@
         document.getElementById('tabs-container').appendChild(tabFmt);
       }
 
+      if (seccionesPermitidas.includes('RenovacionDocs')) {
+        const tabRen = document.createElement('li');
+        tabRen.className = 'nav-item';
+        tabRen.id = 'tab-btn-renovacion';
+        tabRen.onclick = () => switchTab('renovacion');
+        tabRen.innerHTML = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+          <span>Renovación de documentos</span>
+        `;
+        document.getElementById('tabs-container').appendChild(tabRen);
+      }
+
       // Roles que solo tienen la pestaña Formatos (sin acceso base a Cloud Docs): se ocultan las
       // pestañas de documentos de trabajadores.
       if (CONFIG.soloFormatos) {
@@ -2944,10 +3189,236 @@
             option.textContent = `${d.Prefijo} - ${d.Documento}`;
             select.appendChild(option);
           });
+          sincronizarComboTipoDocumento();
         }
       } catch (err) {
         console.error('Error al cargar tipos de documentos para filtro:', err);
       }
+    }
+
+    // ── Combobox buscable para "Tipo de Documento" ──────────────────────────
+    let docComboHighlightIdx = -1;
+    let docComboOpcionesVisibles = [];
+    let docComboInicializado = false;
+
+    function normalizarTextoDocCombo(txt) {
+      return String(txt || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function obtenerOpcionesSelectTipoDoc() {
+      const select = document.getElementById('filter-documento');
+      if (!select) return [];
+      return Array.from(select.options).map(opt => ({
+        value: String(opt.value || ''),
+        label: String(opt.textContent || '').trim()
+      }));
+    }
+
+    function sincronizarComboTipoDocumento() {
+      const select = document.getElementById('filter-documento');
+      const input = document.getElementById('filter-documento-search');
+      const clearBtn = document.getElementById('filter-documento-clear');
+      const arrow = document.getElementById('filter-documento-arrow');
+      if (!select || !input) return;
+
+      inicializarComboTipoDocumento();
+
+      const val = String(select.value || '');
+      const selectedOpt = Array.from(select.options).find(o => String(o.value) === val);
+      const estaEnfocado = document.activeElement === input;
+      const menu = document.getElementById('filter-documento-menu');
+      const menuAbierto = menu && menu.style.display === 'block';
+
+      if (!estaEnfocado || !menuAbierto) {
+        input.value = val && selectedOpt ? selectedOpt.textContent.trim() : '';
+      }
+      if (clearBtn) clearBtn.style.display = val ? 'inline-flex' : 'none';
+      if (arrow) arrow.style.display = val ? 'none' : 'inline-flex';
+      if (menuAbierto) {
+        renderMenuComboTipoDocumento(estaEnfocado ? input.value : '');
+      }
+    }
+
+    function renderMenuComboTipoDocumento(termino = '') {
+      const menu = document.getElementById('filter-documento-menu');
+      const select = document.getElementById('filter-documento');
+      if (!menu || !select) return;
+
+      const opciones = obtenerOpcionesSelectTipoDoc();
+      const valActual = String(select.value || '');
+      const tokens = normalizarTextoDocCombo(termino).split(/\s+/).filter(Boolean);
+
+      const filtradas = tokens.length === 0
+        ? opciones
+        : opciones.filter(o => {
+            if (!o.value) return false;
+            const normLbl = normalizarTextoDocCombo(o.label);
+            return tokens.every(tk => normLbl.includes(tk));
+          });
+
+      docComboOpcionesVisibles = filtradas;
+      if (docComboHighlightIdx >= filtradas.length) docComboHighlightIdx = filtradas.length - 1;
+      if (tokens.length > 0 && filtradas.length > 0 && docComboHighlightIdx < 0) {
+        docComboHighlightIdx = 0;
+      }
+
+      if (!filtradas.length) {
+        menu.innerHTML = `<div class="cd-doc-combo-empty">Sin coincidencias para "${esc(termino.trim())}"</div>`;
+        return;
+      }
+
+      menu.innerHTML = filtradas.map((opt, idx) => {
+        const isSel = opt.value === valActual;
+        const isAct = idx === docComboHighlightIdx;
+        return `<div class="cd-doc-combo-item${isSel ? ' is-selected' : ''}${isAct ? ' is-active' : ''}" role="option" aria-selected="${isSel}" data-idx="${idx}" data-val="${esc(opt.value)}">${esc(opt.label)}</div>`;
+      }).join('');
+
+      menu.querySelectorAll('.cd-doc-combo-item').forEach(el => {
+        el.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          seleccionarOpcionComboTipoDocumento(el.getAttribute('data-val') || '');
+        });
+      });
+
+      const activeEl = menu.querySelector('.cd-doc-combo-item.is-active');
+      if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function abrirMenuComboTipoDocumento(termino = '') {
+      const menu = document.getElementById('filter-documento-menu');
+      const input = document.getElementById('filter-documento-search');
+      if (!menu || !input) return;
+      docComboHighlightIdx = -1;
+      menu.style.display = 'block';
+      input.setAttribute('aria-expanded', 'true');
+      renderMenuComboTipoDocumento(termino);
+    }
+
+    function cerrarMenuComboTipoDocumento(restaurarTexto = true) {
+      const menu = document.getElementById('filter-documento-menu');
+      const input = document.getElementById('filter-documento-search');
+      if (menu) menu.style.display = 'none';
+      if (input) input.setAttribute('aria-expanded', 'false');
+      docComboHighlightIdx = -1;
+      if (restaurarTexto) sincronizarComboTipoDocumento();
+    }
+
+    function seleccionarOpcionComboTipoDocumento(valor) {
+      const select = document.getElementById('filter-documento');
+      if (!select) return;
+      const cambio = String(select.value || '') !== String(valor || '');
+      select.value = valor;
+      cerrarMenuComboTipoDocumento(true);
+      const input = document.getElementById('filter-documento-search');
+      if (input) input.blur();
+      if (cambio) {
+        filtrar();
+      } else {
+        actualizarBadgeFiltrosCloudDocs();
+      }
+    }
+
+    function inicializarComboTipoDocumento() {
+      if (docComboInicializado) return;
+      const input = document.getElementById('filter-documento-search');
+      const clearBtn = document.getElementById('filter-documento-clear');
+      const combo = document.getElementById('filter-documento-combo');
+      if (!input || !combo) return;
+      docComboInicializado = true;
+
+      input.addEventListener('focus', () => {
+        input.select();
+        abrirMenuComboTipoDocumento('');
+      });
+
+      input.addEventListener('click', () => {
+        const menu = document.getElementById('filter-documento-menu');
+        if (menu && menu.style.display !== 'block') {
+          abrirMenuComboTipoDocumento('');
+        }
+      });
+
+      input.addEventListener('input', () => {
+        const menu = document.getElementById('filter-documento-menu');
+        if (menu && menu.style.display !== 'block') {
+          menu.style.display = 'block';
+          input.setAttribute('aria-expanded', 'true');
+        }
+        docComboHighlightIdx = input.value.trim() ? 0 : -1;
+        renderMenuComboTipoDocumento(input.value);
+      });
+
+      input.addEventListener('keydown', (ev) => {
+        const menu = document.getElementById('filter-documento-menu');
+        const abierto = menu && menu.style.display === 'block';
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          if (!abierto) {
+            abrirMenuComboTipoDocumento(input.value);
+            return;
+          }
+          if (docComboOpcionesVisibles.length) {
+            docComboHighlightIdx = (docComboHighlightIdx + 1) % docComboOpcionesVisibles.length;
+            renderMenuComboTipoDocumento(input.value);
+          }
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (!abierto) {
+            abrirMenuComboTipoDocumento(input.value);
+            return;
+          }
+          if (docComboOpcionesVisibles.length) {
+            docComboHighlightIdx = (docComboHighlightIdx - 1 + docComboOpcionesVisibles.length) % docComboOpcionesVisibles.length;
+            renderMenuComboTipoDocumento(input.value);
+          }
+        } else if (ev.key === 'Enter') {
+          if (abierto) {
+            ev.preventDefault();
+            if (docComboOpcionesVisibles.length > 0) {
+              const idx = docComboHighlightIdx >= 0 ? docComboHighlightIdx : 0;
+              seleccionarOpcionComboTipoDocumento(docComboOpcionesVisibles[idx].value);
+            } else if (!input.value.trim()) {
+              seleccionarOpcionComboTipoDocumento('');
+            }
+          }
+        } else if (ev.key === 'Escape') {
+          if (abierto) {
+            ev.preventDefault();
+            cerrarMenuComboTipoDocumento(true);
+            input.blur();
+          }
+        }
+      });
+
+      input.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (!combo.contains(document.activeElement)) {
+            cerrarMenuComboTipoDocumento(true);
+          }
+        }, 120);
+      });
+
+      if (clearBtn) {
+        clearBtn.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          seleccionarOpcionComboTipoDocumento('');
+        });
+      }
+
+      document.addEventListener('mousedown', (ev) => {
+        if (!combo.contains(ev.target)) {
+          const menu = document.getElementById('filter-documento-menu');
+          if (menu && menu.style.display === 'block') {
+            cerrarMenuComboTipoDocumento(true);
+          }
+        }
+      });
     }
 
     // Handle Regional select changes to update Operations
@@ -3036,6 +3507,7 @@
       if (select.value !== currentVal) {
         select.value = '';
       }
+      sincronizarComboTipoDocumento();
     }
 
     // Switch between tabs
@@ -3078,9 +3550,11 @@
       if (descuentoContainer) descuentoContainer.style.display = tab === 'descuentonomina' ? 'block' : 'none';
       const formatosContainer = document.getElementById('formatos-container');
       if (formatosContainer) formatosContainer.style.display = tab === 'formatos' ? 'block' : 'none';
+      const renovacionContainer = document.getElementById('renovacion-container');
+      if (renovacionContainer) renovacionContainer.style.display = tab === 'renovacion' ? 'block' : 'none';
       const btnExportarExcel = document.getElementById('btn-exportar-excel-cd');
       if (btnExportarExcel) {
-        btnExportarExcel.style.display = (tab === 'descuentonomina' || tab === 'permisos' || tab === 'formatos') ? 'none' : 'inline-flex';
+        btnExportarExcel.style.display = (tab === 'descuentonomina' || tab === 'permisos' || tab === 'formatos' || tab === 'renovacion') ? 'none' : 'inline-flex';
       }
       const pBar = document.getElementById('cdPaginacionTodo');
       if (pBar) {
@@ -3090,7 +3564,7 @@
         todoPagination.page = 1;
       }
 
-      if (tab === 'formatos') {
+      if (tab === 'formatos' || tab === 'renovacion') {
         if (filtersCard) filtersCard.style.display = 'none';
         if (tableCard) tableCard.style.display = 'none';
         if (permisosContainer) permisosContainer.style.display = 'none';
@@ -3266,6 +3740,8 @@
         cargarPermisosPanel();
       } else if (tab === 'formatos') {
         cargarFormatos();
+      } else if (tab === 'renovacion') {
+        rnCargarLista();
       } else if (tab !== 'logysign' && tab !== 'descuentonomina') {
         filtrar();
       }
@@ -3313,6 +3789,7 @@
       document.getElementById('filter-buscar').value = '';
       document.getElementById('filter-estado').value = '';
       document.getElementById('filter-documento').value = '';
+      sincronizarComboTipoDocumento();
       document.getElementById('filter-registro').value = '';
       document.getElementById('filter-todo-validacion').value = '';
       document.getElementById('filter-ret-avance').value = 'faltan';
@@ -3606,6 +4083,7 @@
           if (String(d.Id) === String(documentoVal)) option.selected = true;
           selDocumento.appendChild(option);
         });
+        sincronizarComboTipoDocumento();
       }
     }
 
@@ -6317,5 +6795,6 @@ function cambiarPaginaTodo(delta) {
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/doc-sst-habilitar.js?v=20261127a" defer></script>
+  <script src="/js/clouddocs-renovacion.js?v=20261207b" defer></script>
 </body>
 </html>

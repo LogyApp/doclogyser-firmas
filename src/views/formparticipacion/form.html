@@ -220,6 +220,13 @@
 
     <div class="card card-blue">
       <div class="section-title" id="titulo-adicionar-asistentes">Adicionar Asistentes (Por Regional y Operación)</div>
+      <div id="form-edu-solo-quitar-wrap" style="display:none;">
+        <div style="background:#eff6ff; border:1px solid #bfdbfe; color:#1e3a8a; padding:11px 14px; border-radius:8px; font-size:0.84rem; margin-bottom:12px; line-height:1.45;">
+          🎓 <strong>Participantes asignados desde Logyser Educativo:</strong> solo puedes <strong>quitar</strong> personas que no asistieron a la retroalimentación o se retiraron. No se permite adicionar nuevos participantes desde este formato.
+        </div>
+        <div id="form-edu-asistentes-list" style="max-height:300px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px; background:#fff;"></div>
+      </div>
+      <div id="form-adicionar-asistentes-wrap">
       
       <div class="grid-2">
         <div class="field">
@@ -260,6 +267,7 @@
         </div>
       </div>
 
+      </div>
       <div style="margin-top: 18px;">
         <label class="lbl">Asistentes Agregados: <span id="form-asistentes-count" style="font-weight: bold;">0</span></label>
         <div id="form-asistentes-por-op" style="font-size:.8rem; color:#64748b; margin-top:4px;"></div>
@@ -471,7 +479,7 @@
     rForm.addEventListener('change', () => {
       poblarOperaciones();
       document.getElementById('form-asistentes-checklist-wrap').style.display = 'none';
-      if (ES_TH) cargarTrabajadoresParaChecklist();
+      if (ES_TH && !soloQuitarAsistentes) cargarTrabajadoresParaChecklist();
     });
 
     oForm.addEventListener('change', cargarTrabajadoresParaChecklist);
@@ -632,6 +640,39 @@
   }
 
   let esBorradorActual = false;
+  let soloQuitarAsistentes = false;
+
+  function renderListaSoloQuitarEdu() {
+    const cont = document.getElementById('form-edu-asistentes-list');
+    if (!cont) return;
+    if (!formAsistentes.length) {
+      cont.innerHTML = '<div style="padding:16px; text-align:center; color:#64748b; font-size:0.84rem;">No quedan participantes en la lista.</div>';
+      return;
+    }
+    cont.innerHTML = '';
+    formAsistentes.forEach((a) => {
+      const nombreLimpio = String(a.Trabajador || '').includes(' ** ')
+        ? String(a.Trabajador).split(' ** ').pop().trim()
+        : String(a.Trabajador || '').trim();
+      const esRet = String(a.Estado || '').toLowerCase() === 'retirado';
+      const fila = document.createElement('div');
+      fila.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border-bottom:1px solid #f1f5f9; font-size:0.84rem;';
+      const info = document.createElement('div');
+      info.innerHTML = `<strong>${nombreLimpio}</strong> <span style="color:#64748b;">(${a.Identificación || ''})</span>${esRet ? ' <span style="background:#fef3c7;color:#92400e;padding:1px 6px;border-radius:4px;font-size:0.72rem;font-weight:700;">RETIRADO</span>' : ''}<div style="font-size:0.76rem; color:#64748b;">${a.Cargo || 'Sin cargo'} · ${a.Operación || ''}</div>`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '✕ Quitar';
+      btn.style.cssText = 'padding:4px 10px; border-radius:6px; border:1px solid #fecaca; background:#fef2f2; color:#b91c1c; font-size:0.75rem; font-weight:700; cursor:pointer; flex-shrink:0;';
+      btn.addEventListener('click', () => {
+        formAsistentes = formAsistentes.filter((x) => String(x.id_vinculacion) !== String(a.id_vinculacion));
+        actualizarConteoAsistentes();
+        renderListaSoloQuitarEdu();
+      });
+      fila.appendChild(info);
+      fila.appendChild(btn);
+      cont.appendChild(fila);
+    });
+  }
 
   // ════════ CARGAR PARA EDITAR ════════
   async function cargarAsistenciaParaEditar(id) {
@@ -649,6 +690,7 @@
       document.getElementById('form-objetivo').value = data.objetivo || '';
 
       esBorradorActual = Number(data.es_borrador) === 1;
+      soloQuitarAsistentes = !!(data.edu_curso_id || (data.permisos && data.permisos.soloQuitarAsistentes));
       const avisoPrev = document.getElementById('aviso-form-borrador');
       if (avisoPrev) avisoPrev.remove();
       if (esBorradorActual) {
@@ -679,8 +721,17 @@
 
       evidenciasList = data.evidencias || [];
       renderEvidencias();
+      if (soloQuitarAsistentes) {
+        const tituloEl = document.getElementById('titulo-adicionar-asistentes');
+        if (tituloEl) tituloEl.textContent = 'Participantes Asignados desde Logyser Educativo';
+        const addWrap = document.getElementById('form-adicionar-asistentes-wrap');
+        if (addWrap) addWrap.style.display = 'none';
+        const eduWrap = document.getElementById('form-edu-solo-quitar-wrap');
+        if (eduWrap) eduWrap.style.display = 'block';
+        renderListaSoloQuitarEdu();
+      }
       // TalentHub: la lista ya pudo salir antes de traer el formato; se vuelve a pintar marcada
-      if (ES_TH) cargarTrabajadoresParaChecklist();
+      if (ES_TH && !soloQuitarAsistentes) cargarTrabajadoresParaChecklist();
     } catch (err) {
       console.error(err);
       showToast('Error al cargar datos del formato', 'error');

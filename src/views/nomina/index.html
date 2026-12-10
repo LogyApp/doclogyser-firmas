@@ -2186,6 +2186,7 @@
       <div class="bio-subnav">
         <button type="button" class="bio-subnav-btn active" id="asisSubBtnRegistros" onclick="switchAsisSubVista('registros')">Registros</button>
         <button type="button" class="bio-subnav-btn" id="asisSubBtnControl" onclick="switchAsisSubVista('control')">Control de quincena</button>
+        <button type="button" class="bio-subnav-btn" id="asisSubBtnTicketsAdmin" style="display:none;align-items:center;gap:6px" onclick="switchAsisSubVista('ticketsAdmin')">Solicitudes Administrativos <span id="asisBadgeTicketsAdmin" style="display:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:.72rem;font-weight:700">0</span></button>
       </div>
 
       <div id="asisVistaControl" style="display:none">
@@ -2200,6 +2201,32 @@
         </div>
         <div class="cq-kpis" id="cqKpis"></div>
         <div class="card cq-card"><div id="cqContenido"></div></div>
+      </div>
+
+      <div id="asisVistaTicketsAdmin" style="display:none">
+        <div id="taMensajeEstado" style="display:none;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:.86rem;font-weight:600"></div>
+        <div class="card" style="padding:14px 16px;margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <select id="taFiltroEstado" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem">
+                <option value="En Proceso" selected>En Proceso</option>
+                <option value="Resuelto">Resueltos</option>
+                <option value="Rechazado">Rechazados</option>
+                <option value="Todos">Todos los estados</option>
+              </select>
+              <select id="taFiltroModulo" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem">
+                <option value="">Todos los módulos</option>
+                <option value="Asistencia">Asistencia</option>
+                <option value="Biometrico">Biometrico</option>
+              </select>
+              <input type="text" id="taFiltroBuscar" placeholder="Buscar ticket, cédula, nombre, operación..." onkeydown="if(event.key==='Enter')cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem;min-width:230px">
+              <button type="button" class="btn-reset" onclick="cargarTicketsAdmin()" style="padding:6px 12px;font-size:.84rem">Actualizar</button>
+            </div>
+            <div id="taResumenConteos" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+          </div>
+          <div id="taListaContenido"></div>
+        </div>
+        <div class="card" id="taDetalleCard" style="display:none;padding:16px 18px"></div>
       </div>
 
       <div id="asisVistaRegistros">
@@ -10889,6 +10916,7 @@
 <script src="/js/boton-sync.js" defer></script>
 <script src="/js/nomina-asistencia.js?v=20261124b"></script>
 <script src="/js/nomina-control-quincena.js?v=20261118a"></script>
+<script src="/js/nomina-tickets-admin.js?v=20261204a"></script>
 <script src="/js/nomina-informes-disciplinarios.js?v=20261120a"></script>
 <script src="/js/nomina-reportes-indicadores.js?v=20261126g"></script>
 <script src="/js/modal-back.js" defer></script>

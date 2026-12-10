@@ -344,7 +344,8 @@ async function sincronizarFirmaConDocTrabajador({ identificacion, idConfigDoc, p
         const [existe] = await pool.execute(
           `SELECT id FROM Maestro_docTrabajador 
            WHERE \`Identificación\` = ? AND Fecha_Ingreso = ? AND TipoDocumento = ? 
-             AND (Observaciones = ? OR (Observaciones IS NULL AND ? IS NULL)) LIMIT 1`,
+             AND (Observaciones = ? OR (Observaciones IS NULL AND ? IS NULL))
+             AND COALESCE(\`Validación\`, '') <> 'DESACTUALIZADO' LIMIT 1`,
           [identificacion, fecha_ingreso, String(idConfigDoc), obs, obs]
         );
 
@@ -368,7 +369,8 @@ async function sincronizarFirmaConDocTrabajador({ identificacion, idConfigDoc, p
       await copiarArchivo(gcsPath);
       const [existe] = await pool.execute(
         `SELECT id FROM Maestro_docTrabajador 
-         WHERE \`Identificación\` = ? AND Fecha_Ingreso = ? AND TipoDocumento = ? LIMIT 1`,
+         WHERE \`Identificación\` = ? AND Fecha_Ingreso = ? AND TipoDocumento = ?
+           AND COALESCE(\`Validación\`, '') <> 'DESACTUALIZADO' LIMIT 1`,
         [identificacion, fecha_ingreso, String(idConfigDoc)]
       );
 

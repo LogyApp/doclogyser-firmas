@@ -106,6 +106,7 @@ const PR = {
   ANULAR_SERV:    'Roles que pueden anular servicios',
   ANULAR_SERV_AMARILLO: 'Roles que pueden anular servicios en amarillo',
   REASIGNAR:    'Roles que pueden reasignar servicios a otro recibo',
+  REASIGNAR_MASIVO: 'Roles que pueden pasar varios servicios a otro recibo',
   CAMBIAR_CLIENTE_FACTURAR: 'Roles que pueden cambiar el Cliente a Facturar de un recibo con servicios',
   PERIODO_BLOQUEADO: 'Roles que pueden registrar servicios en periodos bloqueados',
   NITS_RETENCION: 'NITs con retención obligatoria de Fuente e IVA',
@@ -129,6 +130,7 @@ const DEFAULTS_RECIBOS = {
   [PR.ANULAR_SERV]:    '',
   [PR.ANULAR_SERV_AMARILLO]: '',
   [PR.REASIGNAR]:     'Sistema, Facturación, Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [PR.REASIGNAR_MASIVO]: 'Sistema, Facturación',
   [PR.CAMBIAR_CLIENTE_FACTURAR]: 'Facturación, Sistema',
   [PR.PERIODO_BLOQUEADO]: '',
   [PR.NITS_RETENCION]: '860350940, 890204199',
@@ -176,6 +178,7 @@ async function obtenerPermisosRecibos(rol) {
     anularServicios:      tiene(PR.ANULAR_SERV), // botón Anular (detalle y masivo), en cualquier estado
     anularServiciosAmarillo: tiene(PR.ANULAR_SERV_AMARILLO), // botón Anular solo con el servicio en amarillo
     reasignarServicios:   tiene(PR.REASIGNAR),
+    reasignarServiciosMasivo: tiene(PR.REASIGNAR_MASIVO), // casillas de la pestaña Servicios → un recibo
     cambiarClienteAFacturar:     tiene(PR.CAMBIAR_CLIENTE_FACTURAR), // recibo CREDITO que ya tiene servicios
     registrarEnPeriodoBloqueado: tiene(PR.PERIODO_BLOQUEADO),        // ignora Bloqueo_Nomina (Facturación)
     // Botones "Ver Recibo del Cliente" y "Ver Servicio / Firma del Cliente"

@@ -180,30 +180,40 @@ adminRouter.delete('/cursos/:id', async (req, res) => {
   }
 });
 
-// Vista previa de Certificado PDF (Documento 97) desde Maestro_Plantillas
+// Vista previa de Documento / Certificado PDF desde Maestro_Plantillas
 adminRouter.post('/cursos/preview-certificado', async (req, res) => {
   try {
     const auth = await validarAccesoAdmin(req, res);
     if (!auth) return;
     const body = req.body || {};
+    const formatoDoc = String(body.formato_documento || 'CERTIFICADO').toUpperCase() === 'EVALUACION'
+      ? 'EVALUACION'
+      : 'CERTIFICADO';
     const cursoPreview = {
       id: body.id || 0,
       titulo: body.titulo || 'Curso Corporativo de Ejemplo',
+      descripcion: body.descripcion || '',
       categoria: body.categoria || 'Capacitación',
       area_propietaria: auth.cfg.esSuperAdmin ? (body.area_propietaria || auth.cfg.areaAsignada) : auth.cfg.areaAsignada,
       duracion_horas: body.duracion_horas || 1,
       duracion_minutos: body.duracion_minutos || Math.round((Number(body.duracion_horas) || 1) * 60),
-      requiere_evaluacion: !!body.requiere_evaluacion,
+      requiere_evaluacion: formatoDoc === 'EVALUACION' ? true : !!body.requiere_evaluacion,
+      nota_minima: Number(body.nota_minima) || 80,
+      formato_documento: formatoDoc,
+      preguntas: Array.isArray(body.preguntas) ? body.preguntas : [],
       responsable_usuario_id: body.responsable_usuario_id || auth.acceso.usuarioId,
       responsable_nombre: limpiarNombre(body.responsable_nombre || auth.acceso.colaborador || auth.acceso.usuarioNombre),
       responsable_cargo: body.responsable_cargo || auth.acceso.cargo,
     };
     const pdfBuffer = Buffer.from(await generarPreviewCertificadoPDF(cursoPreview));
+    const nombreArchivo = formatoDoc === 'EVALUACION'
+      ? 'vista-previa-evaluacion.pdf'
+      : 'vista-previa-certificado.pdf';
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', 'inline; filename="vista-previa-certificado.pdf"');
+    res.setHeader('Content-Disposition', `inline; filename="${nombreArchivo}"`);
     res.send(pdfBuffer);
   } catch (err) {
-    responderError(res, err, 'No se pudo generar la vista previa del certificado');
+    responderError(res, err, 'No se pudo generar la vista previa del documento');
   }
 });
 
@@ -499,6 +509,35 @@ empleadoRouter.post('/cursos/:id/evaluacion', async (req, res) => {
     res.json({ ok: true, ...resultado });
   } catch (err) {
     responderError(res, err, 'Error calificando evaluación');
+  }
+});
+
+empleadoRouter.get('/cursos/:id/firma-previa', async (req, res) => {
+  try {
+    const idVinc = req.query.idvinculacion || req.query.idVinculacion || '';
+    if (!idVinc) return res.status(400).json({ ok: false, error: 'idvinculacion requerido' });
+    const resultado = await eduService.obtenerFirmaPreviaEmpleado(idVinc, Number(req.params.id));
+    res.json({ ok: true, ...resultado });
+  } catch (err) {
+    responderError(res, err, 'Error consultando firma registrada');
+  }
+});
+
+empleadoRouter.post('/cursos/:id/firmar-documento', async (req, res) => {
+  try {
+    const idVinc = req.body?.idvinculacion || req.body?.idVinculacion || req.query.idvinculacion || '';
+    if (!idVinc) return res.status(400).json({ ok: false, error: 'idvinculacion requerido' });
+    const resultado = await eduService.firmarYEmitirDocumentoEvaluacion(
+      idVinc,
+      Number(req.params.id),
+      {
+        aceptarExistente: !!req.body?.aceptarExistente,
+        firmaBase64: req.body?.firmaBase64 || null,
+      }
+    );
+    res.json({ ok: true, ...resultado });
+  } catch (err) {
+    responderError(res, err, 'Error confirmando firma y generando documento');
   }
 });
 

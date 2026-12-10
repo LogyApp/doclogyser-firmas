@@ -96,7 +96,7 @@ test('Facturación audita editar y eliminar recibos y servicios, y la anulación
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'facturacion.js'), 'utf8');
   assert.match(src, /auditoria\.editarFila\([^)]*\)?[\s\S]{0,200}tabla: 'Dynamic_Recibos'/);
   assert.match(src, /auditoria\.eliminarFila\([\s\S]{0,200}tabla: 'Dynamic_Recibos'[\s\S]{0,400}hijos:/);
-  assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 4); // editar, eliminar, anular y los hijos del recibo
+  assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 5); // editar, eliminar, anular, pasar varios a un recibo y los hijos del recibo
   assert.match(src, /motivo: `Anulación: \$\{nota\}`/);
 });
 

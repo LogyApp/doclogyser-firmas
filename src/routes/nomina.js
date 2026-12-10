@@ -27,6 +27,7 @@ const {
   obtenerQuincenaFecha,
 } = require('../services/asistenciaService');
 const RegistroRapido = require('../services/registroRapidoAsistencia');
+const TicketsAsisAdmin = require('../services/ticketsAsistenciaAdminService');
 const { agruparOperacionesPorRegional } = require('../services/accesoInventario');
 const { obtenerCondicionesRetiro, obtenerCondicionRetiro, puedeGenerarDocumentosRetiro, docTerminacionRequerido, MOTIVO_NO_TOMO_CARGO } = require('../services/configRetiro');
 const { notificarRetiro, notificarTomoCargoConfirmado } = require('../services/email');
@@ -463,6 +464,7 @@ router.get('/', async (req, res) => {
           puedeExcluirCargos: paramsAsistencia?.rolesExencionCargosAsistencia?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeApoyoCualquierOperacion: paramsAsistencia?.rolesApoyoCualquierOperacion?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeRegistroRapido: (paramsAsistencia?.rolesRegistroRapido || ['Sistema']).map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()),
+          puedeGestionarTicketsAdmin: TicketsAsisAdmin.puedeGestionarTicketsAdmin(accesoAsistencia.rol || base.rol, paramsAsistencia || {}),
           ...(paramsAsistencia || {}),
         } : null,
       },
@@ -3103,7 +3105,7 @@ router.post('/api/asistencia/diaria', verificarAccesoAsistenciaAPI, async (req, 
     const {
       operacion, area, novedad, prefijoNovedad, dia,
       horaEntrada, horaSalida, trabajadoresIds,
-      apoyoOtraOperacion, operacionApoya, observaciones
+      apoyoOtraOperacion, operacionApoya, observaciones, ticketId
     } = req.body;
 
     const acceso = req.accesoAsistencia;
@@ -3123,6 +3125,7 @@ router.post('/api/asistencia/diaria', verificarAccesoAsistenciaAPI, async (req, 
       apoyoOtraOperacion: apoyoOtraOperacion || 'NO',
       operacionApoya: operacionApoya || null,
       observaciones: observaciones || null,
+      ticketId: ticketId || null,
       usuario: req.usuarioId,
       rol: req.usuarioRol
     });
@@ -3364,7 +3367,7 @@ router.put('/api/asistencia/:id', verificarAccesoAsistenciaAPI, async (req, res)
       horaEntrada, horaSalida, horaLlegada, novedad, prefijoNovedad, area,
       disponible1, areaApoyo,
       apoyoOtraOperacion, operacionApoya, tipoIncapacidad,
-      codDiagnostico, diagnostico, observaciones
+      codDiagnostico, diagnostico, observaciones, ticketId
     } = req.body;
     const acceso = req.accesoAsistencia;
 
@@ -3382,6 +3385,7 @@ router.put('/api/asistencia/:id', verificarAccesoAsistenciaAPI, async (req, res)
       codDiagnostico,
       diagnostico,
       observaciones,
+      ticketId: ticketId || null,
       usuario: req.usuarioId,
       rol: req.usuarioRol,
       operacionesPermitidas: acceso.operacionesFiltro,
@@ -3401,6 +3405,7 @@ router.delete('/api/asistencia/:id', verificarAccesoAsistenciaAPI, async (req, r
     const acceso = req.accesoAsistencia;
 
     const resultado = await eliminarRegistroAsistencia({
+      ticketId: (req.body && req.body.ticketId) || req.query.ticketId || null,
       idAsistencia,
       usuario: req.usuarioId,
       rol: req.usuarioRol,
@@ -3430,6 +3435,68 @@ router.post('/api/asistencia/eliminar-lote', verificarAccesoAsistenciaAPI, async
     res.json(resultado);
   } catch (err) {
     console.error('[POST /api/asistencia/eliminar-lote]', err);
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+// 9. Subpestaña "Solicitudes Administrativos" (tickets de Asistencia/Biometrico para cargos administrativos)
+router.get('/api/asistencia/tickets-admin', verificarAccesoAsistenciaAPI, async (req, res) => {
+  try {
+    const paramsCfg = await obtenerParametrosAsistencia();
+    const acceso = req.accesoAsistencia;
+    const resultado = await TicketsAsisAdmin.listarTicketsAdmin({
+      estado: req.query.estado !== undefined ? req.query.estado : 'En Proceso',
+      modulo: req.query.modulo || '',
+      buscar: req.query.buscar || '',
+      rol: req.usuarioRol,
+      operacionesPermitidas: acceso.operacionesFiltro,
+      sinFiltro: acceso.sinFiltro,
+      paramsCfg
+    });
+    res.json(resultado);
+  } catch (err) {
+    console.error('[GET /api/asistencia/tickets-admin]', err);
+    res.status(403).json({ ok: false, error: err.message });
+  }
+});
+
+router.get('/api/asistencia/tickets-admin/:ticket', verificarAccesoAsistenciaAPI, async (req, res) => {
+  try {
+    const paramsCfg = await obtenerParametrosAsistencia();
+    const acceso = req.accesoAsistencia;
+    const resultado = await TicketsAsisAdmin.obtenerDetalleTicketAdmin({
+      ticketId: req.params.ticket,
+      desde: req.query.desde || '',
+      hasta: req.query.hasta || '',
+      rol: req.usuarioRol,
+      operacionesPermitidas: acceso.operacionesFiltro,
+      sinFiltro: acceso.sinFiltro,
+      paramsCfg
+    });
+    res.json(resultado);
+  } catch (err) {
+    console.error('[GET /api/asistencia/tickets-admin/:ticket]', err);
+    res.status(400).json({ ok: false, error: err.message });
+  }
+});
+
+router.post('/api/asistencia/tickets-admin/:ticket/cerrar', verificarAccesoAsistenciaAPI, async (req, res) => {
+  try {
+    const paramsCfg = await obtenerParametrosAsistencia();
+    const { estado, observaciones } = req.body || {};
+    const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const resultado = await TicketsAsisAdmin.cerrarTicketAdmin({
+      ticketId: req.params.ticket,
+      estado,
+      observaciones,
+      usuario: req.usuarioId,
+      rol: req.usuarioRol,
+      baseUrl,
+      paramsCfg
+    });
+    res.json(resultado);
+  } catch (err) {
+    console.error('[POST /api/asistencia/tickets-admin/:ticket/cerrar]', err);
     res.status(400).json({ ok: false, error: err.message });
   }
 });

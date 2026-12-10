@@ -21,7 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261011b">
-  <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261202a">
+  <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261207b">
   <style>
     /* :root propio eliminado: todas las variables de tema vienen de
        /css/theme-tokens.css (vocabulario canonico Cloud Docs), cargado
@@ -11488,7 +11488,7 @@
       }
       if (!it.url_doc) return '<span class="ra-btn-pendiente">Pendiente</span>';
       const verPdf = `<a href="${esc(it.url_doc)}" target="_blank" rel="noopener" class="ra-btn-pdf" onclick="event.stopPropagation();">Ver PDF ↗</a>`;
-      if (it.formacion_eficaz != null) return `<div class="ra-acciones-celda">${verPdf}</div>`;
+      if (it.formacion_eficaz != null || it.edu_curso_id) return `<div class="ra-acciones-celda">${verPdf}</div>`;
       // Con PDF y sin evaluación: "Evaluar Eficacia" en rojo. La registra quien creó el registro o
       // los roles de Config_Parametros (el servidor lo vuelve a validar); los demás solo ven el aviso.
       const puede = String(it.usuario) === String(CONFIG.usuarioId) || !!_raConfig?.permisos?.evaluarCualquiera;
@@ -11522,7 +11522,7 @@
           <td style="text-align:center;"><span class="ra-badge-num">${Number(it.total_asistentes || 0)}</span></td>
           <td><strong>${raFecha(it.fecha)}</strong></td>
           <td style="font-size:12px; color:var(--text-muted); font-weight:600;">${raFechaHora(it.fecha_creacion)}</td>
-          <td><strong>${esc(it.tema) || '—'}</strong></td>
+          <td><strong>${esc(it.tema) || '—'}</strong>${it.edu_curso_id ? '<div style="margin-top:2px;"><span style="display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">🎓 Logyser Educativo</span></div>' : ''}</td>
           <td>${esc(it.lugar) || '—'}</td>
           <td>${esc(raNombre(it.nombre_responsable || it.usuario)) || '—'}</td>
         </tr>`).join('');
@@ -11605,7 +11605,9 @@
       // Evaluación de eficacia
       let evaluacionHtml;
       const ev = data.evaluacion;
-      if (ev) {
+      if (data.edu_curso_id) {
+        evaluacionHtml = '<div style="font-size:0.8rem; color:var(--text-muted);">No aplica evaluación de eficacia (registro originado desde <strong>Logyser Educativo</strong>).</div>';
+      } else if (ev) {
         evaluacionHtml = `
           ${fila('¿Fue eficaz?', `<span class="ra-eficacia ${ev.formacion_eficaz === 1 ? 'si' : 'no'}">${ev.formacion_eficaz === 1 ? 'SÍ' : 'NO'}</span>`)}
           ${fila('Resultado:', esc(ev.resultado_evaluacion) || '—')}
@@ -11992,7 +11994,7 @@
   <script src="/js/talenthub-cargos.js?v=20261113a" defer></script>
   <script src="/js/talenthub-entrevistas.js?v=20261203a" defer></script>
   <script src="/js/talenthub-ans-seleccion.js?v=20261127j" defer></script>
-  <script src="/js/talenthub-educativo.js?v=20261202a" defer></script>
+  <script src="/js/talenthub-educativo.js?v=20261207b" defer></script>
   <script src="/js/auditoria-historial.js?v=20261203a" defer></script>
   <script>
     // Botón 🕘 Historial de la ficha del trabajador (Auditoría de cambios): todo lo de Talent Hub con esa cédula.

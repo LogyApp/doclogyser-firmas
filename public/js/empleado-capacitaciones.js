@@ -28,13 +28,23 @@
     resumen: null,
     cursos: [],
     actual: null,       // detalle del curso activo en el reproductor
-    modoStage: 'leccion', // 'leccion' | 'evaluacion' | 'certificado'
+    modoStage: 'leccion', // 'leccion' | 'evaluacion' | 'firma' | 'certificado'
     mobileVista: 'contenido', // 'contenido' | 'temario' (solo afecta <= 980px)
     leccionActivaId: null,
     respuestasQuiz: {},
     resultadoQuiz: null,
     guardando: false,
+    firma: {
+      cargando: false,
+      enviando: false,
+      tieneRegistrada: false,
+      base64Registrada: null,
+      modoDibujar: false,
+      hayTrazo: false,
+    },
   };
+
+  const esDocEval = (curso) => String(curso?.formato_documento || 'CERTIFICADO').toUpperCase() === 'EVALUACION';
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s)
@@ -188,6 +198,9 @@
     if (!root) return;
     if (st.vista === 'player' && st.actual) {
       root.innerHTML = renderPlayer();
+      if (st.modoStage === 'firma' && !st.firma.cargando && (st.firma.modoDibujar || !st.firma.tieneRegistrada)) {
+        requestAnimationFrame(initCanvasFirma);
+      }
     } else {
       root.innerHTML = renderCatalogo();
     }
@@ -255,18 +268,24 @@
     const cards = lista.map((c) => {
       const insc = c.inscripcion;
       const done = insc.estado === 'COMPLETADO';
+      const faltaFirma = !!insc.pendiente_firma_documento;
+      const docEval = esDocEval(c);
       const coverStyle = c.portada_url ? `background-image:url('${esc(c.portada_url)}')` : '';
       const estPill = done
         ? '<span class="edu-badge edu-badge-pub">✓ Completado</span>'
-        : insc.estado === 'EN_PROGRESO'
-          ? '<span class="edu-badge" style="background:#2563eb; color:#fff;">▶ En progreso</span>'
-          : '<span class="edu-badge edu-badge-borr">Pendiente</span>';
+        : faltaFirma
+          ? '<span class="edu-badge" style="background:#d97706; color:#fff;">✍️ Falta firmar</span>'
+          : insc.estado === 'EN_PROGRESO'
+            ? '<span class="edu-badge" style="background:#2563eb; color:#fff;">▶ En progreso</span>'
+            : '<span class="edu-badge edu-badge-borr">Pendiente</span>';
 
       const ctaLabel = done
         ? 'Repasar curso'
-        : insc.estado === 'EN_PROGRESO'
-          ? 'Continuar curso →'
-          : '▶ Comenzar curso';
+        : faltaFirma
+          ? '✍️ Firmar y generar PDF'
+          : insc.estado === 'EN_PROGRESO'
+            ? 'Continuar curso →'
+            : '▶ Comenzar curso';
 
       return `
         <div class="edu-course-card">
@@ -287,7 +306,7 @@
               <span>📖 ${c.total_lecciones} lecciones</span>
               <span>⏱️ ${c.duracion_minutos || Math.max(1, Math.round((Number(c.duracion_horas) || 1) * 60))} min</span>
               ${c.requiere_evaluacion ? '<span>📝 Evaluación</span>' : ''}
-              ${c.emite_certificado ? '<span>🏅 Certificado</span>' : ''}
+              ${c.emite_certificado ? (docEval ? '<span>📋 Evaluación PDF</span>' : '<span>🏅 Certificado</span>') : ''}
             </div>
             <div class="edu-progress-wrap">
               <div class="edu-progress-head">
@@ -300,7 +319,7 @@
             </div>
             <div class="edu-course-actions">
               <button type="button" class="edu-btn ${done ? 'edu-btn-ghost' : 'edu-btn-primary'} edu-btn-sm" style="flex:1;" onclick="empCapAbrirCurso(${c.id})">${ctaLabel}</button>
-              ${insc.certificado_url ? `<a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success edu-btn-sm">🏅 Certificado</a>` : ''}
+              ${insc.certificado_url ? `<a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success edu-btn-sm">${docEval ? '📋 Evaluación PDF' : '🏅 Certificado'}</a>` : ''}
             </div>
           </div>
         </div>`;
@@ -316,10 +335,13 @@
     const insc = d.inscripcion;
     const planas = listaPlanaLecciones(d);
     const doneAll = insc.estado === 'COMPLETADO';
+    const docEval = esDocEval(curso);
 
     let stageHtml = '';
     if (st.modoStage === 'evaluacion') {
       stageHtml = renderStageEvaluacion(d);
+    } else if (st.modoStage === 'firma') {
+      stageHtml = renderStageFirma(d);
     } else if (st.modoStage === 'certificado') {
       stageHtml = renderStageCertificado(d);
     } else {
@@ -375,23 +397,34 @@
             </div>` : ''}
 
           ${curso.emite_certificado ? `
-            <div class="edu-cur-mod-hd"><span>🏅 Certificado</span></div>
-            <div class="edu-lesson-row ${insc.certificado_url ? 'is-done' : 'is-locked'} ${st.modoStage === 'certificado' ? 'is-active' : ''}" onclick="empCapIrCertificado()">
-              <span class="edu-lesson-check">${insc.certificado_url ? '✓' : ''}</span>
-              <div style="flex:1;">
-                <div style="font-size:0.84rem; font-weight:700; color:var(--text);">${insc.certificado_url ? 'Descargar Certificado PDF' : '🔒 Certificado al finalizar'}</div>
-                <div class="edu-lesson-meta">${insc.certificado_url ? `Código: ${esc(insc.codigo_certificado)}` : 'Se genera automáticamente'}</div>
-              </div>
-            </div>` : ''}
+            <div class="edu-cur-mod-hd"><span>${docEval ? '📋 Documento de Evaluación' : '🏅 Certificado'}</span></div>
+            ${insc.pendiente_firma_documento ? `
+              <div class="edu-lesson-row ${st.modoStage === 'firma' ? 'is-active' : ''}" onclick="empCapIrFirma()">
+                <span class="edu-lesson-check">✍</span>
+                <div style="flex:1;">
+                  <div style="font-size:0.84rem; font-weight:700; color:#b45309;">✍️ Confirmar firma y generar PDF</div>
+                  <div class="edu-lesson-meta">Último paso para emitir tu documento</div>
+                </div>
+              </div>` : `
+              <div class="edu-lesson-row ${insc.certificado_url ? 'is-done' : 'is-locked'} ${st.modoStage === 'certificado' ? 'is-active' : ''}" onclick="empCapIrCertificado()">
+                <span class="edu-lesson-check">${insc.certificado_url ? '✓' : ''}</span>
+                <div style="flex:1;">
+                  <div style="font-size:0.84rem; font-weight:700; color:var(--text);">${insc.certificado_url ? (docEval ? 'Descargar Documento PDF' : 'Descargar Certificado PDF') : (docEval ? '🔒 Documento al aprobar y firmar' : '🔒 Certificado al finalizar')}</div>
+                  <div class="edu-lesson-meta">${insc.certificado_url ? `Código: ${esc(insc.codigo_certificado)}` : (docEval ? 'Se genera al aprobar y firmar' : 'Se genera automáticamente')}</div>
+                </div>
+              </div>`}
+          ` : ''}
         </div>
       </aside>`;
 
     const idxActivo = Math.max(0, planas.findIndex((l) => l.id === st.leccionActivaId));
     const mobContenidoLbl = st.modoStage === 'evaluacion'
       ? '📝 Evaluación'
-      : st.modoStage === 'certificado'
-        ? '🏅 Certificado'
-        : `📖 Lección ${planas.length ? `${idxActivo + 1}/${planas.length}` : ''}`;
+      : st.modoStage === 'firma'
+        ? '✍️ Firmar PDF'
+        : st.modoStage === 'certificado'
+          ? (docEval ? '📋 Documento' : '🏅 Certificado')
+          : `📖 Lección ${planas.length ? `${idxActivo + 1}/${planas.length}` : ''}`;
 
     return `
       <div id="emp-edu-player-top"></div>
@@ -413,7 +446,7 @@
                 <div style="font-size:1rem; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(curso.titulo)}</div>
               </div>
             </div>
-            ${insc.certificado_url ? `<a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success edu-btn-sm">🏅 Certificado PDF</a>` : ''}
+            ${insc.certificado_url ? `<a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success edu-btn-sm">${docEval ? '📋 Evaluación PDF' : '🏅 Certificado PDF'}</a>` : ''}
           </div>
           ${stageHtml}
         </div>
@@ -507,14 +540,17 @@
     let bannerRes = '';
     if (res) {
       if (res.aprobado) {
+        const ctaAprobado = (res.requiereFirmaDocumento || insc.pendiente_firma_documento) && !insc.certificado_url
+          ? `<button type="button" class="edu-btn edu-btn-primary" onclick="empCapIrFirma()">✍️ Confirmar mi firma y generar Documento PDF →</button>`
+          : (res.certificado && res.certificado.certificadoUrl
+            ? `<a href="${esc(res.certificado.certificadoUrl)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success">${esDocEval(curso) ? '📋 Descargar Documento de Evaluación PDF' : '🏅 Descargar Certificado Oficial PDF'}</a>`
+            : '');
         bannerRes = `
           <div class="edu-cert-banner" style="margin-bottom:18px;">
             <div style="font-size:2.2rem;">🎉</div>
             <h3 style="color:#15803d; margin:4px 0;">¡Felicitaciones! Aprobaste con ${res.puntaje}%</h3>
             <p style="font-size:0.88rem; margin-bottom:14px;">Acertaste ${res.aciertos} de ${res.totalPreguntas} preguntas (mínimo ${res.notaMinima}%).</p>
-            ${res.certificado && res.certificado.certificadoUrl
-              ? `<a href="${esc(res.certificado.certificadoUrl)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success">🏅 Descargar Certificado Oficial PDF</a>`
-              : ''}
+            ${ctaAprobado}
           </div>`;
       } else {
         const rest = res.intentosRestantes === null ? 'Tienes intentos ilimitados.' : `Te quedan ${res.intentosRestantes} intento(s).`;
@@ -568,21 +604,133 @@
       </div>`;
   }
 
+  function renderStageFirma(d) {
+    const insc = d.inscripcion;
+    const f = st.firma;
+    const notaTxt = insc.mejor_puntaje != null ? `${Math.round(insc.mejor_puntaje)}%` : '';
+
+    let cuerpoFirma = '';
+    if (f.cargando) {
+      cuerpoFirma = `<div style="padding:26px; color:var(--text-muted);">⏳ Consultando tu firma registrada...</div>`;
+    } else if (f.tieneRegistrada && !f.modoDibujar) {
+      cuerpoFirma = `
+        <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:6px;">
+          Encontramos tu firma digital registrada en LOG&amp;SER. Puedes aceptarla con un clic para generar tu documento inmediatamente:
+        </p>
+        <div class="edu-sig-preview-box">
+          <img src="${esc(f.base64Registrada)}" alt="Firma registrada">
+        </div>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:16px;">
+          <button type="button" class="edu-btn edu-btn-success" onclick="empCapConfirmarFirma(true)" ${f.enviando ? 'disabled' : ''}>
+            ${f.enviando ? '⏳ Generando documento PDF...' : '✓ Aceptar mi firma registrada y generar PDF'}
+          </button>
+          <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="empCapToggleDibujarFirma(true)" ${f.enviando ? 'disabled' : ''}>
+            ✏️ Dibujar una firma nueva
+          </button>
+        </div>`;
+    } else {
+      cuerpoFirma = `
+        <p style="font-size:0.86rem; color:var(--text-muted); margin-bottom:6px;">
+          ${f.tieneRegistrada
+            ? 'Traza tu nueva firma dentro del recuadro usando tu dedo o el mouse:'
+            : 'Aún no tienes una firma registrada. Dibuja tu firma dentro del recuadro usando tu dedo o el mouse para generar el documento:'}
+        </p>
+        <div class="edu-sig-canvas-wrap">
+          <canvas id="emp-edu-sig-canvas" class="edu-sig-canvas"></canvas>
+        </div>
+        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap; margin-top:14px;">
+          <button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="empCapLimpiarCanvasFirma()" ${f.enviando ? 'disabled' : ''}>🧹 Limpiar</button>
+          ${f.tieneRegistrada ? `<button type="button" class="edu-btn edu-btn-ghost edu-btn-sm" onclick="empCapToggleDibujarFirma(false)" ${f.enviando ? 'disabled' : ''}>← Usar firma registrada</button>` : ''}
+          <button type="button" class="edu-btn edu-btn-success" onclick="empCapConfirmarFirma(false)" ${f.enviando ? 'disabled' : ''}>
+            ${f.enviando ? '⏳ Guardando firma y generando PDF...' : '✓ Confirmar firma y generar PDF'}
+          </button>
+        </div>`;
+    }
+
+    return `
+      <div class="edu-player-stage edu-stage-enter">
+        <div class="edu-sig-card">
+          <div style="font-size:2.4rem; margin-bottom:6px;">✍️</div>
+          <h2 style="color:var(--primary); margin:0 0 8px; font-size:1.18rem;">Confirma tu firma para emitir el documento</h2>
+          <p style="font-size:0.88rem; color:var(--text); margin:0 auto 14px;">
+            ¡Felicitaciones! Aprobaste <strong>${esc(d.curso.titulo)}</strong>${notaTxt ? ` con <strong>${notaTxt}</strong>` : ''}. Este paso estampa tu firma digital (Ley 527 de 1999) en tu <strong>Documento de Evaluación de Capacitación</strong> y lo guarda en tu expediente.
+          </p>
+          ${cuerpoFirma}
+        </div>
+      </div>`;
+  }
+
+  function initCanvasFirma() {
+    const canvas = $('emp-edu-sig-canvas');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(260, Math.floor(rect.width || 440));
+    const h = 180;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    st.firma.hayTrazo = false;
+
+    let dibujando = false;
+    const punto = (ev) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    };
+    const iniciar = (ev) => {
+      ev.preventDefault();
+      if (canvas.setPointerCapture && ev.pointerId != null) {
+        try { canvas.setPointerCapture(ev.pointerId); } catch {}
+      }
+      dibujando = true;
+      const p = punto(ev);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + 0.1, p.y + 0.1);
+      ctx.stroke();
+      st.firma.hayTrazo = true;
+    };
+    const mover = (ev) => {
+      if (!dibujando) return;
+      ev.preventDefault();
+      const p = punto(ev);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      st.firma.hayTrazo = true;
+    };
+    const terminar = (ev) => {
+      if (!dibujando) return;
+      ev.preventDefault();
+      dibujando = false;
+    };
+
+    canvas.addEventListener('pointerdown', iniciar);
+    canvas.addEventListener('pointermove', mover);
+    canvas.addEventListener('pointerup', terminar);
+    canvas.addEventListener('pointercancel', terminar);
+  }
+
   function renderStageCertificado(d) {
     const insc = d.inscripcion;
+    const docEval = esDocEval(d.curso);
     return `
       <div class="edu-player-stage">
         <div class="edu-cert-banner" style="padding:36px 24px;">
-          <div style="font-size:3rem; margin-bottom:8px;">🏅</div>
-          <h2 style="color:#000b59; margin:0 0 8px;">¡Certificado Emitido con Éxito!</h2>
+          <div style="font-size:3rem; margin-bottom:8px;">${docEval ? '📋' : '🏅'}</div>
+          <h2 style="color:#000b59; margin:0 0 8px;">${docEval ? '¡Documento de Evaluación Emitido con Éxito!' : '¡Certificado Emitido con Éxito!'}</h2>
           <p style="font-size:0.92rem; color:var(--text); max-width:520px; margin:0 auto 12px;">
-            Has completado satisfactoriamente <strong>${esc(d.curso.titulo)}</strong>. Tu certificado oficial ya quedó guardado automáticamente en tu expediente digital.
+            Has completado satisfactoriamente <strong>${esc(d.curso.titulo)}</strong>. Tu ${docEval ? 'documento de evaluación firmado' : 'certificado oficial'} ya quedó guardado automáticamente en tu expediente digital.
           </p>
           <div style="font-family:monospace; font-size:0.86rem; font-weight:700; color:#000b59; background:rgba(0,11,89,0.08); display:inline-block; padding:4px 12px; border-radius:6px; margin-bottom:18px;">
             Código: ${esc(insc.codigo_certificado || '')}
           </div>
           <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-            <a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success">📄 Abrir / Descargar Certificado PDF</a>
+            <a href="${esc(insc.certificado_url)}" target="_blank" rel="noopener" class="edu-btn edu-btn-success">${docEval ? '📋 Abrir / Descargar Documento PDF' : '📄 Abrir / Descargar Certificado PDF'}</a>
             <button type="button" class="edu-btn edu-btn-ghost" onclick="empCapVolverCatalogo()">Volver a Mis Capacitaciones</button>
           </div>
         </div>
@@ -599,6 +747,35 @@
     catch (e) { toast(e.message, 'error'); }
   };
 
+  async function cargarFirmaPreviaCurso(cursoId) {
+    st.firma.cargando = true;
+    st.firma.enviando = false;
+    st.firma.hayTrazo = false;
+    render();
+    try {
+      const data = await apiFetch(`/cursos/${cursoId}/firma-previa`);
+      if (data.yaEmitido && data.certificado && data.certificado.certificadoUrl && st.actual) {
+        st.actual.inscripcion.codigo_certificado = data.certificado.codigoCertificado;
+        st.actual.inscripcion.certificado_url = data.certificado.certificadoUrl;
+        st.actual.inscripcion.pendiente_firma_documento = false;
+        st.actual.inscripcion.estado = 'COMPLETADO';
+        st.modoStage = 'certificado';
+      } else {
+        st.firma.tieneRegistrada = !!data.tieneFirmaRegistrada;
+        st.firma.base64Registrada = data.firmaRegistradaBase64 || null;
+        st.firma.modoDibujar = !data.tieneFirmaRegistrada;
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+      st.firma.tieneRegistrada = false;
+      st.firma.base64Registrada = null;
+      st.firma.modoDibujar = true;
+    } finally {
+      st.firma.cargando = false;
+      render();
+    }
+  }
+
   window.empCapAbrirCurso = async (cursoId) => {
     const root = $('emp-capacitaciones-root');
     if (root) root.innerHTML = `<div class="edu-empty">⏳ Abriendo curso...</div>`;
@@ -609,10 +786,24 @@
       st.mobileVista = 'contenido';
       st.respuestasQuiz = {};
       st.resultadoQuiz = null;
+      st.firma = {
+        cargando: false,
+        enviando: false,
+        tieneRegistrada: false,
+        base64Registrada: null,
+        modoDibujar: false,
+        hayTrazo: false,
+      };
 
       const planas = listaPlanaLecciones(data);
       const primeraPendiente = planas.find((l) => !l.completada);
-      if (primeraPendiente) {
+      if (data.inscripcion.pendiente_firma_documento) {
+        st.modoStage = 'firma';
+        st.leccionActivaId = planas[0]?.id || null;
+        render();
+        await cargarFirmaPreviaCurso(data.curso.id);
+        return;
+      } else if (primeraPendiente) {
         st.modoStage = 'leccion';
         st.leccionActivaId = primeraPendiente.id;
       } else if (data.curso.requiere_evaluacion && !data.inscripcion.aprobado) {
@@ -662,9 +853,92 @@
     scrollPlayerTop();
   };
 
+  window.empCapIrFirma = async () => {
+    if (!st.actual?.inscripcion?.aprobado) {
+      toast('Primero debes aprobar la evaluación.', 'info');
+      return;
+    }
+    if (st.actual.inscripcion.certificado_url) {
+      st.modoStage = 'certificado';
+      st.mobileVista = 'contenido';
+      render();
+      scrollPlayerTop();
+      return;
+    }
+    st.modoStage = 'firma';
+    st.mobileVista = 'contenido';
+    if (st.firma.tieneRegistrada && st.firma.base64Registrada) {
+      render();
+      scrollPlayerTop();
+      return;
+    }
+    await cargarFirmaPreviaCurso(st.actual.curso.id);
+    scrollPlayerTop();
+  };
+
+  window.empCapToggleDibujarFirma = (dibujar) => {
+    st.firma.modoDibujar = !!dibujar;
+    st.firma.hayTrazo = false;
+    render();
+  };
+
+  window.empCapLimpiarCanvasFirma = () => {
+    const canvas = $('emp-edu-sig-canvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    st.firma.hayTrazo = false;
+  };
+
+  window.empCapConfirmarFirma = async (aceptarExistente) => {
+    if (!st.actual || st.firma.enviando) return;
+    let firmaBase64 = null;
+    if (!aceptarExistente) {
+      if (!st.firma.hayTrazo) {
+        toast('Por favor dibuja tu firma dentro del recuadro antes de continuar.', 'error');
+        return;
+      }
+      const canvas = $('emp-edu-sig-canvas');
+      if (!canvas) {
+        toast('No se encontró el recuadro de firma.', 'error');
+        return;
+      }
+      firmaBase64 = canvas.toDataURL('image/png');
+    }
+
+    st.firma.enviando = true;
+    render();
+    try {
+      const res = await apiFetch(`/cursos/${st.actual.curso.id}/firmar-documento`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aceptarExistente: !!aceptarExistente, firmaBase64 }),
+      });
+      if (res.certificado && res.certificado.certificadoUrl) {
+        st.actual.inscripcion.codigo_certificado = res.certificado.codigoCertificado;
+        st.actual.inscripcion.certificado_url = res.certificado.certificadoUrl;
+        st.actual.inscripcion.pendiente_firma_documento = false;
+        st.actual.inscripcion.estado = 'COMPLETADO';
+        st.modoStage = 'certificado';
+        toast('🎉 ¡Firma confirmada! Tu Documento de Evaluación PDF ya quedó guardado en tu expediente.', 'success');
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally {
+      st.firma.enviando = false;
+      render();
+      scrollPlayerTop();
+    }
+  };
+
   window.empCapIrCertificado = () => {
+    if (st.actual?.inscripcion?.pendiente_firma_documento) {
+      window.empCapIrFirma();
+      return;
+    }
     if (!st.actual?.inscripcion?.certificado_url) {
-      toast('Completa el curso para desbloquear tu certificado.', 'info');
+      toast('Completa el curso para desbloquear tu documento.', 'info');
       return;
     }
     st.modoStage = 'certificado';
@@ -779,9 +1053,16 @@
       st.actual.inscripcion.mejor_puntaje = Math.max(Number(st.actual.inscripcion.mejor_puntaje) || 0, res.puntaje);
       st.actual.inscripcion.estado = res.estadoCurso;
       st.actual.inscripcion.aprobado = st.actual.inscripcion.aprobado || res.aprobado;
-      if (res.certificado && res.certificado.certificadoUrl) {
+      if (res.requiereFirmaDocumento) {
+        st.actual.inscripcion.pendiente_firma_documento = true;
+        st.firma.tieneRegistrada = !!res.tieneFirmaRegistrada;
+        st.firma.base64Registrada = res.firmaRegistradaBase64 || null;
+        st.firma.modoDibujar = !res.tieneFirmaRegistrada;
+        toast(`🎉 ¡Aprobaste con ${res.puntaje}%! Confirma tu firma para generar tu Documento de Evaluación PDF.`, 'success');
+      } else if (res.certificado && res.certificado.certificadoUrl) {
         st.actual.inscripcion.codigo_certificado = res.certificado.codigoCertificado;
         st.actual.inscripcion.certificado_url = res.certificado.certificadoUrl;
+        st.actual.inscripcion.pendiente_firma_documento = false;
         toast('🎉 ¡Aprobaste! Certificado oficial generado y guardado en tu expediente.', 'success');
       } else if (res.aprobado) {
         toast(`🎉 ¡Aprobaste con ${res.puntaje}%!`, 'success');

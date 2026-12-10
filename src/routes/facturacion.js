@@ -5080,6 +5080,21 @@ router.get('/api/servicios/:idServicio', async (req, res) => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 // ── GET /api/recibos ─────────────────────────────────────────────────────────
+// Búsqueda de la pestaña Recibos en los servicios del recibo: el recibo aparece si algún servicio
+// coincide en IdServicio, placa, remolque, transportadora, manifiesto, origen o destino (placa y
+// transportadora se buscan primero en su maestro, que es pequeño). Cada ? recibe el mismo texto.
+// Notas/Observaciones/Auxiliares no se incluyen: triplican el tiempo de la consulta.
+const SQL_BUSQUEDA_SERVICIOS_RECIBO = `EXISTS (
+          SELECT 1 FROM Dynamic_Servicios sb
+           WHERE sb.IdRecibo = dr.IdRecibo AND (
+             sb.IdServicio LIKE ?
+             OR sb.PL1 IN (SELECT ID FROM Maestro_Placas WHERE Placa LIKE ?)
+             OR sb.Remolque LIKE ?
+             OR sb.Transportadora IN (SELECT ID FROM Maestro_Transportadora WHERE Transportadora LIKE ?)
+             OR sb.Manifiesto LIKE ? OR sb.Origen LIKE ? OR sb.Destino LIKE ?
+           ))`;
+const PARAMS_BUSQUEDA_SERVICIOS_RECIBO = 7;
+
 router.get('/api/recibos', async (req, res) => {
   try {
     const { usuario } = req.query;
@@ -5187,19 +5202,20 @@ router.get('/api/recibos', async (req, res) => {
       params.push(clienteAFacturar);
     }
 
-    // Búsqueda libre
+    // Búsqueda libre: datos del recibo o de cualquiera de sus servicios (placa, transportadora…)
     if (q && q.trim()) {
       const qLike = `%${q.trim()}%`;
       whereClauses.push(`(
-        dr.IdRecibo LIKE ? 
-        OR dr.\`Consecutivo Recibo\` LIKE ? 
-        OR dr.Placa LIKE ? 
-        OR dr.\`Cliente a Facturar\` LIKE ? 
-        OR CAST(dr.Nit AS CHAR) LIKE ? 
+        dr.IdRecibo LIKE ?
+        OR dr.\`Consecutivo Recibo\` LIKE ?
+        OR dr.Placa LIKE ?
+        OR dr.\`Cliente a Facturar\` LIKE ?
+        OR CAST(dr.Nit AS CHAR) LIKE ?
         OR mc.\`Razón social\` LIKE ?
         OR dr.Usuario LIKE ?
+        OR ${SQL_BUSQUEDA_SERVICIOS_RECIBO}
       )`);
-      for (let i = 0; i < 7; i++) params.push(qLike);
+      for (let i = 0; i < 7 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO; i++) params.push(qLike);
     }
 
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -5434,8 +5450,9 @@ router.get('/api/recibos/metricas', async (req, res) => {
         OR dr.Placa LIKE ? 
         OR dr.\`Cliente a Facturar\` LIKE ? 
         OR CAST(dr.Nit AS CHAR) LIKE ?
+        OR ${SQL_BUSQUEDA_SERVICIOS_RECIBO}
       )`);
-      for (let i = 0; i < 5; i++) commonParams.push(qLike);
+      for (let i = 0; i < 5 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO; i++) commonParams.push(qLike);
     }
     // Color (Estado del recibo): aplica a todas las agrupaciones
     const filtroEstado = sqlEstadoRecibo(req.query.estado);
@@ -7330,6 +7347,149 @@ router.post('/api/servicios/anular-masivo', async (req, res) => {
   }
 });
 
+// ── Pasar varios servicios a un solo recibo (casillas de la pestaña Servicios) ─────────────────
+// Rol: Config_Parametros facturacion / Recibos 'Roles que pueden pasar varios servicios a otro recibo'.
+// El recibo destino debe ser de la misma operación y modalidad que los servicios; cada servicio se
+// revisa igual que al editarlo (validados, quincena del recibo destino) y se dice por qué no los demás.
+const MAX_REASIGNAR_MASIVO = 500;
+const DIAS_RECIBOS_REASIGNAR_MASIVO = 20;
+
+async function accesoReasignarMasivo(usuario, res) {
+  if (!usuario) { res.status(400).json({ error: 'usuario requerido' }); return null; }
+  const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
+  if (!acceso) { res.status(403).json({ error: 'No autorizado' }); return null; }
+  const permisos = await obtenerPermisosRecibos(acceso.rol);
+  if (!permisos.reasignarServiciosMasivo) {
+    res.status(403).json({ error: 'Su rol no tiene permiso para pasar varios servicios a otro recibo.' });
+    return null;
+  }
+  return { acceso, permisos };
+}
+
+function idsUnicos(ids) {
+  return [...new Set((Array.isArray(ids) ? ids : []).map(id => String(id || '').trim()).filter(Boolean))];
+}
+
+async function serviciosParaReasignar(ids) {
+  const [filas] = await pool.query(
+    `SELECT s.IdServicio, s.IdRecibo, s.Estado, DATE_FORMAT(s.\`Hora Inicio\`, '%Y-%m-%d %H:%i:%s') AS horaInicio,
+            r.\`Operación\` AS operacion, UPPER(COALESCE(r.Modalidad, '')) AS modalidad, r.\`Consecutivo Recibo\` AS consecutivo
+       FROM Dynamic_Servicios s LEFT JOIN Dynamic_Recibos r ON r.IdRecibo = s.IdRecibo
+      WHERE s.IdServicio IN (?)`,
+    [ids]
+  );
+  return filas;
+}
+
+// ── POST /api/servicios/reasignar-masivo/opciones  body: { ids } → recibos a los que se pueden pasar ──
+router.post('/api/servicios/reasignar-masivo/opciones', async (req, res) => {
+  try {
+    const a = await accesoReasignarMasivo(req.query.usuario, res);
+    if (!a) return;
+    const ids = idsUnicos(req.body && req.body.ids);
+    if (!ids.length) return res.status(400).json({ error: 'No hay servicios seleccionados.' });
+    if (ids.length > MAX_REASIGNAR_MASIVO) return res.status(400).json({ error: `Máximo ${MAX_REASIGNAR_MASIVO} servicios por vez.` });
+    const filas = await serviciosParaReasignar(ids);
+    if (!filas.length) return res.status(404).json({ error: 'No se encontraron los servicios seleccionados.' });
+    const operaciones = [...new Set(filas.map(f => f.operacion || ''))];
+    if (operaciones.length > 1) {
+      return res.status(400).json({ error: `Los servicios seleccionados son de varias operaciones (${operaciones.join(', ')}). Seleccione servicios de una sola operación.` });
+    }
+    const operacion = operaciones[0];
+    if (!a.acceso.sinFiltro && !(a.acceso.operacionesFiltro || []).includes(operacion)) {
+      return res.status(403).json({ error: 'No tiene acceso a la operación de estos servicios.' });
+    }
+    // Recibos de la operación con servicios hasta 20 días antes o después de los seleccionados
+    const fechas = filas.map(f => f.horaInicio).filter(Boolean).sort();
+    const base = fechas.length ? [fechas[0].slice(0, 10), fechas[fechas.length - 1].slice(0, 10)] : [null, null];
+    const [recibos] = await pool.query(
+      `SELECT r.IdRecibo AS idRecibo, r.\`Consecutivo Recibo\` AS consecutivo, r.Placa AS placa,
+              UPPER(COALESCE(r.Modalidad, '')) AS modalidad, r.\`Cliente a Facturar\` AS clienteAFacturar,
+              r.\`Cliente por Placa\` AS clientePlaca,
+              DATE_FORMAT(MIN(s.\`Hora Inicio\`), '%Y-%m-%d') AS desde, DATE_FORMAT(MAX(s.\`Hora Inicio\`), '%Y-%m-%d') AS hasta,
+              COUNT(s.IdServicio) AS servicios
+         FROM Dynamic_Recibos r LEFT JOIN Dynamic_Servicios s ON s.IdRecibo = r.IdRecibo
+        WHERE r.\`Operación\` = ?
+          AND (
+            (s.\`Hora Inicio\` BETWEEN DATE_SUB(COALESCE(?, CURDATE()), INTERVAL ? DAY) AND DATE_ADD(COALESCE(?, CURDATE()), INTERVAL ? DAY) + INTERVAL 1 DAY)
+            OR (s.IdServicio IS NULL AND r.Fecha >= DATE_SUB(CURDATE(), INTERVAL ? DAY))
+          )
+        GROUP BY r.IdRecibo
+        ORDER BY r.\`Consecutivo Recibo\` DESC
+        LIMIT 1000`,
+      [operacion, base[0], DIAS_RECIBOS_REASIGNAR_MASIVO, base[1], DIAS_RECIBOS_REASIGNAR_MASIVO, DIAS_RECIBOS_REASIGNAR_MASIVO]
+    );
+    res.json({
+      ok: true, operacion, encontrados: filas.length,
+      modalidades: [...new Set(filas.map(f => f.modalidad))],
+      recibos: recibos.map(r => ({ ...r, servicios: Number(r.servicios) || 0 })),
+      dias: DIAS_RECIBOS_REASIGNAR_MASIVO,
+    });
+  } catch (err) {
+    console.error('[facturacion] POST /api/servicios/reasignar-masivo/opciones:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ── POST /api/servicios/reasignar-masivo  body: { ids, idRecibo } ──────────────────────────────
+router.post('/api/servicios/reasignar-masivo', async (req, res) => {
+  try {
+    const a = await accesoReasignarMasivo(req.query.usuario, res);
+    if (!a) return;
+    const { acceso, permisos } = a;
+    const ids = idsUnicos(req.body && req.body.ids);
+    const idRecibo = String((req.body && req.body.idRecibo) || '').trim();
+    if (!ids.length) return res.status(400).json({ error: 'No hay servicios seleccionados.' });
+    if (ids.length > MAX_REASIGNAR_MASIVO) return res.status(400).json({ error: `Máximo ${MAX_REASIGNAR_MASIVO} servicios por vez.` });
+    if (!idRecibo) return res.status(400).json({ error: 'Escoja el recibo al que pasará los servicios.' });
+    const destino = await obtenerContextoRecibo(idRecibo);
+    if (!destino) return res.status(400).json({ error: 'El Recibo destino no existe.' });
+    if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).includes(destino.operacion)) {
+      return res.status(403).json({ error: 'No autorizado para pasar servicios a ese Recibo.' });
+    }
+    const modalidadDestino = String(destino.modalidad || '').toUpperCase();
+    const refDestino = await consecutivoDeRecibo(idRecibo);
+    const ctx = auditoria.contexto(req, acceso);
+    const filas = await serviciosParaReasignar(ids);
+    const porId = new Map(filas.map(f => [f.IdServicio, f]));
+    const estadosRecibo = new Map();
+    const estadoReciboDe = async (id) => {
+      if (!estadosRecibo.has(id)) estadosRecibo.set(id, await obtenerEstadoRecibo(id));
+      return estadosRecibo.get(id);
+    };
+    const movidos = [];
+    const omitidos = [];
+    const origenes = new Set();
+    for (const id of ids) {
+      const s = porId.get(id);
+      let motivo = null;
+      if (!s) motivo = 'Servicio no encontrado.';
+      else if (s.IdRecibo === idRecibo) motivo = 'Ya está en ese recibo.';
+      else if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).includes(s.operacion)) motivo = 'No tiene acceso a la operación de este servicio.';
+      else if (s.operacion !== destino.operacion) motivo = `Es de otra operación (${s.operacion || 'sin operación'}).`;
+      else if (s.modalidad !== modalidadDestino) motivo = `Su recibo es ${s.modalidad || 'sin modalidad'} y el destino ${modalidadDestino || 'sin modalidad'}.`;
+      else if (!permisos.editarValidados && (s.Estado === 'Green' || await estadoReciboDe(s.IdRecibo) === 'Green')) motivo = 'Ya fue validado (verde).';
+      else motivo = await periodoServicios.errorQuincenaRecibo(idRecibo, s.horaInicio, id);
+      if (motivo) { omitidos.push({ idServicio: id, motivo }); continue; }
+      await auditoria.editarFila(ctx, {
+        modulo: 'facturacion', seccion: 'Servicios', tabla: 'Dynamic_Servicios', llave: 'IdServicio',
+        registroId: id, referencia: refDestino, motivo: `Pasado del recibo ${s.consecutivo || s.IdRecibo} al ${refDestino || idRecibo}`,
+      }, (conn) => conn.execute('UPDATE Dynamic_Servicios SET IdRecibo = ? WHERE IdServicio = ?', [idRecibo, id]));
+      movidos.push(id);
+      origenes.add(s.IdRecibo);
+    }
+    // Subtotales cambiaron: recalcular retenciones del destino y de los recibos de donde salieron
+    if (movidos.length) {
+      await recalcularRetencionesRecibo(idRecibo);
+      for (const idOrigen of origenes) await recalcularRetencionesRecibo(idOrigen);
+    }
+    res.json({ ok: true, movidos, omitidos, recibo: refDestino || idRecibo });
+  } catch (err) {
+    console.error('[facturacion] POST /api/servicios/reasignar-masivo:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // ── POST /api/servicios/:idServicio/anular ──────────────────────────────────────
 router.post('/api/servicios/:idServicio/anular', async (req, res) => {
   try {
@@ -7766,15 +7926,30 @@ router.post('/api/tickets/:ticket/estado', async (req, res) => {
 // Las usa el formulario al escoger Operación y Modalidad; ya considera el rol del usuario.
 router.get('/api/config-servicios', async (req, res) => {
   try {
-    const { usuario, seccion, operacion, modalidad, clienteAFacturar } = req.query;
+    const { usuario, seccion, operacion, modalidad, clienteAFacturar, categoria } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
     if (!configServicios.SECCIONES.includes(seccion)) return res.status(400).json({ error: 'Sección inválida' });
-    res.json(await configServicios.resolverConfig({ seccion, operacion, modalidad, rol: acceso.rol, contexto: { clienteAFacturar } }));
+    res.json(await configServicios.resolverConfig({ seccion, operacion, modalidad, rol: acceso.rol, contexto: { clienteAFacturar, categoria } }));
   } catch (err) {
     console.error('[facturacion] GET /api/config-servicios:', err);
     res.status(500).json({});
+  }
+});
+
+// ── GET /api/productos-maquila?codigo= (Producto de Maestro_Productos_Maquila por su Código) ──
+// Lo usa el formulario de servicio cuando un campo toma el producto del código escrito en Manifiesto.
+router.get('/api/productos-maquila', async (req, res) => {
+  try {
+    const { usuario, codigo } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
+    const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+    res.json({ producto: await configServicios.productoMaquila(codigo) });
+  } catch (err) {
+    console.error('[facturacion] GET /api/productos-maquila:', err);
+    res.status(500).json({ error: err.message });
   }
 });
 
@@ -7862,7 +8037,32 @@ function leerAjusteServicio(body) {
   const condicionCampo = String(body.condicion_campo || '').trim();
   if (condicionCampo && !configServicios.CONDICIONES[condicionCampo]) return { error: 'La condición escogida no se puede usar.' };
   const condicionValores = condicionCampo ? limpiarLista(body.condicion_valores) : '';
-  if (condicionCampo && !condicionValores) return { error: `Escoja con qué ${condicionCampo} se muestra el campo, o quite la condición.` };
+  if (condicionCampo && !condicionValores) return { error: `Escoja con qué ${condicionCampo.replace(' no es', '')} se muestra el campo, o quite la condición.` };
+  // Condición por la Actividad del servicio: solo campos del Servicio de una operación
+  if (condicionCampo && configServicios.CONDICIONES[condicionCampo].porServicio) {
+    if (seccion !== 'Servicio') return { error: 'La condición por Actividad solo se usa en los campos del Servicio.' };
+    if (!operacion) return { error: 'Las actividades son de cada operación: para mostrar el campo según la actividad escoja una Operación.' };
+    if (campo.columna === 'Actividad') return { error: 'La Actividad no puede mostrarse según ella misma.' };
+  }
+  // Etiqueta según la Actividad: solo campos del servicio de una operación (los IDs de actividad son de cada operación)
+  const reglasEnviadas = Array.isArray(body.etiqueta_por_actividad) ? body.etiqueta_por_actividad : [];
+  const etiquetasActividad = configServicios.leerEtiquetasActividad(JSON.stringify(reglasEnviadas));
+  if (reglasEnviadas.length) {
+    if (seccion !== 'Servicio') return { error: 'La etiqueta según la actividad solo se usa en los campos del Servicio.' };
+    if (!operacion) return { error: 'Las actividades son de cada operación: para cambiar la etiqueta según la actividad escoja una Operación.' };
+    if (campo.columna === 'Actividad') return { error: 'La Actividad no puede cambiar su etiqueta según ella misma.' };
+    if (etiquetasActividad.length !== reglasEnviadas.length) return { error: 'Cada etiqueta según la actividad necesita el texto y al menos una actividad.' };
+    const vistas = new Set();
+    for (const regla of etiquetasActividad) {
+      for (const a of regla.actividades) {
+        if (vistas.has(a)) return { error: 'Una actividad quedó en dos etiquetas distintas: déjela solo en una.' };
+        vistas.add(a);
+      }
+    }
+  }
+  // Valor por defecto según la Actividad del servicio o la Categoría del recibo
+  const { defectoCondicional, error: errorCondicional } = leerDefectoCondicionalAjuste(body.defecto_condicional, { seccion, operacion, campo, tipoDato, habilitados });
+  if (errorCondicional) return { error: errorCondicional };
   return {
     fila: {
       seccion,
@@ -7870,8 +8070,10 @@ function leerAjusteServicio(body) {
       modalidad,
       columna_origen: campo.columna,
       etiqueta_columna: String(body.etiqueta_columna || '').trim().slice(0, 100) || null,
+      etiqueta_por_actividad: etiquetasActividad.length ? JSON.stringify(etiquetasActividad) : null,
       datos_habilitados: habilitados || null,
       valor_defecto: defecto.slice(0, 255) || null,
+      defecto_condicional: defectoCondicional ? JSON.stringify(defectoCondicional) : null,
       tipo_dato: tipoDato || null,
       visible: Number(body.visible) === 0 ? 0 : 1,
       obligatorio: Number(body.obligatorio) === 1 ? 1 : 0,
@@ -7884,6 +8086,56 @@ function leerAjusteServicio(body) {
   };
 }
 
+// Campos que pueden tomar valor por defecto según la Actividad: los de texto y las listas Unidad,
+// Vehículo y Duración. Según la Categoría o el Cliente a Facturar del recibo: cualquiera con valor por
+// defecto (menos Hora Inicio).
+function segunesDefectoCondicional(campo) {
+  if (campo.columna === 'Hora Inicio' || campo.defectoBusqueda || !['lista', 'texto'].includes(campo.tipo)) return [];
+  const porActividad = campo.columna !== 'Actividad' && campo.columna !== 'Area'
+    && (campo.tipo === 'texto' || ['unidad', 'vehiculo', 'duracion'].includes(campo.catalogo));
+  return porActividad ? ['Actividad', 'Categoria', 'Cliente a Facturar'] : ['Categoria', 'Cliente a Facturar'];
+}
+// Nombre (singular/plural) y catálogo de cada "según" del valor por defecto condicional
+const SEGUN_DEFECTO_INFO = {
+  'Actividad':          { nombre: 'actividad', plural: 'actividades', articulo: 'la', catalogo: 'actividad' },
+  'Categoria':          { nombre: 'categoría', plural: 'categorías', articulo: 'la', catalogo: 'categoria' },
+  'Cliente a Facturar': { nombre: 'cliente a facturar', plural: 'clientes a facturar', articulo: 'el', catalogo: 'clienteCredito' },
+};
+function leerDefectoCondicionalAjuste(valor, { seccion, operacion, campo, tipoDato, habilitados }) {
+  if (!valor || !valor.segun) return { defectoCondicional: null };
+  const reglas = Array.isArray(valor.reglas) ? valor.reglas : [];
+  if (!reglas.length) return { defectoCondicional: null };
+  if (seccion !== 'Servicio') return { error: 'El valor por defecto según la actividad, la categoría o el cliente a facturar solo se usa en los campos del Servicio.' };
+  if (!operacion) return { error: 'El valor por defecto según la actividad, la categoría o el cliente a facturar se pone por operación: escoja una Operación.' };
+  const info = SEGUN_DEFECTO_INFO[valor.segun];
+  if (!info || !configServicios.SEGUN_DEFECTO.includes(valor.segun) || !segunesDefectoCondicional(campo).includes(valor.segun)) {
+    return { error: `El campo ${campo.etiqueta} no puede tomar valor por defecto según ${info ? `${info.articulo} ${info.nombre}` : 'ese dato'}.` };
+  }
+  const nombre = info.nombre;
+  const vistos = new Set();
+  const limpias = [];
+  for (const r of reglas) {
+    const valores = [...new Set((Array.isArray(r && r.valores) ? r.valores : []).map((v) => String(v).trim()).filter(Boolean))];
+    const productoMaquila = !!(r && r.productoMaquila);
+    const defecto = productoMaquila ? '' : String((r && r.defecto) || '').trim().slice(0, 255);
+    if (!valores.length) return { error: `Cada valor por defecto según ${info.articulo} ${nombre} necesita al menos ${info.articulo === 'el' ? 'un' : 'una'} ${nombre}.` };
+    if (productoMaquila && (valor.segun !== 'Actividad' || campo.tipo !== 'texto' || campo.columna === 'Manifiesto')) {
+      return { error: 'Buscar el producto por el código del Manifiesto solo se usa según la actividad, en un campo de texto distinto del Manifiesto.' };
+    }
+    if (!productoMaquila && !defecto) return { error: `Cada valor por defecto según ${info.articulo} ${nombre} necesita el valor.` };
+    if (defecto && tipoDato === 'Número' && !configServicios.esNumero(defecto)) return { error: `El valor por defecto "${defecto}" debe ser un número.` };
+    if (defecto && habilitados && !configServicios.lista(habilitados).some((h) => configServicios.normalizar(h) === configServicios.normalizar(defecto))) {
+      return { error: `El valor por defecto "${defecto}" debe estar entre los datos habilitados.` };
+    }
+    for (const v of valores) {
+      if (vistos.has(v)) return { error: `${info.articulo === 'el' ? 'Un' : 'Una'} ${nombre} quedó en dos valores por defecto distintos: ${info.articulo === 'el' ? 'déjelo' : 'déjela'} solo en uno.` };
+      vistos.add(v);
+    }
+    limpias.push(productoMaquila ? { valores, productoMaquila: true } : { valores, defecto });
+  }
+  return { defectoCondicional: { segun: valor.segun, reglas: limpias } };
+}
+
 function textoAjuste(f) {
   return `${f.seccion} / ${f.operacion || 'Todas'} / ${f.modalidad || 'Ambas'} / ${f.columna_origen}`;
 }
@@ -7893,7 +8145,7 @@ router.get('/api/ajustes-servicios', async (req, res) => {
   try {
     if (!(await accesoAjustesServicios(req, res))) return;
     const [rows] = await pool.query(
-      `SELECT id, seccion, COALESCE(operacion, '') AS operacion, modalidad, columna_origen, etiqueta_columna, datos_habilitados, valor_defecto, tipo_dato,
+      `SELECT id, seccion, COALESCE(operacion, '') AS operacion, modalidad, columna_origen, etiqueta_columna, etiqueta_por_actividad, datos_habilitados, valor_defecto, defecto_condicional, tipo_dato,
               visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, DATE_FORMAT(fecha_registro, '%Y-%m-%d %H:%i') AS fecha_registro
        FROM Config_Servicios ORDER BY operacion, seccion, modalidad, COALESCE(orden, 999), columna_origen`
     );
@@ -7939,6 +8191,40 @@ async function guardarAjusteServicio(req, res, id) {
       && !(await configServicios.opcionesCatalogo(campoAjuste.catalogo, '', { id: fila.valor_defecto })).length) {
       return res.status(400).json({ error: `El valor por defecto no existe en el maestro de ${campoAjuste.etiqueta}.` });
     }
+    // Valor por defecto según la Actividad, la Categoría o el Cliente a Facturar: los datos deben existir
+    // (actividades y categorías de la operación del ajuste), y en las listas el valor debe existir en su catálogo
+    if (fila.defecto_condicional) {
+      const dc = JSON.parse(fila.defecto_condicional);
+      const infoCond = SEGUN_DEFECTO_INFO[dc.segun];
+      const catalogoCond = await configServicios.opcionesCatalogo(infoCond.catalogo, fila.operacion);
+      const validos = new Set(catalogoCond.map((o) => configServicios.normalizar(o.valor)));
+      if (dc.reglas.some((r) => r.valores.some((v) => !validos.has(configServicios.normalizar(v))))) {
+        return res.status(400).json({ error: dc.segun === 'Cliente a Facturar'
+          ? 'Hay clientes a facturar en el valor por defecto que no existen en Clientes Crédito.'
+          : `Hay ${infoCond.plural} en el valor por defecto que no son de la operación ${fila.operacion}.` });
+      }
+      if (campoAjuste.tipo === 'lista') {
+        const opciones = (await configServicios.opcionesCatalogo(campoAjuste.catalogo, fila.operacion)).map((o) => configServicios.normalizar(o.valor));
+        const malo = dc.reglas.find((r) => r.defecto && !opciones.includes(configServicios.normalizar(r.defecto)));
+        if (malo) return res.status(400).json({ error: `El valor por defecto "${malo.defecto}" no existe en ${campoAjuste.etiqueta}.` });
+      }
+    }
+    // Mostrar solo si (o no) la Actividad es…: las actividades deben ser de la operación del ajuste
+    if (fila.condicion_campo && configServicios.CONDICIONES[fila.condicion_campo].porServicio) {
+      const ids = configServicios.lista(fila.condicion_valores);
+      const [delOp] = await pool.query('SELECT ID FROM Config_Actividad WHERE ID IN (?) AND `Operación` = ?', [ids, fila.operacion]);
+      if (delOp.length !== new Set(ids).size) {
+        return res.status(400).json({ error: `Hay actividades en "Mostrar solo si" que no son de la operación ${fila.operacion}.` });
+      }
+    }
+    // Etiqueta según la Actividad: las actividades deben ser de la operación del ajuste
+    if (fila.etiqueta_por_actividad) {
+      const ids = JSON.parse(fila.etiqueta_por_actividad).flatMap((r) => r.actividades);
+      const [delOp] = await pool.query('SELECT ID FROM Config_Actividad WHERE ID IN (?) AND `Operación` = ?', [ids, fila.operacion]);
+      if (delOp.length !== ids.length) {
+        return res.status(400).json({ error: `Hay actividades en la etiqueta según la actividad que no son de la operación ${fila.operacion}.` });
+      }
+    }
     // La fila de todas las operaciones queda con operacion NULL y la llave única no la compara:
     // el repetido se revisa aquí
     const [repetida] = await pool.execute(
@@ -7950,12 +8236,12 @@ async function guardarAjusteServicio(req, res, id) {
       return res.status(409).json({ error: 'Ya existe un ajuste para ese campo con la misma Sección, Operación y Modalidad. Edítelo en lugar de crear otro.' });
     }
     const usuarioVal = acceso.usuarioId || req.query.usuario;
-    const valores = [fila.seccion, fila.operacion, fila.modalidad, fila.columna_origen, fila.etiqueta_columna, fila.datos_habilitados,
-      fila.valor_defecto, fila.tipo_dato, fila.visible, fila.obligatorio, fila.editable_validado, fila.rol, fila.condicion_campo, fila.condicion_valores, fila.orden, usuarioVal, formatearAhoraBogota()];
+    const valores = [fila.seccion, fila.operacion, fila.modalidad, fila.columna_origen, fila.etiqueta_columna, fila.etiqueta_por_actividad, fila.datos_habilitados,
+      fila.valor_defecto, fila.defecto_condicional, fila.tipo_dato, fila.visible, fila.obligatorio, fila.editable_validado, fila.rol, fila.condicion_campo, fila.condicion_valores, fila.orden, usuarioVal, formatearAhoraBogota()];
     if (id) {
       const [r] = await pool.execute(
-        `UPDATE Config_Servicios SET seccion = ?, operacion = ?, modalidad = ?, columna_origen = ?, etiqueta_columna = ?,
-           datos_habilitados = ?, valor_defecto = ?, tipo_dato = ?, visible = ?, obligatorio = ?, editable_validado = ?, rol = ?, condicion_campo = ?, condicion_valores = ?,
+        `UPDATE Config_Servicios SET seccion = ?, operacion = ?, modalidad = ?, columna_origen = ?, etiqueta_columna = ?, etiqueta_por_actividad = ?,
+           datos_habilitados = ?, valor_defecto = ?, defecto_condicional = ?, tipo_dato = ?, visible = ?, obligatorio = ?, editable_validado = ?, rol = ?, condicion_campo = ?, condicion_valores = ?,
            orden = ?, usuario = ?, fecha_registro = ?
          WHERE id = ?`,
         [...valores, id]
@@ -7963,9 +8249,9 @@ async function guardarAjusteServicio(req, res, id) {
       if (!r.affectedRows) return res.status(404).json({ error: 'Ajuste no encontrado.' });
     } else {
       const [r] = await pool.execute(
-        `INSERT INTO Config_Servicios (seccion, operacion, modalidad, columna_origen, etiqueta_columna, datos_habilitados,
-           valor_defecto, tipo_dato, visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, fecha_registro)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO Config_Servicios (seccion, operacion, modalidad, columna_origen, etiqueta_columna, etiqueta_por_actividad, datos_habilitados,
+           valor_defecto, defecto_condicional, tipo_dato, visible, obligatorio, editable_validado, rol, condicion_campo, condicion_valores, orden, usuario, fecha_registro)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         valores
       );
       id = r.insertId;
@@ -8101,6 +8387,8 @@ router.put('/api/impuestos/:id', (req, res) => guardarImpuesto(req, res, parseIn
 // ── POST /api/ajustes-servicios/copiar (copiar los ajustes de una operación a otra) ──
 // Área y Actividad guardan IDs que son propios de cada operación: se copian sus reglas
 // (visible, obligatorio, etiqueta, rol) pero sin datos habilitados ni valor por defecto.
+// La etiqueta según la actividad tampoco se copia (usa IDs de actividad de la operación de origen);
+// al sobrescribir, la operación de destino conserva la que ya tenía.
 router.post('/api/ajustes-servicios/copiar', async (req, res) => {
   const conn = await pool.getConnection();
   try {
@@ -8122,8 +8410,11 @@ router.post('/api/ajustes-servicios/copiar', async (req, res) => {
     for (const f of origen) {
       const campo = configServicios.campoDe(f.seccion, f.columna_origen);
       const propioDeOperacion = campo && ['area', 'actividad'].includes(campo.catalogo);
+      // La condición por Actividad usa IDs de la operación de origen: no se copia
+      const condPorServicio = !!(configServicios.CONDICIONES[f.condicion_campo] || {}).porServicio;
       const datos = [f.etiqueta_columna, propioDeOperacion ? null : f.datos_habilitados, propioDeOperacion ? null : f.valor_defecto,
-        f.tipo_dato || null, f.visible, f.obligatorio, f.editable_validado || 0, f.rol, f.condicion_campo, f.condicion_valores, f.orden, usuarioVal, ahora];
+        f.tipo_dato || null, f.visible, f.obligatorio, f.editable_validado || 0, f.rol,
+        condPorServicio ? null : f.condicion_campo, condPorServicio ? null : f.condicion_valores, f.orden, usuarioVal, ahora];
       const [existe] = await conn.execute(
         'SELECT id FROM Config_Servicios WHERE seccion = ? AND operacion = ? AND modalidad = ? AND columna_origen = ?',
         [f.seccion, hacia, f.modalidad, f.columna_origen]

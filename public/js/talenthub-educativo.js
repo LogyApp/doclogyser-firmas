@@ -286,7 +286,7 @@
               <span>📖 ${c.total_lecciones} lec.</span>
               <span>⏱️ ${c.duracion_minutos || Math.max(1, Math.round((Number(c.duracion_horas) || 1) * 60))} min</span>
               ${c.requiere_evaluacion ? `<span>📝 Quiz (${c.total_preguntas})</span>` : ''}
-              ${c.emite_certificado ? '<span>🏅 Certificado</span>' : ''}
+              ${c.emite_certificado ? (c.formato_documento === 'EVALUACION' ? '<span>📋 Evaluación PDF</span>' : '<span>🏅 Certificado</span>') : ''}
             </div>
             <div class="edu-progress-wrap">
               <div class="edu-progress-head">
@@ -329,10 +329,13 @@
       nota_minima: 80,
       intentos_maximos: 3,
       emite_certificado: true,
+      formato_documento: 'CERTIFICADO',
       alcance_tipo: 'SEGMENTADO',
       alcance_filtro: { cargos: [], operaciones: [], regionales: [], gruposNomina: [] },
       vigencia_dias: '',
       fecha_programacion: '',
+      generar_registro_participacion: false,
+      registrosParticipacion: [],
       responsable_usuario_id: u.id || usuarioActual(),
       responsable_nombre: limpiarNombre(u.nombre || usuarioActual()),
       responsable_cargo: u.cargo || '',
@@ -374,7 +377,7 @@
           <button type="button" class="edu-step-tab ${st.editorStep === 1 ? 'active' : ''}" onclick="eduAdminStep(1)">1. Información y Público</button>
           <button type="button" class="edu-step-tab ${st.editorStep === 2 ? 'active' : ''}" onclick="eduAdminStep(2)">2. Contenido y Materiales (${totalLecciones})</button>
           <button type="button" class="edu-step-tab ${st.editorStep === 3 ? 'active' : ''}" onclick="eduAdminStep(3)">3. Evaluación (${d.preguntas.length})</button>
-          <button type="button" class="edu-step-tab ${st.editorStep === 4 ? 'active' : ''}" onclick="eduAdminStep(4)">4. Certificado</button>
+          <button type="button" class="edu-step-tab ${st.editorStep === 4 ? 'active' : ''}" onclick="eduAdminStep(4)">4. Documento / Certificado</button>
         </div>
 
         <div class="edu-builder-body">
@@ -527,6 +530,87 @@
       </div>`;
   }
 
+  function renderBloqueGenerarParticipacion(d, fac) {
+    if (!['SEGMENTADO', 'MANUAL'].includes(d.alcance_tipo)) return '';
+    const esSst = norm(d.area_propietaria) === 'sst';
+    const destinoTxt = esSst ? 'SST › Participación' : 'TalentHub › Registro de participación';
+    const destinoQuien = esSst
+      ? 'el personal de SST de cada operación'
+      : 'los Coordinadores y Auxiliares administrativos de cada operación';
+
+    // Calcular operaciones que coinciden actualmente (1 registro por Operación)
+    const opsPreview = [];
+    if (d.alcance_tipo === 'SEGMENTADO') {
+      const f = d.alcance_filtro || {};
+      const sG = new Set((f.gruposNomina || []).map(norm));
+      const sR = new Set((f.regionales || []).map(norm));
+      const sC = new Set((f.cargos || []).map(norm));
+      const sO = new Set((f.operaciones || []).map(norm));
+      const mapa = new Map();
+      (st.catalogos?.audienciaMatriz || []).forEach((row) => {
+        if (sG.size && !sG.has(norm(row.grupoNomina))) return;
+        if (sR.size && !sR.has(norm(row.regional))) return;
+        if (sC.size && !sC.has(norm(row.cargo))) return;
+        if (sO.size && !sO.has(norm(row.operacion))) return;
+        const op = String(row.operacion || '').trim();
+        if (!op) return;
+        const k = norm(op);
+        const prev = mapa.get(k);
+        if (prev) prev.total += row.total;
+        else mapa.set(k, { operacion: op, total: row.total });
+      });
+      opsPreview.push(...[...mapa.values()].sort((a, b) => a.operacion.localeCompare(b.operacion, 'es')));
+    } else if (d.alcance_tipo === 'MANUAL') {
+      const mapa = new Map();
+      (d.asignadosManuales || []).forEach((a) => {
+        const op = String(a.operacion || '').trim() || 'Sin Operación';
+        const k = norm(op);
+        const prev = mapa.get(k);
+        if (prev) prev.total += 1;
+        else mapa.set(k, { operacion: op, total: 1 });
+      });
+      opsPreview.push(...[...mapa.values()].sort((a, b) => a.operacion.localeCompare(b.operacion, 'es')));
+    }
+
+    const regs = Array.isArray(d.registrosParticipacion) ? d.registrosParticipacion : [];
+    const historialHtml = regs.length ? `
+      <div style="margin-top:10px; border-top:1px dashed var(--border); padding-top:10px;">
+        <div style="font-size:0.78rem; font-weight:700; margin-bottom:6px;">📋 Registros de participación ya generados para este curso (${regs.length}):</div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${regs.map((r) => {
+            const bg = r.estado === 'COMPLETADO' ? '#dcfce7' : r.estado === 'PENDIENTE' ? '#dbeafe' : '#fef3c7';
+            const fg = r.estado === 'COMPLETADO' ? '#166534' : r.estado === 'PENDIENTE' ? '#1d4ed8' : '#92400e';
+            const lbl = r.estado === 'COMPLETADO' ? '✓ PDF' : r.estado === 'PENDIENTE' ? '⏳ Pendiente' : '📝 Borrador';
+            return `<span style="display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:8px; font-size:0.74rem; font-weight:700; background:${bg}; color:${fg};" title="${esc(r.moduloLabel)} · Responsable: ${esc(r.responsable)}">
+              ${esc(r.operacion)} (${r.total_firmados}/${r.total_asistentes}) · ${lbl}
+              ${r.url_doc ? `<a href="${esc(r.url_doc)}" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline;">PDF↗</a>` : ''}
+            </span>`;
+          }).join('')}
+        </div>
+      </div>` : '';
+
+    return `
+      <div style="margin-top:14px; padding:13px 15px; border-radius:12px; border:1px solid ${d.generar_registro_participacion ? 'var(--accent)' : 'var(--border)'}; background:${d.generar_registro_participacion ? 'rgba(37,99,235,0.05)' : 'var(--bg)'};">
+        <label style="display:inline-flex; align-items:center; gap:9px; cursor:pointer; font-size:0.86rem; font-weight:700; color:var(--text);">
+          <input type="checkbox" ${d.generar_registro_participacion ? 'checked' : ''} onchange="eduDraftSet('generar_registro_participacion', this.checked, true)" style="width:auto;">
+          <span>📋 Generar registro de participación (agrupado por Operación)</span>
+        </label>
+        ${d.generar_registro_participacion ? `
+          <div style="margin-top:9px; font-size:0.8rem; color:var(--text); line-height:1.5;">
+            <div>• <strong>Destino automático:</strong> se creará en <strong>${destinoTxt}</strong> (porque el Área Propietaria es <strong>${esc(d.area_propietaria || '—')}</strong>).</div>
+            <div>• <strong>Registros a generar al publicar:</strong> <strong>${opsPreview.length} registro${opsPreview.length === 1 ? '' : 's'} en Borrador</strong> (1 por cada Operación, así haya 1 sola persona), para que ${destinoQuien} informen al personal y recojan firmas.</div>
+            <div>• <strong>Reglas del registro:</strong> los participantes vienen fijos desde este curso (en la operación solo podrán <strong>quitar</strong> a quienes no asistieron o se retiraron, no adicionar nuevas personas) y <strong>no requiere evaluación de eficacia</strong>.</div>
+            ${opsPreview.length ? `
+              <div style="margin-top:7px; display:flex; flex-wrap:wrap; gap:5px;">
+                ${opsPreview.slice(0, 18).map((o) => `<span style="padding:2px 8px; border-radius:999px; font-size:0.73rem; background:var(--card-bg); border:1px solid var(--border);">${esc(o.operacion)} (${o.total})</span>`).join('')}
+                ${opsPreview.length > 18 ? `<span class="edu-help" style="align-self:center;">+ ${opsPreview.length - 18} operaciones más</span>` : ''}
+              </div>` : ''}
+          </div>
+        ` : `<div class="edu-help" style="margin-top:4px;">Si la activas, al publicar el curso se creará un borrador de registro de participación por cada Operación en <strong>${destinoTxt}</strong> con el personal asignado.</div>`}
+        ${historialHtml}
+      </div>`;
+  }
+
   function renderStepInfo(d) {
     const cat = st.catalogos;
     const fac = calcularFacetasAudiencia(d);
@@ -551,7 +635,7 @@
         </div>
         <div class="edu-field">
           <label>Área Propietaria</label>
-          <select onchange="eduDraftSet('area_propietaria', this.value)" ${cat.esSuperAdmin ? '' : 'disabled'}>
+          <select onchange="eduDraftSet('area_propietaria', this.value, true)" ${cat.esSuperAdmin ? '' : 'disabled'}>
             ${cat.areasDisponibles.map((a) => `<option value="${esc(a)}" ${norm(d.area_propietaria) === norm(a) ? 'selected' : ''}>${esc(a)}</option>`).join('')}
           </select>
           ${!cat.esSuperAdmin ? '<span class="edu-help">Asignada automáticamente según tu rol.</span>' : ''}
@@ -636,6 +720,7 @@
         </div>
         <div class="edu-help" style="margin-top:8px;">Los 4 bloques se ajustan de forma interactiva: al escoger cualquier Cargo, Regional, Operación o Grupo Nómina, los demás bloques muestran únicamente las combinaciones donde hay personal activo.</div>
         ${renderBloqueAudienciaPlegable(d, fac.totalCoinciden)}
+        ${renderBloqueGenerarParticipacion(d, fac)}
       ` : ''}
 
       ${d.alcance_tipo === 'MANUAL' ? `
@@ -654,6 +739,7 @@
               </span>`).join('') || '<span class="edu-help">Aún no hay colaboradores asignados manualmente.</span>'}
           </div>
         </div>
+        ${renderBloqueGenerarParticipacion(d, fac)}
       ` : ''}
 
       <div style="display:flex; justify-content:flex-end; margin-top:20px;">
@@ -784,14 +870,19 @@
   }
 
   function renderStepEvaluacion(d) {
+    const exigeEvalPorFormato = !!(d.emite_certificado && d.formato_documento === 'EVALUACION');
     return `
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
-        <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
-          <input type="checkbox" ${d.requiere_evaluacion ? 'checked' : ''} onchange="eduDraftSet('requiere_evaluacion', this.checked, true)" style="width:auto;">
-          <span>Requiere aprobar evaluación final para completar el curso y emitir certificado</span>
+        <label style="display:inline-flex; align-items:center; gap:8px; cursor:${exigeEvalPorFormato ? 'not-allowed' : 'pointer'}; font-weight:700;">
+          <input type="checkbox" ${d.requiere_evaluacion ? 'checked' : ''} ${exigeEvalPorFormato ? 'disabled' : ''} onchange="eduDraftSet('requiere_evaluacion', this.checked, true)" style="width:auto;">
+          <span>Requiere aprobar evaluación final para completar el curso y emitir el documento</span>
         </label>
         ${d.requiere_evaluacion ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPregAgregar()">＋ Agregar Pregunta</button>` : ''}
       </div>
+      ${exigeEvalPorFormato ? `
+        <div class="edu-modal-alert ok" style="margin-bottom:14px;">
+          📋 Este curso usa el formato <strong>Documento de Evaluación de Capacitación</strong> (Paso 4), por lo que la evaluación es obligatoria y requiere al menos <strong>1 pregunta</strong> para publicar.
+        </div>` : ''}
 
       ${d.requiere_evaluacion ? `
         <div class="edu-form-grid" style="margin-bottom:18px;">
@@ -832,28 +923,88 @@
 
       <div style="display:flex; justify-content:space-between; margin-top:20px;">
         <button type="button" class="edu-btn edu-btn-ghost" onclick="eduAdminStep(2)">← Anterior</button>
-        <button type="button" class="edu-btn edu-btn-navy" onclick="eduAdminStep(4)">Siguiente: Certificado →</button>
+        <button type="button" class="edu-btn edu-btn-navy" onclick="eduAdminStep(4)">Siguiente: Documento / Certificado →</button>
       </div>`;
   }
 
   function renderStepCertificado(d) {
     const nombreResp = limpiarNombre(d.responsable_nombre || '');
+    const formato = String(d.formato_documento || 'CERTIFICADO').toUpperCase() === 'EVALUACION'
+      ? 'EVALUACION'
+      : 'CERTIFICADO';
+    const esEval = formato === 'EVALUACION';
+    const esSst = norm(d.area_propietaria) === 'sst';
+    const pregValidas = (d.preguntas || []).filter((p) => {
+      const en = String(p.enunciado || '').trim();
+      const ops = Array.isArray(p.opciones) ? p.opciones.map((o) => String(o || '').trim()).filter(Boolean) : [];
+      return en && ops.length >= 2;
+    }).length;
+
     return `
       <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:16px;">
         <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:700;">
           <input type="checkbox" ${d.emite_certificado ? 'checked' : ''} onchange="eduDraftSet('emite_certificado', this.checked, true)" style="width:auto;">
-          <span>Emitir Certificado PDF oficial y guardarlo en el expediente del trabajador</span>
+          <span>Emitir documento PDF oficial al aprobar y guardarlo en el expediente del trabajador</span>
         </label>
-        ${d.emite_certificado ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPreviewCertificado()">🏅 Previsualizar Certificado PDF</button>` : ''}
+        ${d.emite_certificado ? `<button type="button" class="edu-btn edu-btn-navy edu-btn-sm" onclick="eduPreviewCertificado()">${esEval ? '📋 Previsualizar Evaluación PDF' : '🏅 Previsualizar Certificado PDF'}</button>` : ''}
       </div>
 
       ${d.emite_certificado ? `
-        <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
-          <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">🏛️ Respaldo de firmas en el certificado</div>
-          <div style="font-size:0.84rem; color:var(--text);">
-            Cada certificado emitido lleva automáticamente la <strong>firma digital registrada del Director de Talento Humano</strong> junto con los datos y firma registrada (si existe) del <strong>Responsable del curso</strong>.
-          </div>
+        <div style="font-size:0.82rem; font-weight:700; color:var(--text); margin-bottom:8px;">Selecciona el diseño del documento a emitir (elige una sola opción):</div>
+        <div class="edu-format-grid">
+          <button type="button" class="edu-format-card ${!esEval ? 'active' : ''}" onclick="eduSeleccionarFormatoDoc('CERTIFICADO')">
+            <div class="edu-format-card-top">
+              <span class="edu-format-card-title">🏅 Certificado Corporativo</span>
+              <span class="edu-format-card-check">✓</span>
+            </div>
+            <div class="edu-format-card-desc">
+              Diploma horizontal institucional por defecto. Incluye nombre del colaborador, duración, calificación (si aplica) y firmas del Director de Talento Humano y el Responsable del curso.
+            </div>
+            <div class="edu-format-tags">
+              <span class="edu-format-tag">Horizontal A4</span>
+              <span class="edu-format-tag">Emisión inmediata</span>
+            </div>
+          </button>
+
+          <button type="button" class="edu-format-card ${esEval ? 'active' : ''}" onclick="eduSeleccionarFormatoDoc('EVALUACION')">
+            <div class="edu-format-card-top">
+              <span class="edu-format-card-title">📋 Documento de Evaluación de Capacitación</span>
+              <span class="edu-format-card-check">✓</span>
+            </div>
+            <div class="edu-format-card-desc">
+              Formato vertical estilo Capacitación SST. Muestra todas las preguntas, la respuesta marcada, la respuesta correcta, el puntaje y la firma digital del colaborador al aprobar.
+            </div>
+            <div class="edu-format-tags">
+              <span class="edu-format-tag">Vertical A4</span>
+              <span class="edu-format-tag">Requiere evaluación (≥ 1 preg.)</span>
+              <span class="edu-format-tag">Firma del trabajador</span>
+            </div>
+          </button>
         </div>
+
+        ${esEval ? `
+          <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
+            <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">📋 Detalles del Documento de Evaluación</div>
+            <div style="font-size:0.84rem; color:var(--text); line-height:1.5;">
+              • <strong>Encabezado y declaración dinámicos:</strong> se generará como <strong>${esSst ? 'EVALUACIÓN DE CAPACITACIÓN SST' : `EVALUACIÓN DE CAPACITACIÓN · Área ${esc(d.area_propietaria || 'Talento Humano')}`}</strong>.<br>
+              • <strong>Solo al aprobar:</strong> el PDF se emite únicamente cuando el trabajador supera la nota mínima (${esc(d.nota_minima)}%).<br>
+              • <strong>Firma del colaborador:</strong> al aprobar, el colaborador confirma su firma registrada con un clic (o la dibuja si aún no tiene) y se genera el PDF oficial en su expediente.
+            </div>
+          </div>
+          ${pregValidas === 0 ? `
+            <div class="edu-modal-alert warn" style="margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <span>⚠️ Este formato requiere <strong>al menos 1 pregunta válida</strong> en la evaluación para poder publicar el curso.</span>
+              <button type="button" class="edu-btn edu-btn-primary edu-btn-sm" onclick="eduAdminStep(3)">📝 Ir al Paso 3: Evaluación</button>
+            </div>` : ''}
+        ` : `
+          <div class="edu-cert-banner" style="text-align:left; margin-bottom:16px;">
+            <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">🏛️ Respaldo de firmas en el certificado</div>
+            <div style="font-size:0.84rem; color:var(--text);">
+              Cada certificado emitido lleva automáticamente la <strong>firma digital registrada del Director de Talento Humano</strong> junto con los datos y firma registrada (si existe) del <strong>Responsable del curso</strong>.
+            </div>
+          </div>
+        `}
+
         <div class="edu-form-grid">
           <div class="edu-field">
             <label>Nombre del responsable del curso</label>
@@ -1087,6 +1238,16 @@
     if (rerender) render();
   };
 
+  window.eduSeleccionarFormatoDoc = (formato) => {
+    if (!st.draft) return;
+    const fmt = String(formato || '').toUpperCase() === 'EVALUACION' ? 'EVALUACION' : 'CERTIFICADO';
+    st.draft.formato_documento = fmt;
+    if (fmt === 'EVALUACION') {
+      st.draft.requiere_evaluacion = true;
+    }
+    render();
+  };
+
   async function cargarAudienciaPreview() {
     if (!st.draft) return;
     st.audCargando = true;
@@ -1129,6 +1290,7 @@
   window.eduCambiarAlcance = (tipo) => {
     if (!st.draft) return;
     st.draft.alcance_tipo = tipo;
+    if (tipo === 'TODOS') st.draft.generar_registro_participacion = false;
     st.audLista = [];
     if (st.audAbierta && tipo !== 'MANUAL') {
       cargarAudienciaPreview();
@@ -1350,8 +1512,21 @@
         render();
         return;
       }
-      if (st.draft.requiere_evaluacion && st.draft.preguntas.filter((p) => p.enunciado.trim()).length === 0) {
-        toast('Activaste evaluación obligatoria pero no hay preguntas. Agrega preguntas o desactiva la evaluación.', 'error');
+      const pregValidas = (st.draft.preguntas || []).filter((p) => {
+        const en = String(p.enunciado || '').trim();
+        const ops = Array.isArray(p.opciones) ? p.opciones.map((o) => String(o || '').trim()).filter(Boolean) : [];
+        return en && ops.length >= 2;
+      });
+      if (st.draft.emite_certificado && st.draft.formato_documento === 'EVALUACION') {
+        st.draft.requiere_evaluacion = true;
+        if (pregValidas.length === 0) {
+          toast('El formato "Documento de Evaluación de Capacitación" requiere al menos una pregunta válida (enunciado y 2 opciones).', 'error');
+          st.editorStep = 3;
+          render();
+          return;
+        }
+      } else if (st.draft.requiere_evaluacion && pregValidas.length === 0) {
+        toast('Activaste evaluación obligatoria pero no hay preguntas válidas. Agrega preguntas o desactiva la evaluación.', 'error');
         st.editorStep = 3;
         render();
         return;
@@ -1369,7 +1544,13 @@
         body: JSON.stringify(payload),
       });
       st.draft = data.curso;
-      toast(estadoDestino === 'PUBLICADO' ? '¡Curso guardado y publicado para colaboradores!' : 'Borrador guardado correctamente.', 'success');
+      const pg = data.curso && data.curso.participacionGenerada;
+      let msgOk = estadoDestino === 'PUBLICADO' ? '¡Curso guardado y publicado para colaboradores!' : 'Borrador guardado correctamente.';
+      if (pg && Array.isArray(pg.creados) && pg.creados.length > 0) {
+        const destLbl = pg.moduloDestino === 'sst' ? 'SST › Participación' : 'TalentHub › Registro de participación';
+        msgOk += ` Se crearon ${pg.creados.length} borrador(es) en ${destLbl}.`;
+      }
+      toast(msgOk, 'success');
       await cargarCursos();
       st.vista = 'lista';
       st.draft = null;
@@ -1384,12 +1565,18 @@
   window.eduAdminTogglePublicar = async (id, estadoActual) => {
     const nuevo = estadoActual === 'PUBLICADO' ? 'BORRADOR' : 'PUBLICADO';
     try {
-      await apiFetch(`/cursos/${id}/estado`, {
+      const res = await apiFetch(`/cursos/${id}/estado`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ estado: nuevo }),
       });
-      toast(nuevo === 'PUBLICADO' ? 'Curso publicado' : 'Curso pausado (en borrador)', 'success');
+      const pg = res && res.participacionGenerada;
+      let msg = nuevo === 'PUBLICADO' ? 'Curso publicado' : 'Curso pausado (en borrador)';
+      if (pg && Array.isArray(pg.creados) && pg.creados.length > 0) {
+        const destLbl = pg.moduloDestino === 'sst' ? 'SST › Participación' : 'TalentHub › Registro de participación';
+        msg += ` · Se crearon ${pg.creados.length} borrador(es) en ${destLbl}.`;
+      }
+      toast(msg, 'success');
       await cargarCursos();
       render();
     } catch (err) {
@@ -1647,7 +1834,8 @@
 
   window.eduPreviewCertificado = async () => {
     try {
-      toast('Generando vista previa del Certificado PDF...', 'info');
+      const esEval = st.draft && st.draft.formato_documento === 'EVALUACION';
+      toast(esEval ? 'Generando vista previa del Documento de Evaluación PDF...' : 'Generando vista previa del Certificado PDF...', 'info');
       const res = await apiFetch('/cursos/preview-certificado', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

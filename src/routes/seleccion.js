@@ -23,6 +23,7 @@ const firmaUnica = require('../services/firmaUnica');
 const { programarRelleno } = require('../services/rellenoAsistencia');
 const { generarHtmlFirmaUnica } = require('../services/vistaFirmaUnica');
 const docSstPortal = require('../services/docSstPortal');
+const renovacionDocs = require('../services/renovacionDocs');
 const { obtenerSalarioPredeterminado, validarSalario } = require('../services/salarioContratacion');
 
 // Multer in-memory storage
@@ -367,6 +368,8 @@ router.get('/portal/:uuid', async (req, res) => {
   
 
   try {
+    // Renovación de documentos (Cloud-Docs): lo que ya firmó queda al día antes de pintar el portal
+    await renovacionDocs.conciliar({ idAspirante: uuid }).catch(err => console.warn('[Portal Aspirante] Renovación:', err.message));
     const [ [aspiranteRows], [cargados], docsSel ] = await Promise.all([
       pool.execute('SELECT primer_nombre, identificacion, pdf_public_url, estado_proceso, docs_pendientes_vinculacion, IdRequisicion FROM Dynamic_hv_aspirante WHERE id_aspirante = ?', [uuid]),
       pool.execute('SELECT id_config_doc, estado, gcs_path, observaciones FROM Dynamic_hv_documentos WHERE id_aspirante = ?', [uuid]),
@@ -433,6 +436,9 @@ router.get('/portal/:uuid', async (req, res) => {
     } catch (errMdt) {
       console.warn('[Portal Aspirante] No se pudo consultar Maestro_docTrabajador:', errMdt.message);
     }
+    // Documentos con renovación pendiente: se muestran por firmar aunque ya estén firmados o aprobados
+    const renovar = await renovacionDocs.pendientesSeleccion(asp.identificacion).catch(() => new Set());
+    renovar.forEach(id => { mapaDocs[id] = { ...(mapaDocs[id] || {}), estado: 'Pendiente', renovar: true }; });
 
     const docHv = docsSel.aspirante.find(d => d.id === ID_HOJA_VIDA);
     const filaHv = cargados.find(c => Number(c.id_config_doc) === ID_HOJA_VIDA);

@@ -2,6 +2,11 @@ const pool = require('./db');
 const auditoria = require('./auditoria');
 const crypto = require('crypto');
 const { reglasHabilitadas, validarAsistenciaDiaria, validarNovedadRango } = require('./reglasAsistencia');
+const {
+  puedeGestionarTicketsAdmin,
+  validarTicketParaAccionAdmin,
+  anexarEtiquetaTicket
+} = require('./ticketsAsistenciaAdminService');
 
 const NOVEDAD_AOO = 'Apoyo a Otra Operación';
 function errorValidacion(errores) {
@@ -217,6 +222,9 @@ async function obtenerParametrosAsistencia() {
     rolesApoyoCualquierOperacion: ['Sistema', 'Nomina'],
     // Botón "Registro rápido" (registroRapidoAsistencia.js)
     rolesRegistroRapido: ['Sistema'],
+    // Subpestaña "Solicitudes Administrativos" (ticketsAsistenciaAdminService.js)
+    rolesGestionarTicketsAdministrativos: ['subgerente', 'Sistema', 'Nomina'],
+    modulosTicketAsistenciaAdmin: ['Asistencia', 'Biometrico'],
     // Prefijo Novedad de Config_Asistencia que no piden adjunto (Ausentismo Pendiente Incapacidad, Incapacidad Reconocida AFP)
     prefijosNovedadSinAdjunto: ['API', 'AFP']
   };
@@ -262,6 +270,12 @@ async function obtenerParametrosAsistencia() {
     }
     if (r.Concepto === 'Roles_Registro_Rapido') {
       config.rolesRegistroRapido = (r.Parametro || '').split(',').map(s => s.trim()).filter(Boolean);
+    }
+    if (r.Concepto === 'Roles_Gestionar_Tickets_Administrativos') {
+      config.rolesGestionarTicketsAdministrativos = (r.Parametro || '').split(',').map(s => s.trim()).filter(Boolean);
+    }
+    if (r.Concepto === 'Modulos_Ticket_Asistencia_Admin') {
+      config.modulosTicketAsistenciaAdmin = (r.Parametro || '').split(',').map(s => s.trim()).filter(Boolean);
     }
   }
   return config;
@@ -448,6 +462,7 @@ async function registrarAsistenciaDiaria({
   horaEntrada,
   horaSalida,
   trabajadoresIds = [], // Array de Identificación o string de Trabajador
+  ticketId = null,
   apoyoOtraOperacion = 'NO',
   operacionApoya = null,
   observaciones = null,
@@ -500,6 +515,47 @@ async function registrarAsistenciaDiaria({
 
   if (!trabRows.length) {
     throw new Error('No se encontraron los datos de los trabajadores seleccionados en Maestro_Segmentación.');
+  }
+
+  // Validación estricta para personal administrativo (cargos obligados a biométrico):
+  // Solo Roles_Exencion_Cargos_Asistencia (Nomina, Sistema) pueden registrar sin ticket;
+  // Roles_Gestionar_Tickets_Administrativos (p. ej. subgerente) requiere ticket En Proceso.
+  const esAsistenciaDirecta = String(novedad || '').trim().toLowerCase() === 'asistencia';
+  const esApoyoCheck = apoyoOtraOperacion === 'SI' && operacionApoya && operacionApoya !== operacion;
+  if (esAsistenciaDirecta && !esApoyoCheck && (paramsCfg.cargosExcluidosAsistencia || []).length) {
+    const rolNormReg = (rol || '').toLowerCase().trim();
+    const puedeExencion = (paramsCfg.rolesExencionCargosAsistencia || ['Sistema', 'Nomina'])
+      .map(r => r.toLowerCase().trim())
+      .includes(rolNormReg);
+    if (!puedeExencion) {
+      const idsCheck = trabRows.map(t => t.identificacion);
+      const phCheck = idsCheck.map(() => '?').join(',');
+      const [vCargos] = await pool.query(`
+        SELECT CAST(\`Identificación\` AS CHAR) AS ident, Cargo AS cargo
+          FROM \`Maestro_Vinculación\`
+         WHERE \`Identificación\` IN (${phCheck})
+         ORDER BY (Estado = 'Activo') DESC, \`Fecha de Ingreso\` DESC, \`Id Vinculación\` DESC
+      `, idsCheck);
+      const cargoPorId = new Map();
+      for (const vc of vCargos) {
+        if (!cargoPorId.has(vc.ident)) cargoPorId.set(vc.ident, (vc.cargo || '').trim().toUpperCase());
+      }
+      const cargosAdminSet = new Set((paramsCfg.cargosExcluidosAsistencia || []).map(c => c.trim().toUpperCase()));
+      const adminsEnLote = trabRows.filter(t => cargosAdminSet.has(cargoPorId.get(String(t.identificacion)) || ''));
+      if (adminsEnLote.length) {
+        if (!ticketId || !puedeGestionarTicketsAdmin(rol, paramsCfg)) {
+          throw new Error('No está permitido registrar asistencia manual para personal con cargo administrativo sin un ticket En Proceso en "Solicitudes Administrativos".');
+        }
+        for (const adm of adminsEnLote) {
+          await validarTicketParaAccionAdmin({ ticketId, cedula: adm.identificacion, rol, paramsCfg });
+        }
+      }
+    }
+  }
+  if (ticketId) {
+    observaciones = anexarEtiquetaTicket(observaciones, ticketId);
+  }
+  if (false) {
   }
 
   // Reglas de plantilla (reglasAsistencia.js): un registro por persona y día, y apoyos
@@ -1582,9 +1638,9 @@ const META_AUDITORIA_ASISTENCIA = {
   modulo: 'nomina', seccion: 'Asistencia', tabla: 'Dynamic_Asistencia', llave: 'IdAsistencia',
 };
 
-async function eliminarRegistroAsistencia({ idAsistencia, usuario, rol, operacionesPermitidas = [], sinFiltro = false }) {
+async function eliminarRegistroAsistencia({ idAsistencia, usuario, rol, operacionesPermitidas = [], sinFiltro = false, ticketId = null }) {
   const [rows] = await pool.query(`
-    SELECT da.IdAsistencia, da.Origen as operacion, da.Novedad as novedad, 
+    SELECT da.IdAsistencia, CAST(da.\`Cédula\` AS CHAR) as cedula, da.Origen as operacion, da.Novedad as novedad,
            DATE_FORMAT(da.\`Día\`, "%Y-%m-%d") as dia, da.Estado as estado,
            (SELECT v.Cargo FROM \`Maestro_Vinculación\` v 
             WHERE v.Identificación = da.Cédula 
@@ -1617,7 +1673,11 @@ async function eliminarRegistroAsistencia({ idAsistencia, usuario, rol, operacio
     const esCargoAdmin = cargoNorm && cargosAdmin.includes(cargoNorm);
 
     if (esAsistencia && esCargoAdmin) {
-      throw new Error('No está permitido eliminar la asistencia de personal con cargo administrativo.');
+      if (ticketId && puedeGestionarTicketsAdmin(rol, paramsCfg)) {
+        await validarTicketParaAccionAdmin({ ticketId, cedula: rec.cedula, rol, paramsCfg });
+      } else {
+        throw new Error('No está permitido eliminar la asistencia de personal con cargo administrativo sin un ticket En Proceso en "Solicitudes Administrativos".');
+      }
     }
     const b = await verificarBloqueoNomina(rec.operacion, rec.dia, rol);
     if (b.bloqueado) throw new Error(b.mensaje);
@@ -1646,7 +1706,7 @@ async function eliminarRegistrosAsistenciaLote({ idsAsistencia = [], usuario, ro
 
   const placeholders = idsAsistencia.map(() => '?').join(',');
   const [rows] = await pool.query(`
-    SELECT da.IdAsistencia, da.Origen as operacion, da.Novedad as novedad, 
+    SELECT da.IdAsistencia, CAST(da.\`Cédula\` AS CHAR) as cedula, da.Origen as operacion, da.Novedad as novedad,
            DATE_FORMAT(da.\`Día\`, "%Y-%m-%d") as dia, da.Estado as estado,
            (SELECT v.Cargo FROM \`Maestro_Vinculación\` v 
             WHERE v.Identificación = da.Cédula 
@@ -1747,10 +1807,11 @@ async function editarRegistroAsistencia({
   tipoIncapacidad,
   codDiagnostico,
   diagnostico,
+  ticketId = null,
   observaciones
 }) {
   const [rows] = await pool.query(`
-    SELECT da.IdAsistencia, da.Origen as operacion, da.Area as area, da.Disponible1 as disponible1, da.Novedad as novedad,
+    SELECT da.IdAsistencia, CAST(da.\`Cédula\` AS CHAR) as cedula, da.Origen as operacion, da.Area as area, da.Disponible1 as disponible1, da.Novedad as novedad, da.Observaciones as observacionesActuales,
            TIME_FORMAT(da.\`Hora Llegada\`, "%H:%i") as horaLlegada, TIME_FORMAT(da.\`Hora Salida\`, "%H:%i") as horaSalida,
            DATE_FORMAT(da.\`Día\`, "%Y-%m-%d") as dia, da.Estado as estado,
            (SELECT v.Cargo FROM \`Maestro_Vinculación\` v
@@ -1801,7 +1862,11 @@ async function editarRegistroAsistencia({
       throw new Error('Tu rol no tiene permiso para editar registros en estado Yellow.');
     }
     if (esCargoAdmin) {
-      throw new Error('Solo los roles de Nómina y Sistema pueden editar registros de personal con cargo administrativo.');
+      if (ticketId && puedeGestionarTicketsAdmin(rol, paramsCfg)) {
+        await validarTicketParaAccionAdmin({ ticketId, cedula: rec.cedula, rol, paramsCfg });
+      } else {
+        throw new Error('Solo los roles de Nómina y Sistema pueden editar registros de personal con cargo administrativo (o Subgerente mediante un ticket En Proceso en "Solicitudes Administrativos").');
+      }
     }
     const b = await verificarBloqueoNomina(rec.operacion, rec.dia, rol);
     if (b.bloqueado) throw new Error(b.mensaje);
@@ -1883,7 +1948,7 @@ async function editarRegistroAsistencia({
     tipoIncapacidad || null,
     codDiagFinal,
     diagFinal,
-    observaciones !== undefined ? observaciones : null,
+    ticketId ? anexarEtiquetaTicket(observaciones !== undefined ? observaciones : rec.observacionesActuales, ticketId) : (observaciones !== undefined ? observaciones : null),
     idAsistencia
   ]));
 

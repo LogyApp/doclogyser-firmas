@@ -78,14 +78,82 @@ function esNumero(valor) {
 
 // Datos del recibo por los que se puede condicionar un campo ("mostrar solo si"), como el Show_If
 // de AppSheet ([IdRecibo].[Cliente a Facturar]="COLTANQUES"). clave = dato en el contexto.
+// Actividad: condición del servicio (Show_If [Actividad]=102 de AppSheet), solo campos del Servicio de
+// una operación. No se resuelve aquí sino al escoger la actividad: el campo lleva condicionActividad y el
+// formulario y aplicarConfig deciden con la actividad del servicio. "no es" = aparece con las demás.
 const CONDICIONES = {
   'Cliente a Facturar': { clave: 'clienteAFacturar', catalogo: 'clienteCredito' },
+  'Actividad': { clave: 'actividad', catalogo: 'actividad', porServicio: true },
+  'Actividad no es': { clave: 'actividad', catalogo: 'actividad', porServicio: true, negar: true },
 };
+
+// { valores: [IDs], negar } de una fila con condición por Actividad, o null
+function condicionActividadDe(fila) {
+  const condicion = CONDICIONES[String(fila.condicion_campo || '').trim()];
+  if (!condicion || !condicion.porServicio) return null;
+  const valores = lista(fila.condicion_valores);
+  return valores.length ? { valores, negar: !!condicion.negar } : null;
+}
+
+// ¿El campo aparece con esta actividad? Sin condición por Actividad, siempre.
+function cumpleCondicionActividad(c, actividad) {
+  const cond = c && c.condicionActividad;
+  if (!cond) return true;
+  const esta = !vacio(actividad) && cond.valores.includes(String(actividad).trim());
+  return cond.negar ? !esta : esta;
+}
+
+// Etiqueta según la Actividad (Config_Servicios.etiqueta_por_actividad, solo campos del servicio):
+// JSON [{ actividades: ['26'], etiqueta: 'Cantidad Inicial' }, ...] con IDs de Config_Actividad.
+// Devuelve las reglas válidas; un texto dañado se toma como sin reglas.
+function leerEtiquetasActividad(texto) {
+  if (vacio(texto)) return [];
+  try {
+    const reglas = JSON.parse(texto);
+    if (!Array.isArray(reglas)) return [];
+    return reglas
+      .map((r) => ({
+        actividades: (Array.isArray(r && r.actividades) ? r.actividades : []).map((a) => String(a).trim()).filter((a) => /^\d+$/.test(a)),
+        etiqueta: String((r && r.etiqueta) || '').trim().slice(0, 100),
+      }))
+      .filter((r) => r.actividades.length && r.etiqueta);
+  } catch (e) {
+    return [];
+  }
+}
+
+// Valor por defecto según un dato (Config_Servicios.defecto_condicional, solo campos del servicio):
+// JSON { segun: 'Actividad' | 'Categoria' | 'Cliente a Facturar', reglas: [{ valores: [IDs], defecto, productoMaquila }] }.
+// Actividad = la del servicio (se aplica al escogerla); Categoria = la del recibo (Id de Config_Categoria_Serv);
+// Cliente a Facturar = el del recibo (nombre de Maestro_Clientes_Credito, recibos CREDITO).
+// productoMaquila: el valor es el Producto de Maestro_Productos_Maquila cuyo Código es el Manifiesto.
+// Devuelve null si no hay reglas válidas (un texto dañado se toma como sin reglas).
+const SEGUN_DEFECTO = ['Actividad', 'Categoria', 'Cliente a Facturar'];
+// Según un dato del recibo: clave en el contexto de resolverConfig
+const SEGUN_DEFECTO_RECIBO = { 'Categoria': 'categoria', 'Cliente a Facturar': 'clienteAFacturar' };
+function leerDefectoCondicional(texto) {
+  if (vacio(texto)) return null;
+  try {
+    const d = JSON.parse(texto);
+    if (!d || !SEGUN_DEFECTO.includes(d.segun) || !Array.isArray(d.reglas)) return null;
+    const reglas = d.reglas
+      .map((r) => ({
+        valores: (Array.isArray(r && r.valores) ? r.valores : []).map((v) => String(v).trim()).filter(Boolean),
+        defecto: String((r && r.defecto) || '').trim().slice(0, 255),
+        productoMaquila: !!(r && r.productoMaquila) && d.segun === 'Actividad',
+      }))
+      .map((r) => (r.productoMaquila ? { ...r, defecto: '' } : r))
+      .filter((r) => r.valores.length && (r.defecto || r.productoMaquila));
+    return reglas.length ? { segun: d.segun, reglas } : null;
+  } catch (e) {
+    return null;
+  }
+}
 
 // ¿La fila aplica para este recibo? Sin condición siempre aplica.
 function cumpleCondicion(fila, contexto) {
   const condicion = CONDICIONES[String(fila.condicion_campo || '').trim()];
-  if (!condicion) return true;
+  if (!condicion || condicion.porServicio) return true; // la de Actividad se decide con el servicio
   const valores = lista(fila.condicion_valores);
   if (!valores.length) return true;
   const actual = normalizar((contexto || {})[condicion.clave]);
@@ -131,13 +199,26 @@ async function resolverConfig({ seccion, operacion, modalidad, rol, contexto = {
     const aplica = cumpleCondicion(f, contexto);
     const esLista = !!campo.tipoDato && normalizar(f.tipo_dato) === 'lista'; // Origen, Destino, Etapa y Muelle con opciones
     const soloVerde = !!campo.soloEditableValidado; // no se oculta ni se vuelve obligatorio
+    // Valor por defecto según la Categoría o el Cliente a Facturar del recibo (gana sobre el valor por
+    // defecto) o según la Actividad
+    const condicional = seccion === 'Servicio' && f.operacion ? leerDefectoCondicional(f.defecto_condicional) : null;
+    const datoRecibo = condicional && SEGUN_DEFECTO_RECIBO[condicional.segun] ? contexto[SEGUN_DEFECTO_RECIBO[condicional.segun]] : null;
+    const reglaCategoria = !vacio(datoRecibo)
+      ? condicional.reglas.find((r) => r.valores.some((v) => normalizar(v) === normalizar(datoRecibo))) : null;
     config[columna] = {
       etiqueta: String(f.etiqueta_columna || '').trim() || campo.etiqueta,
+      // Con estas actividades el formulario de servicio cambia la etiqueta (las demás usan "etiqueta")
+      etiquetasActividad: seccion === 'Servicio' && f.operacion ? leerEtiquetasActividad(f.etiqueta_por_actividad) : [],
       visible: (soloVerde || Number(f.visible) === 1) && paraRol && aplica,
       obligatorio: !soloVerde && Number(f.obligatorio) === 1 && aplica,
       habilitados: (campo.tipo === 'lista' || esLista) ? lista(f.datos_habilitados) : [],
       lista: esLista,
-      defecto: aplica && (campo.tipo === 'lista' || campo.tipo === 'texto' || campo.defectoBusqueda) ? String(f.valor_defecto || '').trim() : '',
+      defecto: aplica && (campo.tipo === 'lista' || campo.tipo === 'texto' || campo.defectoBusqueda)
+        ? (reglaCategoria ? reglaCategoria.defecto : String(f.valor_defecto || '').trim()) : '',
+      // Con estas actividades el formulario de servicio llena el campo (al crear y mientras no lo cambien a mano)
+      defectosActividad: aplica && condicional && condicional.segun === 'Actividad' ? condicional.reglas : [],
+      // Aparece solo con (o sin) estas actividades: { valores, negar }
+      condicionActividad: seccion === 'Servicio' && f.operacion && campo.columna !== 'Actividad' ? condicionActividadDe(f) : null,
       paraRol,
       orden: f.orden == null ? null : Number(f.orden), // posición en el formulario (1 = primero)
       numerico: !!campo.tipoDato && normalizar(f.tipo_dato) === 'numero', // Origen, Destino, Etapa y Muelle: solo números
@@ -168,10 +249,26 @@ async function resolverConfig({ seccion, operacion, modalidad, rol, contexto = {
 // Devuelve null si todo está bien o el mensaje de error.
 async function aplicarConfig({ seccion, operacion, modalidad, rol, body, anteriores = null, archivos = {}, crear = true, prefijo = '', config = null, soloPresentes = false, contexto = {} }) {
   if (!config) config = await resolverConfig({ seccion, operacion, modalidad, rol, contexto });
+  // La Actividad va primero: de ella dependen los valores por defecto según la actividad
+  if (crear && config.Actividad && config.Actividad.defecto && vacio(body.actividad)
+    && !(soloPresentes && !Object.prototype.hasOwnProperty.call(body, 'actividad'))) {
+    body.actividad = config.Actividad.defecto;
+  }
+  const actividadServicio = !vacio(body.actividad) ? body.actividad : (anteriores ? anteriores.actividad : '');
   for (const [columna, c] of Object.entries(config)) {
     const key = c.bodyKey;
     if (soloPresentes && !Object.prototype.hasOwnProperty.call(body, key)) continue;
     const anterior = anteriores ? anteriores[key] : undefined;
+    // Con una actividad para la que el campo no aparece: no es obligatorio ni toma valor por defecto
+    if (!cumpleCondicionActividad(c, actividadServicio)) continue;
+    if (crear && vacio(body[key]) && c.defectosActividad && c.defectosActividad.length && !vacio(body.actividad)) {
+      const regla = c.defectosActividad.find((r) => r.valores.includes(String(body.actividad).trim()));
+      if (regla && regla.productoMaquila && !vacio(body.manifiesto)) {
+        body[key] = await productoMaquila(body.manifiesto);
+      } else if (regla && regla.defecto) {
+        body[key] = regla.defecto;
+      }
+    }
     if (crear && c.defecto && vacio(body[key])) body[key] = c.defecto;
 
     if (c.tipo === 'archivo') {
@@ -197,6 +294,18 @@ async function aplicarConfig({ seccion, operacion, modalidad, rol, body, anterio
     }
   }
   return null;
+}
+
+// Producto de Maestro_Productos_Maquila con ese Código ('' si no existe)
+async function productoMaquila(codigo) {
+  if (vacio(codigo)) return '';
+  try {
+    const [r] = await pool.execute('SELECT Producto FROM Maestro_Productos_Maquila WHERE `Código` = ? LIMIT 1', [String(codigo).trim()]);
+    return r.length ? String(r[0].Producto || '') : '';
+  } catch (e) {
+    console.error('[configServicios] No se pudo leer Maestro_Productos_Maquila:', e.message);
+    return '';
+  }
 }
 
 // ¿El campo se muestra aunque la modalidad normalmente no lo use? (Manifiesto y Teléfono del
@@ -300,5 +409,5 @@ async function permisosAjustesServicios(rol) {
 module.exports = {
   CAMPOS, SECCIONES, MODALIDADES, TIPOS_DATO,
   CONDICIONES, campoDe, esNumero, resolverConfig, aplicarConfig, visibleEnConfig, opcionesCatalogo, normalizar, lista,
-  permisosAjustesServicios,
+  permisosAjustesServicios, leerEtiquetasActividad, leerDefectoCondicional, productoMaquila, SEGUN_DEFECTO, cumpleCondicionActividad,
 };

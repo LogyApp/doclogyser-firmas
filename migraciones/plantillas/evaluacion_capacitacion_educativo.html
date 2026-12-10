@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>{{titulo_documento}} — LOG&amp;SER</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+    color: #0f172a; background: #ffffff; font-size: 8.8pt; line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Encabezado 3 columnas estilo Capacitación SST */
+  .doc-header-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; border: 1px solid #cbd5e1; }
+  .doc-header-table td { border: 1px solid #cbd5e1; vertical-align: middle; }
+  .header-logo-cell { width: 23%; text-align: center; padding: 8px 10px; background: #ffffff; }
+  .logo-img { height: 44px; max-width: 165px; object-fit: contain; display: block; margin: 0 auto; }
+  .header-title-cell { width: 55%; background: #e6edf7; color: #000b59; text-align: center; padding: 10px 12px; }
+  .doc-title { font-size: 11pt; font-weight: 800; color: #000b59; letter-spacing: 0.4px; text-transform: uppercase; line-height: 1.25; }
+  .doc-subtitle { font-size: 8.2pt; font-weight: 700; color: #c2410c; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.3px; }
+  .doc-subdetail { font-size: 7pt; color: #475569; font-weight: 600; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.2px; }
+  .header-meta-cell { width: 22%; padding: 6px 9px; font-size: 7.6pt; text-align: center; background: #f8fafc; color: #1e293b; line-height: 1.35; }
+  .meta-code { font-weight: 800; color: #000b59; font-size: 8.4pt; }
+  .meta-ver { color: #334155; }
+  .meta-date { color: #64748b; font-size: 7.3pt; }
+  .meta-id { margin-top: 2px; font-size: 6.8pt; color: #000b59; font-weight: 800; word-break: break-all; }
+
+  /* Tarjeta de métricas */
+  .metrics-card {
+    display: flex; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 7px;
+    margin-bottom: 11px; overflow: hidden;
+  }
+  .metric-box {
+    flex: 1; padding: 8px 10px; border-right: 1px solid #e2e8f0; text-align: center;
+  }
+  .metric-box:last-child { border-right: none; }
+  .metric-lbl { font-size: 6.8pt; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.3px; }
+  .metric-val { font-size: 9.5pt; font-weight: 800; color: #000b59; margin-top: 2px; }
+  .metric-sub { font-size: 6.8pt; color: #64748b; margin-top: 1px; }
+
+  .badge-aprobado {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 7.8pt; font-weight: 800;
+    background: #dcfce7; color: #166534; border: 1px solid #86efac;
+  }
+  .badge-no-aprobado {
+    display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 7.8pt; font-weight: 800;
+    background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;
+  }
+
+  /* Secciones y tablas de datos */
+  .sec-title {
+    font-size: 8.6pt; font-weight: 800; color: #000b59; text-transform: uppercase; letter-spacing: 0.35px;
+    background: #f1f5f9; border-left: 3.5px solid #000b59; padding: 5px 9px; margin: 11px 0 7px;
+  }
+  .data-table { width: 100%; border-collapse: collapse; margin-bottom: 9px; font-size: 8.2pt; }
+  .data-table td { border: 1px solid #cbd5e1; padding: 5px 8px; vertical-align: top; }
+  .data-table td.lbl { width: 20%; background: #f8fafc; font-weight: 700; color: #334155; }
+  .data-table td.val { color: #0f172a; }
+
+  .intro-box {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px;
+    font-size: 8pt; color: #334155; margin-bottom: 10px; text-align: justify;
+  }
+  .intro-box p { margin-bottom: 4px; }
+  .intro-box p:last-child { margin-bottom: 0; }
+
+  /* Cuestionario con preguntas, respuesta seleccionada y respuesta correcta */
+  .q-card {
+    border: 1px solid #cbd5e1; border-radius: 6px; padding: 7px 9px; margin-bottom: 7px;
+    background: #ffffff; page-break-inside: avoid; break-inside: avoid;
+  }
+  .q-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 5px; }
+  .q-title { font-weight: 700; font-size: 8.3pt; color: #0f172a; flex: 1; }
+  .q-status {
+    font-size: 6.8pt; font-weight: 800; padding: 1px 7px; border-radius: 999px; white-space: nowrap; flex-shrink: 0;
+  }
+  .q-status.ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+  .q-status.bad { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+  .q-options { display: flex; flex-direction: column; gap: 3px; }
+  .q-option {
+    display: flex; align-items: flex-start; gap: 6px; padding: 3px 6px; border-radius: 4px;
+    font-size: 7.9pt; color: #334155; border: 1px solid transparent;
+  }
+  .q-option.is-correct-selected {
+    background: #ecfdf5; border-color: #86efac; color: #14532d; font-weight: 700;
+  }
+  .q-option.is-wrong-selected {
+    background: #fef2f2; border-color: #fca5a5; color: #991b1b; font-weight: 700;
+  }
+  .q-option.is-correct-answer {
+    background: #f0fdf4; border-color: #bbf7d0; color: #166534; font-weight: 600;
+  }
+  .q-check {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 13px; height: 13px; border-radius: 3px; border: 1px solid #94a3b8;
+    font-size: 7.5pt; font-weight: 800; flex-shrink: 0; margin-top: 1px; background: #fff;
+  }
+  .q-option.is-correct-selected .q-check { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .q-option.is-wrong-selected .q-check { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .q-option.is-correct-answer .q-check { background: #dcfce7; border-color: #16a34a; color: #166534; }
+  .q-tag {
+    margin-left: auto; font-size: 6.7pt; font-weight: 800; white-space: nowrap; padding-left: 6px;
+  }
+  .q-option.is-correct-selected .q-tag,
+  .q-option.is-correct-answer .q-tag { color: #15803d; }
+  .q-option.is-wrong-selected .q-tag { color: #b91c1c; }
+
+  /* Declaración y Firma */
+  .compromiso-box {
+    margin-top: 11px; padding: 9px 11px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px;
+    font-size: 7.9pt; color: #334155; text-align: justify; page-break-inside: avoid; break-inside: avoid;
+  }
+  .compromiso-box p { margin-bottom: 5px; }
+  .compromiso-box p:last-child { margin-bottom: 0; }
+
+  .sig-grid {
+    display: flex; gap: 16px; margin-top: 12px; page-break-inside: avoid; break-inside: avoid;
+  }
+  .sig-box {
+    flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; padding: 8px 10px; text-align: center; background: #fff;
+  }
+  .sig-box-title {
+    font-size: 7.5pt; font-weight: 800; color: #000b59; text-transform: uppercase;
+    background: #f1f5f9; border-bottom: 1px solid #cbd5e1; margin: -8px -10px 6px -10px; padding: 4px 8px;
+    border-radius: 5px 5px 0 0;
+  }
+  .sig-img-wrap { height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .sig-img { max-height: 52px; max-width: 190px; object-fit: contain; display: block; margin: 0 auto; }
+  .sig-line { border-top: 1px solid #94a3b8; margin: 4px 12px 4px; }
+  .sig-name { font-size: 8.2pt; font-weight: 800; color: #0f172a; }
+  .sig-detail { font-size: 7.3pt; color: #475569; }
+  .firma-nota { font-size: 7.3pt; color: #64748b; font-style: italic; }
+
+  .doc-footer {
+    margin-top: 14px; border-top: 2px solid #F55400; padding-top: 5px;
+    text-align: center; font-size: 7pt; color: #000b59; letter-spacing: 0.2px;
+  }
+</style>
+</head>
+<body>
+
+  <table class="doc-header-table">
+    <tr>
+      <td class="header-logo-cell">
+        <img src="{{logo_src}}" class="logo-img" alt="LOG&amp;SER">
+      </td>
+      <td class="header-title-cell">
+        <div class="doc-title">{{titulo_documento}}</div>
+        <div class="doc-subtitle">{{tema}}</div>
+        <div class="doc-subdetail">{{subtitulo_area}}</div>
+      </td>
+      <td class="header-meta-cell">
+        <div class="meta-code">{{codigo_formato}}</div>
+        <div class="meta-ver">Versión: {{version_formato}}</div>
+        <div class="meta-date">{{fecha_formato}}</div>
+        <div class="meta-id">{{codigo_documento}}</div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="metrics-card">
+    <div class="metric-box">
+      <div class="metric-lbl">Fecha de Realización</div>
+      <div class="metric-val">{{fecha}}</div>
+      <div class="metric-sub">Registro en plataforma</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-lbl">Puntaje Obtenido</div>
+      <div class="metric-val">{{aciertos}} / {{total_preguntas}} ({{puntaje_pct}}%)</div>
+      <div class="metric-sub">Nota mínima: {{nota_minima}}%</div>
+    </div>
+    <div class="metric-box">
+      <div class="metric-lbl">Resultado</div>
+      <div class="metric-val">{{resultado_html}}</div>
+      <div class="metric-sub">Calificación final</div>
+    </div>
+  </div>
+
+  <div class="sec-title">Información del Colaborador</div>
+  <table class="data-table">
+    <tr>
+      <td class="lbl">Colaborador:</td>
+      <td class="val"><strong>{{nombre_trabajador}}</strong></td>
+      <td class="lbl">Identificación:</td>
+      <td class="val">{{identificacion}}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Cargo:</td>
+      <td class="val">{{cargo}}</td>
+      <td class="lbl">Operación / Regional:</td>
+      <td class="val">{{operacion}} · {{regional}}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Área / Categoría:</td>
+      <td class="val">{{area_propietaria}} · {{categoria}}</td>
+      <td class="lbl">Responsable:</td>
+      <td class="val">{{nombre_responsable}}</td>
+    </tr>
+  </table>
+
+  <div class="intro-box">
+    <p><strong>TEMA:</strong> {{tema}}</p>
+    <p><strong>OBJETIVO:</strong> {{objetivo}}</p>
+  </div>
+
+  <div class="sec-title">Cuestionario de Evaluación y Respuestas</div>
+  {{cuestionario_html}}
+
+  <div class="compromiso-box">
+    {{declaracion_html}}
+  </div>
+
+  <div class="sig-grid">
+    <div class="sig-box">
+      <div class="sig-box-title">Colaborador Evaluado</div>
+      <div class="sig-img-wrap">{{firma_trabajador_html}}</div>
+      <div class="sig-line"></div>
+      <div class="sig-name">{{nombre_trabajador}}</div>
+      <div class="sig-detail">C.C. {{identificacion}} · {{cargo}}</div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-box-title">Responsable de la Capacitación</div>
+      <div class="sig-img-wrap">{{firma_responsable_html}}</div>
+      <div class="sig-line"></div>
+      <div class="sig-name">{{nombre_responsable}}</div>
+      <div class="sig-detail">{{cargo_responsable}}</div>
+    </div>
+  </div>
+
+  <div class="doc-footer">
+    Apoyo Logístico y Operativo S.A.S. &bull; Logyser Educativo &bull; Certificación electrónica bajo Ley 527 de 1999 &bull; Generado el {{fecha_generacion}}
+  </div>
+
+</body>
+</html>

@@ -30,6 +30,7 @@ const {
   notificacionesHabilitadas,
   datosFormato,
 } = require('../services/configParticipacion');
+const { rolGestionaRegistroEducativo } = require('../services/configEducativo');
 const { formatoDePlantilla, firmaConFecha } = require('../services/plantilla');
 
 const router = express.Router();
@@ -177,18 +178,23 @@ async function cargarFormato(acceso, id) {
   }
   const p = await permisosParticipacion(acceso.rol, null, perfil.modulo);
   const tieneDoc = !!asistencia.url_doc;
-  // Con Evaluación de Eficacia (solo TalentHub) rigen los permisos de "con evaluación".
-  // Regenerar el PDF lo puede hacer quien puede editar.
-  const evaluado = perfil.evaluacion && asistencia.formacion_eficaz != null;
-  const editar = evaluado ? p.editarEvaluado : tieneDoc ? p.editarFirmado : (esCreador || p.editarCualquiera);
+  const esEducativo = !!asistencia.edu_curso_id;
+  // Los registros generados desde Logyser Educativo NO llevan Evaluación de Eficacia,
+  // y pueden ser gestionados (editar, enviar enlaces, generar PDF) por el personal SST
+  // o Coordinadores/Auxiliares autorizados de la operación correspondiente.
+  const requiereEvaluacion = perfil.evaluacion && !esEducativo;
+  const puedeGestionarEducativo = esEducativo && !tieneDoc && await rolGestionaRegistroEducativo(acceso.rol, perfil.modulo);
+  const evaluado = requiereEvaluacion && asistencia.formacion_eficaz != null;
+  const editar = evaluado ? p.editarEvaluado : tieneDoc ? p.editarFirmado : (esCreador || p.editarCualquiera || puedeGestionarEducativo);
   const permisos = {
     editar,
-    generar:  tieneDoc ? editar : (esCreador || p.generarCualquiera),
-    enlaces:  esCreador || p.enlacesCualquiera,
+    generar:  tieneDoc ? editar : (esCreador || p.generarCualquiera || puedeGestionarEducativo),
+    enlaces:  esCreador || p.enlacesCualquiera || puedeGestionarEducativo,
     eliminar: evaluado ? p.eliminarEvaluado : tieneDoc ? p.eliminarFirmado : (esCreador || p.eliminarCualquiera),
     editarFirmado:   p.editarFirmado,
     eliminarFirmado: p.eliminarFirmado,
-    evaluar:  perfil.evaluacion && tieneDoc && (evaluado ? p.editarEvaluado : (esCreador || p.evaluarCualquiera)),
+    evaluar:  requiereEvaluacion && tieneDoc && (evaluado ? p.editarEvaluado : (esCreador || p.evaluarCualquiera)),
+    soloQuitarAsistentes: esEducativo,
   };
   return { asistencia, esCreador, permisos, evaluado };
 }
@@ -871,6 +877,7 @@ router.get('/api/firma-evaluador', async (req, res) => {
 // COMPLETADO (con PDF y evaluación).
 const SQL_ESTADO_TH = `CASE WHEN a.es_borrador = 1 THEN 'BORRADOR'
                             WHEN a.url_doc IS NULL OR a.url_doc = '' THEN 'PENDIENTE'
+                            WHEN a.edu_curso_id IS NOT NULL THEN 'COMPLETADO'
                             WHEN a.formacion_eficaz IS NULL THEN 'EVALUAR' ELSE 'COMPLETADO' END`;
 
 function condicionesVariasOperaciones(acceso, query) {
@@ -912,7 +919,7 @@ async function listarVariasOperaciones(acceso, query) {
   }
   const [rows] = await pool.execute(
     `SELECT a.id_asistencia, a.tema, a.fecha, a.hora_inicial, a.hora_final, a.duracion, a.lugar, a.objetivo,
-            a.url_doc, a.usuario, a.fecha_creacion, a.formacion_eficaz, a.fecha_evaluacion, a.es_borrador,
+            a.url_doc, a.usuario, a.fecha_creacion, a.formacion_eficaz, a.fecha_evaluacion, a.es_borrador, a.edu_curso_id,
             ${SQL_ESTADO_TH} AS estado_doc,
             u.Nombre AS nombre_responsable,
             it.regionales AS regional_responsable,
@@ -1022,7 +1029,9 @@ router.get('/api/conteos-filtros', async (req, res) => {
     const combWhere = combConds.length ? 'WHERE ' + combConds.join(' AND ') : '';
 
     const [combRows] = await pool.execute(
-      `SELECT CASE WHEN a.url_doc IS NOT NULL AND a.url_doc != '' THEN 'COMPLETADO' ELSE 'PENDIENTE' END AS estado_doc,
+      `SELECT CASE WHEN a.es_borrador = 1 THEN 'BORRADOR'
+                   WHEN a.url_doc IS NOT NULL AND a.url_doc != '' THEN 'COMPLETADO'
+                   ELSE 'PENDIENTE' END AS estado_doc,
               COALESCE(item_reg.regional, u.Regional) AS Regional,
               COALESCE(item_reg.operacion, u.\`Operación\`) AS operacion,
               COUNT(*) AS total
@@ -1034,7 +1043,9 @@ router.get('/api/conteos-filtros', async (req, res) => {
          GROUP BY id_asistencia
        ) item_reg ON item_reg.id_asistencia = a.id_asistencia
        ${combWhere}
-       GROUP BY CASE WHEN a.url_doc IS NOT NULL AND a.url_doc != '' THEN 'COMPLETADO' ELSE 'PENDIENTE' END,
+       GROUP BY CASE WHEN a.es_borrador = 1 THEN 'BORRADOR'
+                     WHEN a.url_doc IS NOT NULL AND a.url_doc != '' THEN 'COMPLETADO'
+                     ELSE 'PENDIENTE' END,
                 COALESCE(item_reg.regional, u.Regional),
                 COALESCE(item_reg.operacion, u.\`Operación\`)`,
       combParams
@@ -1042,7 +1053,7 @@ router.get('/api/conteos-filtros', async (req, res) => {
 
     const regionales = {};
     const operaciones = {};
-    const estados = { COMPLETADO: 0, PENDIENTE: 0 };
+    const estados = { COMPLETADO: 0, PENDIENTE: 0, BORRADOR: 0 };
 
     combRows.forEach(r => {
       if ((!operacion || r.operacion === operacion) && (!estado || r.estado_doc === estado)) {
@@ -1124,7 +1135,7 @@ router.get('/api/asistencias', async (req, res) => {
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
     const [rows] = await pool.execute(
       `SELECT a.id_asistencia, a.tema, a.fecha, a.hora_inicial, a.hora_final, a.duracion, a.lugar, a.objetivo,
-              a.url_doc, a.usuario, a.fecha_creacion, a.es_borrador,
+              a.url_doc, a.usuario, a.fecha_creacion, a.es_borrador, a.edu_curso_id,
               u.Nombre AS nombre_responsable,
               COALESCE(item_reg.regional, u.Regional) AS regional_responsable,
               COALESCE(item_reg.operacion, u.\`Operación\`) AS operacion_responsable,
@@ -1365,22 +1376,43 @@ router.put('/api/asistencia/:id', async (req, res) => {
 
   const listaAsistentes = Array.isArray(asistentes) ? asistentes : [];
   const [yaEstaban] = await pool.execute('SELECT id_vinculacion FROM Dynamic_formato_itemsAsistencia WHERE id_asistencia = ?', [id]);
+  const yaEstabanSet = new Set(yaEstaban.map((r) => String(r.id_vinculacion)));
+  if (f.asistencia.edu_curso_id) {
+    const agregadosNoPermitidos = listaAsistentes.filter((idv) => !yaEstabanSet.has(String(idv)));
+    if (agregadosNoPermitidos.length > 0) {
+      return res.status(400).json({
+        error: 'Este registro fue generado desde Logyser Educativo: solo puedes quitar participantes, no adicionar nuevos.',
+      });
+    }
+  }
   if (listaAsistentes.length > 0) {
-    const fueraDeAlcance = await asistentesFueraDeAlcance(acceso, listaAsistentes, new Set(yaEstaban.map((r) => String(r.id_vinculacion))));
+    const fueraDeAlcance = await asistentesFueraDeAlcance(acceso, listaAsistentes, yaEstabanSet);
     if (fueraDeAlcance) return res.status(403).json({ error: fueraDeAlcance });
   }
+
+  // Si un borrador generado desde Logyser Educativo se finaliza en la operación, el usuario
+  // que realiza la retroalimentación queda como responsable/firmante del formato.
+  const tomarComoResponsable = !!(f.asistencia.edu_curso_id && Number(f.asistencia.es_borrador) === 1 && !esBorrador);
 
   const conn = await pool.getConnection();
   const nuevos = [];
   try {
     await conn.beginTransaction();
     const ctxAud = auditoria.contexto(req, acceso);
-    await auditoria.editarFilaEn(conn, ctxAud, metaAsistencia(id), (c) => c.execute(
-      `UPDATE Dynamic_formato_asistencia
-       SET tema = ?, fecha = ?, hora_inicial = ?, hora_final = ?, lugar = ?, objetivo = ?, es_borrador = ?
-       WHERE id_asistencia = ?`,
-      [tema, fecha, hora_inicial || '00:00', hora_final || '00:00', lugar || '', objetivo || '', esBorrador, id]
-    ));
+    await auditoria.editarFilaEn(conn, ctxAud, metaAsistencia(id), (c) => (tomarComoResponsable
+      ? c.execute(
+        `UPDATE Dynamic_formato_asistencia
+         SET tema = ?, fecha = ?, hora_inicial = ?, hora_final = ?, lugar = ?, objetivo = ?, es_borrador = ?,
+             responsable = ?, usuario = ?
+         WHERE id_asistencia = ?`,
+        [tema, fecha, hora_inicial || '00:00', hora_final || '00:00', lugar || '', objetivo || '', esBorrador, acceso.usuarioId, acceso.usuarioId, id]
+      )
+      : c.execute(
+        `UPDATE Dynamic_formato_asistencia
+         SET tema = ?, fecha = ?, hora_inicial = ?, hora_final = ?, lugar = ?, objetivo = ?, es_borrador = ?
+         WHERE id_asistencia = ?`,
+        [tema, fecha, hora_inicial || '00:00', hora_final || '00:00', lugar || '', objetivo || '', esBorrador, id]
+      )));
 
     const [actuales] = await conn.execute(
       'SELECT id_item_asistencia, id_vinculacion FROM Dynamic_formato_itemsAsistencia WHERE id_asistencia = ?',
@@ -1590,6 +1622,9 @@ router.put('/api/asistencia/:id/evaluacion', async (req, res) => {
     if (!acceso) return res.status(403).json({ error: 'Usuario no autorizado' });
     const f = await cargarFormato(acceso, id);
     if (f.error) return res.status(f.status).json({ error: f.error });
+    if (f.asistencia.edu_curso_id) {
+      return res.status(400).json({ error: 'Los registros de participación generados desde Logyser Educativo no requieren evaluación de eficacia.' });
+    }
     if (!f.asistencia.url_doc) return res.status(400).json({ error: 'Primero genere el PDF del registro de asistencia.' });
     if (!f.permisos.evaluar) {
       return res.status(403).json({ error: f.evaluado

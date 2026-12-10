@@ -1,6 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('./db');
+const renovacionDocs = require('./renovacionDocs');
 const { generarPDFDesdeHTML } = require('./renderer');
 const { obtenerFirmaBase64Reciente, subirFirma } = require('./storage');
 const { reemplazarVariables, aplicarFormatoPlantilla, firmaConFecha } = require('./plantilla');
@@ -737,7 +738,7 @@ function bucketDe(nombre) {
 // Firma de un documento por partes: valida lo que el aspirante diligenció, genera un PDF por
 // plantilla (mismo diseño del cliente, con la firma y su fecha) y un PDF unido para el documento.
 // Los formatos de cliente no llevan el recuadro de huella (cambiaría su diseño): la huella queda en la base.
-async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc, firmaBase64, esNuevaFirma, bucketAspirantes, ip, dispositivo, diligenciados }) {
+async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc, firmaBase64, esNuevaFirma, bucketAspirantes, ip, dispositivo, diligenciados, sufijo = '', renovacion = null }) {
   const { aspirante, prefijo } = datos;
 
   // 1. Lo que el aspirante debe diligenciar (no se guarda en la base: solo llena el formato)
@@ -762,7 +763,7 @@ async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc,
     const html = await htmlParte(datos, parte, { diligenciados: dil[parte.nombre_proceso] || {}, firmaHtml, fechaFirma });
     console.log(`[Firma Selección] Generando ${parte.nombre_proceso} (Aspirante ${idAspirante})...`);
     const pdf = await generarPDFDesdeHTML(html);
-    const gcsParte = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${parte.nombre_proceso}.${idAspirante}.pdf`;
+    const gcsParte = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${parte.nombre_proceso}.${idAspirante}${sufijo}.pdf`;
     await bucket.file(gcsParte).save(pdf, { contentType: 'application/pdf', metadata: { cacheControl: 'no-cache, max-age=0' } });
     generadas.push({
       parte, pdf, gcsPath: gcsParte, hash: sha(pdf),
@@ -778,7 +779,7 @@ async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc,
     (await unido.copyPages(doc, doc.getPageIndices())).forEach(pg => unido.addPage(pg));
   }
   const pdfUnido = Buffer.from(await unido.save());
-  const gcsPath = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${idAspirante}.pdf`;
+  const gcsPath = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${idAspirante}${sufijo}.pdf`;
   await bucket.file(gcsPath).save(pdfUnido, { contentType: 'application/pdf', metadata: { cacheControl: 'no-cache, max-age=0' } });
 
   await pool.execute(`
@@ -817,6 +818,8 @@ async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc,
   }
 
   try {
+    // Renovación: los documentos anteriores quedan DESACTUALIZADO y los nuevos entran como otros registros
+    if (renovacion) await renovacionDocs.antesDeSincronizarSeleccion(aspirante.identificacion, idConfigDoc);
     const { sincronizarFirmaConDocTrabajador } = require('./clouddocsFirmas');
     await sincronizarFirmaConDocTrabajador({
       identificacion: aspirante.identificacion,
@@ -826,6 +829,7 @@ async function procesarFirmaPorPartes({ datos, partes, idAspirante, idConfigDoc,
       partes: generadas.map(g => ({ observaciones: g.parte.observaciones, gcsPath: g.gcsPath })),
       usuario: 'Firma Digital'
     });
+    if (renovacion) await renovacionDocs.despuesDeFirmarSeleccion(aspirante.identificacion, idConfigDoc, gcsPath);
   } catch (errSync) {
     console.warn('[Firma Selección] Error al sincronizar partes con Maestro_docTrabajador:', errSync.message);
   }
@@ -854,7 +858,13 @@ async function procesarFirmaDocumento({ idAspirante, idConfigDoc, firmaBase64, e
   if (regenerar && motivoManual) {
     throw Object.assign(new Error(motivoManual), { validacion: true });
   }
-  const motivoBloqueo = regenerar ? null : motivoBloqueoFirma(aspirante, docActual, motivoManual);
+  // Renovación de documentos (Cloud-Docs): se vuelve a firmar aunque ya esté firmado o aprobado; solo un
+  // aspirante bloqueado no puede. El PDF va con otro nombre para conservar el anterior.
+  const renovacion = regenerar ? null : await renovacionDocs.pendienteSeleccion(aspirante.identificacion, idConfigDoc).catch(() => null);
+  const motivoBloqueo = regenerar ? null
+    : renovacion ? (String(aspirante.estado_proceso || '').toLowerCase() === 'bloqueado' ? 'El proceso del aspirante está bloqueado.' : (motivoManual || null))
+    : motivoBloqueoFirma(aspirante, docActual, motivoManual);
+  const sufijo = renovacion ? renovacionDocs.sufijoArchivo() : '';
   if (motivoBloqueo) {
     const err = new Error(motivoBloqueo);
     err.bloqueado = true;
@@ -901,7 +911,7 @@ async function procesarFirmaDocumento({ idAspirante, idConfigDoc, firmaBase64, e
       throw Object.assign(new Error('Este documento tiene varios formatos que el aspirante diligencia al firmar: no se puede regenerar. Pide al aspirante volver a firmarlo.'), { validacion: true });
     }
     return procesarFirmaPorPartes({
-      datos, partes, idAspirante, idConfigDoc, firmaBase64, esNuevaFirma, bucketAspirantes, ip, dispositivo, diligenciados
+      datos, partes, idAspirante, idConfigDoc, firmaBase64, esNuevaFirma, bucketAspirantes, ip, dispositivo, diligenciados, sufijo, renovacion
     });
   }
 
@@ -947,7 +957,7 @@ async function procesarFirmaDocumento({ idAspirante, idConfigDoc, firmaBase64, e
   // 5. Guardar en GCS (hojas_vida_logyser)
   const bucket = bucketDe(bucketAspirantes);
 
-  const gcsPath = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${idAspirante}.pdf`;
+  const gcsPath = `${aspirante.identificacion}/${aspirante.identificacion}.${prefijo}.${idAspirante}${sufijo}.pdf`;
   const file = bucket.file(gcsPath);
 
   await file.save(pdfBuffer, {
@@ -985,6 +995,8 @@ async function procesarFirmaDocumento({ idAspirante, idConfigDoc, firmaBase64, e
   }
 
   try {
+    // Renovación: el documento anterior queda DESACTUALIZADO y el nuevo entra como otro registro
+    if (renovacion) await renovacionDocs.antesDeSincronizarSeleccion(aspirante.identificacion, idConfigDoc);
     const { sincronizarFirmaConDocTrabajador } = require('./clouddocsFirmas');
     await sincronizarFirmaConDocTrabajador({
       identificacion: aspirante.identificacion,
@@ -994,6 +1006,7 @@ async function procesarFirmaDocumento({ idAspirante, idConfigDoc, firmaBase64, e
       partes: [],
       usuario: 'Firma Digital'
     });
+    if (renovacion) await renovacionDocs.despuesDeFirmarSeleccion(aspirante.identificacion, idConfigDoc, gcsPath);
   } catch (errSync) {
     console.warn('[Firma Selección] Error al sincronizar con Maestro_docTrabajador:', errSync.message);
   }

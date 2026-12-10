@@ -458,6 +458,11 @@ async function alVincular({ idAspirante, idVinculacion, fechaIngreso }) {
 
 module.exports = {
   DOCS,
+  CREAR,
+  datosPersona,
+  registros,
+  aplica,
+  firmado,
   urlBase,
   puedeHabilitar,
   estado,
