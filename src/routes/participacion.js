@@ -3,6 +3,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaAsistencia = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Participación', tabla: 'Dynamic_formato_asistencia', llave: 'id_asistencia', registroId: id,
+  referencia: (f) => f && [f.tema, f.fecha instanceof Date ? f.fecha.toISOString().slice(0, 10) : f.fecha].filter(Boolean).join(' · '), motivo,
+});
 const { enviarEmailAsistencia } = require('../services/email');
 const {
   obtenerUrlFirmaReciente,
@@ -1393,22 +1398,21 @@ router.put('/api/asistencia/:id', async (req, res) => {
   const nuevos = [];
   try {
     await conn.beginTransaction();
-    if (tomarComoResponsable) {
-      await conn.execute(
+    const ctxAud = auditoria.contexto(req, acceso);
+    await auditoria.editarFilaEn(conn, ctxAud, metaAsistencia(id), (c) => (tomarComoResponsable
+      ? c.execute(
         `UPDATE Dynamic_formato_asistencia
          SET tema = ?, fecha = ?, hora_inicial = ?, hora_final = ?, lugar = ?, objetivo = ?, es_borrador = ?,
              responsable = ?, usuario = ?
          WHERE id_asistencia = ?`,
         [tema, fecha, hora_inicial || '00:00', hora_final || '00:00', lugar || '', objetivo || '', esBorrador, acceso.usuarioId, acceso.usuarioId, id]
-      );
-    } else {
-      await conn.execute(
+      )
+      : c.execute(
         `UPDATE Dynamic_formato_asistencia
          SET tema = ?, fecha = ?, hora_inicial = ?, hora_final = ?, lugar = ?, objetivo = ?, es_borrador = ?
          WHERE id_asistencia = ?`,
         [tema, fecha, hora_inicial || '00:00', hora_final || '00:00', lugar || '', objetivo || '', esBorrador, id]
-      );
-    }
+      )));
 
     const [actuales] = await conn.execute(
       'SELECT id_item_asistencia, id_vinculacion FROM Dynamic_formato_itemsAsistencia WHERE id_asistencia = ?',
@@ -1427,6 +1431,18 @@ router.put('/api/asistencia/:id', async (req, res) => {
       if (existentes.has(idVinculacion)) continue;
       const idItem = await insertarAsistente(conn, id, idVinculacion);
       if (idItem) nuevos.push(idItem);
+    }
+
+    // Asistentes quitados o agregados en la edición: un evento aparte con quiénes salieron
+    if (quitar.length || nuevos.length) {
+      await auditoria.registrar(conn, ctxAud, {
+        modulo: 'sst', seccion: 'Participación: asistentes', tabla: 'Dynamic_formato_itemsAsistencia', registroId: String(id),
+        referencia: tema, accion: 'EDITAR', motivo: 'Cambio de asistentes del formato',
+        cambios: {
+          'Asistentes quitados (vinculación)': { antes: quitar.map((r) => r.id_vinculacion).join(', ') || null, despues: null },
+          'Asistentes agregados': { antes: null, despues: nuevos.length },
+        },
+      });
     }
 
     await conn.execute('DELETE FROM Dynamic_formato_evidencias WHERE id_asistencia = ?', [id]);
@@ -1488,12 +1504,16 @@ router.delete('/api/asistencia/:id', async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    await conn.execute('DELETE FROM Dynamic_formato_itemsAsistencia WHERE id_asistencia = ?', [id]);
-    await conn.execute('DELETE FROM Dynamic_formato_evidencias WHERE id_asistencia = ?', [id]);
-    await conn.execute('DELETE FROM Dynamic_formato_asistencia WHERE id_asistencia = ?', [id]);
-    if (f.asistencia.id_doc_empresa) {
-      await conn.execute('DELETE FROM Maestro_docEmpresa WHERE id = ?', [f.asistencia.id_doc_empresa]);
-    }
+    // Formato, asistentes (con su firma) y documento de la empresa, todo auditado
+    await auditoria.eliminarFilaEn(conn, auditoria.contexto(req, acceso),
+      metaAsistencia(id, f.asistencia.url_doc ? 'Formato eliminado con PDF generado' : 'Formato eliminado'), async (c) => {
+        await c.execute('DELETE FROM Dynamic_formato_itemsAsistencia WHERE id_asistencia = ?', [id]);
+        await c.execute('DELETE FROM Dynamic_formato_evidencias WHERE id_asistencia = ?', [id]);
+        await c.execute('DELETE FROM Dynamic_formato_asistencia WHERE id_asistencia = ?', [id]);
+        if (f.asistencia.id_doc_empresa) {
+          await c.execute('DELETE FROM Maestro_docEmpresa WHERE id = ?', [f.asistencia.id_doc_empresa]);
+        }
+      }, { hijos: [{ tabla: 'Dynamic_formato_itemsAsistencia', llave: 'id_item_asistencia', llavePadre: 'id_asistencia', seccion: 'Participación: asistentes' }] });
     await conn.commit();
     res.json({ ok: true, id_asistencia: id });
   } catch (err) {
@@ -1513,12 +1533,13 @@ router.patch('/api/asistencia/:id/guardar-contacto', async (req, res) => {
       return res.status(400).json({ error: 'identificacion requerida' });
     }
 
-    await pool.execute(
-      `INSERT INTO \`Maestro_Segmentación\` (Identificación, Celular, Email)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Celular = ?, Email = ?`,
-      [identificacion, celular || null, email || null, celular || null, email || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Participación'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Participación)'), (conn) => conn.execute(
+        `INSERT INTO \`Maestro_Segmentación\` (Identificación, Celular, Email)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Celular = ?, Email = ?`,
+        [identificacion, celular || null, email || null, celular || null, email || null]
+      ));
 
     res.json({ ok: true });
   } catch (err) {
@@ -1633,13 +1654,13 @@ router.put('/api/asistencia/:id/evaluacion', async (req, res) => {
       return res.status(400).json({ error: 'No se encontró su firma registrada. Regístrela en su perfil y vuelva a intentarlo.' });
     }
 
-    await pool.execute(
+    await auditoria.editarFila(auditoria.contexto(req, acceso), metaAsistencia(id, 'Evaluación de eficacia'), (conn) => conn.execute(
       `UPDATE Dynamic_formato_asistencia
        SET formacion_eficaz = ?, resultado_evaluacion = ?, fecha_evaluacion = ?, accion_no_eficaz = ?,
            evaluador = ?, firma_evaluador = ?, fecha_registro_evaluacion = NOW()
        WHERE id_asistencia = ?`,
       [Number(eficaz), resultado.slice(0, 5000), fechaEval, accion.slice(0, 5000) || null, acceso.usuarioId, firma.url, id]
-    );
+    ));
 
     const result = await generarPDFAsistencia(id, { usuarioId: acceso.usuarioId });
     res.json({ ok: true, url_doc: result.urlGeneral });

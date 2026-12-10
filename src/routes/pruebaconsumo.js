@@ -4,6 +4,11 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const crypto = require('crypto');
 const pool = require('../services/db');
+const auditoria = require('../services/auditoria');
+const metaPruebaConsumo = (id, motivo) => ({
+  modulo: 'sst', seccion: 'Prueba de consumo', tabla: 'Dynamic_pruebaconsumo', llave: 'idprueba', registroId: id,
+  referencia: (f) => f && String(f.identificacion || ''), motivo,
+});
 const {
   subirFirma,
   subirPDFPruebaConsumo,
@@ -355,12 +360,13 @@ router.post('/api/actualizar-contacto', async (req, res) => {
       return res.status(400).json({ error: 'identificacion requerida' });
     }
 
-    await pool.execute(
-      `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
-      [identificacion, email || null, celular || null]
-    );
+    await auditoria.editarFila(auditoria.contextoTrabajador(req, identificacion, 'Prueba de consumo'),
+      auditoria.metaSegmentacion(identificacion, 'Contacto (Prueba de consumo)'), (conn) => conn.execute(
+        `INSERT INTO Maestro_Segmentación (Identificación, Email, Celular)
+         VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE Email = VALUES(Email), Celular = VALUES(Celular)`,
+        [identificacion, email || null, celular || null]
+      ));
 
     res.json({ ok: true });
   } catch (err) {
@@ -628,12 +634,13 @@ router.put('/api/prueba/:id', async (req, res) => {
 
     const nuevaFecha = String(fecha).slice(0, 10);
     const nuevasObs = observaciones === undefined ? prueba.observaciones : (observaciones || '');
-    await pool.execute(
-      `UPDATE Dynamic_pruebaconsumo
-       SET ciudad = ?, fecha = ?, cliente = ?, observaciones = ?
-       WHERE idprueba = ?`,
-      [ciudad, nuevaFecha, cliente, nuevasObs, id]
-    );
+    await auditoria.editarFila(auditoria.contexto(req, accesoAccion), metaPruebaConsumo(id, estaGenerado ? 'Editada firmada (se regenera el PDF)' : null),
+      (conn) => conn.execute(
+        `UPDATE Dynamic_pruebaconsumo
+         SET ciudad = ?, fecha = ?, cliente = ?, observaciones = ?
+         WHERE idprueba = ?`,
+        [ciudad, nuevaFecha, cliente, nuevasObs, id]
+      ));
 
     let urlDoc = prueba.url_doc;
     if (estaGenerado) {
@@ -1122,7 +1129,8 @@ router.delete('/api/prueba/:id', async (req, res) => {
           [String(pc.identificacion), pc.url_doc]
         );
       }
-      await pool.execute('DELETE FROM Dynamic_pruebaconsumo WHERE idprueba = ?', [id]);
+      await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaPruebaConsumo(id, 'Eliminado firmado (se quitó el documento de la carpeta del trabajador)'),
+        (conn) => conn.execute('DELETE FROM Dynamic_pruebaconsumo WHERE idprueba = ?', [id]));
       return res.json({ ok: true, idprueba: id });
     }
 
@@ -1142,7 +1150,8 @@ router.delete('/api/prueba/:id', async (req, res) => {
       return res.status(403).json({ error: 'Solo puedes eliminar registros creados por tu propio usuario.' });
     }
 
-    await pool.execute('DELETE FROM Dynamic_pruebaconsumo WHERE idprueba = ?', [id]);
+    await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaPruebaConsumo(id, 'Eliminada pendiente'),
+      (conn) => conn.execute('DELETE FROM Dynamic_pruebaconsumo WHERE idprueba = ?', [id]));
     res.json({ ok: true, idprueba: id });
   } catch (err) {
     console.error('[pruebaconsumo] DELETE /api/prueba/:id:', err);

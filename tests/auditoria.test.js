@@ -96,7 +96,7 @@ test('Facturación audita editar y eliminar recibos y servicios, y la anulación
   const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'routes', 'facturacion.js'), 'utf8');
   assert.match(src, /auditoria\.editarFila\([^)]*\)?[\s\S]{0,200}tabla: 'Dynamic_Recibos'/);
   assert.match(src, /auditoria\.eliminarFila\([\s\S]{0,200}tabla: 'Dynamic_Recibos'[\s\S]{0,400}hijos:/);
-  assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 4); // editar, eliminar, anular y los hijos del recibo
+  assert.equal((src.match(/tabla: 'Dynamic_Servicios', llave: 'IdServicio'/g) || []).length, 5); // editar, eliminar, anular, pasar varios a un recibo y los hijos del recibo
   assert.match(src, /motivo: `Anulación: \$\{nota\}`/);
 });
 
@@ -272,4 +272,75 @@ test('Fase 4: la bitácora vieja de trabajadores ya no está en las listas de ta
   assert.equal((sql.match(/DROP TRIGGER IF EXISTS trg_/g) || []).length, 6);
   const respaldo = fs.readFileSync(path.join(__dirname, '..', 'migraciones', 'respaldos', '2026-12-03_respaldo_logueo_trabajadores.sql'), 'utf8');
   assert.equal((respaldo.match(/CREATE TRIGGER/g) || []).length, 6);
+});
+
+test('eliminarFilas guarda el contenido completo de cada fila borrada, con el mismo request_id', async () => {
+  const insertados = [];
+  const filas = [{ IdKardex: 7, Cantidad: 3 }, { IdKardex: 8, Cantidad: 1 }];
+  let borro = false;
+  const conn = {
+    beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {}, release: () => {},
+    query: async (sql) => { assert.match(sql, /FOR UPDATE/); return [filas]; },
+    execute: async (sql, p) => { insertados.push(p); },
+  };
+  const pool = require('../src/services/db');
+  const original = pool.getConnection;
+  pool.getConnection = async () => conn;
+  try {
+    const ctx = auditoria.contextoProceso('prueba');
+    await auditoria.eliminarFilas(ctx, { modulo: 'inventario', seccion: 'Kardex', tabla: 'Dynamic_Kardex', llave: 'IdKardex', ids: [7, 8] },
+      async () => { borro = true; });
+    assert.ok(borro);
+    assert.equal(insertados.length, 2);
+    assert.deepEqual(insertados.map((p) => p[8]), ['7', '8']);
+    assert.ok(insertados.every((p) => p[15] === ctx.requestId));
+  } finally {
+    pool.getConnection = original;
+  }
+});
+
+test('Fase 5: Contabilidad (consignaciones y caja operativa), Inventario y SST auditan lo que se edita o borra', () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');
+  // Ningún UPDATE/DELETE de estas tablas queda sin pasar por la auditoría (salvo los recálculos indicados)
+  // [archivo, sentencia]: ninguna de estas escrituras queda sin pasar por la auditoría
+  // (las firmas, PDF regenerados y recálculos de saldos son pasos del proceso y no se auditan)
+  const revisar = [
+    ['services/consignacionesService.js', 'UPDATE Maestro_Consignaciones'],
+    ['routes/cajaoperativa.js', 'UPDATE Maestro_responsablegastos'], ['routes/cajaoperativa.js', 'DELETE FROM Maestro_responsablegastos'],
+    ['routes/cajaoperativa.js', 'UPDATE Dynamic_gastos_reintegro'], ['routes/cajaoperativa.js', 'DELETE FROM Dynamic_gasto_trabajador'],
+    ['routes/aro.js', 'DELETE FROM Dynamic_aro'], ['routes/evin.js', 'DELETE FROM Dynamic_evin'],
+    ['routes/inge.js', 'DELETE FROM Dynamic_inge'], ['routes/pesv.js', 'DELETE FROM Dynamic_pesv'],
+    ['routes/movilidadyriesgo.js', 'DELETE FROM Maestro_movilidadyriesgosst'],
+    ['routes/inventario.js', 'DELETE FROM Dynamic_Articulos'],
+    ['routes/casosmedicos.js', 'DELETE FROM Maestro_bitacora_cmedicos'],
+  ];
+  for (const [f, sentencia] of revisar) {
+    const re = new RegExp(`await (pool|conn)\\.(execute|query)\\(\\s*[\`'"]\\s*${sentencia}\\b`, 'g');
+    assert.equal((leer(f).match(re) || []).length, 0, `${f}: "${sentencia}" sin auditar`);
+  }
+  const inv = leer('routes/inventario.js');
+  assert.match(inv, /eliminarFilas\(auditoria\.contexto\(req, acceso\), \{ \.\.\.metaKardex/);
+  assert.match(inv, /editarArticulosDeElemento\(/);
+  assert.match(inv, /metaKardex\(IdKardex\), \(conn\) => conn\.execute\(query, params\)/);
+  assert.match(leer('routes/casosmedicos.js'), /Caso médico eliminado/);
+  assert.match(leer('routes/participacion.js'), /Participación: asistentes/);
+  for (const f of ['capacitacionsst', 'compromisosst', 'evaluacionsst', 'pruebaconsumo', 'movilidadyriesgo', 'participacion']) {
+    assert.match(leer(`routes/${f}.js`), /metaSegmentacion\(/, `${f}: el contacto del trabajador debe quedar auditado`);
+  }
+});
+
+test('cada ruta que audita con auditoria.contexto(req, acceso) tiene la variable acceso definida', () => {
+  const dir = path.join(__dirname, '..', 'src', 'routes');
+  const faltan = [];
+  for (const archivo of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
+    const lineas = fs.readFileSync(path.join(dir, archivo), 'utf8').split('\n');
+    let inicioRuta = 0;
+    lineas.forEach((l, i) => {
+      if (/router\.(get|post|put|delete|patch)\(/.test(l)) inicioRuta = i;
+      if (!/auditoria\.contexto\(req, acceso[),]/.test(l)) return;
+      const cuerpo = lineas.slice(inicioRuta, i).join('\n');
+      if (!/\bacceso\s*=|\{[^}]*\bacceso\b[^}]*\}\s*=|\(acceso\b|,\s*acceso\s*[,)]/.test(cuerpo)) faltan.push(`${archivo}:${i + 1}`);
+    });
+  }
+  assert.deepEqual(faltan, [], `rutas que usan "acceso" sin definirlo: ${faltan.join(', ')}`);
 });

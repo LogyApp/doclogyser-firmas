@@ -200,7 +200,7 @@ router.post('/api/consignaciones', uploadConsignacion.single('foto'), async (req
     const acceso = await computarAccesoContabilidad(usuario, 'Consignaciones');
     if (!acceso) return res.status(403).json({ error: 'No autorizado para el módulo de Contabilidad' });
 
-    const resultado = await consignacionesService.guardarConsignacion(req.body, acceso, req.file);
+    const resultado = await consignacionesService.guardarConsignacion(req.body, acceso, req.file, auditoria.contexto(req, acceso));
     res.json(resultado);
   } catch (err) {
     console.error('[contabilidad] POST /api/consignaciones error:', err);
@@ -218,7 +218,7 @@ router.post('/api/consignaciones/validar', async (req, res) => {
     const acceso = await computarAccesoContabilidad(usuario, 'Consignaciones');
     if (!acceso) return res.status(403).json({ error: 'No autorizado para el módulo de Contabilidad' });
 
-    const resultado = await consignacionesService.alternarValidacion(dia, operacion, validado, acceso);
+    const resultado = await consignacionesService.alternarValidacion(dia, operacion, validado, acceso, auditoria.contexto(req, acceso));
     res.json(resultado);
   } catch (err) {
     console.error('[contabilidad] POST /api/consignaciones/validar error:', err);
@@ -248,7 +248,7 @@ router.post('/api/consignaciones/validar-masivo', async (req, res) => {
       const permitida = acceso.sinFiltro || (acceso.operacionesFiltro || []).includes(operacion);
       if (!dia || !operacion || !permitida) { omitidos.push({ dia, operacion }); continue; }
       try {
-        await consignacionesService.alternarValidacion(dia, operacion, validado, acceso);
+        await consignacionesService.alternarValidacion(dia, operacion, validado, acceso, auditoria.contexto(req, acceso));
         actualizados.push({ dia, operacion });
       } catch (e) {
         omitidos.push({ dia, operacion, motivo: e.message });
@@ -272,7 +272,7 @@ router.post('/api/consignaciones/eliminar-foto', async (req, res) => {
     const acceso = await computarAccesoContabilidad(usuario, 'Consignaciones');
     if (!acceso) return res.status(403).json({ error: 'No autorizado para el módulo de Contabilidad' });
 
-    const resultado = await consignacionesService.eliminarFotoConsignacion(dia, operacion, acceso);
+    const resultado = await consignacionesService.eliminarFotoConsignacion(dia, operacion, acceso, auditoria.contexto(req, acceso));
     res.json(resultado);
   } catch (err) {
     console.error('[contabilidad] POST /api/consignaciones/eliminar-foto error:', err);
