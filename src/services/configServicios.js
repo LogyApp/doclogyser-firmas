@@ -123,11 +123,14 @@ function leerEtiquetasActividad(texto) {
 }
 
 // Valor por defecto según un dato (Config_Servicios.defecto_condicional, solo campos del servicio):
-// JSON { segun: 'Actividad' | 'Categoria', reglas: [{ valores: [IDs], defecto, productoMaquila }] }.
-// Actividad = la del servicio (se aplica al escogerla); Categoria = la del recibo (Id de Config_Categoria_Serv).
+// JSON { segun: 'Actividad' | 'Categoria' | 'Cliente a Facturar', reglas: [{ valores: [IDs], defecto, productoMaquila }] }.
+// Actividad = la del servicio (se aplica al escogerla); Categoria = la del recibo (Id de Config_Categoria_Serv);
+// Cliente a Facturar = el del recibo (nombre de Maestro_Clientes_Credito, recibos CREDITO).
 // productoMaquila: el valor es el Producto de Maestro_Productos_Maquila cuyo Código es el Manifiesto.
 // Devuelve null si no hay reglas válidas (un texto dañado se toma como sin reglas).
-const SEGUN_DEFECTO = ['Actividad', 'Categoria'];
+const SEGUN_DEFECTO = ['Actividad', 'Categoria', 'Cliente a Facturar'];
+// Según un dato del recibo: clave en el contexto de resolverConfig
+const SEGUN_DEFECTO_RECIBO = { 'Categoria': 'categoria', 'Cliente a Facturar': 'clienteAFacturar' };
 function leerDefectoCondicional(texto) {
   if (vacio(texto)) return null;
   try {
@@ -196,10 +199,12 @@ async function resolverConfig({ seccion, operacion, modalidad, rol, contexto = {
     const aplica = cumpleCondicion(f, contexto);
     const esLista = !!campo.tipoDato && normalizar(f.tipo_dato) === 'lista'; // Origen, Destino, Etapa y Muelle con opciones
     const soloVerde = !!campo.soloEditableValidado; // no se oculta ni se vuelve obligatorio
-    // Valor por defecto según la Categoría del recibo (gana sobre el valor por defecto) o según la Actividad
+    // Valor por defecto según la Categoría o el Cliente a Facturar del recibo (gana sobre el valor por
+    // defecto) o según la Actividad
     const condicional = seccion === 'Servicio' && f.operacion ? leerDefectoCondicional(f.defecto_condicional) : null;
-    const reglaCategoria = condicional && condicional.segun === 'Categoria' && !vacio(contexto.categoria)
-      ? condicional.reglas.find((r) => r.valores.some((v) => normalizar(v) === normalizar(contexto.categoria))) : null;
+    const datoRecibo = condicional && SEGUN_DEFECTO_RECIBO[condicional.segun] ? contexto[SEGUN_DEFECTO_RECIBO[condicional.segun]] : null;
+    const reglaCategoria = !vacio(datoRecibo)
+      ? condicional.reglas.find((r) => r.valores.some((v) => normalizar(v) === normalizar(datoRecibo))) : null;
     config[columna] = {
       etiqueta: String(f.etiqueta_columna || '').trim() || campo.etiqueta,
       // Con estas actividades el formulario de servicio cambia la etiqueta (las demás usan "etiqueta")

@@ -5080,6 +5080,21 @@ router.get('/api/servicios/:idServicio', async (req, res) => {
 // ══════════════════════════════════════════════════════════════════════════════
 
 // ── GET /api/recibos ─────────────────────────────────────────────────────────
+// Búsqueda de la pestaña Recibos en los servicios del recibo: el recibo aparece si algún servicio
+// coincide en IdServicio, placa, remolque, transportadora, manifiesto, origen o destino (placa y
+// transportadora se buscan primero en su maestro, que es pequeño). Cada ? recibe el mismo texto.
+// Notas/Observaciones/Auxiliares no se incluyen: triplican el tiempo de la consulta.
+const SQL_BUSQUEDA_SERVICIOS_RECIBO = `EXISTS (
+          SELECT 1 FROM Dynamic_Servicios sb
+           WHERE sb.IdRecibo = dr.IdRecibo AND (
+             sb.IdServicio LIKE ?
+             OR sb.PL1 IN (SELECT ID FROM Maestro_Placas WHERE Placa LIKE ?)
+             OR sb.Remolque LIKE ?
+             OR sb.Transportadora IN (SELECT ID FROM Maestro_Transportadora WHERE Transportadora LIKE ?)
+             OR sb.Manifiesto LIKE ? OR sb.Origen LIKE ? OR sb.Destino LIKE ?
+           ))`;
+const PARAMS_BUSQUEDA_SERVICIOS_RECIBO = 7;
+
 router.get('/api/recibos', async (req, res) => {
   try {
     const { usuario } = req.query;
@@ -5187,19 +5202,20 @@ router.get('/api/recibos', async (req, res) => {
       params.push(clienteAFacturar);
     }
 
-    // Búsqueda libre
+    // Búsqueda libre: datos del recibo o de cualquiera de sus servicios (placa, transportadora…)
     if (q && q.trim()) {
       const qLike = `%${q.trim()}%`;
       whereClauses.push(`(
-        dr.IdRecibo LIKE ? 
-        OR dr.\`Consecutivo Recibo\` LIKE ? 
-        OR dr.Placa LIKE ? 
-        OR dr.\`Cliente a Facturar\` LIKE ? 
-        OR CAST(dr.Nit AS CHAR) LIKE ? 
+        dr.IdRecibo LIKE ?
+        OR dr.\`Consecutivo Recibo\` LIKE ?
+        OR dr.Placa LIKE ?
+        OR dr.\`Cliente a Facturar\` LIKE ?
+        OR CAST(dr.Nit AS CHAR) LIKE ?
         OR mc.\`Razón social\` LIKE ?
         OR dr.Usuario LIKE ?
+        OR ${SQL_BUSQUEDA_SERVICIOS_RECIBO}
       )`);
-      for (let i = 0; i < 7; i++) params.push(qLike);
+      for (let i = 0; i < 7 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO; i++) params.push(qLike);
     }
 
     const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -5434,8 +5450,9 @@ router.get('/api/recibos/metricas', async (req, res) => {
         OR dr.Placa LIKE ? 
         OR dr.\`Cliente a Facturar\` LIKE ? 
         OR CAST(dr.Nit AS CHAR) LIKE ?
+        OR ${SQL_BUSQUEDA_SERVICIOS_RECIBO}
       )`);
-      for (let i = 0; i < 5; i++) commonParams.push(qLike);
+      for (let i = 0; i < 5 + PARAMS_BUSQUEDA_SERVICIOS_RECIBO; i++) commonParams.push(qLike);
     }
     // Color (Estado del recibo): aplica a todas las agrupaciones
     const filtroEstado = sqlEstadoRecibo(req.query.estado);
@@ -8070,40 +8087,48 @@ function leerAjusteServicio(body) {
 }
 
 // Campos que pueden tomar valor por defecto según la Actividad: los de texto y las listas Unidad,
-// Vehículo y Duración. Según la Categoría del recibo: cualquiera con valor por defecto (menos Hora Inicio).
+// Vehículo y Duración. Según la Categoría o el Cliente a Facturar del recibo: cualquiera con valor por
+// defecto (menos Hora Inicio).
 function segunesDefectoCondicional(campo) {
   if (campo.columna === 'Hora Inicio' || campo.defectoBusqueda || !['lista', 'texto'].includes(campo.tipo)) return [];
   const porActividad = campo.columna !== 'Actividad' && campo.columna !== 'Area'
     && (campo.tipo === 'texto' || ['unidad', 'vehiculo', 'duracion'].includes(campo.catalogo));
-  return porActividad ? ['Actividad', 'Categoria'] : ['Categoria'];
+  return porActividad ? ['Actividad', 'Categoria', 'Cliente a Facturar'] : ['Categoria', 'Cliente a Facturar'];
 }
+// Nombre (singular/plural) y catálogo de cada "según" del valor por defecto condicional
+const SEGUN_DEFECTO_INFO = {
+  'Actividad':          { nombre: 'actividad', plural: 'actividades', articulo: 'la', catalogo: 'actividad' },
+  'Categoria':          { nombre: 'categoría', plural: 'categorías', articulo: 'la', catalogo: 'categoria' },
+  'Cliente a Facturar': { nombre: 'cliente a facturar', plural: 'clientes a facturar', articulo: 'el', catalogo: 'clienteCredito' },
+};
 function leerDefectoCondicionalAjuste(valor, { seccion, operacion, campo, tipoDato, habilitados }) {
   if (!valor || !valor.segun) return { defectoCondicional: null };
   const reglas = Array.isArray(valor.reglas) ? valor.reglas : [];
   if (!reglas.length) return { defectoCondicional: null };
-  if (seccion !== 'Servicio') return { error: 'El valor por defecto según la actividad o la categoría solo se usa en los campos del Servicio.' };
-  if (!operacion) return { error: 'Las actividades y categorías son de cada operación: para el valor por defecto según ellas escoja una Operación.' };
-  if (!configServicios.SEGUN_DEFECTO.includes(valor.segun) || !segunesDefectoCondicional(campo).includes(valor.segun)) {
-    return { error: `El campo ${campo.etiqueta} no puede tomar valor por defecto según ${valor.segun === 'Categoria' ? 'la categoría' : 'la actividad'}.` };
+  if (seccion !== 'Servicio') return { error: 'El valor por defecto según la actividad, la categoría o el cliente a facturar solo se usa en los campos del Servicio.' };
+  if (!operacion) return { error: 'El valor por defecto según la actividad, la categoría o el cliente a facturar se pone por operación: escoja una Operación.' };
+  const info = SEGUN_DEFECTO_INFO[valor.segun];
+  if (!info || !configServicios.SEGUN_DEFECTO.includes(valor.segun) || !segunesDefectoCondicional(campo).includes(valor.segun)) {
+    return { error: `El campo ${campo.etiqueta} no puede tomar valor por defecto según ${info ? `${info.articulo} ${info.nombre}` : 'ese dato'}.` };
   }
-  const nombre = valor.segun === 'Categoria' ? 'categoría' : 'actividad';
+  const nombre = info.nombre;
   const vistos = new Set();
   const limpias = [];
   for (const r of reglas) {
     const valores = [...new Set((Array.isArray(r && r.valores) ? r.valores : []).map((v) => String(v).trim()).filter(Boolean))];
     const productoMaquila = !!(r && r.productoMaquila);
     const defecto = productoMaquila ? '' : String((r && r.defecto) || '').trim().slice(0, 255);
-    if (!valores.length) return { error: `Cada valor por defecto según la ${nombre} necesita al menos una ${nombre}.` };
+    if (!valores.length) return { error: `Cada valor por defecto según ${info.articulo} ${nombre} necesita al menos ${info.articulo === 'el' ? 'un' : 'una'} ${nombre}.` };
     if (productoMaquila && (valor.segun !== 'Actividad' || campo.tipo !== 'texto' || campo.columna === 'Manifiesto')) {
       return { error: 'Buscar el producto por el código del Manifiesto solo se usa según la actividad, en un campo de texto distinto del Manifiesto.' };
     }
-    if (!productoMaquila && !defecto) return { error: `Cada valor por defecto según la ${nombre} necesita el valor.` };
+    if (!productoMaquila && !defecto) return { error: `Cada valor por defecto según ${info.articulo} ${nombre} necesita el valor.` };
     if (defecto && tipoDato === 'Número' && !configServicios.esNumero(defecto)) return { error: `El valor por defecto "${defecto}" debe ser un número.` };
     if (defecto && habilitados && !configServicios.lista(habilitados).some((h) => configServicios.normalizar(h) === configServicios.normalizar(defecto))) {
       return { error: `El valor por defecto "${defecto}" debe estar entre los datos habilitados.` };
     }
     for (const v of valores) {
-      if (vistos.has(v)) return { error: `Una ${nombre} quedó en dos valores por defecto distintos: déjela solo en uno.` };
+      if (vistos.has(v)) return { error: `${info.articulo === 'el' ? 'Un' : 'Una'} ${nombre} quedó en dos valores por defecto distintos: ${info.articulo === 'el' ? 'déjelo' : 'déjela'} solo en uno.` };
       vistos.add(v);
     }
     limpias.push(productoMaquila ? { valores, productoMaquila: true } : { valores, defecto });
@@ -8166,14 +8191,17 @@ async function guardarAjusteServicio(req, res, id) {
       && !(await configServicios.opcionesCatalogo(campoAjuste.catalogo, '', { id: fila.valor_defecto })).length) {
       return res.status(400).json({ error: `El valor por defecto no existe en el maestro de ${campoAjuste.etiqueta}.` });
     }
-    // Valor por defecto según la Actividad o la Categoría: los datos deben ser de la operación del ajuste,
-    // y en las listas el valor debe existir en su catálogo
+    // Valor por defecto según la Actividad, la Categoría o el Cliente a Facturar: los datos deben existir
+    // (actividades y categorías de la operación del ajuste), y en las listas el valor debe existir en su catálogo
     if (fila.defecto_condicional) {
       const dc = JSON.parse(fila.defecto_condicional);
-      const catalogoCond = await configServicios.opcionesCatalogo(dc.segun === 'Categoria' ? 'categoria' : 'actividad', fila.operacion);
-      const validos = new Set(catalogoCond.map((o) => String(o.valor)));
-      if (dc.reglas.some((r) => r.valores.some((v) => !validos.has(v)))) {
-        return res.status(400).json({ error: `Hay ${dc.segun === 'Categoria' ? 'categorías' : 'actividades'} en el valor por defecto que no son de la operación ${fila.operacion}.` });
+      const infoCond = SEGUN_DEFECTO_INFO[dc.segun];
+      const catalogoCond = await configServicios.opcionesCatalogo(infoCond.catalogo, fila.operacion);
+      const validos = new Set(catalogoCond.map((o) => configServicios.normalizar(o.valor)));
+      if (dc.reglas.some((r) => r.valores.some((v) => !validos.has(configServicios.normalizar(v))))) {
+        return res.status(400).json({ error: dc.segun === 'Cliente a Facturar'
+          ? 'Hay clientes a facturar en el valor por defecto que no existen en Clientes Crédito.'
+          : `Hay ${infoCond.plural} en el valor por defecto que no son de la operación ${fila.operacion}.` });
       }
       if (campoAjuste.tipo === 'lista') {
         const opciones = (await configServicios.opcionesCatalogo(campoAjuste.catalogo, fila.operacion)).map((o) => configServicios.normalizar(o.valor));

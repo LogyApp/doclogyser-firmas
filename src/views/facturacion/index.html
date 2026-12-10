@@ -2144,7 +2144,7 @@
               Filtros
               <span class="filtros-badge" id="recibFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="recib-filtro-q" placeholder="&#128269; Buscar: 305-06854, SKY772, GIANNINI, 1032497619..." title="Buscar por IdRecibo, Consecutivo Recibo, Placa, Cliente a Facturar, Nit, Razón Social o Usuario" aria-label="Buscar por IdRecibo, Consecutivo Recibo, Placa, Cliente a Facturar, Nit, Razón Social o Usuario" oninput="onReciboSearchInput(this.value)" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="recib-filtro-q" placeholder="&#128269; Buscar: 305-06854, SKY772, GIANNINI, 1032497619..." title="Buscar por IdRecibo, Consecutivo Recibo, Placa, Cliente a Facturar, Nit, Razón Social o Usuario; o por datos de sus servicios: IdServicio, Placa, Remolque, Transportadora, Manifiesto, Origen o Destino" aria-label="Buscar por IdRecibo, Consecutivo Recibo, Placa, Cliente a Facturar, Nit, Razón Social o Usuario; o por datos de sus servicios: IdServicio, Placa, Remolque, Transportadora, Manifiesto, Origen o Destino" oninput="onReciboSearchInput(this.value)" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="recibFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="recibFiltrosBody" style="display: none;">
@@ -12877,7 +12877,7 @@
           <td style="text-align:center">${si(a.visible, 'Sí')}</td>
           <td style="text-align:center">${si(a.obligatorio, 'Sí')}</td>
           <td>${a.datos_habilitados ? esc(a.datos_habilitados) : '<span style="color:var(--text-muted);">Todos</span>'}</td>
-          <td>${esc(a.valor_defecto || '')}${(() => { const dc = leerDefectoCondicionalAjuste(a.defecto_condicional); return dc ? `<div style="font-size:0.72rem; color:var(--text-muted);">+ ${dc.reglas.length} según ${dc.segun === 'Categoria' ? 'categoría' : 'actividad'}</div>` : ''; })()}</td>
+          <td>${esc(a.valor_defecto || '')}${(() => { const dc = leerDefectoCondicionalAjuste(a.defecto_condicional); return dc ? `<div style="font-size:0.72rem; color:var(--text-muted);">+ ${dc.reglas.length} según ${({ Categoria: 'categoría', 'Cliente a Facturar': 'cliente a facturar' })[dc.segun] || 'actividad'}</div>` : ''; })()}</td>
           <td>${a.rol ? esc(a.rol) : '<span style="color:var(--text-muted);">Todos</span>'}</td>
           <td>${a.condicion_campo ? `${esc(a.condicion_campo)}: <strong>${esc(a.condicion_valores || '')}</strong>` : '<span style="color:var(--text-muted);">Siempre</span>'}</td>
           <td>${a.orden ?? ''}</td>
@@ -13153,12 +13153,12 @@
     function leerDefectoCondicionalAjuste(texto) {
       try {
         const d = JSON.parse(texto || 'null');
-        if (!d || !['Actividad', 'Categoria'].includes(d.segun) || !Array.isArray(d.reglas) || !d.reglas.length) return null;
+        if (!d || !['Actividad', 'Categoria', 'Cliente a Facturar'].includes(d.segun) || !Array.isArray(d.reglas) || !d.reglas.length) return null;
         return { segun: d.segun, reglas: d.reglas.map(r => ({ valores: (r.valores || []).map(String), defecto: r.defecto || '', productoMaquila: !!r.productoMaquila })) };
       } catch (e) { return null; }
     }
     // Igual que el servidor: según la Actividad, los campos de texto y las listas Unidad, Vehículo y
-    // Duración; según la Categoría, cualquiera con valor por defecto (menos Hora Inicio)
+    // Duración; según la Categoría o el Cliente a Facturar, cualquiera con valor por defecto (menos Hora Inicio)
     function segunesDefectoAjuste() {
       if (document.getElementById('aj-seccion').value !== 'Servicio') return [];
       const columna = document.getElementById('aj-columna').value;
@@ -13166,8 +13166,14 @@
       if (columna === 'Hora Inicio' || campo.defectoBusqueda || !['lista', 'texto'].includes(campo.tipo)) return [];
       const porActividad = columna !== 'Actividad' && columna !== 'Area'
         && (campo.tipo === 'texto' || ['unidad', 'vehiculo', 'duracion'].includes(campo.catalogo));
-      return porActividad ? ['Actividad', 'Categoria'] : ['Categoria'];
+      return porActividad ? ['Actividad', 'Categoria', 'Cliente a Facturar'] : ['Categoria', 'Cliente a Facturar'];
     }
+    // Texto de cada "según" en la lista, en la nota y cuando no hay datos
+    const SEGUN_DEFECTO_AJUSTE = {
+      'Actividad': { opcion: 'La Actividad del servicio es…', plural: 'actividades' },
+      'Categoria': { opcion: 'La Categoría del recibo es…', plural: 'categorías' },
+      'Cliente a Facturar': { opcion: 'El Cliente a Facturar del recibo es…', plural: 'clientes a facturar' },
+    };
     async function pintarDefectoCondicionalAjuste() {
       const columna = document.getElementById('aj-columna').value;
       const operacion = document.getElementById('aj-operacion').value;
@@ -13185,13 +13191,13 @@
         sel.style.display = 'none';
         document.getElementById('aj-defcond-reglas').innerHTML = '';
         document.getElementById('aj-defcond-agregar').style.display = 'none';
-        nota.textContent = 'Las actividades y categorías son de cada operación: escoja una Operación para poner un valor por defecto según ellas.';
+        nota.textContent = 'El valor por defecto según la actividad, la categoría o el cliente a facturar se pone por operación: escoja una Operación.';
         return;
       }
       if (ajDefCond.segun && !segunes.includes(ajDefCond.segun)) ajDefCond = { segun: '', reglas: [] };
       sel.style.display = '';
       sel.innerHTML = '<option value="">Sin condición</option>' + segunes.map(s =>
-        `<option value="${s}">${s === 'Actividad' ? 'La Actividad del servicio es…' : 'La Categoría del recibo es…'}</option>`).join('');
+        `<option value="${s}">${SEGUN_DEFECTO_AJUSTE[s].opcion}</option>`).join('');
       sel.value = ajDefCond.segun;
       sel.disabled = !ajPuede('editar');
       await cargarCatalogoDefectoCondicional();
@@ -13204,7 +13210,9 @@
       if (!segun || !operacion || ajDefCondCat[clave]) return;
       document.getElementById('aj-defcond-reglas').innerHTML = '<span style="color:var(--text-muted); font-size:0.82rem;">Cargando...</span>';
       try {
-        const params = segun === 'Categoria' ? { seccion: 'Recibo', columna: 'Categoria', operacion } : { seccion: 'Servicio', columna: 'Actividad', operacion };
+        const params = segun === 'Categoria' ? { seccion: 'Recibo', columna: 'Categoria', operacion }
+          : segun === 'Cliente a Facturar' ? { seccion: 'Recibo', columna: 'Cliente a Facturar', operacion }
+          : { seccion: 'Servicio', columna: 'Actividad', operacion };
         const r = await fetch(ajUrl('/opciones', params));
         ajDefCondCat[clave] = (r.ok ? (await r.json()).opciones || [] : []).map(o => ({ valor: String(o.valor), texto: o.texto }));
       } catch (e) { ajDefCondCat[clave] = []; }
@@ -13233,8 +13241,9 @@
       const puedeEditar = ajPuede('editar');
       btnAgregar.style.display = segun && puedeEditar ? '' : 'none';
       if (!segun) { cont.innerHTML = ''; nota.textContent = ''; return; }
-      const nombre = segun === 'Categoria' ? 'categoría' : 'actividad';
-      nota.textContent = segun === 'Categoria'
+      nota.textContent = segun === 'Cliente a Facturar'
+        ? `Clientes Crédito. Al crear un servicio en un recibo CREDITO de la operación ${operacion} con ese Cliente a Facturar, el campo llega con ese valor.`
+        : segun === 'Categoria'
         ? `Categorías de la operación ${operacion}. Al crear un servicio en un recibo con esa categoría, el campo llega con ese valor.`
         : `Actividades de la operación ${operacion}. Al escoger una de ellas en un servicio nuevo, el campo toma ese valor (si la persona no lo ha cambiado).`;
       const catalogo = ajDefCondCat[`${segun}|${operacion}`];
@@ -13267,7 +13276,7 @@
               En lugar de un valor fijo, el Producto de Productos Maquila con el código escrito en Manifiesto</label>` : ''}
             <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:140px; overflow-y:auto;">
               ${datos.length ? datos.map(o => chipAjuste(o.valor, o.texto, regla.valores.has(o.valor), `toggleDefectoCondicionalAjuste(${i}, this.dataset.valor)`)).join('')
-                : `<span style="color:var(--text-muted); font-size:0.82rem;">La operación no tiene ${nombre === 'categoría' ? 'categorías' : 'actividades'}.</span>`}
+                : `<span style="color:var(--text-muted); font-size:0.82rem;">No hay ${SEGUN_DEFECTO_AJUSTE[segun].plural}.</span>`}
             </div>
           </div>`;
       }).join('');
