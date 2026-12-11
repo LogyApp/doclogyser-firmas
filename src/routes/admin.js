@@ -363,7 +363,7 @@ router.post('/traslados/:id/validar', async (req, res) => {
     const url = `${req.protocol}://${req.get('host')}/doclogyser/traslado/${id}?token=${encodeURIComponent(token)}`;
 
     const [rows] = await pool.execute(
-      'SELECT Trabajador, email_trabajador, operacion_destino, direccion_destino, fecha_traslado, hora_traslado, Usuario FROM Dynamic_traslados_trabajador WHERE IdTraslado = ?',
+      'SELECT `Identificación`, Trabajador, email_trabajador, operacion_destino, direccion_destino, fecha_traslado, hora_traslado, Usuario FROM Dynamic_traslados_trabajador WHERE IdTraslado = ?',
       [id]
     );
 
@@ -371,16 +371,17 @@ router.post('/traslados/:id/validar', async (req, res) => {
     if (rows.length && rows[0].email_trabajador) {
       const t = rows[0];
 
-      const [uRows] = await pool.execute(
-        'SELECT Email FROM Maestro_Usuarios WHERE ID = ?',
-        [t.Usuario]
-      );
+      const [uRows] = t.Usuario
+        ? await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ?', [t.Usuario])
+        : [[]];
       const emailRegistrador = (uRows[0] && uRows[0].Email) || '';
 
-      const [cargoRows] = await pool.execute(
-        'SELECT Cargo FROM `Maestro_Vinculación` WHERE `Identificación` = ? ORDER BY (Estado = \'Activo\') DESC, `Fecha de Ingreso` DESC LIMIT 1',
-        [t['Identificación']]
-      );
+      const [cargoRows] = t['Identificación']
+        ? await pool.execute(
+            'SELECT Cargo FROM `Maestro_Vinculación` WHERE `Identificación` = ? ORDER BY (Estado = \'Activo\') DESC, `Fecha de Ingreso` DESC LIMIT 1',
+            [t['Identificación']]
+          )
+        : [[]];
       const cargo = (cargoRows[0] && cargoRows[0].Cargo) || '';
 
       const partes = (t.Trabajador || '').split(' ** ');

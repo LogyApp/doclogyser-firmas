@@ -481,13 +481,17 @@ async function registrarAsistenciaDiaria({
     .includes((rol || '').toLowerCase().trim());
   const hoy = obtenerHoyColombia();
   if (!puedeDiasFuturos && dia > hoy) {
-    throw new Error(`No tiene permisos para registrar asistencia en fechas futuras (${dia}).`);
+    const e = new Error(`No tiene permisos para registrar asistencia en fechas futuras (${dia}).`);
+    e.validacion = true;
+    throw e;
   }
 
   // Validación de Bloqueo de Nómina
   const bloqueo = await verificarBloqueoNomina(operacion, dia, rol);
   if (bloqueo.bloqueado) {
-    throw new Error(bloqueo.mensaje);
+    const e = new Error(bloqueo.mensaje);
+    e.validacion = true;
+    throw e;
   }
 
   // Obtener quincena y tiempo laborado
@@ -756,13 +760,17 @@ async function registrarNovedadPorRango({
     .includes((rol || '').toLowerCase().trim());
   const hoy = obtenerHoyColombia();
   if (!puedeDiasFuturos && diaInicio > hoy) {
-    throw new Error(`No tiene permisos para iniciar novedades en fechas futuras (${diaInicio}).`);
+    const e = new Error(`No tiene permisos para iniciar novedades en fechas futuras (${diaInicio}).`);
+    e.validacion = true;
+    throw e;
   }
 
   // Validación de Bloqueo de Nómina
   const bloqueo = await verificarBloqueoNomina(operacion, diaInicio, rol);
   if (bloqueo.bloqueado) {
-    throw new Error(bloqueo.mensaje);
+    const e = new Error(bloqueo.mensaje);
+    e.validacion = true;
+    throw e;
   }
 
   // Validar fechas
