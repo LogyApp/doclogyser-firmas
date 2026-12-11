@@ -5,3 +5,7 @@ google-auth.json
 .claude/worktrees/
 scratch/
 deepseekcode-reasonix-vscode/
+
+# Respaldos y datos históricos locales (datos reales, no subir)
+migraciones/2026-12-04_respaldo_consignaciones_images.json
+migraciones/New implementacion/
