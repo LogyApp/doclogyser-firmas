@@ -13,6 +13,7 @@ const P = {
   TOPE_VALOR_BASE:       'Tope del Valor Base por servicio',
   OPS_AREA_USUARIO:      'Operaciones donde el Área del servicio se prellena con la del usuario',
   OPS_FILTRO_BODEGA:     'Operaciones con filtro Bodega en Servicios',
+  DIAS_APOYO_AUX:        'Días de Asistencia para listar auxiliares de apoyo',
 };
 
 const DEFAULTS = {
@@ -21,6 +22,7 @@ const DEFAULTS = {
   [P.TOPE_VALOR_BASE]:    '3000000',
   [P.OPS_AREA_USUARIO]:   '',
   [P.OPS_FILTRO_BODEGA]:  'D1 Cúcuta',
+  [P.DIAS_APOYO_AUX]:     '7',
 };
 
 function normalizarTexto(valor) {
@@ -330,7 +332,51 @@ async function obtenerOpsFiltroBodega() {
   return lista(valor(p, P.OPS_FILTRO_BODEGA));
 }
 
-// ── Pestaña Resumen (Seccion = 'Resumen') ───────────────────────────────────
+// Auxiliares del servicio: además de los activos de la Operación del recibo, los que en la
+// Asistencia de los últimos N días vinieron de otra operación a apoyarla. 0 = no traer apoyos.
+async function obtenerDiasApoyoAuxiliares() {
+  const p = await obtenerParametrosServicios();
+  const n = parseInt(valor(p, P.DIAS_APOYO_AUX), 10);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 90) : 7;
+}
+
+// Auxiliares de una o varias operaciones: activos en Maestro_Segmentación más los que asistieron
+// de apoyo (Dynamic_Asistencia: Origen = operación que los recibió y registró, Operación = la suya).
+// Devuelve [{ operacion, trabajador, apoyo }] donde apoyo = operación de la que vino (o null).
+async function buscarAuxiliaresOperacion(operaciones, q = '', limite = 300) {
+  const ops = (operaciones || []).filter(Boolean);
+  if (!ops.length) return [];
+  const dias = await obtenerDiasApoyoAuxiliares();
+  const qLike = `%${String(q || '').trim()}%`;
+  const partes = [
+    `SELECT \`Operación\` AS operacion, Trabajador COLLATE utf8mb4_unicode_ci AS trabajador, NULL AS apoyo
+       FROM \`Maestro_Segmentación\`
+      WHERE Estado = 'Activo' AND \`Operación\` IN (?) AND Trabajador COLLATE utf8mb4_unicode_ci LIKE ?`,
+  ];
+  const params = [ops, qLike];
+  if (dias > 0) {
+    partes.push(
+      `SELECT Origen AS operacion, Trabajador COLLATE utf8mb4_unicode_ci AS trabajador, \`Operación\` COLLATE utf8mb4_unicode_ci AS apoyo
+         FROM Dynamic_Asistencia
+        WHERE Origen IN (?) AND \`Operación\` <> Origen AND \`Prefijo Novedad\` = 'SI'
+          AND \`Día\` >= CURDATE() - INTERVAL ? DAY AND Trabajador IS NOT NULL
+          AND Trabajador COLLATE utf8mb4_unicode_ci LIKE ?`
+    );
+    params.push(ops, dias, qLike);
+  }
+  // Si aparece en su propia operación y también como apoyo, prima la de su operación
+  const [rows] = await pool.query(
+    `SELECT operacion, trabajador, IF(SUM(apoyo IS NULL) > 0, NULL, MAX(apoyo)) AS apoyo
+       FROM (${partes.join(' UNION ALL ')}) t
+      GROUP BY operacion, trabajador
+      ORDER BY operacion, trabajador
+      LIMIT ?`,
+    [...params, limite]
+  );
+  return rows;
+}
+
+// ── Pestaña Resumen (Seccion = 'Resumen')───────────────────────────────────
 // Operaciones que pueden separar el resumen por Área (Config_Area) con el interruptor "Por Área".
 // Vacío = ninguna (el resumen queda solo por operación y día). "Por Bodega" (Etapa) usa la misma
 // lista de 'Operaciones con filtro Bodega en Servicios'.
@@ -409,6 +455,7 @@ module.exports = {
   obtenerTextosWhatsAppPendiente,
   obtenerAreaUsuarioServicio,
   obtenerOpsFiltroBodega,
+  buscarAuxiliaresOperacion,
   obtenerOpsDesgloseResumen,
   PARAMETROS_FACTURACION_RESUMEN: PRES,
   obtenerAreasUsuarioServicio,

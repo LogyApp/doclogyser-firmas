@@ -11378,17 +11378,85 @@
     function pintarEncabezadoServiciosRecibo() {
       const tr = document.getElementById('det-recib-servicios-head');
       tr.innerHTML = '<th class="col-acciones-recibo" style="width:96px;">Acciones</th>' + colsVista('servicios').map(c =>
-        `<th style="width:${c.ancho}px; cursor:default;${c.alinear !== 'left' ? ` text-align:${c.alinear};` : ''}" data-clave="${esc(c.clave)}" title="${esc(c.titulo)}">${esc(c.titulo)}</th>`
+        `<th style="width:${c.ancho}px; cursor:pointer; user-select:none;${c.alinear !== 'left' ? ` text-align:${c.alinear};` : ''}" data-clave="${esc(c.clave)}" title="${esc(c.titulo)} · clic para ordenar">${esc(c.titulo)}<span class="sort-indicator"></span></th>`
       ).join('');
+      // Clic en el encabezado: ordena las filas ya cargadas (no el borde de redimensionar)
+      tr.onclick = (e) => {
+        if (e.target.closest('.th-resize')) return;
+        const th = e.target.closest('th[data-clave]');
+        if (!th) return;
+        const clave = th.dataset.clave;
+        ordenDetReciboServicios = (ordenDetReciboServicios.clave === clave)
+          ? { clave, dir: ordenDetReciboServicios.dir === 'asc' ? 'desc' : 'asc' }
+          : { clave, dir: 'asc' };
+        pintarFilasServiciosRecibo();
+      };
       makeTableResizable(document.getElementById('tabla-det-recibo-servicios'), (th, ancho) => {
         if (th.dataset.clave) guardarAnchoVista('servicios', th.dataset.clave, ancho);
       });
+    }
+
+    // Orden del detalle del recibo: { clave, dir }; vacío = el del servidor (fecha del servicio ascendente)
+    let ordenDetReciboServicios = {};
+    let filasDetReciboServicios = [];
+    const TIPOS_NUMERICOS_ORDEN = ['numero', 'moneda', 'monedaFuerte', 'retencion', 'total', 'totalPago', 'formaPago'];
+
+    function compararServiciosRecibo(a, b, col) {
+      const va = a[col.clave], vb = b[col.clave];
+      const vacioA = va == null || va === '', vacioB = vb == null || vb === '';
+      if (vacioA || vacioB) return vacioA === vacioB ? 0 : (vacioA ? 1 : -1); // vacíos siempre al final
+      if (col.tipo === 'fecha') return new Date(va) - new Date(vb);
+      const na = Number(va), nb = Number(vb);
+      if (TIPOS_NUMERICOS_ORDEN.includes(col.tipo) || (!isNaN(na) && !isNaN(nb))) return na - nb;
+      return String(va).localeCompare(String(vb), 'es', { numeric: true, sensitivity: 'base' });
+    }
+
+    function pintarFilasServiciosRecibo() {
+      const tbody = document.getElementById('det-recib-servicios-tbody');
+      const idRecibo = reciboDetalleActual?.recibo?.IdRecibo || '';
+      const cols = colsVista('servicios');
+      const orden = ordenDetReciboServicios;
+      const col = orden.clave ? cols.find(c => c.clave === orden.clave) : null;
+      let filas = filasDetReciboServicios;
+      if (col) {
+        const signo = orden.dir === 'desc' ? -1 : 1;
+        filas = filas.map((s, i) => ({ s, i })).sort((x, y) => {
+          const r = compararServiciosRecibo(x.s, y.s, col);
+          const vacio = v => v == null || v === '';
+          // Los vacíos quedan al final en ambos sentidos; empates conservan el orden original
+          if (vacio(x.s[col.clave]) || vacio(y.s[col.clave])) return r || x.i - y.i;
+          return (r * signo) || x.i - y.i;
+        }).map(x => x.s);
+      }
+      document.querySelectorAll('#det-recib-servicios-head th[data-clave]').forEach(th => {
+        const ind = th.querySelector('.sort-indicator');
+        if (ind) ind.textContent = (col && th.dataset.clave === col.clave) ? (orden.dir === 'desc' ? ' ▼' : ' ▲') : '';
+      });
+      const puedeEliminarSrv = !!PERMISOS_RECIBOS.eliminarServicios;
+      const nombresEstado = { Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo', Blue: 'Azul: prellenado por el cliente' };
+      tbody.innerHTML = filas.length ? filas.map(s => {
+        const sc = estadoServicioColores(s.estado);
+        const id = esc(s.idServicio);
+        return `
+          <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
+            data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
+            <td class="col-acciones-recibo">
+              <span style="display:inline-flex; align-items:center; gap:4px;">
+                <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
+                <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
+                ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
+              </span>
+            </td>${cols.map(c => celdaTabla(c, s)).join('')}
+          </tr>`;
+      }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
+      filtrarServiciosRecibo();
     }
 
     async function cargarServiciosRecibo(idRecibo, cantidad) {
       const tbody = document.getElementById('det-recib-servicios-tbody');
       await asegurarVista('servicios');
       if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return; // ya se abrió otro recibo
+      filasDetReciboServicios = [];
       pintarEncabezadoServiciosRecibo();
       if (!cantidad) {
         tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
@@ -11405,24 +11473,8 @@
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         const filas = (await resp.json()).rows || [];
         if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return;
-        const puedeEliminarSrv = !!PERMISOS_RECIBOS.eliminarServicios;
-        const nombresEstado = { Green: 'Verde', Yellow: 'Amarillo', Red: 'Rojo', Blue: 'Azul: prellenado por el cliente' };
-        tbody.innerHTML = filas.length ? filas.map(s => {
-          const sc = estadoServicioColores(s.estado);
-          const id = esc(s.idServicio);
-          return `
-            <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
-              data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-              <td class="col-acciones-recibo">
-                <span style="display:inline-flex; align-items:center; gap:4px;">
-                  <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
-                  <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
-                  ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
-                </span>
-              </td>${cols.map(c => celdaTabla(c, s)).join('')}
-            </tr>`;
-        }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
-        filtrarServiciosRecibo();
+        filasDetReciboServicios = filas;
+        pintarFilasServiciosRecibo();
       } catch (err) {
         console.error('[cargarServiciosRecibo]', err);
         tbody.innerHTML = `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--danger); padding: 16px;">No se pudieron cargar los servicios del recibo.</td></tr>`;
@@ -14871,6 +14923,13 @@
             const row = document.createElement('div');
             row.className = 'autocomplete-item';
             row.textContent = a.trabajador;
+            if (a.apoyo) {
+              // Vino de otra operación a apoyar (Asistencia de los últimos días)
+              const tag = document.createElement('span');
+              tag.textContent = ` · Apoyo de ${a.apoyo}`;
+              tag.style.cssText = 'color:#6b7280;font-size:0.85em;';
+              row.appendChild(tag);
+            }
             row.onclick = () => {
               msAuxiliaresSeleccionados.push(a.trabajador);
               renderAuxiliaresChips();

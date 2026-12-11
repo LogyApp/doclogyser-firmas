@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const multer = require('multer');
 const pool = require('../services/db');
 const { computarAccesoFacturacion } = require('../services/accesoFacturacion');
-const { obtenerConfigServiciosMasivo, puedeDepurarMaestros, puedeGestionarMaestros, puedeEditarRetenciones, puedeEliminarClientes, obtenerTopeValorBaseServicio, obtenerPermisosRecibos, obtenerNitsRetencionObligatoria, obtenerAreaUsuarioServicio, obtenerAreasUsuarioServicio, obtenerOpsFiltroBodega, obtenerOpsDesgloseResumen, normalizarTexto, obtenerTextosWhatsAppPendiente, puedeAgregarImpuestos } = require('../services/configFacturacion');
+const { obtenerConfigServiciosMasivo, puedeDepurarMaestros, puedeGestionarMaestros, puedeEditarRetenciones, puedeEliminarClientes, obtenerTopeValorBaseServicio, obtenerPermisosRecibos, obtenerNitsRetencionObligatoria, obtenerAreaUsuarioServicio, obtenerAreasUsuarioServicio, obtenerOpsFiltroBodega, buscarAuxiliaresOperacion, obtenerOpsDesgloseResumen, normalizarTexto, obtenerTextosWhatsAppPendiente, puedeAgregarImpuestos } = require('../services/configFacturacion');
 const { subirFotoServicio } = require('../services/storage');
 const { obtenerTipoDocumentoConfig } = require('../services/documentRegistry');
 const { servicioYaAnulado } = require('../../public/js/servicio-anulacion');
@@ -6789,7 +6789,8 @@ router.post('/api/placas', async (req, res) => {
   }
 });
 
-// ── Auxiliares: búsqueda de trabajadores activos de la Operación del recibo ─────
+// ── Auxiliares: trabajadores activos de la Operación del recibo y los que vinieron ─────
+// de otra operación a apoyarla según la Asistencia (configFacturacion.buscarAuxiliaresOperacion)
 
 router.get('/api/auxiliares/buscar', async (req, res) => {
   try {
@@ -6799,13 +6800,8 @@ router.get('/api/auxiliares/buscar', async (req, res) => {
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
     if (!operacion) return res.json([]);
 
-    const qLike = `%${(q || '').trim()}%`;
-    const [rows] = await pool.execute(
-      // Trabajadores activos de la Operación del recibo
-      "SELECT DISTINCT Trabajador as trabajador FROM `Maestro_Segmentación` WHERE Estado = 'Activo' AND `Operación` = ? AND Trabajador COLLATE utf8mb4_unicode_ci LIKE ? ORDER BY Trabajador ASC LIMIT 300",
-      [operacion, qLike]
-    );
-    res.json(rows);
+    const rows = await buscarAuxiliaresOperacion([operacion], q, 300);
+    res.json(rows.map(r => ({ trabajador: r.trabajador, apoyo: r.apoyo || null })));
   } catch (err) {
     console.error('[facturacion] GET /api/auxiliares/buscar:', err);
     res.status(500).json([]);

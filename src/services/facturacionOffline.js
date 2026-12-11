@@ -1,4 +1,5 @@
 const pool = require('./db');
+const { buscarAuxiliaresOperacion } = require('./configFacturacion');
 
 // ── Facturación › registro sin conexión (Recibos y Servicios) ────────────────
 // Los líderes en zonas con mala señal guardan Recibos y Servicios en el celular; cuando
@@ -179,15 +180,12 @@ async function catalogos(acceso) {
     proveedores = rows;
   }
 
-  // Auxiliares activos por operación (mismo criterio que /api/auxiliares/buscar)
+  // Auxiliares por operación: activos y los que vinieron de apoyo (mismo criterio que /api/auxiliares/buscar)
   const auxiliares = {};
   const opsAux = ops || [];
   if (opsAux.length) {
-    const [rows] = await pool.query(
-      "SELECT DISTINCT `Operación` AS operacion, Trabajador AS trabajador FROM `Maestro_Segmentación` WHERE Estado = 'Activo' AND `Operación` IN (?) ORDER BY Trabajador",
-      [opsAux]
-    );
-    rows.forEach(r => { (auxiliares[r.operacion] = auxiliares[r.operacion] || []).push({ trabajador: r.trabajador }); });
+    const rows = await buscarAuxiliaresOperacion(opsAux, '', 50000);
+    rows.forEach(r => { (auxiliares[r.operacion] = auxiliares[r.operacion] || []).push({ trabajador: r.trabajador, apoyo: r.apoyo || null }); });
   }
 
   return { generado: ahoraBogota(), dias, transportadoras, proveedores, placas, clientes, auxiliares };
