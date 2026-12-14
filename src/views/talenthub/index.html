@@ -908,6 +908,12 @@
     .status-badge.registro { background: var(--info-soft); color: var(--info-dark); border: 1px solid var(--info); }
     .status-badge.contratado { background: var(--success-soft); color: var(--success-dark); border: 1px solid var(--success); }
     .status-badge.bloqueado { background: var(--danger-soft); color: var(--danger-dark); border: 1px solid var(--danger); }
+    /* Reingresos: No apto por Jurídica (vinotinto) y en revisión de Jurídica (ámbar) */
+    .status-badge.no-apto { background: #fdf2f4; color: #7f1d1d; border: 1px solid #7f1d1d; }
+    html[data-theme="oscuro"] .status-badge.no-apto { background: rgba(127,29,29,0.35); color: #fecaca; border-color: #b91c1c; }
+    .badge-reingreso-juridica { display:inline-block; margin-top:3px; font-size:0.66rem; font-weight:700; padding:1px 7px; border-radius:999px; background: var(--warning-soft); color: var(--warning-dark); border: 1px solid var(--warning); white-space:nowrap; }
+    .estado-chip.chip-no-apto { background-color: #fdf2f4; border-color: #7f1d1d; color: #7f1d1d; }
+    .estado-chip.chip-no-apto.active { background-color: #7f1d1d; border-color: #7f1d1d; color: #fff; }
 
 
     /* ── Campanita y Dropdown de Notificaciones Aspirantes (Estilo SST) ── */
@@ -3284,6 +3290,7 @@
 
     <!-- ── ENTREVISTAS DE RETIRO (análisis de las entrevistas; lógica en /js/talenthub-entrevistas.js) ── -->
     <div id="tabContentEntrevistasRetiro" style="display: none;"></div>
+    <div id="tabContentReingresos" style="display: none;"></div>
 
     <!-- ── LOGYSER EDUCATIVO (administrador de capacitaciones y cursos; lógica en /js/talenthub-educativo.js) ── -->
     <div id="tabContentLogyserEducativo" style="display: none;"></div>
@@ -4234,6 +4241,7 @@
       RegistroAsistencia: { icon: '📝', title: 'Registro de Participación', nav: 'Registro Participación', subtitle: 'Registro y firma de asistentes a formaciones, con evaluación de eficacia' },
       Integridad:      { icon: '🛡️', title: 'Integridad de Identificación', subtitle: 'Purga segura en cascada, corrección de cédula y auditoría oficial' },
       CargosFunciones:  { icon: '🗂️', title: 'Cargos y Funciones', nav: 'Cargos y Funciones', subtitle: 'Manual de funciones, responsabilidades y competencias por cargo (SST-MA-002)' },
+      Reingresos:       { icon: '⚖️', title: 'Reingresos', nav: 'Reingresos', subtitle: 'Aspirantes que ya trabajaron en Logyser: aval de Jurídica (Apto / No apto) antes de pasar a la Sociodemográfica' },
       EntrevistasRetiro: { icon: '🗣️', title: 'Entrevistas de Retiro', nav: 'Entrevistas de Retiro', subtitle: 'Percepción de los trabajadores al retirarse: puntos a mejorar por aspecto, operación y coordinador' },
       LogyserEducativo: { icon: '🎓', title: 'Logyser Educativo', nav: 'Logyser Educativo', subtitle: 'Administración de capacitaciones, inducciones, cursos multimedia y certificados' },
       Parametros:       { icon: '⚙️', title: 'Parámetros del Módulo', subtitle: 'Reglas de negocio y configuración de TalentHub (tabla Config_Parametros)' }
@@ -4260,6 +4268,12 @@
       // Campana de nuevas Entrevistas de Retiro (contador en el menú lateral)
       if ((CONFIG.secciones || []).includes('EntrevistasRetiro') && typeof window.iniciarNotificacionesEntrevistas === 'function') {
         window.iniciarNotificacionesEntrevistas();
+      }
+
+      // Reingresos pendientes de aval de Jurídica (insignia en el menú y aviso en Aspirantes)
+      if ((CONFIG.secciones || []).includes('Reingresos') && typeof window.actualizarConteoReingresos === 'function') {
+        window.actualizarConteoReingresos();
+        setInterval(window.actualizarConteoReingresos, 120000);
       }
 
       // 2. Activar pestaña configurada (switchTab ya inicializa la sección correspondiente)
@@ -4407,6 +4421,7 @@
           <span>${meta.nav || sec}</span>
           ${sec === 'Aspirantes' ? '<span class="notif-badge" id="nav-notif-badge-asp" style="display:none; position:static; margin-left:auto;">0</span>' : ''}
           ${sec === 'EntrevistasRetiro' ? '<span class="notif-badge" id="nav-notif-badge-evr" style="display:none; position:static; margin-left:auto;">0</span>' : ''}
+          ${sec === 'Reingresos' ? '<span class="notif-badge" id="nav-badge-reingresos" style="display:none; position:static; margin-left:auto;" title="Reingresos pendientes de aval">0</span>' : ''}
         `;
         li.onclick = () => {
           switchTab(sec);
@@ -4452,6 +4467,8 @@
       if (elTabEvr) elTabEvr.style.display = 'none';
       const elTabEdu = document.getElementById('tabContentLogyserEducativo');
       if (elTabEdu) elTabEdu.style.display = 'none';
+      const elTabReing = document.getElementById('tabContentReingresos');
+      if (elTabReing) elTabReing.style.display = 'none';
 
       // Actualizar encabezado
       const meta = TAB_META[tabName] || { icon: '❖', title: tabName, subtitle: '' };
@@ -4488,6 +4505,8 @@
         if (typeof window.inicializarEntrevistasRetiro === 'function') window.inicializarEntrevistasRetiro();
       } else if (tabName === 'LogyserEducativo') {
         if (typeof window.inicializarLogyserEducativo === 'function') window.inicializarLogyserEducativo();
+      } else if (tabName === 'Reingresos') {
+        if (typeof window.inicializarReingresos === 'function') window.inicializarReingresos();
       }
 
       // Actualizar URL sin recargar
@@ -7766,6 +7785,8 @@
         { key: 'CONTRATADO', label: 'Contratado', cls: 'chip-contratado', cnt: countsMap['contratado'] !== undefined ? countsMap['contratado'] : (kpis?.contratado || 0) },
         { key: 'BLOQUEADO', label: 'Bloqueado', cls: 'chip-bloqueado', cnt: countsMap['bloqueado'] !== undefined ? countsMap['bloqueado'] : (kpis?.bloqueado || 0) }
       ];
+      // Reingresos marcados No apto por Jurídica (solo si hay alguno)
+      if (countsMap['no apto']) standardEstados.push({ key: 'NO APTO', label: 'No apto Jurídica', cls: 'chip-no-apto', cnt: countsMap['no apto'] });
 
       standardEstados.forEach(est => {
         const activeClass = (estadoActual === est.key) ? 'active' : '';
@@ -8038,6 +8059,7 @@
       if (s.includes('proceso')) return 'en-proceso';
       if (s.includes('contratado')) return 'contratado';
       if (s.includes('bloqueado')) return 'bloqueado';
+      if (s.includes('no apto')) return 'no-apto';
       return 'registro';
     }
 
@@ -8148,6 +8170,7 @@
           <td style="text-align:center; cursor:pointer;" onclick="event.stopPropagation(); abrirFichaAspirante('${esc(aspId)}', 'Docs')" title="Clic para ver los documentos">${docsHtml}</td>
           <td>
             <span class="status-badge ${badgeClase}">${esc(a.estado_proceso || 'Registro')}</span>
+            ${Number(a.reingreso_pendiente) ? '<div><span class="badge-reingreso-juridica" title="Reingreso enviado a Jurídica: pasa a la Sociodemográfica cuando lo marquen Apto">⚖️ En revisión Jurídica</span></div>' : ''}
           </td>
           <td style="font-family:'JetBrains Mono',monospace; font-size:0.78rem; color:var(--text-muted);">
             ${fechaReg}
@@ -8374,6 +8397,7 @@
       const recargas = {
         Requisiciones: () => cargarRequisiciones(),
         AnsSeleccion: () => window.recargarAnsSeleccion(),
+        Reingresos: () => window.recargarReingresos && window.recargarReingresos(),
         Sociodemografica: () => cargarDatosSociodemografica(),
         RegistroAsistencia: () => cargarRegistroAsistencia(),
         Integridad: () => cargarHistorialAuditoria(),
@@ -11993,6 +12017,7 @@
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/talenthub-cargos.js?v=20261113a" defer></script>
   <script src="/js/talenthub-entrevistas.js?v=20261203a" defer></script>
+  <script src="/js/talenthub-reingresos.js?v=20261214a" defer></script>
   <script src="/js/talenthub-ans-seleccion.js?v=20261127j" defer></script>
   <script src="/js/talenthub-educativo.js?v=20261207b" defer></script>
   <script src="/js/auditoria-historial.js?v=20261203a" defer></script>

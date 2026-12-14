@@ -220,6 +220,11 @@ if (tareasDesactivadas) {
   aplicarYNotificarRetiros(); // al arrancar
   setInterval(aplicarYNotificarRetiros, 60 * 60 * 1000); // cada hora
 
+  // TalentHub › Reingresos: recordatorio a Jurídica de solicitudes pendientes
+  // ('Días para recordar reingresos pendientes' en Config_Parametros talenthub / Reingresos)
+  const { verificarRecordatoriosReingreso } = require('./src/services/reingresosJuridica');
+  setInterval(verificarRecordatoriosReingreso, 60 * 60 * 1000); // cada hora
+
   // Generador automático de CT cuando el token expira sin firma del trabajador
   const { verificarCTExpirados } = require('./src/services/ctExpiryNotifier');
   verificarCTExpirados(); // verificación inicial al arrancar

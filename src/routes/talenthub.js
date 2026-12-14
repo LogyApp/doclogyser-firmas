@@ -2641,6 +2641,7 @@ router.get('/api/aspirantes', async (req, res) => {
         r.\`Regional\` AS req_regional,
         r.Estado AS req_estado,
         EXISTS (SELECT 1 FROM \`Maestro_Vinculación\` mv WHERE mv.\`Identificación\` = a.identificacion) AS en_socio,
+        EXISTS (SELECT 1 FROM Dynamic_Reingresos_Juridica rj WHERE rj.id_aspirante = a.id_aspirante AND rj.estado IN ('PENDIENTE', 'PROCESANDO')) AS reingreso_pendiente,
         COALESCE(d.docs_cargados, 0) AS docs_cargados,
         COALESCE(d.docs_aprobados, 0) AS docs_aprobados,
         COALESCE(d.docs_firmados, 0) AS docs_firmados
@@ -4908,6 +4909,7 @@ router.use(require('./cargosFunciones'));
 
 // Entrevistas de Retiro (análisis de las entrevistas de retiro): /api/entrevistas-retiro/...
 router.use(require('./entrevistasRetiro'));
+router.use(require('./reingresosJuridica'));
 
 // Logyser Educativo (administrador de capacitaciones y cursos): /api/educativo/...
 router.use('/api/educativo', require('./educativo').educativoAdminRouter);

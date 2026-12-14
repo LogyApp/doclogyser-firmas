@@ -25,6 +25,7 @@ const { generarHtmlFirmaUnica } = require('../services/vistaFirmaUnica');
 const docSstPortal = require('../services/docSstPortal');
 const renovacionDocs = require('../services/renovacionDocs');
 const { obtenerSalarioPredeterminado, validarSalario } = require('../services/salarioContratacion');
+const reingresos = require('../services/reingresosJuridica');
 
 // Multer in-memory storage
 const upload = multer({ storage: multer.memoryStorage() });
@@ -484,6 +485,47 @@ router.post('/api/doc-sst/:uuid/deshabilitar', async (req, res) => {
 });
 
 // Panel Administrativo del Aspirante
+// Reingresos (aval de Jurídica) para el panel Admin: si es reingreso, la solicitud vigente y permisos.
+// Si falta la migración o algo falla, el panel funciona como antes (null).
+async function infoReingresoAdmin(idAspirante, a, usuario) {
+  try {
+    const noAptoEstado = reingresos.normalizar(a.estado_proceso) === reingresos.normalizar(reingresos.ESTADO_NO_APTO);
+    const det = await reingresos.detectarReingreso(a.identificacion);
+    const solicitud = await reingresos.solicitudVigente(idAspirante, a.proceso_numero);
+    if (!det.esReingreso && !solicitud && !noAptoEstado) return null;
+    const cfg = await reingresos.obtenerConfigReingresos();
+    const u = await reingresos.usuarioPorId(usuario);
+    const rol = u ? u.Rol : '';
+    const previo = await reingresos.ultimoNoApto(a.identificacion);
+    const pendiente = !!solicitud && ['PENDIENTE', 'PROCESANDO'].includes(solicitud.estado);
+    const noApto = noAptoEstado || (!!solicitud && solicitud.estado === 'NO APTO');
+    return {
+      requiereAval: det.requiereAval && a.estado_proceso !== 'contratado' && !pendiente && !noApto,
+      activo: det.activo,
+      anterior: det.anterior,
+      pendiente,
+      noApto,
+      apto: !!solicitud && solicitud.estado === 'APTO',
+      solicitud: solicitud ? {
+        id: solicitud.id,
+        estado: solicitud.estado,
+        fechaSolicitud: reingresos.fechaISO(solicitud.fecha_solicitud),
+        solicitadoNombre: solicitud.solicitado_nombre || solicitud.solicitado_por || '',
+        fechaDecision: reingresos.fechaISO(solicitud.fecha_decision),
+        decididoNombre: solicitud.decidido_nombre || solicitud.decidido_por || '',
+        observaciones: solicitud.observaciones || '',
+        documentoUrl: solicitud.documento_path ? `https://storage.googleapis.com/${BUCKET_ASPIRANTES}/${solicitud.documento_path}` : '',
+      } : null,
+      noAptoPrevio: !noApto && previo ? { fecha: reingresos.fechaISO(previo.fecha_decision), por: previo.decidido_nombre || '' } : null,
+      puedeAnular: pendiente && solicitud.estado === 'PENDIENTE' && (solicitud.solicitado_por === usuario || reingresos.rolEn(cfg.rolesAnulan, rol)),
+      puedeReabrir: noApto && reingresos.rolEn(cfg.rolesReabren, rol),
+    };
+  } catch (err) {
+    if (!['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(err.code)) console.error('[seleccion] Info de reingreso:', err.message);
+    return null;
+  }
+}
+
 router.get('/admin/:uuid', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   const { uuid } = req.params;
@@ -501,7 +543,7 @@ router.get('/admin/:uuid', async (req, res) => {
       pool.execute(
         `SELECT a.primer_nombre, a.segundo_nombre, a.primer_apellido, a.segundo_apellido, 
                 a.identificacion, a.estado_proceso, a.IdRequisicion, a.pdf_public_url,
-                a.telefono, a.correo_electronico,
+                a.telefono, a.correo_electronico, a.proceso_numero,
                 r.\`Requisición\`, r.\`Operación\`, r.\`Cargo Requerido\`, r.\`Fecha Requisición\`, r.\`Regional\`, r.\`Estado\` AS req_estado, r.\`N° Personas Requeridas\`
          FROM Dynamic_hv_aspirante a
          LEFT JOIN Dynamic_Requisiciones r ON r.IdRequisicion = a.IdRequisicion
@@ -566,6 +608,9 @@ router.get('/admin/:uuid', async (req, res) => {
     const mapaDocs = {};
     cargados.forEach(c => { mapaDocs[c.id_config_doc] = { estado: c.estado, path: c.gcs_path, rutaPropia: rutaHvAspirante(c.observaciones), fuente: c.fuente }; });
 
+    const reingreso = await infoReingresoAdmin(uuid, a, usuario);
+    const bloqueadoAdmin = a.estado_proceso === 'contratado' || (reingreso && (reingreso.pendiente || reingreso.noApto));
+
     res.send(generarHtmlAdmin(
       uuid,
       {
@@ -582,10 +627,11 @@ router.get('/admin/:uuid', async (req, res) => {
         puedeRegenerar,
         procesosAnteriores,
         telefono: a.telefono || '',
-        correoElectronico: a.correo_electronico || ''
+        correoElectronico: a.correo_electronico || '',
+        reingreso
       },
       docsSel.aspirante, docsSel.tecnicos, docsFirmar, mapaDocs, 
-      a.estado_proceso === 'contratado',
+      bloqueadoAdmin,
       usuario,
       todasRequisiciones
     ));
@@ -1727,6 +1773,54 @@ router.get('/api/salario-contratacion/:id', async (req, res) => {
   }
 });
 
+// Reingreso con aval de Jurídica: si la cédula ya tuvo una vinculación (y no es un cambio de cargo de un
+// activo, salvo que el parámetro lo pida), en vez de contratar se guarda la solicitud en
+// Dynamic_Reingresos_Juridica y se avisa a Jurídica. Devuelve null si no aplica (se contrata normal)
+// o { ok, mensaje } para mostrar en Admin.
+async function enviarReingresoAJuridica(req, { id_aspirante, regional, operacion, fecha_ingreso, salario, confirmar_rechazados, usuario }) {
+  const [[asp]] = await pool.execute(
+    `SELECT a.identificacion, a.primer_nombre, a.segundo_nombre, a.primer_apellido, a.segundo_apellido,
+            a.estado_proceso, a.IdRequisicion, a.proceso_numero, r.\`Cargo Requerido\` AS cargo
+       FROM Dynamic_hv_aspirante a LEFT JOIN Dynamic_Requisiciones r ON r.IdRequisicion = a.IdRequisicion
+      WHERE a.id_aspirante = ? LIMIT 1`,
+    [id_aspirante]
+  );
+  if (!asp) return null;
+  if (reingresos.normalizar(asp.estado_proceso) === reingresos.normalizar(reingresos.ESTADO_NO_APTO)) {
+    return { ok: false, mensaje: 'Jurídica marcó a este aspirante como No apto. Solo un rol autorizado puede reabrirlo desde TalentHub › Reingresos.' };
+  }
+  if (reingresos.normalizar(asp.estado_proceso) === 'contratado') return null;
+
+  const det = await reingresos.detectarReingreso(asp.identificacion);
+  if (!det.requiereAval) return null;
+
+  const vigente = await reingresos.solicitudVigente(id_aspirante, asp.proceso_numero);
+  if (vigente && ['PENDIENTE', 'PROCESANDO'].includes(vigente.estado)) {
+    return { ok: false, mensaje: `Este reingreso ya está en revisión de Jurídica desde el ${reingresos.fechaISO(vigente.fecha_solicitud)}.` };
+  }
+  if (vigente && vigente.estado === 'APTO') return null;
+
+  const u = await reingresos.usuarioPorId(usuario);
+  const nombre = [asp.primer_nombre, asp.segundo_nombre, asp.primer_apellido, asp.segundo_apellido]
+    .filter(n => n && String(n).trim()).join(' ').toUpperCase().replace(/\s+/g, ' ');
+  const [ins] = await pool.execute(
+    `INSERT INTO Dynamic_Reingresos_Juridica
+       (id_aspirante, proceso_numero, identificacion, nombre, IdRequisicion, regional, operacion, cargo, fecha_ingreso,
+        salario, confirmar_rechazados, es_cambio_cargo, solicitado_por, solicitado_nombre, fecha_solicitud, estado)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '-05:00'), 'PENDIENTE')`,
+    [id_aspirante, Number(asp.proceso_numero || 1), asp.identificacion, nombre, asp.IdRequisicion || null, regional || null,
+     operacion || null, asp.cargo || null, fecha_ingreso || null, salario == null ? null : salario,
+     String(confirmar_rechazados || '') === '1' ? 1 : 0, det.activo ? 1 : 0, usuario || null, reingresos.nombreUsuario(u) || usuario || null]
+  );
+  const [[solicitud]] = await pool.execute('SELECT * FROM Dynamic_Reingresos_Juridica WHERE id = ?', [ins.insertId]);
+  setImmediate(() => reingresos.notificar({ tipo: 'solicitud', solicitud, anterior: det.anterior, req }));
+  console.log(`[seleccion] Reingreso de ${asp.identificacion} enviado a Jurídica por ${usuario} (solicitud ${ins.insertId}).`);
+  return {
+    ok: true,
+    mensaje: 'Esta persona es un reingreso: se envió a Jurídica para aprobación. Cuando Jurídica la marque como Apto pasará a la Sociodemográfica como contratada; mientras tanto el Admin queda bloqueado.',
+  };
+}
+
 router.post('/finalizar-contratacion', async (req, res) => {
   const { id_aspirante, regional, operacion, fecha_ingreso, confirmar_rechazados, salario } = req.body;
   const usuario = req.query.usuario || req.body.usuario || '';
@@ -1769,6 +1863,33 @@ router.post('/finalizar-contratacion', async (req, res) => {
     return res.redirect(`/seleccion/admin/${id_aspirante}?usuario=${usuario}&msg=error&info=${encodeURIComponent('No se pudo validar las firmas del aspirante. Intenta de nuevo.')}`);
   }
 
+  // Reingreso (ya tuvo una vinculación): no pasa directo a la Sociodemográfica, se envía a Jurídica
+  // para aval (TalentHub › Reingresos). Ver services/reingresosJuridica.js.
+  try {
+    const envio = await enviarReingresoAJuridica(req, { id_aspirante, regional, operacion, fecha_ingreso, salario: salarioValidado, confirmar_rechazados, usuario });
+    if (envio) {
+      return res.redirect(`/seleccion/admin/${id_aspirante}?usuario=${usuario}&msg=${envio.ok ? 'success' : 'error'}&info=${encodeURIComponent(envio.mensaje)}`);
+    }
+  } catch (errReing) {
+    console.error('[seleccion] Error enviando reingreso a Jurídica:', errReing);
+    const falta = ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(errReing.code);
+    return res.redirect(`/seleccion/admin/${id_aspirante}?usuario=${usuario}&msg=error&info=${encodeURIComponent(falta ? 'Falta ejecutar la migración de Reingresos (2026-12-14_talenthub_reingresos_juridica.sql).' : 'No se pudo enviar a Jurídica: ' + errReing.message)}`);
+  }
+
+  try {
+    const resultado = await ejecutarContratacion({ id_aspirante, regional, operacion, fecha_ingreso, salario: salarioValidado, usuario });
+    res.redirect(`/seleccion/admin/${id_aspirante}?usuario=${usuario}&msg=success&info=${encodeURIComponent(resultado.mensaje)}`);
+  } catch (error) {
+    console.error("Error en contratación:", error);
+    res.status(500).send(`Error: ${error.message}`);
+  }
+});
+
+// Pasa el aspirante a la Sociodemográfica: Maestro_Segmentación, Maestro_Vinculación, Maestro_Examenes,
+// documentos a la carpeta del trabajador y estado 'contratado'. La usan el botón "Finalizar y enviar a
+// Sociodemográfica" y la aprobación de Jurídica en Reingresos (routes/reingresosJuridica.js).
+// No valida firmas ni documentos rechazados (eso lo hace quien la llama). Devuelve { idVinculacion, mensaje }.
+async function ejecutarContratacion({ id_aspirante, regional, operacion, fecha_ingreso, salario, usuario }) {
   const connection = await pool.getConnection();
 
   try {
@@ -1881,7 +2002,7 @@ router.post('/finalizar-contratacion', async (req, res) => {
         INSERT INTO Maestro_Vinculación 
         (\`Id Vinculación\`, Trabajador, Identificación, Regional, Operación, Cargo, \`Cod Siesa\`, \`Fecha de Ingreso\`, Salario, Estado, Condicion, \`Fecha Actualización\`, Usuario, usuarioactualiza)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo', 'En Proceso', ${horaBogotaSQL}, ?, ?)
-    `, [idVinculacionNueva, nombreTrabajador, a.identificacion, regional, operacion, cargoRequerido, codSiesa, fecha_ingreso, salarioValidado, nombreUsuario, nombreUsuario]);
+    `, [idVinculacionNueva, nombreTrabajador, a.identificacion, regional, operacion, cargoRequerido, codSiesa, fecha_ingreso, salario, nombreUsuario, nombreUsuario]);
 
     // 6. Maestro_Examenes
     await connection.query(`
@@ -2017,16 +2138,15 @@ router.post('/finalizar-contratacion', async (req, res) => {
     const avisoSst = docSst.errores.length
       ? ` ATENCIÓN: no se pudieron pasar a la carpeta los documentos SST (${docSst.errores.join(', ')}); avise a Sistemas.`
       : '';
-    res.redirect(`/seleccion/admin/${id_aspirante}?usuario=${usuario}&msg=success&info=${encodeURIComponent(mensajeFinal + avisoCopia + avisoExistentes + avisoSst)}`);
+    return { idVinculacion: idVinculacionNueva, mensaje: mensajeFinal + avisoCopia + avisoExistentes + avisoSst };
 
   } catch (error) {
-    if (connection) await connection.rollback();
-    console.error("Error en contratación:", error);
-    res.status(500).send(`Error: ${error.message}`);
+    if (connection) await connection.rollback().catch(() => {});
+    throw error;
   } finally {
     if (connection) connection.release();
   }
-});
+}
 
 // ══════════════════════════════════════════════════════════════
 // Plantillas HTML Inline (Ajustadas para prefijo /seleccion y query params)
@@ -3332,6 +3452,9 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
       }
       html[data-theme="oscuro"] .interfaz-bloqueada a { color: #93c5fd !important; }
       .interfaz-bloqueada { filter: grayscale(1); opacity: 0.7; }
+      /* Reingresos: en revisión de Jurídica (ámbar) y No apto (vinotinto) */
+      .interfaz-bloqueada.interfaz-pendiente-juridica { filter: grayscale(1) sepia(0.85) saturate(2.2) hue-rotate(-8deg); opacity: 0.75; }
+      .interfaz-bloqueada.interfaz-no-apto { filter: grayscale(1) sepia(1) saturate(3.2) hue-rotate(-50deg) brightness(0.92); opacity: 0.72; }
       .interfaz-bloqueada button, .interfaz-bloqueada input, .interfaz-bloqueada select { 
         pointer-events: none !important; cursor: not-allowed; 
       }
@@ -3399,6 +3522,65 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
         }
       </script>
     ` : ''}
+    ${asp.reingreso ? (() => {
+      const r = asp.reingreso;
+      const esc = (t) => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const ant = r.anterior || {};
+      const lineaAnterior = r.anterior
+        ? `Ingreso anterior: <b>${esc(ant.cargo || '—')}</b> en ${esc(ant.operacion || '—')} · ${esc(ant.fechaIngreso || '—')} a ${esc(ant.fechaRetiro || (r.activo ? 'hoy (sigue activo)' : '—'))}${ant.motivoRetiro ? ` · Motivo del retiro: <b>${esc(ant.motivoRetiro)}</b>${ant.origenRetiro ? ` (${esc(ant.origenRetiro)})` : ''}` : ''}`
+        : '';
+      const s = r.solicitud || {};
+      if (r.pendiente) return `
+      <div class="max-w-7xl mx-auto mb-4 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3" style="background:#fffbeb;border:2px solid #d97706">
+        <div class="text-xs leading-snug" style="color:#78350f">
+          <b style="font-size:13px">⚖️ En revisión de Jurídica</b><br>
+          Reingreso enviado el <b>${esc(s.fechaSolicitud)}</b> por <b>${esc(s.solicitadoNombre)}</b>. Cuando Jurídica lo marque como <b>Apto</b> pasará a la Sociodemográfica como contratado.
+          ${lineaAnterior ? `<br>${lineaAnterior}` : ''}
+        </div>
+        ${r.puedeAnular ? `<button type="button" onclick="anularReingreso(${Number(s.id)})" class="shrink-0 bg-white hover:bg-amber-50 font-black text-[11px] uppercase tracking-wider py-2 px-4 rounded-xl" style="color:#92400e;border:1px solid #d97706">Anular solicitud</button>` : ''}
+      </div>`;
+      if (r.noApto) return `
+      <div class="max-w-7xl mx-auto mb-4 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3" style="background:#fdf2f4;border:2px solid #7f1d1d">
+        <div class="text-xs leading-snug" style="color:#7f1d1d">
+          <b style="font-size:13px">⛔ No apto por Jurídica</b><br>
+          ${s.decididoNombre ? `Decidido por <b>${esc(s.decididoNombre)}</b> el <b>${esc(s.fechaDecision)}</b>. ` : ''}El aspirante no pasa a la Sociodemográfica.
+          ${s.observaciones ? `<br>Observaciones: ${esc(s.observaciones)}` : ''}
+          ${s.documentoUrl ? `<br><a href="${esc(s.documentoUrl)}" target="_blank" style="color:#7f1d1d;font-weight:bold;text-decoration:underline">Ver documento de Jurídica</a>` : ''}
+          ${lineaAnterior ? `<br>${lineaAnterior}` : ''}
+        </div>
+        ${r.puedeReabrir ? `<button type="button" onclick="reabrirReingreso(${Number(s.id || 0)})" class="shrink-0 bg-white font-black text-[11px] uppercase tracking-wider py-2 px-4 rounded-xl" style="color:#7f1d1d;border:1px solid #7f1d1d">Reabrir</button>` : ''}
+      </div>`;
+      if (r.apto) return `
+      <div class="max-w-7xl mx-auto mb-4 rounded-2xl p-3 shadow-sm text-xs" style="background:#f0fdf4;border:1px solid #86efac;color:#14532d">
+        ✓ <b>Reingreso avalado por Jurídica</b>${s.decididoNombre ? ` (${esc(s.decididoNombre)}, ${esc(s.fechaDecision)})` : ''}.${s.observaciones ? ` Observaciones: ${esc(s.observaciones)}` : ''}
+      </div>`;
+      if (r.requiereAval) return `
+      <div class="max-w-7xl mx-auto mb-4 rounded-2xl p-4 shadow-sm text-xs leading-snug" style="background:#fff7ed;border:1px solid #fdba74;color:#7c2d12">
+        <b style="font-size:13px">🔁 Esta persona es un reingreso</b><br>
+        Ya trabajó en Logyser. Al finalizar no pasa directo a la Sociodemográfica: se envía a <b>Jurídica para aprobación</b>.
+        ${lineaAnterior ? `<br>${lineaAnterior}` : ''}
+        ${r.noAptoPrevio ? `<br><b style="color:#7f1d1d">Atención: Jurídica la marcó No apto el ${esc(r.noAptoPrevio.fecha)}${r.noAptoPrevio.por ? ` (${esc(r.noAptoPrevio.por)})` : ''}.</b>` : ''}
+      </div>`;
+      return '';
+    })() : ''}
+    ${asp.reingreso && (asp.reingreso.puedeAnular || asp.reingreso.puedeReabrir) ? `
+    <script>
+      async function accionReingreso(id, accion, pregunta, exito) {
+        const motivo = prompt(pregunta);
+        if (motivo === null) return;
+        try {
+          const res = await fetch('/talenthub/api/reingresos/' + id + '/' + accion + '?usuario=${encodeURIComponent(usuario)}', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo completar la acción.');
+          alert(exito);
+          window.location.href = window.location.pathname + '?usuario=${encodeURIComponent(usuario)}';
+        } catch (e) { alert('⚠️ ' + e.message); }
+      }
+      function anularReingreso(id) { accionReingreso(id, 'anular', '¿Por qué se anula la solicitud a Jurídica? (por ejemplo: el aspirante desistió)', 'Solicitud anulada. El aspirante vuelve a quedar editable.'); }
+      function reabrirReingreso(id) { accionReingreso(id, 'reabrir', '¿Por qué se reabre el aspirante marcado No apto?', 'Aspirante reabierto: vuelve a En proceso y se puede enviar de nuevo a Jurídica.'); }
+    </script>` : ''}
     ${(asp.procesosAnteriores || []).length ? `
       <details class="max-w-7xl mx-auto mb-4 bg-white rounded-2xl p-4 shadow-sm border border-slate-200">
         <summary class="cursor-pointer text-[11px] font-black text-slate-700 uppercase tracking-wider">
@@ -3418,7 +3600,7 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
         </div>
       </details>
     ` : ''}
-    <div class="max-w-7xl mx-auto ${bloqueado ? 'interfaz-bloqueada' : ''}">
+    <div class="max-w-7xl mx-auto ${bloqueado ? 'interfaz-bloqueada' : ''} ${asp.reingreso && asp.reingreso.noApto ? 'interfaz-no-apto' : (asp.reingreso && asp.reingreso.pendiente ? 'interfaz-pendiente-juridica' : '')}">
       <!-- Consola Unificada de Control y Acciones del Aspirante -->
       <div class="bg-white rounded-2xl p-4 md:p-5 shadow-sm border border-slate-200 mb-6">
         <!-- Fila 1: Identificación y Estado Principal -->
@@ -3428,7 +3610,11 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
             <div>
               <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-base md:text-lg font-black text-slate-800 uppercase tracking-tight leading-tight">${asp.nombreCompleto}</h1>
-                ${asp.estadoProceso === 'En proceso' 
+                ${asp.reingreso && asp.reingreso.noApto
+                  ? '<span class="font-black text-[9px] px-2.5 py-0.5 rounded-full uppercase tracking-wider" style="background:#fdf2f4;color:#7f1d1d;border:1px solid #7f1d1d">⛔ No apto Jurídica</span>'
+                  : asp.reingreso && asp.reingreso.pendiente
+                  ? '<span class="font-black text-[9px] px-2.5 py-0.5 rounded-full uppercase tracking-wider" style="background:#fffbeb;color:#92400e;border:1px solid #d97706">⚖️ En revisión Jurídica</span>'
+                  : asp.estadoProceso === 'En proceso' 
                   ? '<span class="bg-purple-100 text-purple-800 font-black text-[9px] px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-purple-200">En Proceso (Fase de Firmas)</span>' 
                   : (asp.estadoProceso === 'contratado' 
                     ? '<span class="bg-emerald-100 text-emerald-800 font-black text-[9px] px-2.5 py-0.5 rounded-full uppercase tracking-wider border border-emerald-200">✓ Contratado</span>'
@@ -3683,9 +3869,15 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
       </div>
 
       <div class="mt-12 text-center pb-20">
+        ${asp.reingreso && (asp.reingreso.pendiente || asp.reingreso.noApto) ? '' : asp.reingreso && asp.reingreso.requiereAval ? `
+        <button onclick="prepararEnvio('${asp.IdRequisicion}')" class="text-white px-16 py-6 rounded-3xl font-black text-xl shadow-2xl hover:scale-105 active:scale-95 transition-all" style="background:#b45309">
+          ⚖️ ENVIAR A JURÍDICA PARA APROBACIÓN
+        </button>
+        <p class="text-xs text-slate-500 mt-3">Es un reingreso: pasará a la Sociodemográfica cuando Jurídica lo marque como Apto.</p>
+        ` : `
         <button onclick="prepararEnvio('${asp.IdRequisicion}')" class="bg-slate-800 text-white px-16 py-6 rounded-3xl font-black text-xl shadow-2xl hover:scale-105 active:scale-95 transition-all">
           FINALIZAR Y ENVIAR A SOCIODEMOGRÁFICA
-        </button>
+        </button>`}
       </div>
     </div>
 
@@ -3920,7 +4112,11 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
           if (!ok) return;
           document.getElementById('confirmarRechazados').value = '1';
         }
-        if(confirm('¿Confirmas que deseas enviar los datos a la Sociodemográfica? Esta acción bloqueará ediciones posteriores.')) {
+        const esReingresoJuridica = ${!!(asp.reingreso && asp.reingreso.requiereAval)};
+        const preguntaEnvio = esReingresoJuridica
+          ? 'Esta persona es un REINGRESO: Jurídica debe avalarla.\\n\\nSe enviará a Jurídica para aprobación con los datos de vinculación que indiques. Cuando la marque como Apto pasará a la Sociodemográfica. ¿Continuar?'
+          : '¿Confirmas que deseas enviar los datos a la Sociodemográfica? Esta acción bloqueará ediciones posteriores.';
+        if(confirm(preguntaEnvio)) {
           try {
             const respuesta = await fetch('/seleccion/api/salario-contratacion/' + encodeURIComponent(${JSON.stringify(uuid)}), { cache: 'no-store' });
             const datos = await respuesta.json();
@@ -3988,3 +4184,5 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
 }
 
 module.exports = router;
+module.exports.ejecutarContratacion = ejecutarContratacion;
+module.exports.guardarArchivoAspirante = guardarArchivo;
