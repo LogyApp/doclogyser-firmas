@@ -765,6 +765,27 @@
           <div style="margin-top: 8px; font-size: 0.82rem; color: var(--text-muted);">La fecha, la hora y el enlace se agregan al correo que recibe el trabajador.</div>
         </div>
 
+        <!-- Sanción programada, opcional ('Documentos con sanción programada' en Config_Parametros, por defecto CPDIS) -->
+        <div class="form-group" id="grp-sancion" style="display: none; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 12px;">
+          <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer;">
+            <input type="checkbox" id="chk-sancion" style="width: 16px; height: 16px; margin: 0;">
+            Programar sanción (suspensión)
+          </label>
+          <div id="grp-sancion-fechas" style="display: none;">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px;">
+              <div style="flex: 1; min-width: 140px;">
+                <label for="input-sancion-inicio">Fecha inicial</label>
+                <input type="date" id="input-sancion-inicio">
+              </div>
+              <div style="flex: 1; min-width: 140px;">
+                <label for="input-sancion-fin">Fecha final</label>
+                <input type="date" id="input-sancion-fin">
+              </div>
+            </div>
+            <div id="sancion-resumen" style="margin-top: 6px; font-size: 0.82rem; color: var(--text-muted);"></div>
+          </div>
+        </div>
+
         <!-- Retiro que confirma Jurídica (documentos de terminación: TCR, TCRP, TCRPOL) -->
         <div class="form-group" id="grp-retiro" style="display: none; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 12px;">
           <label style="font-weight: 600;">Retiro del trabajador</label>
@@ -1000,6 +1021,49 @@
         citacionUrlError.style.display = 'none';
       }
     }
+    // ── Sanción programada (opcional): fecha inicial y final de la suspensión ──
+    const grpSancion = document.getElementById('grp-sancion');
+    const chkSancion = document.getElementById('chk-sancion');
+    const grpSancionFechas = document.getElementById('grp-sancion-fechas');
+    const inputSancionInicio = document.getElementById('input-sancion-inicio');
+    const inputSancionFin = document.getElementById('input-sancion-fin');
+    const sancionResumen = document.getElementById('sancion-resumen');
+    const docPermiteSancion = () => (PARAMS_LS.docsSancion || []).includes(prefijoSeleccionado());
+    const sancionActiva = () => !!selectDocumento.value && docPermiteSancion() && chkSancion.checked;
+    // Días de suspensión (incluye ambos días) o null si las fechas no son válidas
+    function diasSancion() {
+      const a = inputSancionInicio.value, b = inputSancionFin.value;
+      if (!a || !b || b < a) return null;
+      const n = Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000) + 1;
+      return n <= 60 ? n : null;
+    }
+    function pintarResumenSancion() {
+      const a = inputSancionInicio.value, b = inputSancionFin.value;
+      inputSancionFin.min = a || '';
+      if (!a || !b) { sancionResumen.textContent = ''; sancionResumen.style.color = ''; return; }
+      const n = diasSancion();
+      if (n == null) {
+        sancionResumen.textContent = b < a ? 'La fecha final no puede ser anterior a la inicial.' : 'La suspensión no puede superar 60 días.';
+        sancionResumen.style.color = '#c53030';
+      } else {
+        sancionResumen.textContent = `Suspensión de ${n} ${n === 1 ? 'día calendario' : 'días calendario'}. Se informa en el correo al trabajador.`;
+        sancionResumen.style.color = '';
+      }
+    }
+    function actualizarSancion() {
+      const visible = !!selectDocumento.value && docPermiteSancion();
+      grpSancion.style.display = visible ? 'block' : 'none';
+      if (!visible) chkSancion.checked = false;
+      grpSancionFechas.style.display = chkSancion.checked ? 'block' : 'none';
+      if (!chkSancion.checked) {
+        inputSancionInicio.value = '';
+        inputSancionFin.value = '';
+        pintarResumenSancion();
+      }
+    }
+    chkSancion.addEventListener('change', () => { actualizarSancion(); checkFormValidity(); });
+    [inputSancionInicio, inputSancionFin].forEach(el => el.addEventListener('input', () => { pintarResumenSancion(); checkFormValidity(); }));
+
     inputCitacionFecha.addEventListener('input', () => checkFormValidity());
     inputCitacionUrl.addEventListener('input', () => {
       const txt = inputCitacionUrl.value.trim();
@@ -1092,6 +1156,7 @@
       const val = selectClasificacion.value;
       selectDocumento.innerHTML = '<option value="">-- Seleccione Tipo de Documento --</option>';
       actualizarCitacion();
+      actualizarSancion();
       if (!val) {
         selectDocumento.disabled = true;
         checkFormValidity();
@@ -1141,6 +1206,7 @@
 
       actualizarRetiro();
       actualizarCitacion();
+      actualizarSancion();
 
       // Por defecto el Contrato va agrupado con la Autorización de Descuento por
       // Nómina, pero se puede desmarcar para enviar solo el documento.
@@ -1573,7 +1639,9 @@
         citacionValid = !!inputCitacionFecha.value && urlCitacionValida();
       }
 
-      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && retiroValid && citacionValid && signatureBoxes.length > 0);
+      const sancionValid = !sancionActiva() || diasSancion() != null;
+
+      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && retiroValid && citacionValid && sancionValid && signatureBoxes.length > 0);
     }
 
     document.getElementById('input-celular').addEventListener('input', checkFormValidity);
@@ -1666,6 +1734,10 @@
         if (docPideCitacion()) {
           formData.append('citacionFecha', inputCitacionFecha.value);
           formData.append('citacionUrl', inputCitacionUrl.value.trim());
+        }
+        if (sancionActiva()) {
+          formData.append('sancionInicio', inputSancionInicio.value);
+          formData.append('sancionFin', inputSancionFin.value);
         }
 
         let res = await fetch('/logysign/api/enviar', {

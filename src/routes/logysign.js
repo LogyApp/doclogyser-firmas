@@ -59,7 +59,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 
 const { obtenerCcEmails } = require('../services/logysignScheduler');
 const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar, usuarioLogysign, rolEn } = require('../services/configLogysign');
-const { correoSolicitudFirma, urlReunionValida, fechaCitacion } = require('../services/logysignCorreos');
+const { correoSolicitudFirma, urlReunionValida, fechaCitacion, sancionValida } = require('../services/logysignCorreos');
 const { obtenerMotivosJuridica, prefijosConRetiro, validarRetiroJuridica, confirmarRetiroJuridica } = require('../services/retiroJuridica');
 const { notificarRetiro } = require('../services/email');
 
@@ -96,6 +96,7 @@ router.get('/', async (req, res) => {
         docsCausa: cfg.docsCausa,
         docsConDescuento: cfg.docsConDescuento,
         docsCitacion: cfg.docsCitacion,
+        docsSancion: cfg.docsSancion,
         preseleccion: cfg.preseleccion[normalizar(uRows[0].Rol)] || '',
         // Documentos de terminación: Jurídica confirma la Fecha de Retiro y el motivo
         puedeConfirmarRetiro: rolEn(cfg.rolesConfirmarRetiro, uRows[0].Rol),
@@ -389,7 +390,9 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       idCondicionRetiro,
       fechaRetiro,
       citacionFecha,
-      citacionUrl
+      citacionUrl,
+      sancionInicio,
+      sancionFin
     } = req.body;
 
     const usuarioLs = await usuarioLogysign(usuarioId);
@@ -418,6 +421,14 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       if (!urlCit) return res.status(400).json({ error: 'Indique un enlace de reunión válido (debe empezar por https://).' });
       const m = String(citacionFecha).trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
       citacion = { fecha: `${m[1]} ${m[2]}:00`, url: urlCit };
+    }
+
+    // Cierre de proceso disciplinario ('Documentos con sanción programada'): la sanción es opcional;
+    // si se envía alguna de las dos fechas, deben venir ambas y ser válidas.
+    let sancion = null;
+    if (prefijoEn(cfg.docsSancion, prefijoDoc) && (sancionInicio || sancionFin)) {
+      sancion = sancionValida(sancionInicio, sancionFin);
+      if (!sancion) return res.status(400).json({ error: 'Revise las fechas de la sanción: la fecha final no puede ser anterior a la inicial y la suspensión no puede superar 60 días.' });
     }
 
     // Documento de terminación enviado por quien confirma retiros (Jurídica, Sistema): la Fecha de
@@ -547,8 +558,8 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
         regional, operacion, cargo, fecha_ingreso, id_config_doc, prefijo, 
         original_pdf_url, firma_x, firma_y, firma_w, firma_h, firma_page, 
         usuario_creador, estado, firmas_coordenadas, fecha_envio_programado, base_url, causa, id_descuento_auto,
-        citacion_fecha, citacion_url)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        citacion_fecha, citacion_url, sancion_fecha_inicio, sancion_fecha_fin)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         uuid,
         token,
@@ -576,7 +587,9 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
         (pideCausa && causa) ? causa.trim() : null,
         idDescuentoAuto,
         citacion ? citacion.fecha : null,
-        citacion ? citacion.url : null
+        citacion ? citacion.url : null,
+        sancion ? sancion.inicio : null,
+        sancion ? sancion.fin : null
       ]
     );
 
@@ -595,6 +608,7 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
           ? `${baseUrl}/descuentonomina/firmar?item=${idDescuentoAuto}&token=${tokenFirmaDescuento}`
           : null,
         citacion,
+        sancion,
       });
 
       // No se espera (await) el envío: el registro ya quedó guardado en Dynamic_Logysign, así

@@ -63,7 +63,59 @@ function bloqueCitacion(citacion) {
               </div>`;
 }
 
-function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, linkDescuento, citacion = null, recordatorio = false }) {
+// ── Sanción programada en el cierre del proceso disciplinario (suspensión) ──
+
+// Fecha (solo día) como Date al mediodía de Colombia: acepta un Date (columna DATE) o 'AAAA-MM-DD'
+function fechaDia(valor) {
+  if (!valor) return null;
+  let txt;
+  if (valor instanceof Date) {
+    if (isNaN(valor)) return null;
+    txt = valor.toLocaleDateString('en-CA', { timeZone: 'America/Bogota' }); // AAAA-MM-DD
+  } else {
+    txt = String(valor).trim().slice(0, 10);
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(txt)) return null;
+  const d = new Date(`${txt}T12:00:00-05:00`);
+  return isNaN(d) || d.toISOString().slice(0, 10) !== txt ? null : d;
+}
+
+// { inicio: 'AAAA-MM-DD', fin: 'AAAA-MM-DD' } válido (fin >= inicio, máximo 60 días) o null
+function sancionValida(inicio, fin) {
+  const a = fechaDia(inicio);
+  const b = fechaDia(fin);
+  if (!a || !b || b < a) return null;
+  const dias = Math.round((b - a) / 86400000) + 1;
+  if (dias > 60) return null;
+  return { inicio: a.toISOString().slice(0, 10), fin: b.toISOString().slice(0, 10), dias };
+}
+
+function sancionDeRegistro(doc) {
+  if (!doc || !doc.sancion_fecha_inicio || !doc.sancion_fecha_fin) return null;
+  return { inicio: doc.sancion_fecha_inicio, fin: doc.sancion_fecha_fin };
+}
+
+function bloqueSancion(sancion) {
+  const s = sancion && sancionValida(sancion.inicio, sancion.fin);
+  if (!s) return '';
+  const largo = txt => {
+    const d = fechaDia(txt).toLocaleDateString('es-CO', { timeZone: 'America/Bogota', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    return escaparHtml(d.charAt(0).toUpperCase() + d.slice(1));
+  };
+  const dias = `${s.dias} ${s.dias === 1 ? 'día calendario' : 'días calendario'}`;
+  return `
+              <div style="margin:20px 0;padding:16px 18px;border:1px solid #fed7aa;border-left:4px solid #c2410c;border-radius:6px;background:#fff7ed">
+                <p style="margin:0 0 10px;font-weight:bold;color:#9a3412;font-size:1.05rem">Sanción disciplinaria: suspensión</p>
+                <p style="margin:0 0 12px;color:#4a5568;line-height:1.6;font-size:0.95rem">Como resultado del cierre del proceso disciplinario, se aplicará una sanción de suspensión durante los días indicados. En ese periodo no debe presentarse a laborar; al terminar la suspensión debe reintegrarse a sus labores en su horario habitual.</p>
+                <table style="width:100%;border-collapse:collapse;font-size:0.92rem">
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568;width:35%">Fecha inicial</td><td style="padding:6px 0;color:#2d3748">${largo(s.inicio)}</td></tr>
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568">Fecha final</td><td style="padding:6px 0;color:#2d3748">${largo(s.fin)}</td></tr>
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568">Duración</td><td style="padding:6px 0;color:#2d3748">${dias}</td></tr>
+                </table>
+              </div>`;
+}
+
+function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, linkDescuento, citacion = null, sancion = null, recordatorio = false }) {
   const pie = `
             <div style="background:#f7fafc;padding:16px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;text-align:center;border-top:1px solid #edf2f7">
               <p style="font-size:0.8rem;color:#a0aec0;margin:0">Este es un correo automático. Por favor no responda directamente a este mensaje.</p>
@@ -128,6 +180,7 @@ ${encabezadoLogo('#000b59')}
                 <tr><td style="padding:10px;font-weight:bold;color:#4a5568">Documento</td><td style="padding:10px">${nombreDocumento}</td></tr>
               </table>
 ${bloqueCitacion(citacion)}
+${bloqueSancion(sancion)}
 
               <div style="text-align:center;margin:32px 0">
                 <a href="${linkFirma}" target="_blank" style="background:#000b59;color:#ffffff;padding:14px 28px;text-decoration:none;font-weight:bold;border-radius:6px;display:inline-block;box-shadow:0 4px 6px rgba(0,11,89,0.15)">Ver y Firmar Documento</a>
@@ -152,4 +205,8 @@ async function enlaceDescuentoPendiente(baseUrl, idDescuento) {
   return `${baseUrl}/descuentonomina/firmar?item=${rows[0].id_descuento}&token=${rows[0].token_firma}`;
 }
 
-module.exports = { correoSolicitudFirma, enlaceDescuentoPendiente, citacionDeRegistro, urlReunionValida, fechaCitacion };
+module.exports = {
+  correoSolicitudFirma, enlaceDescuentoPendiente,
+  citacionDeRegistro, urlReunionValida, fechaCitacion,
+  sancionDeRegistro, sancionValida,
+};
