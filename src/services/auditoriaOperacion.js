@@ -177,15 +177,40 @@ async function archivarMes(bucket, { ini, fin, etiqueta }, maxId) {
   return { nombre, filas };
 }
 
+// Conexión opcional con usuario de retención (retencion_auditoria): app_logyser no puede
+// borrar filas de Auditoria_Cambios por el trigger trg_auditoria_cambios_no_delete.
+async function abrirConexionRetencion() {
+  if (!process.env.DB_RETENCION_USER || !process.env.DB_RETENCION_PASSWORD) return null;
+  const mysql = require('mysql2/promise');
+  const socketPath = process.env.INSTANCE_UNIX_SOCKET ||
+    (process.env.INSTANCE_CONNECTION_NAME ? `/cloudsql/${process.env.INSTANCE_CONNECTION_NAME}` : null);
+  const cfg = {
+    user: process.env.DB_RETENCION_USER,
+    password: process.env.DB_RETENCION_PASSWORD,
+    database: process.env.DB_NAME,
+    charset: 'utf8mb4',
+    timezone: '-05:00',
+  };
+  if (socketPath) cfg.socketPath = socketPath;
+  else { cfg.host = process.env.DB_HOST || '127.0.0.1'; cfg.port = parseInt(process.env.DB_PORT, 10) || 3306; }
+  return mysql.createConnection(cfg);
+}
+
 async function borrarMes({ ini, fin }, maxId) {
+  const conn = await abrirConexionRetencion();
+  const ejecutor = conn || pool;
   let borradas = 0;
-  for (;;) {
-    const [r] = await pool.query(
-      'DELETE FROM Auditoria_Cambios WHERE fecha >= ? AND fecha < ? AND id <= ? ORDER BY id LIMIT ?',
-      [fechaSql(ini), fechaSql(fin), maxId, LOTE_BORRADO]
-    );
-    borradas += r.affectedRows || 0;
-    if (!r.affectedRows) break;
+  try {
+    for (;;) {
+      const [r] = await ejecutor.query(
+        'DELETE FROM Auditoria_Cambios WHERE fecha >= ? AND fecha < ? AND id <= ? ORDER BY id LIMIT ?',
+        [fechaSql(ini), fechaSql(fin), maxId, LOTE_BORRADO]
+      );
+      borradas += r.affectedRows || 0;
+      if (!r.affectedRows) break;
+    }
+  } finally {
+    if (conn) await conn.end().catch(() => {});
   }
   return borradas;
 }

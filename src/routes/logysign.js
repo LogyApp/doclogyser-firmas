@@ -12,50 +12,9 @@ const { enviarCorreoSolicitud, registrarApertura } = require('../services/logysi
 
 const upload = multer({ storage: multer.memoryStorage() });
 
-// Preventively check and add firmas_coordenadas column if not exists
-(async () => {
-  try {
-    await pool.execute(`
-      ALTER TABLE Dynamic_Logysign 
-      ADD COLUMN firmas_coordenadas TEXT NULL
-    `);
-    console.log('[logysign] Column firmas_coordenadas verified/added successfully.');
-  } catch (e) {
-    if (e.code !== 'ER_DUP_FIELDNAME') {
-      console.error('[logysign] Error checking column firmas_coordenadas:', e);
-    }
-  }
-})();
-
-// Preventively check and add causa column if not exists
-(async () => {
-  try {
-    await pool.execute(`
-      ALTER TABLE Dynamic_Logysign 
-      ADD COLUMN causa VARCHAR(255) NULL
-    `);
-    console.log('[logysign] Column causa verified/added successfully.');
-  } catch (e) {
-    if (e.code !== 'ER_DUP_FIELDNAME') {
-      console.error('[logysign] Error checking column causa:', e);
-    }
-  }
-})();
-
-// Preventively check and add id_descuento_auto column if not exists
-(async () => {
-  try {
-    await pool.execute(`
-      ALTER TABLE Dynamic_Logysign 
-      ADD COLUMN id_descuento_auto VARCHAR(255) NULL
-    `);
-    console.log('[logysign] Column id_descuento_auto verified/added successfully.');
-  } catch (e) {
-    if (e.code !== 'ER_DUP_FIELDNAME') {
-      console.error('[logysign] Error checking column id_descuento_auto:', e);
-    }
-  }
-})();
+// Nota: las columnas firmas_coordenadas, causa e id_descuento_auto de Dynamic_Logysign
+// ya existen en producción; se retiraron los ALTER TABLE de arranque porque la app
+// usa un usuario sin permisos DDL (app_logyser).
 
 const { obtenerCcEmails } = require('../services/logysignScheduler');
 const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar, usuarioLogysign, rolEn } = require('../services/configLogysign');
