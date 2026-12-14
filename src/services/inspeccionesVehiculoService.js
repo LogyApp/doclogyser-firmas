@@ -1180,8 +1180,8 @@ async function generarFormatoBlancoPDF(type, subtype) {
 
 const DEFAULTS_SST_INSPECCIONES = {
   rolesRegistrar: [
-    'Sistema', 'AdmSst', 'AnaSst', 'AuxSst', 'LiderSst',
-    'Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR'
+    'Sistema', 'AdmSst', 'AnaSst', 'AuxSst', 'AuxiliarRSst', 'LiderSst',
+    'Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR', 'AuxiliarRSst'
   ],
   rolesEliminar: ['Sistema', 'AdmSst', 'LiderSst'],
   limiteExcel: 10000,

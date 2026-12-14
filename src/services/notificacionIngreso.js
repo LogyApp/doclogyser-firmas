@@ -27,13 +27,13 @@ const P = {
 const DEFAULTS = {
   [P.GRUPO_1_PARA]: 'Nomina, Facturación, Contabilidad, LiderSst, CoorSelección, Inventario, Cuentas, Directorth, Calidad',
   [P.GRUPO_2_PARA]: 'Nomina, LiderSst, CoorSelección, Directorth, Calidad',
-  [P.GRUPO_3_PARA]: 'Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.GRUPO_3_PARA]: 'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [P.COPIA]:        'Sistema',
   [P.HABILITAR]:    '1',
 };
 
 const PARA_POR_GRUPO = { 1: P.GRUPO_1_PARA, 2: P.GRUPO_2_PARA, 3: P.GRUPO_3_PARA };
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();

@@ -7,7 +7,7 @@ const { normalizar } = require('./maestroMenu');
 // Ver o no la pestaña lo decide Maestro_Menu; esto decide qué puede hacer adentro.
 // Si la fila no existe se usan los roles que tenía el código.
 const MODULO = 'sst';
-const ROLES_ESCRITURA_ANTERIOR = 'AdmSst, AnaSst, AuxSst, LiderSst, Sistema';
+const ROLES_ESCRITURA_ANTERIOR = 'AdmSst, AnaSst, AuxSst, LiderSst, Sistema, AuxiliarRSst';
 
 const PERMISOS_SST = {
   'Evaluación SST': {
@@ -95,7 +95,7 @@ const PERMISOS_SST = {
       crear: 'Sistema, AdmSst, LiderSst',
       editar: 'Sistema, AdmSst, LiderSst',
       eliminar: 'Sistema, AdmSst, LiderSst',
-      bitacora: 'Sistema, AdmSst, LiderSst, AnaSst, AuxSst',
+      bitacora: 'Sistema, AdmSst, LiderSst, AnaSst, AuxSst, AuxiliarRSst',
       actas: 'Sistema, AdmSst, LiderSst',
     },
   },

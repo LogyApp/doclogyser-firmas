@@ -414,7 +414,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 // Roles que la lógica de "responsables por Operación/Regional" ya cubre —
 // si quien registra el retiro tiene uno de estos roles, no se le duplica
 // la notificación (ya va a quedar en el CC por la búsqueda de responsables).
-const ROLES_YA_CUBIERTOS_RESPONSABLES = ['Auxiliar', 'Coordinador', 'AuxiliarR', 'CoordinadorR'];
+const ROLES_YA_CUBIERTOS_RESPONSABLES = ['Auxiliar', 'Coordinador', 'AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
 
 // Diferencia en días (hoy en Bogotá − fecha de retiro). fechaRetiro puede ser
 // 'YYYY-MM-DD' (string, tal como llega del formulario) o un Date (columna DB).
@@ -3084,7 +3084,7 @@ async function notificarCreacionRequisicion({
         const regUsuario = (u.Regional || '').trim().toUpperCase();
 
         // Regla 3: Si el rol es AuxiliarR en otras regionales, solo le debe llegar coincidiendo la regional
-        if (rolUsuario.toLowerCase() === 'auxiliarr') {
+        if (['auxiliarr', 'auxiliarrsst'].includes(rolUsuario.toLowerCase())) {
           if (regUpper === 'ANTIOQUIA' || regUpper === 'CENTRO') {
             continue;
           }
@@ -3118,7 +3118,7 @@ async function notificarCreacionRequisicion({
 
     const estaEnParametro = rolesSet.has(creadorRol.toLowerCase());
     const leLlegaPorParametro = estaEnParametro && (
-      creadorRol.toLowerCase() !== 'auxiliarr' ||
+      !['auxiliarr', 'auxiliarrsst'].includes(creadorRol.toLowerCase()) ||
       (regUpper !== 'ANTIOQUIA' && regUpper !== 'CENTRO' && creadorRegional === regUpper)
     );
 
@@ -3294,7 +3294,7 @@ ${encabezadoLogo('#4f46e5')}
 async function resolverEmailsRolesPorOperacion(rolesArray, operacionTrabajador) {
   if (!rolesArray || !rolesArray.length) return [];
   const rolesNorm = rolesArray.map(r => r.trim().toLowerCase()).filter(Boolean);
-  const territorialRoles = ['auxiliar', 'auxiliarr', 'coordinador', 'coordinadorr'];
+  const territorialRoles = ['auxiliar', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr'];
 
   const nonTerritorial = rolesNorm.filter(r => !territorialRoles.includes(r));
   const reqTerritorial = rolesNorm.filter(r => territorialRoles.includes(r));
@@ -3327,7 +3327,7 @@ async function resolverEmailsRolesPorOperacion(rolesArray, operacionTrabajador) 
     const regionales = regRows.map(r => r.Regional.trim()).filter(Boolean);
 
     // Si pide AuxiliarR o CoordinadorR y encontramos Regional
-    const rolesRegional = reqTerritorial.filter(r => ['auxiliarr', 'coordinadorr'].includes(r));
+    const rolesRegional = reqTerritorial.filter(r => ['auxiliarr', 'auxiliarrsst', 'coordinadorr'].includes(r));
     if (rolesRegional.length && regionales.length) {
       const phReg = regionales.map(() => '?').join(',');
       const phRoles = rolesRegional.map(() => '?').join(',');

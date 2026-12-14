@@ -28,7 +28,7 @@ const P = {
 };
 
 const DEFAULTS = {
-  [P.CREAR]:            'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema',
+  [P.CREAR]:            'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema, AuxiliarRSst',
   [P.EDITAR]:           'Sistema',
   [P.ELIMINAR]:         'Sistema, AdmSst, LiderSst',
   [P.GENERAR]:          'Sistema',
@@ -64,7 +64,7 @@ const P_TH = {
 
 // Mismos roles que ven la pestaña Sociodemografica (Maestro_Menu, accesos 1, 2 y 3)
 const ROLES_TH_CREAR = 'Contratación, CoorSelección, Directorth, Selección, Sistema, Juridica, Inventario, LiderSst, Nomina, '
-  + 'Calidad, Generalista, AdmSst, Asistencial, Selección Centro, AuxiliarR, CoordinadorR, AuxSst, Auxiliar, Coordinador, AnaSst';
+  + 'Calidad, Generalista, AdmSst, Asistencial, Selección Centro, AuxiliarR, CoordinadorR, AuxSst, Auxiliar, Coordinador, AnaSst, AuxiliarRSst';
 
 const DEFAULTS_TH = {
   [P_TH.CREAR]:             ROLES_TH_CREAR,

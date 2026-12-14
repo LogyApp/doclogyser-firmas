@@ -635,7 +635,7 @@
       const selReg = fRegional.value;
       const selOp = fOperacion.value;
 
-      const isRegionalRestricted = ['AuxiliarR', 'CoordinadorR'].includes(CONFIG.rol);
+      const isRegionalRestricted = ['AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'].includes(CONFIG.rol);
       const isOpRestricted = ['Auxiliar', 'Coordinador'].includes(CONFIG.rol);
 
       fRegional.innerHTML = '';

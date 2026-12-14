@@ -91,7 +91,7 @@ async function computarAccesoCajaOperativaFijo(usuarioId) {
 
   const ALLOWED_ROLES = [
     'Contabilidad', 'Control', 'Sistema', 
-    'Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'
+    'Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'
   ];
   if (!ALLOWED_ROLES.includes(rol)) return null;
 
@@ -113,7 +113,7 @@ async function computarAccesoCajaOperativaFijo(usuarioId) {
       "SELECT OPERACIÓN, REGIONAL FROM Maestro_Operaciones WHERE REGIONAL != 'INACTIVO' ORDER BY REGIONAL, OPERACIÓN"
     );
     opRows = rows;
-  } else if (['AuxiliarR', 'CoordinadorR'].includes(rol)) {
+  } else if (['AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'].includes(rol)) {
     const [rows] = await pool.execute(
       "SELECT DISTINCT OPERACIÓN, REGIONAL FROM Maestro_Operaciones WHERE REGIONAL = ? AND REGIONAL != 'INACTIVO' ORDER BY OPERACIÓN",
       [acceso.regional]

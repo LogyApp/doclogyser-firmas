@@ -14,7 +14,7 @@ const HTML_FORM_PATH  = path.join(__dirname, '../views/formmovilidadyriesgo/form
 
 const ROLES_SIN_FILTRO  = ['Sistema', 'AdmSst', 'LiderSst'];
 const ROLES_REGIONAL    = [];
-const ROLES_DISPOSITIVO = ['AuxSst'];
+const ROLES_DISPOSITIVO = ['AuxSst', 'AuxiliarRSst'];
 const ROLES_MODALIDAD   = ['AnaSst'];
 
 function formatTimestamp() {
@@ -81,7 +81,7 @@ async function computarAccesoMVR(usuarioId) {
   const usuario = uRows[0];
   const rol = usuario.Rol || '';
 
-  const ALLOWED_ROLES = ['AdmSst', 'AnaSst', 'AuxSst', 'LiderSst', 'Sistema'];
+  const ALLOWED_ROLES = ['AdmSst', 'AnaSst', 'AuxSst', 'AuxiliarRSst', 'LiderSst', 'Sistema'];
   if (!ALLOWED_ROLES.includes(rol)) return null;
 
   const acceso = {

@@ -23,13 +23,13 @@ const DEFAULTS = {
   [P.CLASIFICACION]: 'Retiro',
   [P.ROLES_VALIDAR]: 'Archivo, Nomina, Sistema',
   [P.HABILITAR]:     '1',
-  [P.AVISO_PARA]:    'Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.AVISO_PARA]:    'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [P.AVISO_COPIA]:   '',
   [P.DOCS_ADICIONALES]: '34, 35',
 };
 
 // Roles que se resuelven según la Operación del trabajador (configRetiro.js)
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 const TTL_MS = 60 * 1000;
 let cache = { t: 0, data: null };

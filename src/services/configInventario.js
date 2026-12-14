@@ -105,7 +105,7 @@ const DEFAULTS = {
   Inventario: {
     // Antes: estos 6 roles + cualquier usuario de la operación Administración. Los roles de
     // Administración con acceso a la pestaña se agregaron para no quitarle el permiso a nadie.
-    [P.AJUSTAR_STOCK]: 'Inventario, Sistema, AuxiliarR, Auxiliar, AnaSst, AuxSst, AdmSst, Asistencial, Calidad, Contratación, Control, Cuentas, LiderSst',
+    [P.AJUSTAR_STOCK]: 'Inventario, Sistema, AuxiliarR, Auxiliar, AnaSst, AuxSst, AdmSst, Asistencial, Calidad, Contratación, Control, Cuentas, LiderSst, AuxiliarRSst',
     [P.EDITAR_PLACA]: '',            // vacío / sin fila = cualquiera con acceso a la pestaña
     [P.MES_INICIAL]: '2026-07',
     [P.MESES_ADELANTE]: '1',
@@ -113,7 +113,7 @@ const DEFAULTS = {
     [P.DIA_INICIO]: '',              // vacío / sin fila = sin ventana (solo Mes inicial + Meses hacia adelante)
     [P.FUERA_VENTANA]: 'Inventario, Sistema',
     [P.RECORDATORIO_CATEGORIAS]: 'ACTIVO FIJO, DOTACIÓN, HERRAMIENTA, EPP, TECNOLOGIA',
-    [P.RECORDATORIO_PARA]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxSst, AnaSst',
+    [P.RECORDATORIO_PARA]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxSst, AnaSst, AuxiliarRSst',
     [P.RECORDATORIO_COPIA]: 'Cuentas, Inventario, subgerente, Directorth',
     [P.HABILITAR_RECORDATORIO]: '1',
   },
@@ -127,7 +127,7 @@ const DEFAULTS = {
     [P.TIPOS_AGREGAR]: 'ENTRADA, AJUSTE, TRANSFERENCIA',
     [P.TRANSFERIR_CUALQUIERA]: 'Sistema, Inventario, Cuentas, AdmSst, LiderSst',
     [P.DESTINOS_TODOS]: 'Administración',
-    [P.TRANSFERENCIA_PARA]: 'Auxiliar, Coordinador, AuxiliarR, CoordinadorR',
+    [P.TRANSFERENCIA_PARA]: 'Auxiliar, Coordinador, AuxiliarR, CoordinadorR, AuxiliarRSst',
     [P.HABILITAR_TRANSFERENCIA]: '1',
   },
   // Sin fila: nadie elimina (como antes), cualquiera con acceso genera actas (como antes),
@@ -141,7 +141,7 @@ const DEFAULTS = {
   // Antes: usuarios de la operación Administración + Auxiliar/AuxiliarR. Se pasan a roles con
   // los que hoy cumplen la regla (los de Administración con la pestaña Artículos).
   [SECCION_ARTICULOS]: {
-    [PA.CREAR_EDITAR]: 'Auxiliar, AuxiliarR, AdmSst, Asistencial, Calidad, Control, Cuentas, Inventario, LiderSst, Sistema',
+    [PA.CREAR_EDITAR]: 'Auxiliar, AuxiliarR, AdmSst, Asistencial, Calidad, Control, Cuentas, Inventario, LiderSst, Sistema, AuxiliarRSst',
     [PA.ELIMINAR]: 'Inventario, Sistema',
     [PA.IMAGENES]: 'Inventario, Sistema',
   },
@@ -161,14 +161,14 @@ const DEFAULTS = {
     [PAC.LOGICA]: 'Sistema, Inventario, AdmSst',
     [PAC.HORAS_ENLACE]: '48',
     [PAC.PERSONAL_RETIRADO]: 'Inventario, Sistema',
-    [PAC.CARGA_MASIVA]: 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial',
+    [PAC.CARGA_MASIVA]: 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial, AuxiliarRSst',
     [PAC.CLASIFICACIONES_ALERTA_MES]: 'GUANTES',
     [PAC.SEGUNDOS_BLOQUEO_DUPLICADO]: '60',
   },
   [SECCION_SOLICITUDES]: {
     [PS.EDITAR_CERRADAS]: 'Sistema',
     [PS.ELIMINAR]: 'Sistema',
-    [PS.EPP_DEFECTO]: 'AdmSst, AnaSst, AuxSst, LiderSst',
+    [PS.EPP_DEFECTO]: 'AdmSst, AnaSst, AuxSst, LiderSst, AuxiliarRSst',
     [PS.AUTOMATICA_PARA]: 'Inventario, Sistema',
     [PS.HABILITAR]: '1',
   },
@@ -187,7 +187,7 @@ const DEFAULT_CORREO_POR_CATEGORIA = {
 const DEFAULT_CORREO_OTRA_CATEGORIA = 'Sistema, Control';
 
 // Roles que se resuelven según la Operación (misma lógica de Retiros/Traslados).
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
@@ -531,7 +531,7 @@ async function obtenerConfigActas(rol) {
     puedeRegenerarPdf: enLista(valor(p, SECCION_ACTAS, PAC.REGENERAR_PDF), rol),
     puedeGestionarLogica: enLista(valor(p, SECCION_ACTAS, PAC.LOGICA), rol),
     puedePersonalRetirado: enLista(valor(p, SECCION_ACTAS, PAC.PERSONAL_RETIRADO), rol),
-    puedeCargaMasiva: enLista(valor(p, SECCION_ACTAS, PAC.CARGA_MASIVA, 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial'), rol),
+    puedeCargaMasiva: enLista(valor(p, SECCION_ACTAS, PAC.CARGA_MASIVA, 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial, AuxiliarRSst'), rol),
     clasificacionesAlerta: parsearClasificacionesAlerta(valor(p, SECCION_ACTAS, PAC.CLASIFICACIONES_ALERTA_MES)),
     segundosBloqueoDuplicado: parsearSegundosBloqueo(valor(p, SECCION_ACTAS, PAC.SEGUNDOS_BLOQUEO_DUPLICADO)),
   };
@@ -549,7 +549,7 @@ async function obtenerConfigControlEntregasActas() {
 // ¿Puede el rol usar la carga masiva de actas en grid?
 async function puedeCargaMasivaActas(rol) {
   const p = await obtenerParametros(SECCION_ACTAS);
-  return enLista(valor(p, SECCION_ACTAS, PAC.CARGA_MASIVA, 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial'), rol);
+  return enLista(valor(p, SECCION_ACTAS, PAC.CARGA_MASIVA, 'Sistema, Inventario, AuxiliarR, Auxiliar, Asistencial, AuxiliarRSst'), rol);
 }
 
 // ¿Puede el rol generar actas a personal retirado?

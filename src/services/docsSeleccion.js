@@ -119,7 +119,7 @@ const DEFAULTS = {
   [P.AVISO_FIRMAS_PARA]:      'CoorSelección',
   [P.AVISO_FIRMAS_COPIA]:     '',
   [P.ROLES_DESBLOQUEAR]:      'Sistema, CoorSelección',
-  [P.ROLES_REINGRESO]:        'Selección, Selección Centro, CoorSelección, Sistema, AuxiliarR',
+  [P.ROLES_REINGRESO]:        'Selección, Selección Centro, CoorSelección, Sistema, AuxiliarR, AuxiliarRSst',
   [P.DOCS_CONSERVAR_REINGRESO]: 'CC',
   [P.ROLES_REGENERAR_HV]:     'Sistema, CoorSelección',
 };

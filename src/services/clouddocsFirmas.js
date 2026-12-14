@@ -13,7 +13,7 @@ const storage = process.env.GCS_KEYFILE
 const BUCKET_ASPIRANTES = process.env.BUCKET_ASPIRANTES || 'hojas_vida_logyser';
 const BUCKET_EMPLEADOS = process.env.BUCKET_PDFS || 'talenthub_central';
 
-const ROLES_DEFAULT = ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'Sistema'];
+const ROLES_DEFAULT = ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'AuxiliarRSst', 'Sistema'];
 
 /**
  * Normaliza cadenas de texto para comparaciones sin tildes ni mayúsculas

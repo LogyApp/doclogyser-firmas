@@ -27,7 +27,7 @@ const P = {
 const DEFAULTS = {
   [P.ROLES_SUPERADMIN]: 'CoorSelección, Directorth, Calidad, Sistema',
   [P.AREAS_DISPONIBLES]: 'Talento Humano, SST, Calidad, Jurídica, Nómina, Financiero, Inventario, Operaciones, Tecnología, Gerencia',
-  [P.MAPEO_ROL_AREA]: 'LiderSst=SST; AdmSst=SST; AuxSst=SST; AnaSst=SST; Calidad=Calidad; Juridica=Jurídica; Nomina=Nómina; Contabilidad=Financiero; Facturación=Financiero; Cuentas=Financiero; Inventario=Inventario; AuxInventario=Inventario; Contratación=Talento Humano; Selección=Talento Humano; Selección Centro=Talento Humano; Generalista=Talento Humano; CoorSelección=Talento Humano; Directorth=Talento Humano; Control=Operaciones; CoordinadorR=Operaciones; Coordinador=Operaciones; Sistema=Tecnología; subgerente=Gerencia',
+  [P.MAPEO_ROL_AREA]: 'LiderSst=SST; AdmSst=SST; AuxSst=SST; AuxiliarRSst=SST; AnaSst=SST; Calidad=Calidad; Juridica=Jurídica; Nomina=Nómina; Contabilidad=Financiero; Facturación=Financiero; Cuentas=Financiero; Inventario=Inventario; AuxInventario=Inventario; Contratación=Talento Humano; Selección=Talento Humano; Selección Centro=Talento Humano; Generalista=Talento Humano; CoorSelección=Talento Humano; Directorth=Talento Humano; Control=Operaciones; CoordinadorR=Operaciones; Coordinador=Operaciones; Sistema=Tecnología; subgerente=Gerencia',
   [P.TAMANO_MAX_MB]: '100',
   [P.ROL_FIRMANTE]: 'Directorth',
   [P.DIAS_MAX_PROGRAMACION]: '15',
@@ -39,8 +39,8 @@ const DEFAULTS = {
   [P.URL_PORTAL_EMPLEADO]: 'https://digital.logyser.com/empleado',
   [P.PLANTILLA_TEMA_PART]: 'Socialización capacitación virtual: {titulo}',
   [P.PLANTILLA_OBJ_PART]: 'Informar y retroalimentar a los colaboradores asignados sobre la habilitación de la capacitación "{titulo}" en el Portal del Empleado (digital.logyser.com/empleado, pestaña Capacitaciones), indicando los pasos de ingreso para su realización oportuna.',
-  [P.ROLES_GESTION_PART_SST]: 'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema',
-  [P.ROLES_GESTION_PART_TH]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, Contratación, CoorSelección, Directorth, Selección, Selección Centro, Generalista, Calidad, Nomina, Facturación, Contabilidad, Cuentas, Inventario, Juridica, LiderSst, AdmSst, AnaSst, AuxSst, Asistencial, Archivo, subgerente, Sistema',
+  [P.ROLES_GESTION_PART_SST]: 'AdmSst, AnaSst, AuxSst, Calidad, LiderSst, Sistema, AuxiliarRSst',
+  [P.ROLES_GESTION_PART_TH]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, Contratación, CoorSelección, Directorth, Selección, Selección Centro, Generalista, Calidad, Nomina, Facturación, Contabilidad, Cuentas, Inventario, Juridica, LiderSst, AdmSst, AnaSst, AuxSst, Asistencial, Archivo, subgerente, Sistema, AuxiliarRSst',
   [P.DECL_EVAL_SST]: 'Declaro que he recibido y comprendido la capacitación en Seguridad y Salud en el Trabajo, incluyendo las políticas, normas, procedimientos, riesgos asociados a mi labor, medidas de prevención, reporte de incidentes y accidentes, uso adecuado de los elementos de protección personal y demás aspectos aplicables a mis funciones. Me comprometo a cumplir las normas SST establecidas por la empresa. En constancia, firmo el presente documento.',
   [P.DECL_EVAL_GENERAL]: 'Declaro que he recibido, revisado y comprendido el contenido completo de la capacitación corporativa, sus lineamientos, políticas y procedimientos aplicables a mi cargo, y me comprometo a aplicarlos en el desarrollo de mis funciones dentro de la organización. En constancia, firmo el presente documento.',
 };

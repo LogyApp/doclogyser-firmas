@@ -11,7 +11,7 @@ const ROLES_SST_SIN_FILTRO = ['Sistema', 'AdmSst', 'LiderSst'];
 async function obtenerDestinatariosSST(pool, operacionTrabajador, regionalTrabajador) {
   try {
     const [users] = await pool.query(
-      "SELECT ID, Nombre, Rol, Regional, Dispositivo, `Operación` FROM Maestro_Usuarios WHERE Rol IN ('AdmSst', 'AnaSst', 'AuxSst', 'LiderSst', 'Sistema')"
+      "SELECT ID, Nombre, Rol, Regional, Dispositivo, `Operación` FROM Maestro_Usuarios WHERE Rol IN ('AdmSst', 'AnaSst', 'AuxSst', 'AuxiliarRSst', 'LiderSst', 'Sistema')"
     );
 
     const destinatarios = [];

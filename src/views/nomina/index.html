@@ -5867,7 +5867,7 @@
       ? `Mostrando ${_activosState.allData.length} de ${totalAct.toLocaleString('es-CO')} registro(s)`
       : `${_activosState.allData.length} registro(s)`;
     document.getElementById('actEmptyState').style.display = _activosState.allData.length ? 'none' : 'block';
-    const ROLES_CONFIRMAN_ESTADO = ['Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR'];
+    const ROLES_CONFIRMAN_ESTADO = ['Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR', 'AuxiliarRSst'];
     _activosState.allData.forEach(row => {
       // Solo áreas administrativas de la operación (Config_Area.ADMINISTRATIVO = 'V'); si el colaborador
       // tiene otra, se muestra como "(actual)"

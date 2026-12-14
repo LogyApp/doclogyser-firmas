@@ -2472,8 +2472,8 @@
       const rolNorm = normalizarCadena(CONFIG.rol);
       const estNorm = normalizarCadena(estadoTrabajador || 'Activo');
       const lista = estNorm === 'retirado'
-        ? (CONFIG.rolesFirmasRetirados || ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'Sistema'])
-        : (CONFIG.rolesFirmasActivos || ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'Sistema']);
+        ? (CONFIG.rolesFirmasRetirados || ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'AuxiliarRSst', 'Sistema'])
+        : (CONFIG.rolesFirmasActivos || ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'AuxiliarRSst', 'Sistema']);
       return lista.some(r => normalizarCadena(r) === rolNorm);
     }
 

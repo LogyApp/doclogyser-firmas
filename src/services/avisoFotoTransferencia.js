@@ -31,7 +31,7 @@ function formatoPesos(n) {
 // Correos de los roles que reciben el aviso: los responsables se resuelven por la Operación;
 // otros roles que se agreguen a la lista reciben el aviso sin importar la operación.
 async function correosDestino(rolesDestino, operacion) {
-  const responsables = ['Auxiliar', 'Coordinador', 'AuxiliarR', 'CoordinadorR'];
+  const responsables = ['Auxiliar', 'Coordinador', 'AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
   const esResponsable = (r) => responsables.some((x) => normalizarTexto(x) === normalizarTexto(r));
   const rolesResp = rolesDestino.filter(esResponsable);
   const rolesOtros = rolesDestino.filter((r) => !esResponsable(r));

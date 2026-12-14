@@ -9,7 +9,7 @@ const P = {
   RETIRAR:    'Puede retirar trabajador',
 };
 
-const ROLES_POR_DEFECTO = 'AuxiliarR, Auxiliar, Coordinador, CoordinadorR, Nomina, Sistema';
+const ROLES_POR_DEFECTO = 'AuxiliarR, Auxiliar, Coordinador, CoordinadorR, Nomina, Sistema, AuxiliarRSst';
 const DEFAULTS = { [P.TOMA_CARGO]: ROLES_POR_DEFECTO, [P.RETIRAR]: ROLES_POR_DEFECTO };
 
 function normalizarTexto(valor) {

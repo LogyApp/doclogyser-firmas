@@ -20,7 +20,7 @@ const {
 // (copiar enlace, WhatsApp o "Enviar por correo", con copia a quien lo envía).
 // Estas funciones nunca lanzan error: lo registran en el log para no afectar el proceso.
 
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function unicos(correos) {
   const vistos = new Set();

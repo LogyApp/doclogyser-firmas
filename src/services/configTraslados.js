@@ -38,9 +38,9 @@ const DEFAULTS_TRASLADOS = {
   [P.HORAS_ENLACE]:     '48',
   [P.NUEVO_PARA]:       'Juridica',
   [P.NUEVO_COPIA]:      'Sistema',
-  [P.FIRMA_COPIA]:      'Juridica, Sistema, Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.FIRMA_COPIA]:      'Juridica, Sistema, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [P.DOC_PARA]:         'Juridica, Control',
-  [P.DOC_COPIA]:        'Nomina, Sistema, CoorSelección, Contratación, Inventario, Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.DOC_COPIA]:        'Nomina, Sistema, CoorSelección, Contratación, Inventario, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [P.CARGOS_CALIDAD]:   'COORDINADOR LOGISTICO, AUXILIAR ADMINISTRATIVO DE OPERACIÓN, AUXILIAR ADMINISTRATIVO REGIONAL, COORDINADOR REGIONAL',
   [P.COPIA_POR_CARGO]:  'Calidad, Directorth',
   [P.HABILITAR]:        '1',
@@ -53,7 +53,7 @@ const DEFAULTS_TRASLADOS = {
 
 // Roles que se resuelven según la Operación Destino (misma lógica de Retiros:
 // regional + operación y, si no hay nadie, SOCIODEMOGRAFICA en Dispositivo).
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();

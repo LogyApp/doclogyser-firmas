@@ -17,7 +17,7 @@ const P = {
 };
 
 const DEFAULTS = {
-  [P.ROLES_CARGA_MASIVA]: 'Sistema, Facturación, AuxiliarR, CoordinadorR',
+  [P.ROLES_CARGA_MASIVA]: 'Sistema, Facturación, AuxiliarR, CoordinadorR, AuxiliarRSst',
   [P.LIMITE_SERVICIOS]:   '500',
   [P.TOPE_VALOR_BASE]:    '3000000',
   [P.OPS_AREA_USUARIO]:   '',
@@ -123,7 +123,7 @@ const PR = {
   AVISO_TRANSF_DESTINO:   'Roles que reciben aviso de Foto de Transferencia pendiente',
 };
 const DEFAULTS_RECIBOS = {
-  [PR.CREAR]:          'Sistema, Facturación, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, Lider',
+  [PR.CREAR]:          'Sistema, Facturación, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, Lider, AuxiliarRSst',
   [PR.EDITAR_VERDE]:   'Facturación, Sistema',
   [PR.RETENCIONES]:    'Facturación, Sistema',
   [PR.APLICAR_RETENCIONES]: 'Facturación, Sistema',
@@ -131,7 +131,7 @@ const DEFAULTS_RECIBOS = {
   [PR.ELIMINAR_SERV]:  'Sistema',
   [PR.ANULAR_SERV]:    '',
   [PR.ANULAR_SERV_AMARILLO]: '',
-  [PR.REASIGNAR]:     'Sistema, Facturación, Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [PR.REASIGNAR]:     'Sistema, Facturación, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [PR.REASIGNAR_MASIVO]: 'Sistema, Facturación',
   [PR.CAMBIAR_CLIENTE_FACTURAR]: 'Facturación, Sistema',
   [PR.PERIODO_BLOQUEADO]: '',
@@ -143,7 +143,7 @@ const DEFAULTS_RECIBOS = {
   [PR.VERDE_SIN_FOTO_TRANSF]: '',
   [PR.HABILITAR_AVISO_TRANSF]: '0',
   [PR.AVISO_TRANSF_ORIGEN]:   'Facturación',
-  [PR.AVISO_TRANSF_DESTINO]:  'Coordinador, CoordinadorR, Auxiliar, AuxiliarR',
+  [PR.AVISO_TRANSF_DESTINO]:  'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxiliarRSst',
 };
 
 async function obtenerParametrosRecibos() {
@@ -222,7 +222,7 @@ const PC = {
 };
 const DEFAULTS_CLIENTES = {
   [PC.ROLES_DEPURAR]:     'Sistema',
-  [PC.ROLES_GESTIONAR]:   'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, Facturación, Sistema',
+  [PC.ROLES_GESTIONAR]:   'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, Facturación, Sistema, AuxiliarRSst',
   [PC.ROLES_RETENCIONES]: 'Facturación, Sistema',
   [PC.ROLES_ELIMINAR_CLIENTES]: 'Sistema, Facturación',
 };

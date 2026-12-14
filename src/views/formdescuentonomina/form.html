@@ -389,7 +389,7 @@
     }
 
     // Declare role-based dropdown locks variables first
-    const isRegionalRestricted = ['AuxiliarR', 'CoordinadorR'].includes(CONFIG.rol);
+    const isRegionalRestricted = ['AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'].includes(CONFIG.rol);
     const isOpRestricted = ['Auxiliar', 'Coordinador'].includes(CONFIG.rol);
     const isDeviceOrOpRestricted = !CONFIG.sinFiltro && !isRegionalRestricted && !isOpRestricted;
 

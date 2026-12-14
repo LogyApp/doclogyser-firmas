@@ -19,7 +19,7 @@ const { puedeProcesarRetiradosSst } = require('./configSst');
 const { urlFirmaRegistrada } = require('./firmaUsuario');
 
 const CONCEPTO_ROLES = 'Roles que pueden habilitar Doc. SST desde Aspirantes y Cloud-Docs';
-const ROLES_DEFECTO = 'Selección, CoorSelección, Selección Centro, Directorth, Archivo, Sistema, AdmSst, AnaSst, AuxSst, LiderSst';
+const ROLES_DEFECTO = 'Selección, CoorSelección, Selección Centro, Directorth, Archivo, Sistema, AdmSst, AnaSst, AuxSst, LiderSst, AuxiliarRSst';
 
 // Prueba de Consumo: documento 19 (CPC), como en routes/pruebaconsumo.js
 const CPC_TIPO = 19;

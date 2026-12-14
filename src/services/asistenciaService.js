@@ -202,10 +202,10 @@ async function obtenerParametrosAsistencia() {
   const config = {
     diasMaximosPasados: 15,
     diasMaximosFuturosNovedades: 30,
-    rolesEditarEliminarYellow: ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR'],
+    rolesEditarEliminarYellow: ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'],
     rolesEditarEliminarTodosEstados: ['Sistema', 'Nomina'],
     rolesEditarHorarioTodosEstados: ['Sistema', 'Nomina'],
-    rolesEditarHorarioYellow: ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR', 'subgerente'],
+    rolesEditarHorarioYellow: ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR', 'subgerente'],
     rolesRegistrarRetirados: ['Sistema', 'Nomina'],
     rolesRegistrarDiasFuturos: ['Sistema', 'Nomina'],
     rolesVerNovedadesSistema: ['Sistema'],

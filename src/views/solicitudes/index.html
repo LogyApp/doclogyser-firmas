@@ -572,7 +572,7 @@
 
   function regionalesPermitidas() {
     if (config.sinFiltro) return Object.keys(config.opsPorRegional).sort(ordenarTexto);
-    if (config.rol === 'AuxiliarR' || config.rol === 'CoordinadorR') {
+    if (config.rol === 'AuxiliarR' || config.rol === 'AuxiliarRSst' || config.rol === 'CoordinadorR') {
       return config.regional ? [config.regional] : [];
     }
     return Object.keys(config.opsPorRegional).sort(ordenarTexto);
@@ -990,7 +990,7 @@
         document.getElementById('fn-regional').disabled = false;
         prepararFormularioAcceso();
 
-        const rolesEPP = ['AnaSst', 'AuxSst', 'AdmSst', 'LiderSst'];
+        const rolesEPP = ['AnaSst', 'AuxSst', 'AuxiliarRSst', 'AdmSst', 'LiderSst'];
         if (rolesEPP.includes(config.rol)) {
           document.getElementById('fn-categoria').value = 'EPP';
           actualizarPrioridad();

@@ -457,7 +457,7 @@ router.get('/', async (req, res) => {
           puedeEditarTodosEstados: paramsAsistencia?.rolesEditarEliminarTodosEstados?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeEditarYellow: paramsAsistencia?.rolesEditarEliminarYellow?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeEditarHorarioTodosEstados: (paramsAsistencia?.rolesEditarHorarioTodosEstados || paramsAsistencia?.rolesEditarEliminarTodosEstados || ['Sistema', 'Nomina']).map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
-          puedeEditarHorarioYellow: (paramsAsistencia?.rolesEditarHorarioYellow || paramsAsistencia?.rolesEditarEliminarYellow || ['Auxiliar', 'AuxiliarR', 'Coordinador', 'CoordinadorR', 'subgerente']).map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
+          puedeEditarHorarioYellow: (paramsAsistencia?.rolesEditarHorarioYellow || paramsAsistencia?.rolesEditarEliminarYellow || ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR', 'subgerente']).map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeRegistrarRetirados: paramsAsistencia?.rolesRegistrarRetirados?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeRegistrarDiasFuturos: paramsAsistencia?.rolesRegistrarDiasFuturos?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
           puedeVerNovedadesSistema: paramsAsistencia?.rolesVerNovedadesSistema?.map(r => r.toLowerCase().trim()).includes(((accesoAsistencia.rol || base.rol) || '').toLowerCase().trim()) || false,
@@ -1342,7 +1342,7 @@ router.post('/api/no-tomo-cargo', async (req, res) => {
 // Estado='Retirado' (solo llena Motivo/Fecha de Retiro). Una vez Nómina
 // termina, el Coordinador/Auxiliar responsable confirma aquí el cambio de
 // Estado — sin tocar ningún otro campo del proceso.
-const ROLES_CONFIRMAN_ESTADO = ['Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR'];
+const ROLES_CONFIRMAN_ESTADO = ['Coordinador', 'CoordinadorR', 'Auxiliar', 'AuxiliarR', 'AuxiliarRSst'];
 router.post('/api/confirmar-estado-retirado', async (req, res) => {
   try {
     const { idVinculacion, usuario } = req.body;

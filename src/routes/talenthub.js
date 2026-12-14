@@ -1170,7 +1170,7 @@ router.get('/api/requisiciones/catalogos', async (req, res) => {
       cargosQuery = "SELECT `Cargo` as cargo, `Grupo Nomina` as grupoNomina FROM `Config_Cargo_Laboral` WHERE `Grupo Nomina` = 'Operativo' ORDER BY `Cargo` ASC";
     }
     // Responsables de Selección: pobladas con Nombre y Rol de Maestro_Usuarios según roles en "Responsables area de Selección"
-    const rolesRespParam = paramsConfig['Responsables area de Selección'] || 'Selección, Selección Centro, Directorth, Generalista, AuxiliarR';
+    const rolesRespParam = paramsConfig['Responsables area de Selección'] || 'Selección, Selección Centro, Directorth, Generalista, AuxiliarR, AuxiliarRSst';
     const rolesRespLista = rolesRespParam.split(',').map(r => r.trim()).filter(Boolean);
 
     // Operaciones, cargos y responsables no dependen entre sí: se consultan en paralelo
@@ -3022,15 +3022,15 @@ const OPCIONES_SOCIODEMOGRAFICA = [
   { key: 'examenes',         label: 'Examenes' }
 ];
 
-const DEFAULT_ROLES_SOCIO_VER = 'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema';
+const DEFAULT_ROLES_SOCIO_VER = 'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema, AuxiliarRSst';
 const DEFAULT_ROLES_SOCIO_EDITAR_ACTIVO = {
   colaboradores:    'Contratación, CoorSelección, Directorth, Sistema',
   datos_generales:  'Contratación, CoorSelección, Directorth, Selección, Selección Centro, Sistema',
-  info_personal:    'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema',
-  dotacion:         'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema',
+  info_personal:    'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema, AuxiliarRSst',
+  dotacion:         'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Auxiliar, Coordinador, Sistema, AuxiliarRSst',
   info_bancaria:    'Contratación, CoorSelección, Directorth, Sistema',
   seguridad_social: 'Contratación, CoorSelección, Directorth, Sistema',
-  examenes:         'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Sistema'
+  examenes:         'Contratación, CoorSelección, Directorth, Selección, Selección Centro, AuxiliarR, Sistema, AuxiliarRSst'
 };
 const DEFAULT_ROLES_SOCIO_EDITAR_RETIRADO = 'Contratación, CoorSelección, Directorth, Sistema';
 

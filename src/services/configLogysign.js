@@ -60,8 +60,8 @@ const DEFAULTS = {
   [P.ADJUNTAR_PDF]:          '0',
   [P.MAX_ADJUNTO_MB]:        '10',
   [P.ROLES_ELIMINAR_PENDIENTES]: 'Sistema',
-  [P.ROLES_RESPONSABLES]:    'Auxiliar, Coordinador, AuxiliarR, CoordinadorR',
-  [P.ROLES_REGIONAL]:        'AuxiliarR, CoordinadorR',
+  [P.ROLES_RESPONSABLES]:    'Auxiliar, Coordinador, AuxiliarR, CoordinadorR, AuxiliarRSst',
+  [P.ROLES_REGIONAL]:        'AuxiliarR, CoordinadorR, AuxiliarRSst',
   [P.ROLES_CONFIRMAR_RETIRO]: 'Juridica, Sistema',
   [P.DIAS_PERIODO_PRUEBA]:    '60',
 };

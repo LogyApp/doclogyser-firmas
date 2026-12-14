@@ -109,7 +109,7 @@ const P = {
 
 const DEFAULTS_RETIROS = {
   [P.GESTIONAR_DOCS]:            'Sistema, Nomina, Asistencial',
-  [P.GESTIONAR_DOCS_REGIONAL]:   'Coordinador, CoordinadorR, Auxiliar, AuxiliarR',
+  [P.GESTIONAR_DOCS_REGIONAL]:   'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxiliarRSst',
   [P.REGIONAL_SIN_GESTION]:      'ANTIOQUIA',
   [P.EDITAR_RETIRO_REGISTRADO]:  'Nomina, Sistema',
   [P.OPERACION_NOMINA_RETIRADO]: 'Administracion',
@@ -119,7 +119,7 @@ const DEFAULTS_RETIROS = {
   [P.GENERAR_PZ_ANTICIPADO]:     'Nomina, Sistema',
   [P.REENVIAR_PZ_COMPLETADO]:    'Nomina, Sistema',
   [P.NOTIF_PARA]:                'retiros@logyser.com',
-  [P.NOTIF_COPIA]:               'Sistema, Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.NOTIF_COPIA]:               'Sistema, Auxiliar, AuxiliarR, Coordinador, CoordinadorR, AuxiliarRSst',
   [P.CARGOS_COPIA_ADMIN]:        'AUXILIAR ADMINISTRATIVO DE OPERACIÓN, AUXILIAR ADMINISTRATIVO REGIONAL, COORDINADOR LOGISTICO, COORDINADOR REGIONAL, SUBGERENTE DE OPERACIONES',
   [P.NOTIF_COPIA_ADMIN]:         'Facturación, Contabilidad, Calidad, Cuentas, Directorth, Nomina, CoorSelección, LiderSst',
   [P.CARGOS_COPIA_SST]:          'ANALISTA DE SST, AUXILIAR SST',
@@ -140,7 +140,7 @@ const MOTIVO_NO_TOMO_CARGO = 'No tomó cargo';
 // Roles que se resuelven según la Operación del trabajador (no se envía a todos
 // los usuarios con ese rol). Ver resolverResponsablesRetiro.
 const ROLES_POR_OPERACION = ['Auxiliar', 'Coordinador'];
-const ROLES_POR_REGIONAL  = ['AuxiliarR', 'CoordinadorR'];
+const ROLES_POR_REGIONAL  = ['AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
 const ROLES_RESPONSABLES  = [...ROLES_POR_OPERACION, ...ROLES_POR_REGIONAL];
 
 function normalizarTexto(valor) {
@@ -519,7 +519,7 @@ async function obtenerResponsablesOperacionRegional(operacion, regional) {
   if (operacion) {
     const [rowsOp] = await pool.execute(
       `SELECT ID, Email, Nombre, Rol FROM Maestro_Usuarios
-       WHERE Rol IN ('Auxiliar','Coordinador','AuxiliarR','CoordinadorR') AND \`Operación\` = ?
+       WHERE Rol IN ('Auxiliar','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR') AND \`Operación\` = ?
          AND Email IS NOT NULL AND Email <> ''`,
       [operacion]
     );
@@ -535,7 +535,7 @@ async function obtenerResponsablesOperacionRegional(operacion, regional) {
       const [rowsDisp] = await pool.execute(
         `SELECT Email, Nombre, Rol FROM Maestro_Usuarios
          WHERE LOWER(Dispositivo) LIKE ?
-           AND Rol IN ('Auxiliar','Coordinador','AuxiliarR','CoordinadorR')
+           AND Rol IN ('Auxiliar','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR')
            AND Email IS NOT NULL AND Email <> ''`,
         [`%${sociodemografica.toLowerCase()}%`]
       );
@@ -545,7 +545,7 @@ async function obtenerResponsablesOperacionRegional(operacion, regional) {
   if (!regional) return [];
   const [rowsReg] = await pool.execute(
     `SELECT ID, Email, Nombre, Rol FROM Maestro_Usuarios
-     WHERE Rol IN ('AuxiliarR','CoordinadorR') AND Regional = ?
+     WHERE Rol IN ('AuxiliarR','AuxiliarRSst','CoordinadorR') AND Regional = ?
        AND Email IS NOT NULL AND Email <> ''`,
     [regional]
   );
@@ -581,7 +581,7 @@ async function resolverDestinatariosOperacion(operacion, regional) {
   if (regionalOp) {
     const [rowsReg] = await pool.execute(
       `SELECT ID, Email, Nombre, Rol FROM Maestro_Usuarios
-       WHERE Rol IN ('AuxiliarR','CoordinadorR') AND Regional = ?
+       WHERE Rol IN ('AuxiliarR','AuxiliarRSst','CoordinadorR') AND Regional = ?
          AND Email IS NOT NULL AND Email <> ''`,
       [regionalOp]
     );
@@ -596,7 +596,7 @@ async function resolverDestinatariosOperacion(operacion, regional) {
   // "Responsable principal de la regional <REGIONAL>"): cuando el correo va a los AuxiliarR/CoordinadorR,
   // solo el principal queda en "para" (y en el saludo); los demás de la regional pasan a copia.
   const principal = await responsablePrincipalRegional(regionalOp, [...para, ...regionalesReg]);
-  const esRegional = d => ['auxiliarr', 'coordinadorr'].includes(String(d.Rol || '').trim().toLowerCase());
+  const esRegional = d => ['auxiliarr', 'auxiliarrsst', 'coordinadorr'].includes(String(d.Rol || '').trim().toLowerCase());
   if (principal && para.some(esRegional)) {
     const correoPrincipal = String(principal.Email).trim();
     const mover = para.filter(d => esRegional(d) && d.Email.toLowerCase() !== correoPrincipal.toLowerCase());
