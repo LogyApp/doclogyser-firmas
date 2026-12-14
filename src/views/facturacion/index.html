@@ -5092,6 +5092,12 @@
               <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Observaciones</label>
               <input type="text" id="gs-single-observaciones" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
             </div>
+            <div style="grid-column: 1 / -1;">
+              <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;" title="Trabajadores activos de la Operación escogida">Auxiliares</label>
+              <div id="gs-single-aux-chips" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;"></div>
+              <input type="text" id="gs-single-aux-input" list="gs-single-aux-dl" placeholder="Escoja primero la Operación..." disabled oninput="onSingleAuxiliarInput(this.value)" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-elevated); color:var(--text);">
+              <datalist id="gs-single-aux-dl"></datalist>
+            </div>
           </div>
           <div style="display:flex; justify-content:flex-end; margin-top:16px;">
             <button type="button" class="btn-primary" onclick="agregarFilaDesdeSingleForm()" style="display:inline-flex; align-items:center; gap:6px;">
@@ -5122,7 +5128,7 @@
 
           <div style="border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
             <div style="max-height: 52vh; overflow: auto;">
-              <table id="gridserv-table" style="width: 100%; border-collapse: collapse; font-size: 0.76rem; min-width: 3080px;">
+              <table id="gridserv-table" style="width: 100%; border-collapse: collapse; font-size: 0.76rem; min-width: 3340px;">
                 <thead>
                   <tr style="background: var(--bg-elevated); border-bottom: 2px solid var(--border); position: sticky; top: 0; z-index: 15; text-align: left;">
                     <th style="padding: 8px 6px; width: 46px; text-align: center;">#</th>
@@ -5154,12 +5160,13 @@
                     <th style="padding: 8px 6px; width: 190px;">Nombres (Cliente)</th>
                     <th style="padding: 8px 6px; width: 120px;">Teléfono</th>
                     <th style="padding: 8px 6px; width: 170px;">Email</th>
+                    <th style="padding: 8px 6px; width: 260px;" title="Trabajadores activos de la Operación, separados por coma. Puede escribir el Trabajador completo o solo la cédula.">Auxiliares</th>
                     <th style="padding: 8px 6px; width: 50px; text-align: center;">Acción</th>
                   </tr>
                 </thead>
                 <tbody id="gridserv-tbody">
                   <tr>
-                    <td colspan="30" style="padding: 28px; text-align: center; color: var(--text-muted);">
+                    <td colspan="31" style="padding: 28px; text-align: center; color: var(--text-muted);">
                       No hay filas en el Editor de Grid. Use <strong>"➕ Agregar Fila Vacía"</strong> o la pestaña <strong>"📋 Pegar desde Excel"</strong>.
                     </td>
                   </tr>
@@ -5174,10 +5181,10 @@
           <div style="background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; font-size: 0.78rem;">
             <div style="font-weight: 700; color: var(--accent); margin-bottom: 4px;">📌 Orden de columnas esperado al copiar desde Excel:</div>
             <div style="color: var(--text-muted); line-height: 1.45;">
-              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>OBSERVACIONES</code> | <code>NIT</code>
+              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>OBSERVACIONES</code> | <code>NIT</code> | <code>NOMBRES</code> | <code>TELÉFONO</code> | <code>EMAIL</code> | <code>AUXILIARES</code>
             </div>
             <div style="margin-top: 6px; font-size: 0.74rem; color: var(--text-muted);">
-              💡 <em>Nota:</em> Si en la primera columna pega un número corto (<code>1</code>, <code>2</code>, <code>3</code>...) se asignará a <strong>N° Recibo Nuevo</strong>; si pega un consecutivo con guion (ej. <code>102-15194</code>) se asignará a <strong>Consecutivo Recibo</strong> y deshabilitará N° Recibo Nuevo. Las retenciones (ReteFuente, ReteIVA, ReteICA) las calcula automáticamente el sistema según el NIT y <code>Config_Impuestos</code>.
+              💡 <em>Nota:</em> Si en la primera columna pega un número corto (<code>1</code>, <code>2</code>, <code>3</code>...) se asignará a <strong>N° Recibo Nuevo</strong>; si pega un consecutivo con guion (ej. <code>102-15194</code>) se asignará a <strong>Consecutivo Recibo</strong> y deshabilitará N° Recibo Nuevo. Las retenciones (ReteFuente, ReteIVA, ReteICA) las calcula automáticamente el sistema según el NIT y <code>Config_Impuestos</code>. En <strong>AUXILIARES</strong> van los trabajadores activos de la Operación separados por coma: el dato de la columna Trabajador (ej. <code>1090505155 ** JUAN PEREZ</code>) o solo la cédula.
             </div>
           </div>
 
@@ -15352,6 +15359,7 @@
     const gridServCacheRecibos = new Map();
     const gridServCacheTransportadoras = new Map();
     const gridServCacheProveedores = new Map();
+    const gridServCacheAuxiliares = new Map(); // Operación -> [Trabajador activo, ...]
     let gridServValidateTimer = null;
     let gridServTranspSuggestTimer = null;
     let gridServProvSuggestTimer = null;
@@ -15756,6 +15764,8 @@
           (gridServLookups.operaciones || [])
             .map(o => `<option value="${esc(o.operacion)}">${esc(o.operacion)} (CO: ${esc(o.codigoSiesa || '-')})</option>`)
             .join('');
+        gsSingleAuxiliares = [];
+        prepararAuxiliaresSingle('');
       }
     }
 
@@ -15942,6 +15952,7 @@
         nombres: defaults.nombres || '',
         telefono: defaults.telefono || '',
         email: defaults.email || '',
+        auxiliares: defaults.auxiliares || '',
         _nitPrellenado: defaults._nitPrellenado || ''
       };
     }
@@ -16036,6 +16047,10 @@
       const selArea = document.getElementById('gs-single-area');
       if (!gridServLookups) return;
 
+      // Auxiliares escogidos eran de la operación anterior
+      gsSingleAuxiliares = [];
+      prepararAuxiliaresSingle(op);
+
       const acts = (gridServLookups.actividades || []).filter(
         a => normalizarTextoGrid(a.operacion) === normalizarTextoGrid(op)
       );
@@ -16059,6 +16074,71 @@
           selArea.innerHTML = '<option value="">Sin área operativa configurada</option>';
         }
       }
+    }
+
+    // ── Auxiliares en Agregar Fila Rápida: activos de la Operación escogida ──
+    let gsSingleAuxiliares = [];
+
+    async function cargarAuxiliaresOperacionGrid(op) {
+      if (!op || gridServCacheAuxiliares.has(op)) return;
+      try {
+        const resp = await fetch(`/facturacion/api/servicios/masivo-validar-lote?usuario=${encodeURIComponent(CONFIG.usuario)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ auxiliaresOperaciones: [op] })
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        gridServCacheAuxiliares.set(op, (data.auxiliaresPorOperacion && data.auxiliaresPorOperacion[op]) || []);
+      } catch (_) {}
+    }
+
+    async function prepararAuxiliaresSingle(opRaw) {
+      const input = document.getElementById('gs-single-aux-input');
+      const dl = document.getElementById('gs-single-aux-dl');
+      renderAuxiliaresSingle();
+      if (!input || !dl) return;
+      const op = operacionCanonicaGrid(opRaw);
+      dl.innerHTML = '';
+      input.value = '';
+      if (!op) {
+        input.disabled = true;
+        input.placeholder = 'Escoja primero la Operación...';
+        input.style.background = 'var(--bg-elevated)';
+        return;
+      }
+      input.disabled = true;
+      input.placeholder = 'Cargando trabajadores activos...';
+      await cargarAuxiliaresOperacionGrid(op);
+      if (operacionCanonicaGrid(document.getElementById('gs-single-operacion')?.value) !== op) return; // cambió de operación
+      const lista = gridServCacheAuxiliares.get(op) || [];
+      dl.innerHTML = lista.map(t => `<option value="${esc(t)}"></option>`).join('');
+      input.disabled = !lista.length;
+      input.placeholder = lista.length ? 'Buscar por nombre o cédula...' : 'La operación no tiene trabajadores activos';
+      input.style.background = lista.length ? 'var(--card-bg)' : 'var(--bg-elevated)';
+    }
+
+    function onSingleAuxiliarInput(valor) {
+      const op = operacionCanonicaGrid(document.getElementById('gs-single-operacion')?.value);
+      const lista = gridServCacheAuxiliares.get(op) || [];
+      const t = lista.find(x => normalizarTextoGrid(x) === normalizarTextoGrid(valor));
+      if (!t) return; // aún escribiendo: solo se agrega al escoger de la lista
+      if (!gsSingleAuxiliares.includes(t)) gsSingleAuxiliares.push(t);
+      document.getElementById('gs-single-aux-input').value = '';
+      renderAuxiliaresSingle();
+    }
+
+    function quitarAuxiliarSingle(i) {
+      gsSingleAuxiliares.splice(i, 1);
+      renderAuxiliaresSingle();
+    }
+
+    function renderAuxiliaresSingle() {
+      const cont = document.getElementById('gs-single-aux-chips');
+      if (!cont) return;
+      cont.innerHTML = gsSingleAuxiliares.map((t, i) =>
+        `<span style="display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px; background:var(--accent-soft); border:1px solid var(--border); font-size:0.74rem;">${esc(t)}<button type="button" onclick="quitarAuxiliarSingle(${i})" title="Quitar" style="background:none; border:none; cursor:pointer; color:var(--danger); font-weight:700; padding:0 2px;">×</button></span>`
+      ).join('');
     }
 
     function onSingleFormaPagoChange() {
@@ -16166,6 +16246,7 @@
         clienteAFacturar, origen, destino, vehiculo, placa, actividad, manifiesto, remolque,
         unidad, cantidad, valorUnitario, horaInicio, horaFinal,
         area, observaciones, nit, nombres, telefono, email,
+        auxiliares: gsSingleAuxiliares.join(', '),
         _nitPrellenado: nit
       }));
 
@@ -16230,8 +16311,13 @@
       const recibosPend = new Set();
       const transpPend = new Map(); // normKey -> rawValue
       const provPend = new Map();   // normKey -> rawValue
+      const auxOpsPend = new Set(); // Operaciones con Auxiliares cuyos trabajadores activos aún no se consultan
 
       gridServList.forEach(f => {
+        if (limpiarCeldaExcel(f.auxiliares)) {
+          const opAux = operacionCanonicaGrid(f.operacion);
+          if (opAux && !gridServCacheAuxiliares.has(opAux)) auxOpsPend.add(opAux);
+        }
         const nitClean = String(f.nit || '').replace(/[^0-9]/g, '');
         if (nitClean && !gridServCacheClientesNit.has(nitClean)) {
           nitsPend.add(nitClean);
@@ -16256,7 +16342,7 @@
         }
       });
 
-      if (!nitsPend.size && !placasPend.size && !recibosPend.size && !transpPend.size && !provPend.size) {
+      if (!nitsPend.size && !placasPend.size && !recibosPend.size && !transpPend.size && !provPend.size && !auxOpsPend.size) {
         gridServList.forEach((f, idx) => aplicarPrellenadoClienteEnFila(f, idx));
         actualizarTodasLasMetasDomGridServ();
         return;
@@ -16271,11 +16357,16 @@
             placas: [...placasPend],
             consecutivos: [...recibosPend],
             transportadoras: [...transpPend.values()],
-            proveedores: [...provPend.values()]
+            proveedores: [...provPend.values()],
+            auxiliaresOperaciones: [...auxOpsPend]
           })
         });
         if (!resp.ok) return;
         const data = await resp.json();
+
+        auxOpsPend.forEach(op => {
+          gridServCacheAuxiliares.set(op, (data.auxiliaresPorOperacion && data.auxiliaresPorOperacion[op]) || []);
+        });
 
         nitsPend.forEach(n => {
           const info = (data.clientesPorNit && data.clientesPorNit[n]) || null;
@@ -16317,6 +16408,38 @@
       } catch (err) {
         console.error('Error en validación remota del grid:', err);
       }
+    }
+
+    // Nombre de la Operación tal como está en los lookups (para la caché de Auxiliares)
+    function operacionCanonicaGrid(op) {
+      const n = normalizarTextoGrid(limpiarCeldaExcel(op));
+      if (!n || !gridServLookups) return '';
+      const m = (gridServLookups.operaciones || []).find(o => normalizarTextoGrid(o.operacion) === n);
+      return m ? m.operacion : '';
+    }
+
+    // Celda Auxiliares: valores separados por coma; cada uno es el Trabajador completo o solo la cédula.
+    // Devuelve null mientras no se hayan consultado los activos de la operación; si no, { lista, noEncontrados }.
+    // Misma regla que resolverAuxiliaresCelda en el servidor.
+    function resolverAuxiliaresGrid(texto, operacion) {
+      const op = operacionCanonicaGrid(operacion);
+      if (!op || !gridServCacheAuxiliares.has(op)) return null;
+      const porNombre = new Map();
+      const porCedula = new Map();
+      gridServCacheAuxiliares.get(op).forEach(t => {
+        porNombre.set(normalizarTextoGrid(t), t);
+        const ced = String(t.split('**')[0] || '').replace(/[^0-9]/g, '');
+        if (ced) porCedula.set(ced, t);
+      });
+      const lista = [];
+      const noEncontrados = [];
+      String(texto || '').split(',').map(v => v.trim()).filter(Boolean).forEach(v => {
+        const soloDigitos = /^[\d.\s]+$/.test(v) ? v.replace(/[^0-9]/g, '') : '';
+        const t = porNombre.get(normalizarTextoGrid(v)) || (soloDigitos ? porCedula.get(soloDigitos) : null);
+        if (!t) noEncontrados.push(v);
+        else if (!lista.includes(t)) lista.push(t);
+      });
+      return { lista, noEncontrados };
     }
 
     // Evalúa el estado de una fila y devuelve { ok, errores, reciboNuevoGrupo, consecutivoRecibo, reciboInfo, transpNueva, provNuevo, placaNueva, clienteInfo, clienteNuevo, clienteModificado, subtotal, durInfo }
@@ -16489,8 +16612,17 @@
 
       const durInfo = calcularDuracionFila(f);
 
+      // Auxiliares: deben ser trabajadores activos de la Operación de la fila
+      let auxInfo = null;
+      if (limpiarCeldaExcel(f.auxiliares) && opValida) {
+        auxInfo = resolverAuxiliaresGrid(f.auxiliares, opValida.operacion);
+        if (!auxInfo) errores.push('Validando Auxiliares...');
+        else if (auxInfo.noEncontrados.length) errores.push(`Auxiliares no activos en ${opValida.operacion}: ${auxInfo.noEncontrados.join(', ')}`);
+      }
+
       return {
         ok: errores.length === 0,
+        auxInfo,
         errores,
         reciboNuevoGrupo,
         consecutivoRecibo,
@@ -16517,7 +16649,7 @@
       if (!gridServList.length) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="30" style="padding: 28px; text-align: center; color: var(--text-muted);">
+            <td colspan="31" style="padding: 28px; text-align: center; color: var(--text-muted);">
               No hay filas en el Editor de Grid. Use <strong>"➕ Agregar Fila Vacía"</strong> o la pestaña <strong>"📋 Pegar desde Excel"</strong>.
             </td>
           </tr>
@@ -16704,6 +16836,10 @@
             <td style="padding: 6px;">
               <input type="text" id="gs-cell-email-${idx}" value="${esc(f.email)}" placeholder="${esCredito ? 'Auto Crédito' : 'Correo F.E.'}" ${esCredito ? 'disabled' : ''} style="${cellInputStyle}; ${esCredito ? 'background:var(--bg-elevated); opacity:0.6;' : ''}" oninput="onGridServCellInput(${idx}, 'email', this.value)">
             </td>
+            <td style="padding: 6px;">
+              <input type="text" value="${esc(f.auxiliares)}" placeholder="Cédula o Trabajador, separados por coma" title="${esc(f.auxiliares)}" style="${cellInputStyle}" oninput="this.title = this.value; onGridServCellInput(${idx}, 'auxiliares', this.value)">
+              <div id="gs-auxbadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
+            </td>
             <td style="padding: 6px; text-align: center;">
               <button type="button" onclick="eliminarFilaGridServicios(${idx})" style="background:transparent; border:none; color:var(--danger); cursor:pointer; font-size:0.95rem;" title="Eliminar fila">🗑️</button>
             </td>
@@ -16794,7 +16930,7 @@
         aplicarPrellenadoClienteEnFila(gridServList[idx], idx);
       }
       actualizarTodasLasMetasDomGridServ();
-      if (['operacion', 'placa', 'nit', 'transportadora', 'proveedor'].includes(field)) {
+      if (['operacion', 'placa', 'nit', 'transportadora', 'proveedor', 'auxiliares'].includes(field)) {
         programarValidacionRemotaGridServ();
       }
     }
@@ -16924,6 +17060,19 @@
           transpBadge.innerHTML = '<span style="color:#d97706; font-weight:700;">✨ Se creará en maestro</span>';
         } else {
           transpBadge.innerHTML = '<span style="color:#16a34a;">✓ En maestro</span>';
+        }
+      }
+
+      const auxBadge = document.getElementById(`gs-auxbadge-${idx}`);
+      if (auxBadge) {
+        if (!limpiarCeldaExcel(f.auxiliares)) {
+          auxBadge.innerHTML = '';
+        } else if (!ev.auxInfo) {
+          auxBadge.innerHTML = '<span style="color:var(--text-muted);">⏳ Validando...</span>';
+        } else if (ev.auxInfo.noEncontrados.length) {
+          auxBadge.innerHTML = `<span style="color:var(--danger); font-weight:700;" title="${esc(ev.auxInfo.noEncontrados.join(', '))}">❌ ${ev.auxInfo.noEncontrados.length} no activo(s) en la operación</span>`;
+        } else {
+          auxBadge.innerHTML = `<span style="color:#16a34a;" title="${esc(ev.auxInfo.lista.join(', '))}">✓ ${ev.auxInfo.lista.length} auxiliar(es) activo(s)</span>`;
         }
       }
 
@@ -17203,6 +17352,7 @@
         const nombresVal = getCol(22);
         const telefonoVal = getCol(23);
         const emailVal = getCol(24);
+        const auxiliaresVal = getCol(25);
 
         if (!primeraCol && !operacionVal && !actividadVal && !placaVal) continue;
 
@@ -17264,7 +17414,8 @@
           nit: nitVal,
           nombres: nombresVal,
           telefono: telefonoVal,
-          email: emailVal
+          email: emailVal,
+          auxiliares: auxiliaresVal
         }));
       }
 
@@ -17318,6 +17469,7 @@
         gridServCacheRecibos.clear();
         gridServCacheTransportadoras.clear();
         gridServCacheProveedores.clear();
+        gridServCacheAuxiliares.clear();
         maestroClientesCargados = false;
         transportadorasCargadas = false;
         proveedoresCargados = false;

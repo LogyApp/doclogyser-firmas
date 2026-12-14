@@ -3612,6 +3612,47 @@ async function obtenerRecibosPendientesMasivo(acceso) {
   }));
 }
 
+// ── Auxiliares de la carga masiva ─────────────────────────────────────────────
+// Trabajadores activos (Maestro_Segmentación) de las operaciones dadas:
+// Map(operación normalizada -> [Trabajador, ...]). Trabajador = "Cédula ** NOMBRES".
+async function auxiliaresActivosPorOperacion(operaciones) {
+  const ops = [...new Set((operaciones || []).map(o => String(o || '').trim()).filter(Boolean))];
+  const mapa = new Map();
+  if (!ops.length) return mapa;
+  const [rows] = await pool.query(
+    "SELECT DISTINCT `Operación` AS operacion, Trabajador AS trabajador FROM `Maestro_Segmentación` WHERE Estado = 'Activo' AND `Operación` IN (?) AND Trabajador IS NOT NULL",
+    [ops]
+  );
+  rows.forEach(r => {
+    const k = normalizarClaveCatalogo(r.operacion);
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(String(r.trabajador).trim());
+  });
+  return mapa;
+}
+
+// Celda Auxiliares separada por comas: cada valor puede ser el Trabajador completo
+// ("1090505155 ** JUAN PEREZ") o solo la cédula. Devuelve { lista, noEncontrados }.
+function resolverAuxiliaresCelda(texto, trabajadoresOp) {
+  const valores = String(texto || '').split(',').map(v => v.trim()).filter(Boolean);
+  const porNombre = new Map();
+  const porCedula = new Map();
+  (trabajadoresOp || []).forEach(t => {
+    porNombre.set(normalizarClaveCatalogo(t), t);
+    const ced = String(t.split('**')[0] || '').replace(/[^0-9]/g, '');
+    if (ced) porCedula.set(ced, t);
+  });
+  const lista = [];
+  const noEncontrados = [];
+  valores.forEach(v => {
+    const soloDigitos = /^[\d.\s]+$/.test(v) ? v.replace(/[^0-9]/g, '') : '';
+    const t = porNombre.get(normalizarClaveCatalogo(v)) || (soloDigitos ? porCedula.get(soloDigitos) : null);
+    if (!t) noEncontrados.push(v);
+    else if (!lista.includes(t)) lista.push(t);
+  });
+  return { lista, noEncontrados };
+}
+
 // ── GET /api/servicios/masivo-lookups ─────────────────────────────────────────
 router.get('/api/servicios/masivo-lookups', async (req, res) => {
   try {
@@ -3721,6 +3762,15 @@ router.post('/api/servicios/masivo-validar-lote', async (req, res) => {
         .map(p => String(p || '').trim().toUpperCase())
         .filter(Boolean)
     )].slice(0, 500);
+
+    // Operaciones de las filas con Auxiliares: se devuelven sus trabajadores activos
+    const opsAuxiliares = (Array.isArray(body.auxiliaresOperaciones) ? body.auxiliaresOperaciones : [])
+      .map(o => String(o || '').trim())
+      .filter(o => o && (acceso.sinFiltro || (acceso.operacionesFiltro || []).includes(o)))
+      .slice(0, 100);
+    const auxMapa = await auxiliaresActivosPorOperacion(opsAuxiliares);
+    const auxiliaresPorOperacion = {};
+    opsAuxiliares.forEach(o => { auxiliaresPorOperacion[o] = auxMapa.get(normalizarClaveCatalogo(o)) || []; });
 
     const [clientesRows, placasRows, recibosRows, transpRows, provRows] = await Promise.all([
       nitsLimpios.length
@@ -3853,7 +3903,8 @@ router.post('/api/servicios/masivo-validar-lote', async (req, res) => {
       placasPorNombre,
       recibosPorConsecutivo,
       transportadorasPorNombre,
-      proveedoresPorNombre
+      proveedoresPorNombre,
+      auxiliaresPorOperacion
     });
   } catch (err) {
     console.error('[facturacion] POST /api/servicios/masivo-validar-lote:', err);
@@ -4081,6 +4132,14 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
 
     const usuarioVal = acceso.usuarioId || usuario;
     const ahoraBogota = formatearAhoraBogota();
+
+    // Trabajadores activos de las operaciones con Auxiliares en la carga
+    const auxiliaresActivos = await auxiliaresActivosPorOperacion(
+      filasActivas.filter(f => limpiarValorPlano(f.auxiliares)).map(f => {
+        const op = opMap.get(normalizarClaveCatalogo(limpiarValorPlano(f.operacion)));
+        return op ? op.operacion : '';
+      })
+    );
 
     // Procesar y validar fila por fila
     const datosProcesados = [];
@@ -4394,6 +4453,19 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
       const destino = limpiarValorPlano(f.destino) || null;
       const observacionesManual = limpiarValorPlano(f.observaciones) || null;
 
+      // Auxiliares: trabajadores activos de la Operación de la fila, separados por coma
+      let auxiliaresTexto = null;
+      const auxInput = limpiarValorPlano(f.auxiliares);
+      if (auxInput) {
+        const { lista, noEncontrados } = resolverAuxiliaresCelda(auxInput, auxiliaresActivos.get(normalizarClaveCatalogo(opInfo.operacion)));
+        if (noEncontrados.length) {
+          return res.status(400).json({
+            error: `Fila ${numFila}: Auxiliares no activos en la Operación "${opInfo.operacion}": ${noEncontrados.join(', ')}.`
+          });
+        }
+        auxiliaresTexto = lista.join(', ') || null;
+      }
+
       const transportadoraTexto = limpiarValorPlano(f.transportadora);
       const proveedorTexto = limpiarValorPlano(f.proveedor).toUpperCase();
       const placaTexto = limpiarValorPlano(f.placa).toUpperCase();
@@ -4466,6 +4538,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         totalHora,
         areaId: Number(areaMatch.id),
         observaciones: observacionesManual,
+        auxiliares: auxiliaresTexto,
         nitInput: nitNum,
         idNit,
         nombres: nombresResuelto || null,
@@ -4875,7 +4948,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         duracion: d.duracion || 'Otro',
         totalHora: d.totalHora,
         grupoDtjo: d.horaInicioMysql ? 'GRUPAL' : null,
-        auxiliares: null,
+        auxiliares: d.auxiliares || null,
         notas: 'Registro cargado mediante Plano Grid',
         fotoEvidencia: null,
         formaDePago: d.formaDePago,
