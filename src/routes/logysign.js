@@ -59,7 +59,7 @@ const upload = multer({ storage: multer.memoryStorage() });
 
 const { obtenerCcEmails } = require('../services/logysignScheduler');
 const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar, usuarioLogysign, rolEn } = require('../services/configLogysign');
-const { correoSolicitudFirma } = require('../services/logysignCorreos');
+const { correoSolicitudFirma, urlReunionValida, fechaCitacion } = require('../services/logysignCorreos');
 const { obtenerMotivosJuridica, prefijosConRetiro, validarRetiroJuridica, confirmarRetiroJuridica } = require('../services/retiroJuridica');
 const { notificarRetiro } = require('../services/email');
 
@@ -95,6 +95,7 @@ router.get('/', async (req, res) => {
       parametros: {
         docsCausa: cfg.docsCausa,
         docsConDescuento: cfg.docsConDescuento,
+        docsCitacion: cfg.docsCitacion,
         preseleccion: cfg.preseleccion[normalizar(uRows[0].Rol)] || '',
         // Documentos de terminación: Jurídica confirma la Fecha de Retiro y el motivo
         puedeConfirmarRetiro: rolEn(cfg.rolesConfirmarRetiro, uRows[0].Rol),
@@ -386,7 +387,9 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       force,
       incluirDescuento,
       idCondicionRetiro,
-      fechaRetiro
+      fechaRetiro,
+      citacionFecha,
+      citacionUrl
     } = req.body;
 
     const usuarioLs = await usuarioLogysign(usuarioId);
@@ -405,6 +408,17 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
     const prefijoDoc = cRows.length ? cRows[0].Prefijo : prefijo;
     const nombreDocumento = cRows.length ? cRows[0].Documento : (prefijo || 'Documento');
     const pideCausa = prefijoEn(cfg.docsCausa, prefijoDoc);
+
+    // Citación a descargos ('Documentos con citación a descargos'): fecha/hora y enlace de la reunión obligatorios
+    let citacion = null;
+    if (prefijoEn(cfg.docsCitacion, prefijoDoc)) {
+      const fechaCit = fechaCitacion(citacionFecha);
+      const urlCit = urlReunionValida(citacionUrl);
+      if (!fechaCit) return res.status(400).json({ error: 'Indique la fecha y hora de la citación a descargos.' });
+      if (!urlCit) return res.status(400).json({ error: 'Indique un enlace de reunión válido (debe empezar por https://).' });
+      const m = String(citacionFecha).trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+      citacion = { fecha: `${m[1]} ${m[2]}:00`, url: urlCit };
+    }
 
     // Documento de terminación enviado por quien confirma retiros (Jurídica, Sistema): la Fecha de
     // Retiro y el motivo son obligatorios y se escriben en Maestro_Vinculación al guardar.
@@ -532,8 +546,9 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
        (id, token, token_expira, identificacion, nombre_trabajador, email_trabajador, 
         regional, operacion, cargo, fecha_ingreso, id_config_doc, prefijo, 
         original_pdf_url, firma_x, firma_y, firma_w, firma_h, firma_page, 
-        usuario_creador, estado, firmas_coordenadas, fecha_envio_programado, base_url, causa, id_descuento_auto)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        usuario_creador, estado, firmas_coordenadas, fecha_envio_programado, base_url, causa, id_descuento_auto,
+        citacion_fecha, citacion_url)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         uuid,
         token,
@@ -559,7 +574,9 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
         parsedFechaProgramada,
         baseUrl,
         (pideCausa && causa) ? causa.trim() : null,
-        idDescuentoAuto
+        idDescuentoAuto,
+        citacion ? citacion.fecha : null,
+        citacion ? citacion.url : null
       ]
     );
 
@@ -577,6 +594,7 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
         linkDescuento: idDescuentoAuto
           ? `${baseUrl}/descuentonomina/firmar?item=${idDescuentoAuto}&token=${tokenFirmaDescuento}`
           : null,
+        citacion,
       });
 
       // No se espera (await) el envío: el registro ya quedó guardado en Dynamic_Logysign, así

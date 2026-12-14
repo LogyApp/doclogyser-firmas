@@ -750,6 +750,21 @@
           <input type="text" id="input-causa-nueva" style="display: none; margin-top: 8px;" placeholder="Escriba la nueva causa...">
         </div>
 
+        <!-- Citación a descargos ('Documentos con citación a descargos' en Config_Parametros, por defecto CDES) -->
+        <div class="form-group" id="grp-citacion" style="display: none; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 12px;">
+          <label style="font-weight: 600;">Citación a descargos</label>
+          <div style="margin-top: 8px;">
+            <label for="input-citacion-fecha">Fecha y hora de la citación (Colombia)</label>
+            <input type="datetime-local" id="input-citacion-fecha">
+          </div>
+          <div style="margin-top: 8px;">
+            <label for="input-citacion-url">Enlace de la reunión (Google Meet, Teams, Zoom…)</label>
+            <input type="url" id="input-citacion-url" placeholder="https://meet.google.com/..." maxlength="500">
+            <div id="citacion-url-error" style="display: none; margin-top: 4px; font-size: 0.8rem; color: #c53030;">El enlace debe empezar por https://</div>
+          </div>
+          <div style="margin-top: 8px; font-size: 0.82rem; color: var(--text-muted);">La fecha, la hora y el enlace se agregan al correo que recibe el trabajador.</div>
+        </div>
+
         <!-- Retiro que confirma Jurídica (documentos de terminación: TCR, TCRP, TCRPOL) -->
         <div class="form-group" id="grp-retiro" style="display: none; border: 1px solid var(--border, #ddd); border-radius: 8px; padding: 12px;">
           <label style="font-weight: 600;">Retiro del trabajador</label>
@@ -962,6 +977,36 @@
     const docPideCausa = () => (PARAMS_LS.docsCausa || []).includes(prefijoSeleccionado());
     const docConDescuento = () => (PARAMS_LS.docsConDescuento || []).includes(prefijoSeleccionado());
 
+    // ── Citación a descargos: fecha/hora y enlace de la reunión ──
+    const grpCitacion = document.getElementById('grp-citacion');
+    const inputCitacionFecha = document.getElementById('input-citacion-fecha');
+    const inputCitacionUrl = document.getElementById('input-citacion-url');
+    const citacionUrlError = document.getElementById('citacion-url-error');
+    const docPideCitacion = () => (PARAMS_LS.docsCitacion || []).includes(prefijoSeleccionado());
+    const urlCitacionValida = () => {
+      try {
+        const u = new URL(inputCitacionUrl.value.trim());
+        return u.protocol === 'https:' || u.protocol === 'http:';
+      } catch (_) { return false; }
+    };
+    function actualizarCitacion() {
+      if (selectDocumento.value && docPideCitacion()) {
+        grpCitacion.style.display = 'block';
+        inputCitacionFecha.min = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16);
+      } else {
+        grpCitacion.style.display = 'none';
+        inputCitacionFecha.value = '';
+        inputCitacionUrl.value = '';
+        citacionUrlError.style.display = 'none';
+      }
+    }
+    inputCitacionFecha.addEventListener('input', () => checkFormValidity());
+    inputCitacionUrl.addEventListener('input', () => {
+      const txt = inputCitacionUrl.value.trim();
+      citacionUrlError.style.display = (txt && !urlCitacionValida()) ? 'block' : 'none';
+      checkFormValidity();
+    });
+
     // ── Retiro confirmado por Jurídica ──
     const grpRetiro = document.getElementById('grp-retiro');
     const grpTipoTerminacion = document.getElementById('grp-tipo-terminacion');
@@ -1046,6 +1091,7 @@
     selectClasificacion.addEventListener('change', () => {
       const val = selectClasificacion.value;
       selectDocumento.innerHTML = '<option value="">-- Seleccione Tipo de Documento --</option>';
+      actualizarCitacion();
       if (!val) {
         selectDocumento.disabled = true;
         checkFormValidity();
@@ -1094,6 +1140,7 @@
       }
 
       actualizarRetiro();
+      actualizarCitacion();
 
       // Por defecto el Contrato va agrupado con la Autorización de Descuento por
       // Nómina, pero se puede desmarcar para enviar solo el documento.
@@ -1521,7 +1568,12 @@
         retiroValid = !!idCondicionElegida() && !!inputFechaRetiro.value && chkConfirmarRetiro.checked;
       }
 
-      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && retiroValid && signatureBoxes.length > 0);
+      let citacionValid = true;
+      if (selectDocumento.value && docPideCitacion()) {
+        citacionValid = !!inputCitacionFecha.value && urlCitacionValida();
+      }
+
+      btnSubmit.disabled = !(hasWorker && hasDocType && hasFile && email && celular && scheduleValid && causaValid && retiroValid && citacionValid && signatureBoxes.length > 0);
     }
 
     document.getElementById('input-celular').addEventListener('input', checkFormValidity);
@@ -1610,6 +1662,10 @@
         if (docPideRetiro()) {
           formData.append('idCondicionRetiro', idCondicionElegida());
           formData.append('fechaRetiro', inputFechaRetiro.value);
+        }
+        if (docPideCitacion()) {
+          formData.append('citacionFecha', inputCitacionFecha.value);
+          formData.append('citacionUrl', inputCitacionUrl.value.trim());
         }
 
         let res = await fetch('/logysign/api/enviar', {

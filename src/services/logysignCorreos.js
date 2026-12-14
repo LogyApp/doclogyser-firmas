@@ -5,7 +5,65 @@ const { encabezadoLogo } = require('./email');
 // (routes/logysign.js), el envío programado (logysignScheduler.js) y el reenvío
 // (routes/registrologysign.js), para que los tres lleven el mismo contenido. Si el documento
 // va con la Autorización de Descuento (linkDescuento), se arma el correo de ingreso con los dos enlaces.
-function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, linkDescuento, recordatorio = false }) {
+// Si es una citación a descargos (citacion = { fecha, url }), el correo agrega la fecha, la hora y
+// el enlace de la reunión.
+
+const escaparHtml = txt => String(txt == null ? '' : txt)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// Solo enlaces http(s); cualquier otra cosa se descarta
+function urlReunionValida(url) {
+  const txt = String(url || '').trim();
+  if (!txt || txt.length > 500) return null;
+  try {
+    const u = new URL(txt);
+    return (u.protocol === 'https:' || u.protocol === 'http:') ? u.href : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+// Fecha de la citación como Date: acepta un Date (columna DATETIME) o 'AAAA-MM-DD HH:mm' / 'AAAA-MM-DDTHH:mm' en hora Colombia
+function fechaCitacion(valor) {
+  if (!valor) return null;
+  if (valor instanceof Date) return isNaN(valor) ? null : valor;
+  const m = String(valor).trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  if (!m) return null;
+  const d = new Date(`${m[1]}T${m[2]}:00-05:00`);
+  return isNaN(d) ? null : d;
+}
+
+// Datos de la citación guardados en Dynamic_Logysign (null si el registro no tiene citación)
+function citacionDeRegistro(doc) {
+  if (!doc || !doc.citacion_fecha || !doc.citacion_url) return null;
+  return { fecha: doc.citacion_fecha, url: doc.citacion_url };
+}
+
+function bloqueCitacion(citacion) {
+  const fecha = citacion && fechaCitacion(citacion.fecha);
+  const url = citacion && urlReunionValida(citacion.url);
+  if (!fecha || !url) return '';
+  const zona = { timeZone: 'America/Bogota' };
+  const dia = fecha.toLocaleDateString('es-CO', { ...zona, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const hora = fecha.toLocaleTimeString('es-CO', { ...zona, hour: 'numeric', minute: '2-digit', hour12: true });
+  const u = escaparHtml(url);
+  return `
+              <div style="margin:20px 0;padding:16px 18px;border:1px solid #c7d2fe;border-left:4px solid #000b59;border-radius:6px;background:#f5f7ff">
+                <p style="margin:0 0 10px;font-weight:bold;color:#000b59;font-size:1.05rem">Citación a diligencia de descargos</p>
+                <p style="margin:0 0 12px;color:#4a5568;line-height:1.6;font-size:0.95rem">Por medio de este correo se le cita a la diligencia de descargos, que se realizará de manera virtual en la fecha y hora indicadas. Le solicitamos conectarse puntualmente por medio del enlace de la reunión.</p>
+                <table style="width:100%;border-collapse:collapse;font-size:0.92rem">
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568;width:35%">Fecha</td><td style="padding:6px 0;color:#2d3748">${escaparHtml(dia.charAt(0).toUpperCase() + dia.slice(1))}</td></tr>
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568">Hora</td><td style="padding:6px 0;color:#2d3748">${escaparHtml(hora)} (hora Colombia)</td></tr>
+                  <tr><td style="padding:6px 0;font-weight:bold;color:#4a5568;vertical-align:top">Enlace de la reunión</td><td style="padding:6px 0;word-break:break-all"><a href="${u}" target="_blank" style="color:#000b59">${u}</a></td></tr>
+                </table>
+                <div style="margin-top:14px">
+                  <a href="${u}" target="_blank" style="background:#ffffff;color:#000b59;border:2px solid #000b59;padding:8px 18px;text-decoration:none;font-weight:bold;border-radius:4px;display:inline-block;font-size:0.9rem">Unirse a la reunión</a>
+                </div>
+                <p style="margin:12px 0 0;color:#718096;font-size:0.85rem;line-height:1.5">Si no puede asistir en la fecha y hora indicadas, por favor infórmelo con anticipación.</p>
+              </div>`;
+}
+
+function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, linkDescuento, citacion = null, recordatorio = false }) {
   const pie = `
             <div style="background:#f7fafc;padding:16px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;text-align:center;border-top:1px solid #edf2f7">
               <p style="font-size:0.8rem;color:#a0aec0;margin:0">Este es un correo automático. Por favor no responda directamente a este mensaje.</p>
@@ -69,6 +127,7 @@ ${encabezadoLogo('#000b59')}
                 <tr style="background:#f7fafc"><td style="padding:10px;font-weight:bold;color:#4a5568">Operación</td><td style="padding:10px">${operacion || '—'}</td></tr>
                 <tr><td style="padding:10px;font-weight:bold;color:#4a5568">Documento</td><td style="padding:10px">${nombreDocumento}</td></tr>
               </table>
+${bloqueCitacion(citacion)}
 
               <div style="text-align:center;margin:32px 0">
                 <a href="${linkFirma}" target="_blank" style="background:#000b59;color:#ffffff;padding:14px 28px;text-decoration:none;font-weight:bold;border-radius:6px;display:inline-block;box-shadow:0 4px 6px rgba(0,11,89,0.15)">Ver y Firmar Documento</a>
@@ -93,4 +152,4 @@ async function enlaceDescuentoPendiente(baseUrl, idDescuento) {
   return `${baseUrl}/descuentonomina/firmar?item=${rows[0].id_descuento}&token=${rows[0].token_firma}`;
 }
 
-module.exports = { correoSolicitudFirma, enlaceDescuentoPendiente };
+module.exports = { correoSolicitudFirma, enlaceDescuentoPendiente, citacionDeRegistro, urlReunionValida, fechaCitacion };

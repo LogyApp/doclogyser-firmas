@@ -1,6 +1,6 @@
 const pool = require('./db');
 const { obtenerConfigLogysign, prefijoEn, diasMs, normalizar } = require('./configLogysign');
-const { correoSolicitudFirma, enlaceDescuentoPendiente } = require('./logysignCorreos');
+const { correoSolicitudFirma, enlaceDescuentoPendiente, citacionDeRegistro } = require('./logysignCorreos');
 const { enviarCorreoSolicitud } = require('./logysignEnvios');
 
 // Destinatarios en copia de los correos de LogySign (Config_Parametros CloudDocs / LogySign):
@@ -161,6 +161,7 @@ async function verificarEnviosProgramados() {
           operacion: doc.operacion,
           linkFirma,
           linkDescuento,
+          citacion: citacionDeRegistro(doc),
         });
 
         await enviarCorreoSolicitud({ doc, tipo: 'PROGRAMADO', correo, cc: ccEmails });
@@ -232,6 +233,7 @@ async function verificarRecordatorios() {
           operacion: doc.operacion,
           linkFirma: `${doc.base_url}/logysign/sign/${doc.token}`,
           linkDescuento: await enlaceDescuentoPendiente(doc.base_url, doc.id_descuento_auto),
+          citacion: citacionDeRegistro(doc),
           recordatorio: true,
         });
         await enviarCorreoSolicitud({

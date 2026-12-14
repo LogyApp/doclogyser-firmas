@@ -7,7 +7,7 @@ const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 
 const { obtenerCcEmails } = require('../services/logysignScheduler');
 const { obtenerConfigLogysign, alcanceRegistros, rolEn, prefijoEn, diasMs, usuarioLogysign } = require('../services/configLogysign');
-const { correoSolicitudFirma, enlaceDescuentoPendiente } = require('../services/logysignCorreos');
+const { correoSolicitudFirma, enlaceDescuentoPendiente, citacionDeRegistro } = require('../services/logysignCorreos');
 const { accesoSeccion } = require('../services/maestroMenu');
 const { generarSoporteNoFirma, idDocSoporte } = require('../services/logysignSoporte');
 const { enviarCorreoSolicitud } = require('../services/logysignEnvios');
@@ -320,6 +320,7 @@ router.post('/api/reenviar', async (req, res) => {
       operacion: logysign.operacion,
       linkFirma: `${baseUrl}/logysign/sign/${logysign.token}`,
       linkDescuento: await enlaceDescuentoPendiente(baseUrl, logysign.id_descuento_auto),
+      citacion: citacionDeRegistro(logysign),
       recordatorio: true,
     });
 

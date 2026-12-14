@@ -19,6 +19,7 @@ const P = {
   DOCS_CAUSA_EDITABLE: 'Documentos con Causa editable en Registros',
   DOCS_CON_DESCUENTO:  'Documentos que se envían con la Autorización de Descuento',
   DOCS_SIN_RESPONSABLES: 'Documentos que no copian a los responsables de la Operación',
+  DOCS_CITACION:       'Documentos con citación a descargos', // piden fecha/hora y enlace de la reunión
   ROLES_VER_TODO:      'Roles que ven todos los registros',
   ROLES_VER_INGRESO:   'Roles que ven los Documentos de Ingreso',
   CLASIF_INGRESO:      'Clasificación de los Documentos de Ingreso',
@@ -50,6 +51,7 @@ const DEFAULTS = {
   [P.DOCS_CAUSA_EDITABLE]:   'CR',
   [P.DOCS_CON_DESCUENTO]:    'CONT',
   [P.DOCS_SIN_RESPONSABLES]: 'CONT',
+  [P.DOCS_CITACION]:         'CDES',
   [P.ROLES_VER_TODO]:        'Sistema',
   [P.ROLES_VER_INGRESO]:     'Contratación, Archivo, Asistencial',
   [P.CLASIF_INGRESO]:        'Documentos de Ingreso',
@@ -144,6 +146,7 @@ async function obtenerConfigLogysign() {
     docsCausaEditable: prefijos(P.DOCS_CAUSA_EDITABLE),
     docsConDescuento: prefijos(P.DOCS_CON_DESCUENTO),
     docsSinResponsables: prefijos(P.DOCS_SIN_RESPONSABLES),
+    docsCitacion: prefijos(P.DOCS_CITACION),
     rolesVerTodo: roles(P.ROLES_VER_TODO),
     rolesVerIngreso: roles(P.ROLES_VER_INGRESO),
     clasificacionIngreso: String(valor(p, P.CLASIF_INGRESO) || '').trim(),
