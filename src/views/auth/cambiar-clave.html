@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cambiar contraseña — LOG&amp;SER</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/logyapp-icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/img/icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1B2A5E">
+  <style>
+    :root {
+      --navy: #1B2A5E;
+      --accent: #F55400;
+      --accent-hover: #D94800;
+      --card: #FFFFFF;
+      --text: #111827;
+      --muted: #6B7280;
+      --border: #D1D5DB;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: linear-gradient(135deg, #1B2A5E 0%, #0F1A3D 55%, #1E326E 100%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+    }
+    .auth-header {
+      background: var(--navy);
+      color: #fff;
+      padding: 20px 28px 16px;
+      text-align: center;
+      border-bottom: 4px solid var(--accent);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .brand-lockup { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .brand-lockup img.brand-logo-app { display: block; object-fit: contain; height: 30px; }
+    .brand-divider { width: 110px; height: 1.5px; background: rgba(255, 255, 255, 0.25); }
+    .brand-logo-company-crop { width: 133px; height: 34px; overflow: hidden; position: relative; }
+    .brand-logo-company-crop img { position: absolute; left: -64px; top: -65px; width: 268px; height: 178px; max-width: none; }
+    .auth-body { padding: 28px; }
+    h1 { margin: 0 0 6px; font-size: 20px; color: var(--navy); }
+    .lead { margin: 0 0 18px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+    .notice {
+      display: none;
+      background: #FFF7ED;
+      border: 1px solid #FED7AA;
+      color: #9A3412;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 16px;
+      line-height: 1.4;
+    }
+    .field { margin-bottom: 15px; }
+    label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+    input[type="password"], input[type="text"] {
+      width: 100%;
+      padding: 11px 13px;
+      font-size: 14.5px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+    }
+    input:focus { border-color: var(--navy); box-shadow: 0 0 0 3px rgba(27, 42, 94, 0.14); }
+    .rules {
+      margin: 0 0 16px;
+      padding-left: 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .alert {
+      display: none;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      margin-bottom: 16px;
+      background: #FEF2F2;
+      color: #B91C1C;
+      border: 1px solid #FECACA;
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+    .footer-links {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .footer-links a { color: var(--navy); text-decoration: none; font-weight: 600; }
+    .footer-links a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main class="auth-card">
+    <header class="auth-header">
+      <div class="brand-lockup">
+        <img class="brand-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+        <div class="brand-divider"></div>
+        <div class="brand-logo-company-crop">
+          <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logyser%20sin%20Nit.png" alt="Logyser">
+        </div>
+      </div>
+    </header>
+    <section class="auth-body">
+      <h1>Cambiar contraseña</h1>
+      <p class="lead" id="subtitulo">Define una nueva contraseña segura para tu cuenta.</p>
+
+      <div id="forzadoNotice" class="notice">
+        Por seguridad, debes cambiar tu contraseña inicial antes de ingresar a los módulos.
+      </div>
+      <div id="errAlert" class="alert" role="alert"></div>
+
+      <form id="changeForm">
+        <div class="field" id="campoActual">
+          <label for="claveActual">Contraseña actual</label>
+          <input id="claveActual" name="claveActual" type="password" autocomplete="current-password">
+        </div>
+
+        <div class="field">
+          <label for="claveNueva">Nueva contraseña</label>
+          <input id="claveNueva" name="claveNueva" type="password" autocomplete="new-password" required autofocus>
+        </div>
+
+        <div class="field">
+          <label for="confirmar">Confirmar nueva contraseña</label>
+          <input id="confirmar" name="confirmar" type="password" autocomplete="new-password" required>
+        </div>
+
+        <ul class="rules">
+          <li>Mínimo 8 caracteres.</li>
+          <li>Debe incluir al menos una letra y un número.</li>
+          <li>No puede ser igual a tu número de identificación.</li>
+        </ul>
+
+        <button type="submit" class="btn-primary" id="btnSubmit">Guardar contraseña</button>
+      </form>
+
+      <div class="footer-links">
+        <a id="linkVolver" href="/directorio-corporativo">Volver</a>
+        <a href="/logout">Cerrar sesión</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const nextUrl = params.get('next') || '';
+      const errAlert = document.getElementById('errAlert');
+      const forzadoNotice = document.getElementById('forzadoNotice');
+      const campoActual = document.getElementById('campoActual');
+      const inputActual = document.getElementById('claveActual');
+      const linkVolver = document.getElementById('linkVolver');
+      const subtitulo = document.getElementById('subtitulo');
+      const form = document.getElementById('changeForm');
+      const btnSubmit = document.getElementById('btnSubmit');
+
+      let esForzado = false;
+
+      async function cargarEstado() {
+        try {
+          const resp = await fetch('/auth/me', { headers: { 'Accept': 'application/json' } });
+          const data = await resp.json();
+          if (!data.autenticado || !data.usuario) {
+            window.location.assign('/login');
+            return;
+          }
+          esForzado = Boolean(data.usuario.debeCambiarClave);
+          subtitulo.textContent = `Cuenta: ${data.usuario.nombre} (${data.usuario.id})`;
+          if (esForzado) {
+            forzadoNotice.style.display = 'block';
+            campoActual.style.display = 'none';
+            inputActual.required = false;
+            linkVolver.style.visibility = 'hidden';
+          } else {
+            inputActual.required = true;
+          }
+        } catch {
+          // Si falla la consulta, dejamos visible el campo actual por precaución
+        }
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errAlert.style.display = 'none';
+        btnSubmit.disabled = true;
+        btnSubmit.textContent = 'Guardando...';
+
+        try {
+          const resp = await fetch('/auth/cambiar-clave', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              claveActual: esForzado ? '' : inputActual.value,
+              claveNueva: document.getElementById('claveNueva').value,
+              confirmar: document.getElementById('confirmar').value,
+              next: nextUrl,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            errAlert.textContent = data.error || 'No se pudo cambiar la contraseña.';
+            errAlert.style.display = 'block';
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = 'Guardar contraseña';
+            return;
+          }
+          window.location.assign(data.redirectTo || '/directorio-corporativo');
+        } catch {
+          errAlert.textContent = 'Error de conexión con el servidor.';
+          errAlert.style.display = 'block';
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Guardar contraseña';
+        }
+      });
+
+      cargarEstado();
+    })();
+  </script>
+</body>
+</html>

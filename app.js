@@ -75,6 +75,7 @@ const contabilidadRoutes              = require('./src/routes/contabilidad');
 const reciboPublicoRoutes             = require('./src/routes/reciboPublico');
 const ticketsRoutes                   = require('./src/routes/tickets');
 const auditoriaRoutes                 = require('./src/routes/auditoria');
+const authRoutes                      = require('./src/routes/auth');
 
 const app = express();
 
@@ -92,6 +93,9 @@ app.use(express.urlencoded({ extended: true }));
 // Archivos estáticos propios (ej. CSS de Selección compilado localmente, en vez de
 // depender del script en vivo de cdn.tailwindcss.com — ver public/css/README.md).
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Autenticación con sesión firmada (Fase 1): /login, /logout, /cambiar-clave, /recuperar-clave, /restablecer-clave, /auth/*
+app.use('/', authRoutes);
 
 app.use('/reportes', reportesRoutes);
 app.use('/admin', adminRoutes);

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Iniciar sesión — LOG&amp;SER</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/logyapp-icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/img/icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1B2A5E">
+  <style>
+    :root {
+      --navy: #1B2A5E;
+      --navy-dark: #121D42;
+      --accent: #F55400;
+      --accent-hover: #D94800;
+      --bg: #F3F5F9;
+      --card: #FFFFFF;
+      --text: #111827;
+      --muted: #6B7280;
+      --border: #D1D5DB;
+      --danger-bg: #FEF2F2;
+      --danger-text: #B91C1C;
+      --danger-border: #FECACA;
+      --ok-bg: #ECFDF5;
+      --ok-text: #065F46;
+      --ok-border: #A7F3D0;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      background: linear-gradient(135deg, #1B2A5E 0%, #0F1A3D 55%, #1E326E 100%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border-radius: 16px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+      overflow: hidden;
+    }
+    .auth-header {
+      background: var(--navy);
+      color: #fff;
+      padding: 22px 28px 18px;
+      text-align: center;
+      border-bottom: 4px solid var(--accent);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .brand-lockup {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .brand-lockup img.brand-logo-app {
+      display: block;
+      object-fit: contain;
+      height: 32px;
+    }
+    .brand-divider {
+      width: 110px;
+      height: 1.5px;
+      background: rgba(255, 255, 255, 0.25);
+    }
+    .brand-logo-company-crop {
+      width: 133px;
+      height: 34px;
+      overflow: hidden;
+      position: relative;
+    }
+    .brand-logo-company-crop img {
+      position: absolute;
+      left: -64px;
+      top: -65px;
+      width: 268px;
+      height: 178px;
+      max-width: none;
+    }
+    .auth-subtitle {
+      margin: 8px 0 0;
+      font-size: 12.5px;
+      color: rgba(255, 255, 255, 0.78);
+    }
+    .auth-body {
+      padding: 28px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 20px;
+      color: var(--navy);
+    }
+    .lead {
+      margin: 0 0 22px;
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .field {
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #374151;
+      margin-bottom: 6px;
+    }
+    .input-wrap {
+      position: relative;
+    }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 11px 13px;
+      font-size: 14.5px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      background: #fff;
+      color: var(--text);
+    }
+    input.has-toggle { padding-right: 76px; }
+    input:focus {
+      border-color: var(--navy);
+      box-shadow: 0 0 0 3px rgba(27, 42, 94, 0.14);
+    }
+    .toggle-btn {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      color: var(--navy);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    .toggle-btn:hover { background: #F3F4F6; }
+    .alert {
+      display: none;
+      padding: 11px 13px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      line-height: 1.4;
+      margin-bottom: 16px;
+    }
+    .alert.error {
+      background: var(--danger-bg);
+      color: var(--danger-text);
+      border: 1px solid var(--danger-border);
+    }
+    .alert.ok {
+      background: var(--ok-bg);
+      color: var(--ok-text);
+      border: 1px solid var(--ok-border);
+    }
+    .btn-primary {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.05s;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+    .auth-links {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 13.5px;
+    }
+    .auth-links a {
+      color: var(--navy);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .auth-links a:hover { text-decoration: underline; }
+    .hint {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid #E5E7EB;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="auth-card">
+    <header class="auth-header">
+      <div class="brand-lockup">
+        <img class="brand-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+        <div class="brand-divider"></div>
+        <div class="brand-logo-company-crop">
+          <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logyser%20sin%20Nit.png" alt="Logyser">
+        </div>
+      </div>
+      <p class="auth-subtitle">Plataforma Corporativa Digital</p>
+    </header>
+    <section class="auth-body">
+      <h1>Iniciar sesión</h1>
+      <p class="lead">Ingresa con tu número de identificación o tu usuario corporativo.</p>
+
+      <div id="okAlert" class="alert ok" role="status"></div>
+      <div id="errAlert" class="alert error" role="alert"></div>
+
+      <form id="loginForm" autocomplete="on">
+        <div class="field">
+          <label for="identificador">Identificación o usuario</label>
+          <input id="identificador" name="identificador" type="text" autocomplete="username" placeholder="Ej. 1020304050 o tu usuario" required autofocus>
+        </div>
+
+        <div class="field">
+          <label for="clave">Contraseña</label>
+          <div class="input-wrap">
+            <input id="clave" name="clave" type="password" class="has-toggle" autocomplete="current-password" placeholder="Ingresa tu contraseña" required>
+            <button type="button" class="toggle-btn" id="toggleClave">Mostrar</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary" id="btnSubmit">Ingresar</button>
+      </form>
+
+      <div class="auth-links">
+        <a href="/recuperar-clave">¿Olvidaste tu contraseña?</a>
+      </div>
+
+      <p class="hint">
+        <b>¿Primer ingreso?</b> Usa tu número de identificación como contraseña inicial. El sistema te pedirá crear una clave personal de inmediato.
+      </p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const nextUrl = params.get('next') || '';
+      const okAlert = document.getElementById('okAlert');
+      const errAlert = document.getElementById('errAlert');
+      const form = document.getElementById('loginForm');
+      const btnSubmit = document.getElementById('btnSubmit');
+      const claveInput = document.getElementById('clave');
+      const toggleBtn = document.getElementById('toggleClave');
+
+      if (params.get('restablecida') === '1') {
+        okAlert.textContent = 'Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión.';
+        okAlert.style.display = 'block';
+      }
+
+      toggleBtn.addEventListener('click', () => {
+        const oculta = claveInput.type === 'password';
+        claveInput.type = oculta ? 'text' : 'password';
+        toggleBtn.textContent = oculta ? 'Ocultar' : 'Mostrar';
+      });
+
+      function mostrarError(msg) {
+        okAlert.style.display = 'none';
+        errAlert.textContent = msg;
+        errAlert.style.display = 'block';
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errAlert.style.display = 'none';
+        btnSubmit.disabled = true;
+        btnSubmit.textContent = 'Verificando...';
+
+        try {
+          const resp = await fetch('/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+            body: JSON.stringify({
+              identificador: document.getElementById('identificador').value.trim(),
+              clave: claveInput.value,
+              next: nextUrl,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data.ok) {
+            mostrarError(data.error || 'No se pudo iniciar sesión.');
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = 'Ingresar';
+            return;
+          }
+          window.location.assign(data.redirectTo || '/directorio-corporativo');
+        } catch {
+          mostrarError('Error de conexión con el servidor. Intenta de nuevo.');
+          btnSubmit.disabled = false;
+          btnSubmit.textContent = 'Ingresar';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

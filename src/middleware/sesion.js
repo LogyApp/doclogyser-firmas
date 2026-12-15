@@ -1,0 +1,128 @@
+'use strict';
+
+// ── Middleware de sesión firmada (cookie HttpOnly) ──────────────────────────
+// Lee la cookie `logyser_session`, valida firma JWT, estado activo y `session_version`
+// en Auth_Usuarios + Maestro_Usuarios.
+
+const authService = require('../services/authService');
+
+function esPeticionApi(req) {
+  if (req.xhr) return true;
+  if (req.path.startsWith('/api') || req.originalUrl.startsWith('/auth/')) return true;
+  const accept = String(req.headers.accept || '').toLowerCase();
+  if (accept.includes('application/json') && !accept.includes('text/html')) return true;
+  return false;
+}
+
+/**
+ * Carga `req.sesion` si existe una cookie válida, sin bloquear si no hay sesión.
+ */
+async function cargarSesionOpcional(req, res, next) {
+  req.sesion = null;
+  try {
+    const cookies = authService.parsearCookies(req);
+    const token = cookies[authService.COOKIE_SESION];
+    if (!token) return next();
+
+    const payload = authService.verificarTokenSesion(token);
+    if (!payload) {
+      authService.limpiarCookieSesion(res, req);
+      return next();
+    }
+
+    const cuenta = await authService.obtenerCuentaPorId(payload.uid);
+    if (!cuenta || !cuenta.activo || cuenta.sessionVersion !== Number(payload.sv)) {
+      authService.limpiarCookieSesion(res, req);
+      return next();
+    }
+
+    req.sesion = {
+      id: cuenta.id,
+      nombre: cuenta.nombre,
+      rol: cuenta.rol,
+      cargo: cuenta.cargo,
+      operacion: cuenta.operacion,
+      regional: cuenta.regional,
+      area: cuenta.area,
+      colaborador: cuenta.colaborador,
+      email: cuenta.email,
+      foto: cuenta.foto,
+      identificacion: cuenta.identificacion,
+      debeCambiarClave: cuenta.debeCambiarClave,
+      sessionVersion: cuenta.sessionVersion,
+    };
+    return next();
+  } catch (err) {
+    console.error('[middleware/sesion] Error cargando sesión:', err.message);
+    return next();
+  }
+}
+
+/**
+ * Exige una sesión válida.
+ * - Si no hay sesión: redirige a /login?next=... (HTML) o responde 401 (API).
+ * - Si debe_cambiar_clave = 1 (y permitirCambioPendiente = false): redirige a /cambiar-clave?next=...
+ * - Sobrescribe req.query.usuario con el usuario verificado de la sesión para compatibilidad
+ *   gradual con los módulos existentes.
+ */
+function requerirSesion({ permitirCambioPendiente = false } = {}) {
+  return async (req, res, next) => {
+    const continuar = () => {
+      if (!req.sesion) {
+        const destino = authService.sanitizarDestino(req.originalUrl, '/directorio-corporativo');
+        const loginUrl = `/login?next=${encodeURIComponent(destino)}`;
+        if (esPeticionApi(req)) {
+          return res.status(401).json({ ok: false, error: 'Debes iniciar sesión.', loginUrl });
+        }
+        return res.redirect(302, loginUrl);
+      }
+
+      if (req.sesion.debeCambiarClave && !permitirCambioPendiente) {
+        const destino = authService.sanitizarDestino(req.originalUrl, '/directorio-corporativo');
+        const cambiarUrl = `/cambiar-clave?next=${encodeURIComponent(destino)}`;
+        if (esPeticionApi(req)) {
+          return res.status(403).json({
+            ok: false,
+            codigo: 'DEBE_CAMBIAR_CLAVE',
+            error: 'Debes cambiar tu contraseña inicial antes de continuar.',
+            cambiarClaveUrl: cambiarUrl,
+          });
+        }
+        return res.redirect(302, cambiarUrl);
+      }
+
+      // Fuente única de verdad: ignora cualquier ?usuario= manipulado en la URL
+      req.query.usuario = req.sesion.id;
+      return next();
+    };
+
+    if (req.sesion !== undefined) return continuar();
+    return cargarSesionOpcional(req, res, continuar);
+  };
+}
+
+function requerirRol(...rolesPermitidos) {
+  const norm = (s) =>
+    String(s || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+  const permitidos = new Set(rolesPermitidos.map(norm));
+
+  return (req, res, next) => {
+    if (!req.sesion) {
+      return res.status(401).json({ ok: false, error: 'Debes iniciar sesión.' });
+    }
+    if (!permitidos.has(norm(req.sesion.rol))) {
+      return res.status(403).json({ ok: false, error: 'No tienes permiso para esta acción.' });
+    }
+    return next();
+  };
+}
+
+module.exports = {
+  cargarSesionOpcional,
+  requerirSesion,
+  requerirRol,
+};

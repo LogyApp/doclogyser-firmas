@@ -176,7 +176,13 @@
               <div class="alp-detail"><span class="alp-detail-label">Celular</span><span class="alp-detail-value" data-profile="celular"></span></div>
             </div>
             <div class="alp-status" role="status"></div>
-            <div class="alp-modal-footer"><button class="alp-button alp-button-primary" type="button" data-edit>Editar perfil y firma</button></div>
+            <div class="alp-modal-footer">
+              <div data-auth-actions style="display:none;gap:8px;margin-right:auto">
+                <a class="alp-button" href="/cambiar-clave" style="text-decoration:none">Cambiar contraseña</a>
+                <button class="alp-button" type="button" data-logout>Cerrar sesión</button>
+              </div>
+              <button class="alp-button alp-button-primary" type="button" data-edit>Editar perfil y firma</button>
+            </div>
           </div>
           <form class="alp-form">
             <div class="alp-field"><label>Nombre completo *</label><input name="nombre" maxlength="100" required></div>
@@ -294,6 +300,21 @@
     form.querySelector('[data-clear-canvas]').addEventListener('click', clearCanvas);
     form.addEventListener('submit', saveProfile);
     form.querySelector('[data-cancel]').addEventListener('click', () => { form.style.display = 'none'; view.style.display = 'block'; });
+    const authActions = view.querySelector('[data-auth-actions]');
+    const logoutBtn = view.querySelector('[data-logout]');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async () => {
+        logoutBtn.disabled = true;
+        try { await fetch('/auth/logout', { method: 'POST', headers: { 'Accept': 'application/json' } }); }
+        finally { window.location.assign('/login'); }
+      });
+    }
+    if (authActions) {
+      fetch('/auth/me', { headers: { 'Accept': 'application/json' } })
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && d.autenticado) authActions.style.display = 'flex'; })
+        .catch(() => {});
+    }
 
     const canvas = form.querySelector('canvas');
     const ctx = canvas.getContext('2d');
