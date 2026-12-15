@@ -3329,6 +3329,7 @@ router.get('/api/sociodemografica', async (req, res) => {
           v.\`Identificación\` AS identificacion,
           v.Regional AS regional,
           v.\`Operación\` AS operacion,
+          mo.\`CODIGO CO SIESA\` AS cod_operacion,
           COALESCE(s.Trabajador, v.Trabajador) AS trabajador,
           v.Estado AS estado,
           v.Cargo AS cargo,
@@ -3349,6 +3350,7 @@ router.get('/api/sociodemografica', async (req, res) => {
         FROM \`Maestro_Vinculación\` v
         LEFT JOIN \`Maestro_Segmentación\` s ON s.\`Identificación\` = v.\`Identificación\`
         LEFT JOIN Config_Area ca ON ca.ID = v.Area
+        LEFT JOIN Maestro_Operaciones mo ON mo.\`OPERACIÓN\` = v.\`Operación\`
         WHERE ${conds.join(' AND ')}
         ORDER BY v.\`Fecha de Ingreso\` DESC, v.\`Fecha Actualización\` DESC
       `;
@@ -3358,6 +3360,7 @@ router.get('/api/sociodemografica', async (req, res) => {
         identificacion: item.identificacion,
         regional: item.regional || '',
         operacion: item.operacion || '',
+        cod_operacion: (item.cod_operacion !== null && item.cod_operacion !== undefined) ? String(item.cod_operacion) : '',
         trabajador: item.trabajador || '',
         estado: item.estado || '',
         cargo: item.cargo || '',
@@ -4536,6 +4539,7 @@ router.get('/api/sociodemografica/reporte', async (req, res) => {
         s.\`Identificación\` AS identificacion,
         COALESCE(v.Regional, mo.REGIONAL) AS regional,
         COALESCE(v.\`Operación\`, s.\`Operación\`) AS operacion,
+        mo.\`CODIGO CO SIESA\` AS cod_operacion,
         s.Trabajador AS trabajador,
         COALESCE(v.Estado, s.Estado) AS estado,
         v.Cargo AS cargo,
@@ -4630,6 +4634,7 @@ router.get('/api/sociodemografica/reporte', async (req, res) => {
           identificacion: item.identificacion || '',
           regional: item.regional || '',
           operacion: item.operacion || '',
+          cod_operacion: (item.cod_operacion !== null && item.cod_operacion !== undefined) ? String(item.cod_operacion) : '',
           trabajador: item.trabajador || '',
           estado: item.estado || estadoNorm,
           cargo: item.cargo || '',
@@ -4706,6 +4711,7 @@ router.get('/api/sociodemografica/reporte', async (req, res) => {
         { key: 'cargo', header: 'Cargo', width: 26 },
         { key: 'regional', header: 'Regional', width: 18 },
         { key: 'operacion', header: 'Operación', width: 22 },
+        { key: 'cod_operacion', header: 'COD. OPERACIÓN', width: 16 },
         { key: 'area', header: 'Área', width: 20 },
         { key: 'centro_costos', header: 'Centro de costos', width: 22 },
         { key: 'fecha_ingreso', header: 'Fecha de Ingreso', width: 16 },

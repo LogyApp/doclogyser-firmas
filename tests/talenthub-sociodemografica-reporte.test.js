@@ -21,7 +21,7 @@ const pool = {
     if (sql.includes('FROM `Maestro_Segmentación` s')) {
       return [[
         { identificacion: '123', trabajador: 'Ana', estado: 'Activo', cargo: 'Auxiliar', regional: 'Norte',
-          operacion: 'Operación A', area: 'Logística', centro_costos: 'CC-01', contrato_firmado: 1,
+          operacion: 'Operación A', cod_operacion: 101, area: 'Logística', centro_costos: 'CC-01', contrato_firmado: 1,
           fecha_ingreso: '2026-01-02', fecha_retiro: null, primer_nombre: 'Ana', banco: 'Reservado' },
         { identificacion: '456', trabajador: 'Luis', estado: 'Activo', cargo: 'Auxiliar', regional: 'Norte',
           operacion: 'Operación A', area: 'Logística', centro_costos: null, contrato_firmado: 0 },
@@ -68,7 +68,7 @@ async function reporte(formato, alcance) {
   return libro.worksheets[0].getSheetValues().slice(1).map(row => row.slice(1));
 }
 
-const columnas = ['Trabajador', 'Estado', 'Cargo', 'Regional', 'Operación', 'Área',
+const columnas = ['Trabajador', 'Estado', 'Cargo', 'Regional', 'Operación', 'COD. OPERACIÓN', 'Área',
   'Centro de costos', 'Fecha de Ingreso', 'Fecha de Retiro', 'Contrato firmado'];
 
 for (const formato of ['csv', 'xlsx']) {
@@ -76,11 +76,14 @@ for (const formato of ['csv', 'xlsx']) {
     const filas = await reporte(formato, 'vista_actual');
     assert.deepEqual(filas[0], columnas);
     assert.equal(filas[1][0], 'Ana');
-    assert.equal(filas[1][6], 'CC-01');
-    assert.equal(filas[1][9], 'Sí');
-    assert.equal(filas[2][9], 'No');
+    assert.equal(filas[1][5], '101');
+    assert.equal(filas[2][5], '');
+    assert.equal(filas[1][7], 'CC-01');
+    assert.equal(filas[1][10], 'Sí');
+    assert.equal(filas[2][10], 'No');
     const sql = consultas.find(q => q.sql.includes('FROM `Maestro_Segmentación` s'));
     assert.match(sql.sql, /s\.`Centro de costos` AS centro_costos/);
+    assert.match(sql.sql, /mo\.`CODIGO CO SIESA` AS cod_operacion/);
     assert.match(sql.sql, /dc\.TipoDocumento = '18'/);
     assert.deepEqual(sql.params, ['Activo', 'Activo', 'Activo', 'Operación A']);
   });
