@@ -52,6 +52,7 @@ const RESPALDO = {
     { id: 39, prefijo: 'MF',     nombre: 'Manual de funciones' },
     { id: 48, prefijo: 'SEOP',   nombre: 'Normas de seguridad en la operación' },
     { id: 49, prefijo: 'TD',     nombre: 'Tratamiento de datos' },
+    { id: 102, prefijo: 'POLI',  nombre: 'Consentimiento prueba de polígrafo' },
     { id: 33, prefijo: 'ITAL',   nombre: 'Formatos Italcol' }
   ]
 };
@@ -61,7 +62,7 @@ const RESPALDO = {
 const ORDEN = {
   aspirante: [11, 5, 15, 3, 14, 13, 17, 10, 30],
   tecnicos: [24, 28, 27, 8, 53],
-  firmas: [2, 16, 20, 39, 48, 49, 33]
+  firmas: [2, 16, 20, 39, 48, 49, 102, 33]
 };
 
 // Etiquetas que ve el ASPIRANTE en su portal y en la pantalla de firma. El Panel
@@ -83,6 +84,7 @@ const ETIQUETAS_PORTAL = {
   39: 'Manual de Funciones y Responsabilidades',
   48: 'Normas de Seguridad en la Operación',
   49: 'Tratamiento de Datos Personales',
+  102: 'Autorización para Prueba de Polígrafo',
   33: 'Formatos Específicos Operación (Italcol)'
 };
 
