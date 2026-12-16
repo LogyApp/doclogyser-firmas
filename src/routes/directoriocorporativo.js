@@ -11,9 +11,18 @@ const {
   verificarPermisosColaborador
 } = require('../services/firmaSyncService');
 const { accesoSeccion } = require('../services/maestroMenu');
+const { cargarSesionOpcional } = require('../middleware/sesion');
 
 const router = express.Router();
 const HTML_VIEW_PATH = path.join(__dirname, '../views/directoriocorporativo/index.html');
+
+// Si hay sesión firmada activa, la identidad siempre viene de la cookie (ignora ?usuario= falsificado)
+router.use(cargarSesionOpcional, (req, res, next) => {
+  if (req.sesion) {
+    req.query.usuario = req.sesion.id;
+  }
+  next();
+});
 
 // Configuración Multer para carga de fotos
 const upload = multer({
@@ -21,9 +30,16 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 } // 10MB
 });
 
-// 1. Vista principal del Directorio Corporativo
+// 1. Vista principal: el Directorio Corporativo ahora vive integrado en /home.
+//    Se conserva ?embed=1 para el iframe de Configuración › Tickets.
 router.get('/', (req, res) => {
-  res.sendFile(HTML_VIEW_PATH);
+  if (req.query.embed === '1') {
+    return res.sendFile(HTML_VIEW_PATH);
+  }
+  const tab = String(req.query.tab || 'departamentos').trim().toLowerCase();
+  const validos = ['departamentos', 'organigrama', 'tickets', 'registros', 'inicio', 'identidad', 'politicas', 'procesos'];
+  const destino = validos.includes(tab) ? tab : 'departamentos';
+  return res.redirect(302, `/home?tab=${encodeURIComponent(destino)}`);
 });
 
 // 2. API: Consultar información y permisos del usuario según ?usuario=ID
@@ -47,8 +63,11 @@ router.get('/api/usuario-info', async (req, res) => {
         cargo: user.Cargo,
         email: user.Email,
         esSistema: user.Rol === 'Sistema',
-        // Pestaña Tickets: Maestro_Menu (directorio / Tickets), por defecto Rol "Todos"
-        puedeVerTickets: Boolean(await accesoSeccion('directorio', user.Rol, 'Tickets').catch(() => null))
+        // Pestaña Tickets: Maestro_Menu (home / Tickets), por defecto Rol "Todos"
+        puedeVerTickets: Boolean(
+          (await accesoSeccion('home', user.Rol, 'Tickets').catch(() => null)) ||
+          (await accesoSeccion('directorio', user.Rol, 'Tickets').catch(() => null))
+        )
       }
     });
   } catch (err) {
@@ -143,7 +162,7 @@ router.get('/api/colaborador/:id', async (req, res) => {
 // 5. API: Guardar o editar colaborador con validación estricta de permisos
 router.post('/api/colaborador/guardar', upload.single('foto'), async (req, res) => {
   try {
-    const usuarioId = req.body.usuario_id || req.body.usuario;
+    const usuarioId = (req.sesion && req.sesion.id) || req.body.usuario_id || req.body.usuario;
     if (!usuarioId) {
       return res.status(401).json({ ok: false, error: 'Debe especificar el usuario para guardar cambios.' });
     }

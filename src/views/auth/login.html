@@ -301,7 +301,7 @@
             btnSubmit.textContent = 'Ingresar';
             return;
           }
-          window.location.assign(data.redirectTo || '/directorio-corporativo');
+          window.location.assign(data.redirectTo || '/home');
         } catch {
           mostrarError('Error de conexión con el servidor. Intenta de nuevo.');
           btnSubmit.disabled = false;

@@ -6,8 +6,15 @@ const fs = require('fs');
 const path = require('path');
 const { subirEvidenciaTicket } = require('../services/storage');
 const calificacion = require('../services/calificacionTickets');
+const { cargarSesionOpcional } = require('../middleware/sesion');
 
 const router = express.Router();
+router.use(cargarSesionOpcional, (req, res, next) => {
+  if (req.sesion) {
+    req.query.usuario = req.sesion.id;
+  }
+  next();
+});
 const uploadTicket = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 const HTML_CALIFICAR = path.join(__dirname, '../views/tickets/calificar.html');
 
@@ -452,7 +459,7 @@ router.get('/api/listado', async (req, res) => {
       }
       permisoResolver = await permisoResolverTickets(user.Rol);
       if (!permisoResolver) return res.status(403).json({ error: 'Tu rol no puede resolver tickets.' });
-    } else if (!(await accesoSeccion('directorio', user.Rol, 'Tickets'))) {
+    } else if (!(await accesoSeccion('home', user.Rol, 'Tickets')) && !(await accesoSeccion('directorio', user.Rol, 'Tickets'))) {
       return res.status(403).json({ error: 'No tienes acceso a la pestaña Tickets.' });
     }
 

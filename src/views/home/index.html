@@ -1,0 +1,3419 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- Tema (Claro/Oscuro/Sistema): fija data-theme antes del primer pintado
+       para evitar parpadeo (FOUC). El acento exacto lo aplica theme.js. -->
+  <script>
+    (function () {
+      try {
+        var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
+        var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
+          : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+        document.documentElement.setAttribute('data-theme', tema);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <title>Inicio Corporativo — LOG&amp;SER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261011b">
+  <link rel="stylesheet" href="/css/home.css?v=20261215c">
+  <style>
+    :root {
+      /* Marcas de terceros (Outlook/WhatsApp), fijas, no parte del tema */
+      --blue-outlook: #0078D4;
+      --green-whatsapp: #25D366;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+    }
+
+    /* ══════════════════════════════════════════════════════════
+       ESTRUCTURA IGUAL A FACTURACIÓN: header móvil, barra lateral (280px),
+       contenido con encabezado por pestaña, tarjetas, filtros plegables y tablas
+    ══════════════════════════════════════════════════════════ */
+    .mobile-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 140; }
+    .mobile-backdrop.open { display: block; }
+    .mobile-header {
+      display: none; background: var(--primary); color: var(--text-inverse); padding: 7px 12px;
+      align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 130;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); min-height: 48px;
+    }
+    .mobile-header-left { display: flex; align-items: center; gap: 8px; }
+    .mobile-menu-btn {
+      background: none; border: none; color: var(--text-inverse); font-size: 1.45rem; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; padding: 2px 4px; line-height: 1;
+    }
+    .mobile-logo-app { height: 24px; max-height: 24px; width: auto; object-fit: contain; }
+    .mobile-title { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: .92rem; display: flex; align-items: center; gap: 6px; letter-spacing: .2px; white-space: nowrap; }
+    .mobile-header-right { display: flex; align-items: center; gap: 10px; }
+    .mobile-profile-btn {
+      background: transparent; border: none; padding: 0; margin: 0; cursor: pointer;
+      display: flex; align-items: center; border-radius: 50%; outline: none; transition: transform .15s ease, opacity .15s ease;
+    }
+    .mobile-profile-btn:active { transform: scale(.92); opacity: .85; }
+    .mobile-profile-thumb {
+      width: 33px; height: 33px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .9);
+      object-fit: cover; background: var(--card-bg); box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+    }
+
+    .sidebar {
+      width: 280px; background: var(--primary); color: var(--text-inverse); display: flex; flex-direction: column;
+      flex-shrink: 0; height: 100vh; position: fixed; left: 0; top: 0; z-index: 200;
+      border-right: 1px solid rgba(255, 255, 255, 0.08); box-shadow: var(--shadow-lg); transition: transform 0.3s ease;
+    }
+    .sidebar-brand {
+      padding: 24px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex; justify-content: center; align-items: center; background: rgba(0, 0, 0, 0.12);
+    }
+    .brand-lockup { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 18px; flex-shrink: 0; }
+    .brand-lockup img.brand-logo-app { display: block; object-fit: contain; height: 30px; }
+    .brand-logo-company-crop { width: 133px; height: 34px; overflow: hidden; position: relative; }
+    .brand-logo-company-crop img { position: absolute; left: -64px; top: -65px; width: 268px; height: 178px; max-width: none; }
+    .brand-divider { width: 80%; height: 1.5px; background: rgba(255, 255, 255, 0.22); }
+    .nav-list { list-style: none; padding: 20px 14px; display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto; }
+    .nav-item {
+      position: relative; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px;
+      color: rgba(255, 255, 255, 0.7); font-weight: 500; font-size: 0.9rem; cursor: pointer;
+      transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .nav-icon { width: 18px; height: 18px; color: rgba(255, 255, 255, 0.55); transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1); flex-shrink: 0; }
+    .nav-item:hover { color: var(--text-inverse); background: rgba(255, 255, 255, 0.08); }
+    .nav-item:hover .nav-icon { color: var(--text-inverse); }
+    .nav-item.active { color: var(--text-inverse); background: rgba(255, 255, 255, 0.14); font-weight: 600; }
+    .nav-item.active .nav-icon { color: var(--accent); }
+    .nav-item.active::before {
+      content: ''; position: absolute; left: 0; top: 25%; height: 50%; width: 3.5px; background-color: var(--accent); border-radius: 8px;
+    }
+
+    .wrapper { margin-left: 280px; flex: 1; min-width: 0; padding: 26px 30px; height: 100vh; overflow-y: auto; }
+
+    .page-hd { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
+    .page-title { font-family: 'Outfit', sans-serif; font-size: 1.45rem; font-weight: 700; color: var(--text); letter-spacing: -0.2px; }
+    .page-sub { font-size: 0.86rem; color: var(--text-muted); margin-top: 3px; }
+    .page-hd-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .card {
+      background: var(--card-bg); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+      border: 1px solid var(--border); padding: 20px; margin-bottom: 20px;
+    }
+    .card-titulo {
+      font-weight: 700; font-size: 0.85rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px;
+      display: flex; align-items: center; gap: 6px; margin-bottom: 12px;
+    }
+
+    /* Métricas compactas (solo informativas) */
+    .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .metric-card {
+      background: var(--card-bg); border-radius: var(--radius-md); border: 1px solid var(--border);
+      padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .metric-label { font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); letter-spacing: 0.4px; }
+    .metric-val { font-family: 'Outfit', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    .metric-icon { font-size: 1.1rem; opacity: 0.6; }
+
+    /* Filtros plegables con búsqueda siempre visible */
+    .filtros-toggle { cursor: pointer; display: flex; align-items: center; justify-content: space-between; user-select: none; }
+    .filtros-toggle-left {
+      display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 0.82rem; color: var(--accent);
+      text-transform: uppercase; letter-spacing: 0.8px;
+    }
+    .filtros-busqueda {
+      flex: 1; max-width: 380px; margin: 0 12px 0 auto; height: 34px; padding: 6px 10px; font-size: 0.84rem; font-weight: 400;
+      cursor: text; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); outline: none; font-family: inherit;
+    }
+    .filtros-busqueda:focus { border-color: var(--accent); }
+    .filtros-badge {
+      display: none; align-items: center; justify-content: center; background: var(--accent); color: var(--accent-contrast);
+      border-radius: 999px; font-size: 0.68rem; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px;
+    }
+    .filtros-chevron { display: inline-block; transition: transform 0.2s ease; color: var(--accent); font-size: 0.95rem; }
+    .filtros-body { margin-top: 16px; }
+    .filtros-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .filtro-field label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
+    .filtro-field select, .filtro-field input {
+      width: 100%; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-sm); font-size: 0.88rem;
+      background: var(--card-bg); color: var(--text); font-family: inherit; transition: var(--transition);
+    }
+    .filtro-field select:focus, .filtro-field input:focus { outline: none; border-color: var(--accent-light); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .filtros-pie { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .filtros-rangos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .btn-reset {
+      background: none; border: 1.5px solid var(--border); color: var(--text-muted); padding: 7px 16px; border-radius: 6px;
+      font-size: 0.82rem; font-weight: 600; cursor: pointer; transition: var(--transition); font-family: inherit;
+    }
+    .btn-reset:hover { background: var(--bg-elevated); color: var(--text); }
+    .btn-reset.activo { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .filtro-check { display: inline-flex; align-items: center; gap: 6px; font-size: .82rem; font-weight: 600; color: var(--text); cursor: pointer; }
+    .filtro-check input { accent-color: var(--accent); width: 15px; height: 15px; }
+    :root[data-theme="oscuro"] { color-scheme: dark; } /* calendario y flechas nativas en oscuro */
+    :root[data-theme="oscuro"] table.data-table thead th,
+    :root[data-theme="oscuro"] .filtros-toggle-left,
+    :root[data-theme="oscuro"] .card-titulo { color: var(--text) !important; }
+
+    /* Chips de estado (como en Facturación) */
+    .chips-fila { display: flex; gap: 8px; flex-wrap: wrap; }
+    .category-chip {
+      background-color: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px;
+      font-size: 0.85rem; font-weight: 500; color: var(--text-muted); cursor: pointer; transition: all 0.2s ease;
+      display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; user-select: none; min-width: 135px; font-family: inherit;
+    }
+    .category-chip:hover { background-color: var(--accent-soft); border-color: var(--accent-light); color: var(--accent); }
+    .category-chip.active {
+      background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent) 100%); border-color: var(--accent);
+      color: var(--accent-contrast); box-shadow: 0 4px 12px var(--accent-soft);
+    }
+    .category-chip .chip-title { font-weight: 700; font-size: 0.82rem; letter-spacing: 0.3px; }
+    .category-chip .chip-sub { font-size: 0.72rem; opacity: 0.85; }
+    .category-chip.active .chip-sub { color: var(--accent-contrast); }
+
+    /* Botones */
+    .btn-primary {
+      background: var(--accent); color: var(--accent-contrast); padding: 10px 20px; border-radius: 7px; font-weight: 600;
+      font-size: 0.88rem; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
+      box-shadow: 0 2px 4px var(--accent-soft); transition: var(--transition); font-family: inherit;
+    }
+    .btn-primary:hover { background: var(--accent-dark); transform: translateY(-1px); box-shadow: 0 4px 8px var(--accent-soft); }
+    .btn-header {
+      background: var(--card-bg); border: 1.5px solid var(--border); color: var(--text); padding: 8px 14px;
+      border-radius: var(--radius-sm); font-size: 0.84rem; font-weight: 600; text-decoration: none; display: inline-flex;
+      align-items: center; gap: 6px; cursor: pointer; transition: all 0.2s; font-family: inherit;
+    }
+    .btn-header:hover { background: var(--bg); border-color: var(--accent); color: var(--text); }
+    .btn-header.accent { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+    .btn-header.accent:hover { background: var(--accent-dark); }
+
+    .conteo-tabla { font-size: .8rem; color: var(--text-muted); margin: 0 2px 8px; }
+
+    /* ════════ VISTA POR ÁREAS (Acordeón) ════════ */
+    .area-group-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .area-item {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .area-item:hover {
+      border-color: var(--border-strong);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    }
+
+    .area-header {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s;
+      background: var(--card-bg);
+    }
+    .area-header:hover {
+      background: var(--bg-elevated);
+    }
+
+    .area-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .area-name {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    [data-theme="oscuro"] .area-name { color: var(--text); }
+
+    .badge-count {
+      background: var(--border);
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 12px;
+    }
+
+    .area-chevron {
+      color: var(--text-muted);
+      font-size: 0.95rem;
+      transition: transform 0.25s ease;
+    }
+    .area-item.open .area-chevron {
+      transform: rotate(90deg);
+      color: var(--accent);
+    }
+
+    .area-body {
+      display: none;
+      padding: 0 20px 20px 20px;
+      border-top: 1px solid var(--border);
+      background: var(--bg-elevated);
+    }
+    .area-item.open .area-body {
+      display: block;
+    }
+
+    /* Regional Subgrupos */
+    .regional-section {
+      margin-top: 18px;
+    }
+
+    .regional-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px dashed var(--border);
+      padding-bottom: 6px;
+    }
+
+    .colab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 12px;
+    }
+
+    /* Tarjeta de Colaborador */
+    .colab-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      cursor: pointer;
+      transition: all 0.2s;
+      position: relative;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    }
+    .colab-card:hover {
+      background: var(--card-bg);
+      border-color: var(--accent);
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.08);
+    }
+
+    .colab-avatar {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+      background: var(--bg);
+    }
+
+    .colab-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .colab-name {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .colab-cargo {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 1px;
+    }
+
+    .colab-operacion {
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--info);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .colab-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: auto;
+    }
+
+    .btn-action-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      transition: all 0.18s ease;
+      color: var(--text-inverse);
+      flex-shrink: 0;
+    }
+    .btn-action-icon svg {
+      width: 17px;
+      height: 17px;
+    }
+    .btn-action-icon.outlook {
+      background: var(--blue-outlook);
+      box-shadow: 0 2px 6px rgba(0, 120, 212, 0.25);
+    }
+    .btn-action-icon.outlook:hover {
+      background: #005a9e;
+      transform: scale(1.08);
+    }
+    .btn-action-icon.whatsapp {
+      background: var(--green-whatsapp);
+      box-shadow: 0 2px 6px rgba(37, 211, 102, 0.25);
+    }
+    .btn-action-icon.whatsapp:hover {
+      background: #1da851;
+      transform: scale(1.08);
+    }
+    .btn-action-icon.call {
+      background: var(--info);
+      box-shadow: 0 2px 6px rgba(59, 130, 246, 0.25);
+    }
+    .btn-action-icon.call:hover {
+      background: var(--accent);
+      transform: scale(1.08);
+    }
+
+    .colab-editable-badge {
+      position: absolute;
+      top: -6px;
+      right: 10px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      font-size: 0.65rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 6px;
+      border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+    }
+
+    /* ════════ TABLAS (Registros y Tickets), igual que Facturación ════════ */
+    #view-table { display: none; }
+    .table-container {
+      max-height: 68vh; overflow-y: auto; overflow-x: auto; border: 1px solid var(--border);
+      border-radius: var(--radius-md); background: var(--card-bg);
+    }
+    table.data-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+    table.data-table thead th {
+      background-color: var(--bg-elevated); color: var(--accent); font-size: 0.76rem; text-transform: uppercase;
+      letter-spacing: 0.4px; font-weight: 700; text-align: left; padding: 11px 14px; position: sticky; top: 0; z-index: 10;
+      box-shadow: inset 0 -1px 0 var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: none;
+    }
+    table.data-table thead th[data-sort] { cursor: pointer; }
+    table.data-table thead th[data-sort]:hover { color: var(--accent-dark); }
+    table.data-table tbody td {
+      padding: 10px 14px; font-size: 0.85rem; border-bottom: 1px solid var(--border); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; color: var(--text); vertical-align: middle;
+    }
+    table.data-table tbody tr { cursor: pointer; }
+    table.data-table tbody tr:hover { background-color: var(--bg-elevated); }
+    .sort-indicator { font-size: 0.72rem; color: var(--text-muted); margin-left: 4px; }
+    th.sorted .sort-indicator { color: var(--accent); }
+    .th-resize { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: col-resize; touch-action: none; z-index: 2; }
+    .th-resize::after { content: ''; display: block; position: absolute; right: 0; top: 20%; bottom: 20%; width: 2px; background: var(--border-strong); transition: background 0.2s; }
+    .th-resize:hover::after, .th-resize.resizing::after { background: var(--accent); }
+    .badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 50px; font-size: 0.76rem; font-weight: 700; letter-spacing: 0.2px; white-space: nowrap; }
+
+    .table-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+    }
+
+    .colab-name-cell {
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    .colab-id-cell {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .badge-area {
+      display: inline-flex;
+      padding: 3px 9px;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      background: rgba(232, 118, 43, 0.1);
+      color: var(--accent);
+      border: 1px solid rgba(232, 118, 43, 0.25);
+    }
+    .badge-regional {
+      display: inline-flex;
+      padding: 2px 8px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      background: var(--bg);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+
+    .table-row-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-row-action {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 32px;
+      height: 32px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-decoration: none;
+    }
+    .btn-row-action:hover {
+      background: var(--border);
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+    .btn-row-action.delete {
+      background: var(--danger-soft);
+      border-color: var(--danger-soft);
+      color: var(--danger);
+    }
+    .btn-row-action.delete:hover {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: var(--text-inverse);
+      transform: translateY(-1px) scale(1.05);
+      box-shadow: 0 2px 6px rgba(239, 68, 68, 0.25);
+    }
+
+    /* ════════ MODALES ════════ */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 820px;
+      max-height: 92vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+      animation: modalZoom 0.2s ease;
+    }
+
+    .modal-breadcrumb {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-elevated);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .btn-close-modal {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+      line-height: 1;
+    }
+    .btn-close-modal:hover { color: var(--text); }
+
+    .modal-body {
+      padding: 26px;
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 26px;
+    }
+    @media (max-width: 740px) {
+      .modal-body {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .modal-profile-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      border-right: 1px solid var(--border);
+      padding-right: 26px;
+    }
+    @media (max-width: 740px) {
+      .modal-profile-col {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding-right: 0;
+        padding-bottom: 20px;
+      }
+    }
+
+    .modal-avatar {
+      width: 144px;
+      height: 144px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 4px solid var(--bg);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+      margin-bottom: 14px;
+      background: var(--border);
+    }
+
+    .modal-name {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+
+    .modal-cargo {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .modal-sede-badge {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--info);
+      margin-bottom: 18px;
+    }
+
+    .modal-contact-btns {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-top: auto;
+    }
+    .btn-modal-action {
+      flex: 1;
+      padding: 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-decoration: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s;
+      color: var(--text-inverse);
+    }
+    .btn-modal-action svg { width: 17px; height: 17px; }
+    .btn-modal-action.outlook { background: var(--blue-outlook); }
+    .btn-modal-action.outlook:hover { background: #005a9e; }
+    .btn-modal-action.whatsapp { background: var(--green-whatsapp); }
+    .btn-modal-action.whatsapp:hover { background: #1da851; }
+
+    .modal-details-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .detail-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--bg);
+      font-size: 0.88rem;
+    }
+    .detail-label {
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .detail-val {
+      color: var(--text);
+      font-weight: 600;
+      text-align: right;
+      max-width: 60%;
+      word-break: break-word;
+    }
+    .detail-val.area-accent {
+      color: var(--accent);
+      font-weight: 800;
+      text-transform: uppercase;
+    }
+
+    .modal-actions-bar {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+      flex-wrap: wrap;
+    }
+    .btn-modal-primary {
+      flex: 1;
+      min-width: 180px;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 11px 16px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-modal-primary:hover { background: var(--accent-dark); }
+    .btn-modal-danger {
+      background: var(--danger-soft);
+      border: 1px solid var(--danger-soft);
+      color: var(--danger);
+      padding: 11px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-modal-danger:hover {
+      background: var(--danger);
+      color: var(--text-inverse);
+    }
+
+    /* ════════ MODAL FORMULARIO DE EDICIÓN / CREACIÓN ════════ */
+    .modal-form-card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 760px;
+      max-height: 94vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+      animation: modalZoom 0.2s ease;
+    }
+
+    .form-banner-info {
+      background: var(--accent-soft);
+      border-left: 4px solid var(--info);
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 0.82rem;
+      color: var(--info-dark);
+      border-radius: 4px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 640px) {
+      .form-grid { grid-template-columns: 1fr; }
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-group.full-width {
+      grid-column: 1 / -1;
+    }
+
+    .form-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .form-input, .form-select {
+      background: var(--card-bg);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.88rem;
+      transition: all 0.2s;
+    }
+    .form-input:focus, .form-select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(232, 118, 43, 0.15);
+    }
+    .form-input:disabled, .form-select:disabled {
+      background: var(--bg);
+      color: var(--text-muted);
+      cursor: not-allowed;
+      border-color: var(--border);
+    }
+
+    .photo-upload-wrap {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: var(--bg-elevated);
+      border: 1.5px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+    }
+    .photo-preview {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--accent);
+      flex-shrink: 0;
+      background: var(--border);
+    }
+
+    .modal-form-footer {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Loading Overlay */
+    .loading-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(15, 23, 42, 0.7);
+      backdrop-filter: blur(4px);
+      z-index: 9999;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      color: var(--text-inverse);
+      gap: 14px;
+    }
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 4px solid rgba(255,255,255,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .toast {
+      padding: 14px 20px;
+      border-radius: 8px;
+      color: var(--text-inverse);
+      font-size: 0.88rem;
+      font-weight: 600;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+      animation: slideIn 0.3s ease;
+    }
+    .toast-success { background: var(--success-dark); }
+    .toast-error { background: var(--danger); }
+    .toast-info { background: var(--info-dark); border: 1px solid var(--border); }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+    /* ════════ ORGANIGRAMA ════════ */
+    .org-chart {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      overflow-x: auto;
+      padding: 8px 4px 28px;
+    }
+    .org-node {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+    }
+    .org-node::before {
+      content: '';
+      width: 2px;
+      height: 18px;
+      background: var(--border-strong);
+      position: absolute;
+      top: -18px;
+    }
+    .org-chart > .org-node::before { display: none; }
+    .org-node-title {
+      background: var(--primary-dark);
+      color: var(--text-inverse);
+      border-radius: var(--radius-sm);
+      padding: 11px 16px;
+      text-align: center;
+      font-size: 0.82rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.35px;
+      box-shadow: var(--shadow);
+      max-width: 100%;
+    }
+    .org-node-title.board { background: var(--primary-dark); }
+    .org-node-title.manager { background: var(--accent); }
+    .org-node-title.branch { background: #7C3AED; }
+    .org-node-title.area { background: var(--info-dark); }
+    .org-node-title small {
+      display: block;
+      margin-top: 3px;
+      color: rgba(255, 255, 255, 0.75);
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: none;
+    }
+    .org-children {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 18px;
+      width: 100%;
+      position: relative;
+      padding-top: 18px;
+    }
+    .org-children::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 10%;
+      right: 10%;
+      border-top: 2px solid var(--border-strong);
+    }
+    .org-children > .org-node { width: min(290px, 100%); }
+    .org-children > .org-node::before { top: -18px; }
+    .org-people {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      width: min(760px, 100%);
+    }
+    .org-person {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .org-person:hover { border-color: var(--accent); }
+    .org-person img {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+    .org-person-info { min-width: 0; }
+    .org-person-name,
+    .org-person-cargo {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .org-person-name { font-size: 0.78rem; font-weight: 800; color: var(--text); }
+    .org-person-cargo { font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; }
+    .org-empty { color: var(--text-muted); font-size: 0.75rem; font-style: italic; padding: 4px; }
+
+    @media (max-width: 640px) {
+      .area-header { padding: 13px 14px; }
+      .area-title-wrap { min-width: 0; gap: 8px; }
+      .area-name { font-size: 0.8rem; overflow-wrap: anywhere; }
+      .area-body { padding: 0 12px 14px; }
+      .colab-grid { grid-template-columns: minmax(0, 1fr); }
+      .colab-card {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px;
+      }
+      .colab-info { min-width: calc(100% - 72px); }
+      .colab-actions {
+        flex-basis: 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+      }
+
+      .modal-overlay { padding: 8px; }
+      .modal-breadcrumb { padding: 12px 14px; }
+      .modal-body { padding: 16px; gap: 16px; }
+      .detail-row {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .detail-val {
+        max-width: 100%;
+        text-align: left;
+      }
+      .modal-contact-btns,
+      .modal-actions-bar,
+      .modal-form-footer { flex-direction: column; }
+      .btn-modal-primary,
+      .btn-modal-danger,
+      .modal-contact-btns > *,
+      .modal-form-footer > * {
+        width: 100%;
+        min-width: 0;
+        margin-right: 0 !important;
+      }
+      .modal-form-card .modal-form-footer { align-items: stretch; }
+      .modal-form-card > div[style*="padding"] { padding: 16px !important; }
+      .photo-upload-wrap {
+        align-items: center;
+        flex-direction: column;
+      }
+      .photo-upload-wrap > div { width: 100%; }
+      .photo-upload-wrap .form-input { width: 100%; }
+      .org-chart { align-items: stretch; padding-left: 0; padding-right: 0; }
+      .org-children { flex-direction: column; align-items: center; }
+      .org-children::before { left: 50%; right: auto; height: 100%; border-top: 0; border-left: 2px solid var(--border-strong); }
+      .org-children > .org-node { width: 100%; }
+      .org-node-title { font-size: 0.75rem; }
+      .org-people { grid-template-columns: 1fr; }
+    }
+    /* Configuración › Tickets muestra esta pestaña dentro de un marco (?embed=1): sin menú lateral ni encabezado móvil */
+    body.embebido .sidebar, body.embebido .mobile-header, body.embebido .mobile-backdrop { display: none !important; }
+    body.embebido .wrapper { margin-left: 0 !important; height: 100vh; }
+    /* ── Pestaña Tickets ── */
+    .tk-lapiz { border: 1.5px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 7px; padding: 2px 7px; cursor: pointer; font-size: .85rem; line-height: 1.4; }
+    .tk-lapiz:hover { border-color: var(--accent); }
+    .tk-modal { display: none; position: fixed; inset: 0; background: var(--overlay, rgba(15, 23, 42, .6)); z-index: 1500; align-items: center; justify-content: center; padding: 16px; }
+    .tk-modal.abierto { display: flex; }
+    .tk-modal-card { background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
+    .tk-modal-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; background: var(--primary); color: var(--text-inverse); font-weight: 800; font-family: 'Outfit', sans-serif; }
+    .tk-modal-x { background: rgba(255,255,255,.15); border: none; color: #fff; width: 30px; height: 30px; border-radius: 8px; font-size: 1.1rem; cursor: pointer; }
+    .tk-modal-body { padding: 16px 18px; overflow-y: auto; }
+    .tk-det-fila { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
+    .tk-det-fila > span { color: var(--text-muted); font-weight: 700; font-size: .78rem; }
+    .tk-det-fila > div { overflow-wrap: anywhere; }
+    .tk-det-fila a { color: var(--accent); font-weight: 700; }
+    .tk-form-campo { margin-bottom: 12px; }
+    .tk-form-campo label { display: block; font-size: .78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+    .tk-form-campo input, .tk-form-campo select, .tk-form-campo textarea {
+      width: 100%; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 7px; background: var(--card-bg); color: var(--text); font: inherit; font-size: .88rem;
+    }
+    .tk-modal-acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+    .tk-nota { margin-top: 12px; font-size: .78rem; color: var(--text-muted); }
+    /* Navegador de quincena (‹ 11. Noviembre Q2 ›), igual al de Asistencia y Facturación */
+    .tk-nav-q { display: flex; align-items: center; gap: 6px; }
+    .tk-nav-q button { background: none; border: 1.5px solid var(--border); color: var(--text-muted); padding: 4px 12px; border-radius: 6px; font-size: 1rem; line-height: 1.2; font-weight: 600; cursor: pointer; }
+    .tk-nav-q button:hover:not(:disabled) { background: var(--bg-elevated); color: var(--text); }
+    .tk-nav-q button:disabled { opacity: .35; cursor: not-allowed; }
+    .tk-q-txt { font-weight: 700; font-size: .95rem; min-width: 150px; text-align: center; color: var(--text); }
+    /* Gestionar ticket: Pendiente / Rechazado / Resuelto */
+    .tk-acc-grupo { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tk-acc { flex: 1 1 110px; border: 1.5px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 8px; padding: 8px 10px; font-weight: 700; font-size: .84rem; cursor: pointer; }
+    .tk-acc.sel { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+    /* Celular: barra lateral oculta (se abre con ☰) y header móvil, igual que Facturación */
+    @media (max-width: 900px) {
+      body { flex-direction: column; overflow: visible; height: auto; }
+      .mobile-header { display: flex; }
+      .sidebar { transform: translateX(-100%); transition: transform .25s ease; z-index: 200; }
+      .sidebar.open { transform: translateX(0); }
+      .wrapper { margin-left: 0; padding: 14px 12px; height: auto; min-height: calc(100vh - 48px); overflow-y: visible; }
+      .filtros-grid { grid-template-columns: 1fr; }
+      .table-container { max-height: calc(100vh - 180px); }
+    }
+    @media (max-width: 640px) {
+      .filtros-busqueda { flex: 1 1 120px; min-width: 0; max-width: none; margin: 0 8px; }
+    }
+    @media (max-width: 600px) {
+      .mobile-header { padding: 5px 10px; min-height: 44px; }
+      .mobile-menu-btn { font-size: 1.35rem; }
+      .mobile-logo-app { height: 22px; max-height: 22px; }
+      .mobile-title { font-size: .88rem; }
+      .mobile-profile-thumb { width: 31px; height: 31px; }
+      .wrapper { padding: 8px 6px; min-height: calc(100vh - 44px); }
+      .page-hd { margin-bottom: 6px; gap: 6px; }
+      .page-title { font-size: 1.02rem; line-height: 1.25; }
+      .page-sub { font-size: .70rem; line-height: 1.3; margin-top: 1px; }
+      .page-hd-actions { gap: 6px; }
+      .tk-acciones { width: 100%; }
+      .tk-nav-q { flex: 1 1 auto; justify-content: space-between; }
+      .tk-q-txt { min-width: 120px; font-size: .86rem; }
+      .btn-primary, .page-hd-actions .btn-header { padding: 5px 10px; font-size: .74rem; border-radius: 6px; gap: 5px; }
+      .card { padding: 9px 9px; margin-bottom: 8px; border-radius: 8px; }
+      .card-titulo { font-size: .74rem; margin-bottom: 6px; }
+      .chips-fila { flex-wrap: nowrap; overflow-x: auto; gap: 5px; padding-bottom: 4px; -webkit-overflow-scrolling: touch; }
+      .category-chip { min-width: 95px; padding: 4px 8px; border-radius: 8px; flex-shrink: 0; gap: 1px; }
+      .category-chip .chip-title { font-size: .70rem; letter-spacing: .1px; }
+      .category-chip .chip-sub { font-size: .62rem; }
+      .filtros-toggle-left { font-size: .80rem; gap: 6px; }
+      .filtros-badge { font-size: .60rem; min-width: 16px; height: 16px; padding: 0 4px; }
+      .filtros-chevron { font-size: .80rem; }
+      .filtros-body { margin-top: 8px; }
+      .filtros-busqueda { padding: 6px 8px; font-size: .75rem; height: 31px; border-radius: 6px; }
+      .filtros-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+      .filtro-field label { font-size: .68rem; margin-bottom: 2px; }
+      .filtro-field select, .filtro-field input { padding: 5px 7px; font-size: .75rem; border-radius: 5px; height: 31px; }
+      .filtros-pie { margin-top: 8px; gap: 6px; }
+      .btn-reset { padding: 4px 9px; font-size: .70rem; border-radius: 5px; }
+      .filtro-check { font-size: .72rem; }
+      .metric-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+      .metric-card { padding: 6px 6px; flex-direction: column; align-items: flex-start; gap: 2px; border-radius: 8px; }
+      .metric-icon { display: none; }
+      .metric-label { font-size: 0.58rem; line-height: 1.1; }
+      .metric-val { font-size: 1.12rem; line-height: 1.1; }
+      .table-container { max-height: calc(100vh - 165px); border-radius: 8px; -webkit-overflow-scrolling: touch; }
+      table.data-table thead th { padding: 6px 7px; font-size: .67rem; letter-spacing: .2px; line-height: 1.2; }
+      table.data-table tbody td { padding: 6px 7px; font-size: .73rem; line-height: 1.25; }
+      .badge { font-size: .64rem; padding: 2px 6px; }
+      .conteo-tabla { font-size: .7rem; margin-bottom: 5px; }
+      .tk-det-fila { grid-template-columns: 1fr; gap: 2px; }
+    }
+  </style>
+  <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/logyapp-icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/img/icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1B2A5E">
+</head>
+<body>
+
+  <!-- Fondo oscuro de la barra lateral en celular -->
+  <div class="mobile-backdrop" id="mobile-backdrop" onclick="toggleMobileSidebar(false)"></div>
+
+  <!-- Header móvil (igual a Facturación). El ícono Sincronizar lo agrega boton-sync.js -->
+  <header class="mobile-header">
+    <div class="mobile-header-left">
+      <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="Abrir menú">&#9776;</button>
+      <img class="mobile-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+    </div>
+    <div class="mobile-title"><span id="mobileHeaderTitle">Departamentos</span></div>
+    <div class="mobile-header-right">
+      <button type="button" class="mobile-profile-btn" onclick="if (window.abrirPerfilCorporativo) abrirPerfilCorporativo();" aria-label="Ver y editar mi perfil y firma" title="Mi perfil y firma">
+        <img class="mobile-profile-thumb" id="mobileProfileThumb" src="https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png" alt="Foto de perfil">
+      </button>
+    </div>
+  </header>
+
+  <!-- Barra lateral izquierda (igual a Facturación) -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-lockup">
+        <img class="brand-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+        <div class="brand-divider"></div>
+        <div class="brand-logo-company-crop">
+          <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logyser%20sin%20Nit.png" alt="Logyser">
+        </div>
+      </div>
+    </div>
+
+    <ul class="nav-list">
+      <li class="nav-group-label">Portal Corporativo</li>
+      <li class="nav-item active" id="navInicio" onclick="cambiarModoVista('inicio')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"></path></svg>
+        <span>Inicio</span>
+      </li>
+      <li class="nav-item" id="navIdentidad" onclick="cambiarModoVista('identidad')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 3"></path></svg>
+        <span>Misión, Visión y Valores</span>
+      </li>
+      <li class="nav-item" id="navPoliticas" onclick="cambiarModoVista('politicas')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+        <span>Políticas</span>
+      </li>
+      <li class="nav-item" id="navProcesos" onclick="cambiarModoVista('procesos')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="6" r="3"></circle><circle cx="12" cy="18" r="3"></circle><path d="M8.6 7.5 10.6 15.2"></path><path d="M15.4 7.5 13.4 15.2"></path><path d="M9 6h6"></path></svg>
+        <span>Mapa de Procesos</span>
+      </li>
+
+      <li class="nav-group-label">Personas y Operación</li>
+      <li class="nav-item" id="navAreas" onclick="cambiarModoVista('areas')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+        <span>Directorio</span>
+      </li>
+      <li class="nav-item" id="navOrg" onclick="cambiarModoVista('org')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="9" y="2" width="6" height="5" rx="1"></rect><rect x="2" y="17" width="6" height="5" rx="1"></rect><rect x="16" y="17" width="6" height="5" rx="1"></rect><path d="M12 7v5"></path><path d="M5 17v-3h14v3"></path></svg>
+        <span>Organigrama</span>
+      </li>
+      <!-- Maestro_Menu: directorio / Tickets (Rol "Todos") -->
+      <li class="nav-item" id="navTickets" style="display: none;" onclick="cambiarModoVista('tickets')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"></path><path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path></svg>
+        <span>Tickets</span>
+      </li>
+      <!-- Solo Rol Sistema -->
+      <li class="nav-item" id="navTable" style="display: none;" onclick="cambiarModoVista('table')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18"></path><path d="M3 15h18"></path><path d="M9 3v18"></path></svg>
+        <span>Registros / Tabla</span>
+      </li>
+    </ul>
+  </aside>
+
+  <div class="wrapper">
+
+    <!-- ══════════ HOME 1: INICIO ══════════ -->
+    <section id="view-inicio" class="home-section">
+      <header class="home-hero">
+        <div class="home-hero-top">
+          <div>
+            <h1 class="home-hero-title" id="heroSaludo">Bienvenido a LOG&amp;SER</h1>
+            <div class="home-hero-meta" id="heroMeta">Cargando tu sesión...</div>
+          </div>
+          <div class="home-hero-actions">
+            <button type="button" class="home-btn home-btn-accent" id="btnPublicarNovedadHero" style="display:none">+ Publicar novedad</button>
+            <button type="button" class="home-btn home-btn-ghost" data-ir-tab="areas">Directorio</button>
+            <button type="button" class="home-btn home-btn-ghost" data-ir-tab="tickets">Tickets</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Módulos habilitados (íconos circulares compactos) -->
+      <div class="card" style="padding: 16px 20px; margin-bottom: 18px;">
+        <div class="home-card-label" style="margin-bottom: 12px;"><span>Mis módulos</span></div>
+        <div class="apps-dock" id="modulosDock">
+          <div style="color:var(--text-muted);font-size:.84rem">Cargando módulos...</div>
+        </div>
+      </div>
+
+      <div class="home-inicio-grid">
+        <div class="home-stack">
+          <div class="card" style="margin-bottom:0">
+            <div class="home-card-label">
+              <span>Novedades y comunicados</span>
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" id="btnPublicarNovedadCard" style="display:none">+ Publicar</button>
+            </div>
+            <div class="home-news-list" id="novedadesList">
+              <div style="color:var(--text-muted);font-size:.84rem">Cargando novedades...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="home-stack">
+          <div class="card" style="margin-bottom:0">
+            <div class="home-card-label"><span>Identidad y cultura</span></div>
+            <p id="resumenMisionInicio" style="font-size:.85rem;color:var(--text-muted);margin-bottom:13px;line-height:1.55"></p>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="identidad">Misión, Visión y Valores</button>
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="politicas">Políticas</button>
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="procesos">Mapa de Procesos</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0">
+            <div class="home-card-label"><span>Personas · Directorio</span></div>
+            <div class="home-kpi-row">
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiColabs">—</div><div class="home-kpi-lbl">Colaboradores</div></div>
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiRegionales">—</div><div class="home-kpi-lbl">Regionales</div></div>
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiAreas">—</div><div class="home-kpi-lbl">Áreas</div></div>
+            </div>
+            <div style="display:flex;gap:7px;flex-wrap:wrap">
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="areas">Ver Directorio</button>
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="org">Organigrama</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:0">
+            <div class="home-card-label">
+              <span>Operación diaria · Tickets</span>
+              <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="tickets">Abrir Tickets</button>
+            </div>
+            <div class="home-kpi-row">
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiTkTotal">—</div><div class="home-kpi-lbl">Quincena</div></div>
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiTkAbiertos">—</div><div class="home-kpi-lbl">En curso</div></div>
+              <div class="home-kpi-box"><div class="home-kpi-val" id="kpiTkCalificar">—</div><div class="home-kpi-lbl">Por calificar</div></div>
+            </div>
+            <div class="home-tk-mini-list" id="ticketsMiniList">
+              <div style="font-size:.82rem;color:var(--text-muted)">Cargando resumen...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════ HOME 2: MISIÓN, VISIÓN Y VALORES ══════════ -->
+    <section id="view-identidad" class="home-section" style="display:none">
+      <div class="page-hd">
+        <div>
+          <div class="page-title">Identidad y Cultura LOG&amp;SER</div>
+          <div class="page-sub">Nuestro propósito, visión al 2030 y los 6 valores corporativos que nos guían.</div>
+        </div>
+      </div>
+      <div class="home-mv-grid" id="mvGrid"></div>
+      <div class="page-hd" style="margin-bottom:12px">
+        <div>
+          <div class="page-title" style="font-size:1.15rem">Valores Corporativos</div>
+          <div class="page-sub">Haz clic en cualquier valor para ver cómo se vive en el día a día.</div>
+        </div>
+      </div>
+      <div class="home-valores-grid" id="valoresGrid"></div>
+    </section>
+
+    <!-- ══════════ HOME 3: POLÍTICAS CORPORATIVAS ══════════ -->
+    <section id="view-politicas" class="home-section" style="display:none">
+      <div class="page-hd">
+        <div>
+          <div class="page-title">Políticas Corporativas</div>
+          <div class="page-sub">Documentos oficiales del Sistema Integrado de Gestión (Calidad, Ambiental y SST).</div>
+        </div>
+      </div>
+      <div class="home-policy-tabs" id="policyTabs"></div>
+      <div class="card" id="policyViewer"></div>
+    </section>
+
+    <!-- ══════════ HOME 4: MAPA DE PROCESOS ══════════ -->
+    <section id="view-procesos" class="home-section" style="display:none">
+      <div class="page-hd">
+        <div>
+          <div class="page-title">Mapa de Procesos LOG&amp;SER</div>
+          <div class="page-sub" id="mapaMetaSub">GE-D-006 · Versión 02 — Selecciona un proceso para explorar su alcance y módulos.</div>
+        </div>
+      </div>
+      <div class="home-proc-diagram" id="processDiagram"></div>
+      <div class="home-mejora-bar">↻ MEJORA CONTINUA — Retroalimentación permanente desde la Satisfacción hacia las Necesidades del Cliente</div>
+      <div style="margin-top:16px" id="processInspector"></div>
+    </section>
+
+    <!-- ══════════ DEPARTAMENTOS / ORGANIGRAMA / REGISTROS (comparten filtros) ══════════ -->
+    <div id="tab-directorio" style="display:none">
+      <div class="page-hd">
+        <div>
+          <div class="page-title" id="tituloPestana">Directorio · Departamentos</div>
+          <div class="page-sub" id="subtituloPestana">Contactos, áreas y sedes por departamento</div>
+        </div>
+        <div class="page-hd-actions">
+          <!-- Solo Rol Sistema -->
+          <button type="button" class="btn-header" id="btn-header-sync" style="display: none;" onclick="sincronizarVinculacion()" title="Sincronizar colaboradores activos desde Maestro_Vinculación">
+            🔄 Sincronizar Vinculación
+          </button>
+          <button type="button" class="btn-primary" id="btn-header-add" style="display: none;" onclick="abrirModalNuevoColaborador()" title="Agregar Colaborador">
+            ＋ Agregar Colaborador
+          </button>
+        </div>
+      </div>
+
+      <!-- Métricas -->
+      <div class="metric-grid" id="dirEstadisticas">
+        <div class="metric-card"><div><div class="metric-label">Colaboradores</div><div class="metric-val" id="stat-total">0</div></div><div class="metric-icon">👥</div></div>
+        <div class="metric-card"><div><div class="metric-label">Áreas</div><div class="metric-val" id="stat-areas">0</div></div><div class="metric-icon">🏢</div></div>
+        <div class="metric-card"><div><div class="metric-label">Regionales</div><div class="metric-val" id="stat-regionales">0</div></div><div class="metric-icon">📍</div></div>
+      </div>
+
+      <!-- Filtros plegables (plegados por defecto) con la búsqueda a la vista -->
+      <div class="card">
+        <div class="filtros-toggle" onclick="toggleFiltrosDirectorio()">
+          <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="dirFiltrosBadge">0</span></span>
+          <input type="search" class="filtros-busqueda" id="input-busqueda" placeholder="&#128269; Buscar: nombre, cédula, cargo, sede o correo..." autocomplete="off" aria-label="Buscar colaborador" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+          <span class="filtros-chevron" id="dirFiltrosChevron">▸</span>
+        </div>
+        <div class="filtros-body" id="dirFiltrosBody" style="display: none;">
+          <div class="filtros-grid">
+            <div class="filtro-field"><label>Regional</label><select id="dirFiltroRegional" onchange="cambiarFiltroDirectorio('regional', this.value)"><option value="">Todas las regionales</option></select></div>
+            <div class="filtro-field"><label>Área</label><select id="dirFiltroArea" onchange="cambiarFiltroDirectorio('area', this.value)"><option value="">Todas las áreas</option></select></div>
+            <div class="filtro-field"><label>Operación / Sede</label><select id="dirFiltroOperacion" onchange="cambiarFiltroDirectorio('operacion', this.value)"><option value="">Todas las operaciones</option></select></div>
+          </div>
+          <div class="filtros-pie">
+            <span></span>
+            <button type="button" class="btn-reset" onclick="limpiarFiltrosDirectorio()">↺ Limpiar filtros</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODO 1: Acordeón por Áreas / Departamentos -->
+      <div id="view-areas" class="area-group-list">
+        <div style="text-align:center; padding: 40px; color: var(--text-muted);">Cargando colaboradores...</div>
+      </div>
+
+      <!-- MODO 2: Organigrama Corporativo -->
+      <div id="view-org" style="display: none;">
+        <div class="org-chart" id="org-chart-container"></div>
+      </div>
+
+      <!-- MODO 3: Registros / Tabla (Exclusivo Sistema) -->
+      <div id="view-table">
+        <div class="conteo-tabla" id="table-record-count">0 registros</div>
+        <div class="table-container">
+          <table class="data-table" id="colaboradores-table">
+            <thead>
+              <tr>
+                <th style="width: 64px; text-align: center;">Foto</th>
+                <th style="width: 230px;" data-sort="colaborador">Colaborador / Cédula<span class="sort-indicator"></span></th>
+                <th style="width: 190px;" data-sort="cargo">Cargo<span class="sort-indicator"></span></th>
+                <th style="width: 130px;" data-sort="regional">Regional<span class="sort-indicator"></span></th>
+                <th style="width: 170px;" data-sort="operacion">Operación / Sede<span class="sort-indicator"></span></th>
+                <th style="width: 170px;" data-sort="area">Área<span class="sort-indicator"></span></th>
+                <th style="width: 130px;" data-sort="contacto">Contacto<span class="sort-indicator"></span></th>
+                <th style="width: 130px;" data-sort="usuario">Último Registro<span class="sort-indicator"></span></th>
+                <th style="width: 110px; text-align: center;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="table-body">
+              <tr><td colspan="9" style="text-align: center; padding: 30px; color: var(--text-muted);">Cargando registros...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ TICKETS (Maestro_Menu directorio / Tickets) ══════════ -->
+    <div id="view-tickets" style="display: none;">
+      <div class="page-hd">
+        <div>
+          <div class="page-title" id="tituloTickets">Directorio · Tickets</div>
+          <div class="page-sub" id="tkSubtitulo">Tickets que has puesto desde cualquier módulo</div>
+        </div>
+        <div class="page-hd-actions tk-acciones">
+          <div class="tk-nav-q">
+            <button type="button" onclick="tkCambiarQuincena(-1)" aria-label="Quincena anterior">‹</button>
+            <span id="tkQuincenaTxt" class="tk-q-txt">—</span>
+            <button type="button" id="tkQuincenaSig" onclick="tkCambiarQuincena(1)" aria-label="Quincena siguiente">›</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chips de Estado con conteo -->
+      <div class="card">
+        <div class="card-titulo"><span>🎫</span> Estado del Ticket</div>
+        <div class="chips-fila" id="tkEstados"></div>
+      </div>
+
+      <!-- Filtros plegables (plegados por defecto) con la búsqueda a la vista -->
+      <div class="card">
+        <div class="filtros-toggle" onclick="toggleFiltrosTickets()">
+          <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="tkFiltrosBadge">0</span></span>
+          <input type="search" class="filtros-busqueda" id="tkBuscar" placeholder="&#128269; Buscar: ticket, motivo, descripción, recibo..." aria-label="Buscar ticket" oninput="buscarTicketsDiferido()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+          <span class="filtros-chevron" id="tkFiltrosChevron">▸</span>
+        </div>
+        <div class="filtros-body" id="tkFiltrosBody" style="display: none;">
+          <div class="filtros-grid">
+            <div class="filtro-field"><label>Año</label><select id="tkAnio" onchange="tkCambiarAnio()"></select></div>
+            <div class="filtro-field"><label>Quincena</label><select id="tkQuincena" onchange="tkElegirQuincena()"></select></div>
+            <div class="filtro-field"><label>Módulo</label><select id="tkModulo" onchange="cambiarFiltroTicket('modulo', this.value)"><option value="">Todos los módulos</option></select></div>
+            <div class="filtro-field"><label>Regional</label><select id="tkRegional" onchange="cambiarFiltroTicket('regional', this.value)"><option value="">Todas las regionales</option></select></div>
+            <div class="filtro-field"><label>Operación</label><select id="tkOperacion" onchange="cambiarFiltroTicket('operacion', this.value)"><option value="">Todas las operaciones</option></select></div>
+            <div class="filtro-field" id="tkCampoSolicitante" style="display: none;"><label>Solicitante</label><select id="tkSolicitante" onchange="cambiarFiltroTicket('solicitante', this.value)"><option value="">Todos los solicitantes</option></select></div>
+            <div class="filtro-field"><label>Calificación</label><select id="tkCalificacion" onchange="cambiarFiltroTicket('calificacion', this.value)"><option value="">Todas las calificaciones</option></select></div>
+          </div>
+          <div class="filtros-pie">
+            <div class="filtros-rangos">
+              <label class="filtro-check" id="tkMiosWrap" style="display: none;"><input type="checkbox" id="tkMios" onchange="cargarTickets()"> Solo mis tickets</label>
+            </div>
+            <button type="button" class="btn-reset" onclick="limpiarFiltrosTickets()">↺ Limpiar filtros</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="conteo-tabla" id="tkContador">Cargando tickets...</div>
+      <div class="table-container">
+        <table class="data-table" id="tabla-tickets">
+          <thead>
+            <tr>
+              <th style="width: 78px; text-align: center;" title="Editar o gestionar ticket">✏️</th>
+              <th style="width: 120px;" data-sort="estado">Estado<span class="sort-indicator"></span></th>
+              <th style="width: 120px;" data-sort="satisfaccion">Calificación<span class="sort-indicator"></span></th>
+              <th style="width: 110px;" data-sort="ticket">Ticket<span class="sort-indicator"></span></th>
+              <th style="width: 145px;" data-sort="fechaRegistro">Fecha Registro<span class="sort-indicator"></span></th>
+              <th style="width: 120px;" data-sort="modulo">Módulo<span class="sort-indicator"></span></th>
+              <th style="width: 150px;" data-sort="operacion">Operación<span class="sort-indicator"></span></th>
+              <th style="width: 160px;" data-sort="idrecibo">IdRecibo / IdServicio<span class="sort-indicator"></span></th>
+              <th style="width: 170px;" data-sort="motivo">Motivo<span class="sort-indicator"></span></th>
+              <th style="width: 190px;" data-sort="identificaciones">Trabajadores<span class="sort-indicator"></span></th>
+              <th style="width: 220px;" data-sort="descripcion">Descripción<span class="sort-indicator"></span></th>
+              <th style="width: 170px;" data-sort="solicitante">Solicitante<span class="sort-indicator"></span></th>
+              <th style="width: 220px;" data-sort="observaciones">Respuesta<span class="sort-indicator"></span></th>
+              <th style="width: 145px;" data-sort="fechaFinalizacion">Fecha Finalización<span class="sort-indicator"></span></th>
+              <th style="width: 220px;" data-sort="sugerencia">Comentario<span class="sort-indicator"></span></th>
+              <th style="width: 145px;" data-sort="fechaCalificacion">Fecha Calificación<span class="sort-indicator"></span></th>
+            </tr>
+          </thead>
+          <tbody id="tkBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Detalle / edición de un ticket -->
+    <div class="tk-modal" id="tkModal" onclick="if (event.target === this) cerrarModalTicket()">
+      <div class="tk-modal-card">
+        <div class="tk-modal-hd">
+          <span id="tkModalTitulo">Ticket</span>
+          <button type="button" class="tk-modal-x" onclick="cerrarModalTicket()" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="tk-modal-body" id="tkModalBody"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MODAL DETALLE DE COLABORADOR (Screenshot 3) -->
+  <div class="modal-overlay" id="modal-detalle" onclick="cerrarModalFuera(event, 'modal-detalle')">
+    <div class="modal-card">
+      <div class="modal-breadcrumb">
+        <span>Inicio &gt; <span id="m-breadcrumb-id" style="color: var(--text); font-weight: 700;">—</span></span>
+        <button class="btn-close-modal" onclick="cerrarModalDetalle()">✕</button>
+      </div>
+      
+      <div class="modal-body">
+        <!-- Columna Perfil -->
+        <div class="modal-profile-col">
+          <img id="m-avatar" src="" class="modal-avatar" alt="Foto">
+          <div class="modal-name" id="m-nombre">—</div>
+          <div class="modal-cargo" id="m-cargo">—</div>
+          <div class="modal-sede-badge" id="m-operacion">—</div>
+
+          <div class="modal-contact-btns">
+            <!-- Outlook -->
+            <a id="m-btn-outlook" href="#" class="btn-modal-action outlook" title="Enviar correo con Outlook">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 6c0-1.1-.9-2-2-2H9v5l13-3V6zm-9 6.8L22 9.5v8.5c0 1.1-.9 2-2 2H9v-5.2l4-2zM7.5 7H2c-.55 0-1 .45-1 1v8c0 .55.45 1 1 1h5.5c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-1.2 7.2c-.3.4-.8.6-1.3.6-.6 0-1.1-.2-1.4-.7-.3-.5-.5-1.1-.5-1.9 0-.8.2-1.4.5-1.9.3-.5.8-.7 1.4-.7.6 0 1 .2 1.3.6.3.4.5.9.5 1.5v.7h-2.3c0 .5.1.8.3 1.1.2.3.5.4.8.4.4 0 .8-.2.9-.6l.3.4zm-1.8-2.6h1.4c0-.3-.1-.6-.2-.8-.1-.2-.3-.3-.6-.3-.2 0-.4.1-.5.3-.1.2-.1.5-.1.8z"/></svg>
+              Outlook
+            </a>
+            <!-- WhatsApp -->
+            <a id="m-btn-whatsapp" href="#" target="_blank" class="btn-modal-action whatsapp" title="Chatear por WhatsApp">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.07c-.24.68-1.39 1.3-1.94 1.38-.52.08-1.18.11-3.37-.8-2.62-1.09-4.3-3.75-4.43-3.92-.13-.18-1.05-1.4-1.05-2.67 0-1.27.66-1.89.9-2.15.24-.26.52-.33.7-.33.17 0 .35.01.5.01.16 0 .38-.06.59.45.22.53.75 1.83.82 1.97.07.14.12.31.02.5-.09.19-.14.31-.28.47-.14.17-.3.37-.42.5-.14.14-.28.3-.12.58.16.28.72 1.19 1.55 1.93 1.07.95 1.97 1.25 2.25 1.39.28.14.44.12.6-.07.17-.19.7-0.82.89-1.1.19-.28.38-.23.63-.14.26.09 1.63.77 1.91.91.28.14.47.21.54.33.07.12.07.68-.17 1.36z"/></svg>
+              WhatsApp
+            </a>
+          </div>
+        </div>
+
+        <!-- Columna Datos -->
+        <div class="modal-details-col">
+          <div class="detail-row">
+            <span class="detail-label">Regional:</span>
+            <span class="detail-val" id="m-regional">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Área:</span>
+            <span class="detail-val area-accent" id="m-area">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Dirección:</span>
+            <span class="detail-val" id="m-direccion">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Email:</span>
+            <span class="detail-val" id="m-email">—</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">Celular:</span>
+            <span class="detail-val" id="m-celular">—</span>
+          </div>
+          <div class="detail-row" id="m-row-usuario" style="display: none;">
+            <span class="detail-label">Último Usuario:</span>
+            <span class="detail-val" id="m-usuario">—</span>
+          </div>
+
+          <div class="modal-actions-bar">
+            <!-- Botón Editar Perfil (si tiene permiso) -->
+            <button type="button" id="m-btn-editar" class="btn-modal-primary" style="display: none;" onclick="abrirEdicionDesdeDetalle()">
+              ✏️ Editar Información
+            </button>
+
+            <!-- Botón Eliminar (solo Rol Sistema) -->
+            <button type="button" id="m-btn-eliminar" class="btn-modal-danger" style="display: none;" onclick="eliminarDesdeDetalle()">
+              🗑️ Eliminar
+            </button>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL FORMULARIO DE EDICIÓN / CREACIÓN -->
+  <div class="modal-overlay" id="modal-edicion" onclick="cerrarModalFuera(event, 'modal-edicion')">
+    <div class="modal-form-card">
+      <div class="modal-breadcrumb">
+        <span id="form-modal-title" style="color: var(--text); font-weight: 700; font-size: 0.92rem;">✏️ Editar Colaborador</span>
+        <button class="btn-close-modal" onclick="cerrarModalEdicion()">✕</button>
+      </div>
+
+      <div style="padding: 24px;">
+        <div id="form-banner-colab" class="form-banner-info" style="display: none;">
+          ℹ️ <strong>Edición de Mi Perfil:</strong> Como colaborador puedes actualizar tu nombre, cargo, dirección, email, celular y tu fotografía corporativa.
+        </div>
+
+        <form id="colab-form" onsubmit="guardarColaborador(event)">
+          <input type="hidden" id="f-is-new" value="0">
+          <input type="hidden" id="f-foto-actual" value="">
+
+          <div class="form-grid">
+            <!-- Identificación -->
+            <div class="form-group">
+              <label class="form-label">Identificación (C.C.)</label>
+              <input type="text" id="f-identificacion" class="form-input" required placeholder="Ej: 1018231209">
+            </div>
+
+            <!-- Nombre -->
+            <div class="form-group">
+              <label class="form-label">Nombre Completo</label>
+              <input type="text" id="f-nombre" class="form-input" required placeholder="Ej: Juan Pérez">
+            </div>
+
+            <!-- Cargo -->
+            <div class="form-group">
+              <label class="form-label">Cargo</label>
+              <input type="text" id="f-cargo" class="form-input" required placeholder="Ej: Analista de Contratación">
+            </div>
+
+            <!-- Área Corporativa -->
+            <div class="form-group">
+              <label class="form-label">Área Corporativa</label>
+              <select id="f-area" class="form-select" required>
+                <option value="auxiliares_administrativos">Auxiliares Administrativos</option>
+                <option value="coordinadores">Coordinadores</option>
+                <option value="sst">Seguridad y Salud en el Trabajo (SST)</option>
+                <option value="seleccion">Atracción y Selección</option>
+                <option value="facturacion">Facturación</option>
+                <option value="tecnologia">Tecnología y Sistemas</option>
+                <option value="gerencias">Gerencias</option>
+                <option value="nomina">Nómina</option>
+                <option value="contabilidad">Contabilidad</option>
+                <option value="inventario">Inventario</option>
+                <option value="direccion">Dirección</option>
+                <option value="tesoreria">Tesesoría</option>
+                <option value="documental">Gestión Documental</option>
+                <option value="contratacion">Contratación</option>
+                <option value="calidad">Calidad</option>
+                <option value="cuentas">Cuentas Médicas / Administrativas</option>
+                <option value="juridica">Jurídica</option>
+              </select>
+            </div>
+
+            <!-- Regional -->
+            <div class="form-group">
+              <label class="form-label">Regional</label>
+              <select id="f-regional" class="form-select" required>
+                <option value="ANTIOQUIA">Antioquia</option>
+                <option value="CENTRO">Centro</option>
+                <option value="CARIBE">Caribe</option>
+                <option value="SANTANDER">Santander</option>
+                <option value="VALLE">Valle</option>
+                <option value="RISARALDA">Risaralda</option>
+                <option value="NORTE DE SANTANDER">Norte de Santander</option>
+                <option value="BOGOTA">Bogotá</option>
+                <option value="GENERAL">General / Nacional</option>
+              </select>
+            </div>
+
+            <!-- Operación / Sede -->
+            <div class="form-group">
+              <label class="form-label">Operación / Sede</label>
+              <input type="text" id="f-operacion" class="form-input" placeholder="Ej: Sede Principal, Centro Operativo...">
+            </div>
+
+            <!-- Dirección -->
+            <div class="form-group full-width">
+              <label class="form-label">Dirección Corporativa</label>
+              <input type="text" id="f-direccion" class="form-input" placeholder="Ej: CLL 10 SUR # 51A 14...">
+            </div>
+
+            <!-- Correo Electrónico -->
+            <div class="form-group">
+              <label class="form-label">Correo Electrónico</label>
+              <input type="email" id="f-email" class="form-input" placeholder="colaborador@logyser.com">
+            </div>
+
+            <!-- Celular -->
+            <div class="form-group">
+              <label class="form-label">Celular / Teléfono</label>
+              <input type="text" id="f-celular" class="form-input" placeholder="Ej: 3101234567">
+            </div>
+
+            <!-- Carga de Foto -->
+            <div class="form-group full-width">
+              <label class="form-label">Fotografía Corporativa</label>
+              <div class="photo-upload-wrap">
+                <img id="f-preview-img" src="" class="photo-preview" alt="Foto">
+                <div style="flex: 1;">
+                  <input type="file" id="f-foto-file" accept="image/*" class="form-input" style="padding: 6px; font-size: 0.82rem;" onchange="previewFotoSeleccionada(event)">
+                  <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">
+                    Formato admitido: PNG, JPG o WEBP. Se guardará como <code>[Identificacion]&amp;yyyymmddhhmmss.ext</code> en el storage corporativo.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Checkbox regenerar PNG -->
+            <div class="form-group full-width" style="margin-top: 6px;">
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text); cursor: pointer;">
+                <input type="checkbox" id="f-generar-png" checked style="width: 16px; height: 16px; accent-color: var(--accent);">
+                <span>Generar automáticamente nueva imagen de firma corporativa PNG</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-form-footer">
+            <button type="button" id="f-btn-eliminar" class="btn-modal-danger" style="display: none; margin-right: auto;" onclick="eliminarDesdeModalEdicion()">
+              🗑️ Eliminar Colaborador
+            </button>
+            <button type="button" class="btn-cancel" onclick="cerrarModalEdicion()">Cancelar</button>
+            <button type="submit" class="btn-modal-primary" style="flex: 0; min-width: 170px;">💾 Guardar Cambios</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modales del Home (Novedades y Control de Cambios) -->
+  <div class="home-modal-overlay" id="modalVerNovedad">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="verNovTitulo">Comunicado</h3>
+        <button type="button" class="home-btn home-btn-outline home-btn-sm" data-close-home-modal="modalVerNovedad">Cerrar ×</button>
+      </div>
+      <div class="home-modal-body" id="verNovBody"></div>
+      <div class="home-modal-foot" id="verNovFoot"></div>
+    </div>
+  </div>
+
+  <div class="home-modal-overlay" id="modalFormNovedad">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="formNovTitulo">Nueva novedad corporativa</h3>
+        <button type="button" class="home-btn home-btn-outline home-btn-sm" data-close-home-modal="modalFormNovedad">Cerrar ×</button>
+      </div>
+      <form id="formNovedad">
+        <div class="home-modal-body">
+          <input type="hidden" id="novId">
+          <div class="home-field"><label for="novTitulo">Título *</label><input id="novTitulo" maxlength="160" required placeholder="Ej. Actualización de Política de Calidad V04"></div>
+          <div class="home-field-row">
+            <div class="home-field">
+              <label for="novCategoria">Categoría</label>
+              <select id="novCategoria">
+                <option value="Comunicado">Comunicado</option>
+                <option value="Novedad">Novedad</option>
+                <option value="Evento">Evento</option>
+                <option value="Importante">Importante</option>
+              </select>
+            </div>
+            <div class="home-field" style="display:flex;align-items:flex-end;padding-bottom:6px">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0"><input type="checkbox" id="novFijada" style="width:auto"><span>Fijar arriba</span></label>
+            </div>
+          </div>
+          <div class="home-field"><label for="novResumen">Resumen breve (opcional)</label><input id="novResumen" maxlength="320" placeholder="Opcional si adjuntas imagen o detalle"></div>
+          <div class="home-field"><label for="novContenido">Detalle completo (opcional)</label><textarea id="novContenido" placeholder="Información ampliada..."></textarea></div>
+          <div class="home-field">
+            <label for="novAdjunto">Imagen o archivo adjunto (opcional · máx. 15 MB)</label>
+            <input id="novAdjunto" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv">
+            <div id="novAdjuntoActual" style="display:none;margin-top:8px;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--border);font-size:.8rem">
+              <span id="novAdjuntoActualNombre"></span>
+              <button type="button" class="home-btn home-btn-danger home-btn-sm" id="btnQuitarAdjunto">Quitar</button>
+            </div>
+            <img id="novAdjuntoPreview" alt="Vista previa" style="display:none;margin-top:8px;max-height:180px;max-width:100%;border-radius:8px;border:1px solid var(--border)">
+          </div>
+          <div class="home-field-row">
+            <div class="home-field"><label for="novEnlaceUrl">Enlace opcional (URL o /ruta)</label><input id="novEnlaceUrl" maxlength="500" placeholder="Ej. /home?tab=politicas"></div>
+            <div class="home-field"><label for="novEnlaceTexto">Texto del enlace</label><input id="novEnlaceTexto" maxlength="80" placeholder="Ej. Ver documento"></div>
+          </div>
+          <div class="home-field">
+            <label>Quién puede ver esta novedad</label>
+            <label style="display:inline-flex;align-items:center;gap:7px;font-size:.82rem;color:var(--text);cursor:pointer;margin-bottom:8px">
+              <input type="checkbox" id="novRolesTodos" checked style="width:auto;accent-color:var(--accent)">
+              <span><b>Todos</b> (sin restricción de rol)</span>
+            </label>
+            <div id="novRolesWrap" style="display:none">
+              <div class="home-roles-box" id="novRolesLista"></div>
+              <small style="display:block;margin-top:5px;font-size:.73rem;color:var(--text-muted)">El rol Sistema siempre ve todas las novedades.</small>
+            </div>
+          </div>
+          <div id="novFormError" style="display:none;color:var(--danger);font-size:.82rem;margin-top:6px"></div>
+        </div>
+        <div class="home-modal-foot">
+          <button type="button" class="home-btn home-btn-outline" data-close-home-modal="modalFormNovedad">Cancelar</button>
+          <button type="submit" class="home-btn home-btn-accent" id="btnGuardarNovedad">Publicar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="home-modal-overlay" id="modalControlCambios">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="ccTitulo">Control de cambios</h3>
+        <button type="button" class="home-btn home-btn-outline home-btn-sm" data-close-home-modal="modalControlCambios">Cerrar ×</button>
+      </div>
+      <div class="home-modal-body" id="ccBody"></div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay" id="loading">
+    <div class="spinner"></div>
+    <div id="loading-text" style="font-weight: 600; font-size: 1rem;">Cargando colaboradores...</div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script>
+    const DEFAULT_FOTO = 'https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png';
+    let colaboradoresData = [];
+    let directorioCargado = false;
+    let usuarioActual = null;
+    let modoVistaActual = 'inicio';
+    let colaboradorSeleccionado = null;
+
+    // Estado de ordenamiento de la tabla
+    let ordenColumna = 'colaborador';
+    let ordenDireccion = 'asc'; // 'asc' o 'desc'
+
+    function formatearOperacion(op) {
+      if (!op) return '';
+      const str = String(op).trim();
+      if (str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === 'administracion') {
+        return 'Administración';
+      }
+      return str;
+    }
+
+    // SVG Icons
+    const ICON_OUTLOOK = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 6c0-1.1-.9-2-2-2H9v5l13-3V6zm-9 6.8L22 9.5v8.5c0 1.1-.9 2-2 2H9v-5.2l4-2zM7.5 7H2c-.55 0-1 .45-1 1v8c0 .55.45 1 1 1h5.5c.83 0 1.5-.67 1.5-1.5v-7c0-.83-.67-1.5-1.5-1.5zm-1.2 7.2c-.3.4-.8.6-1.3.6-.6 0-1.1-.2-1.4-.7-.3-.5-.5-1.1-.5-1.9 0-.8.2-1.4.5-1.9.3-.5.8-.7 1.4-.7.6 0 1 .2 1.3.6.3.4.5.9.5 1.5v.7h-2.3c0 .5.1.8.3 1.1.2.3.5.4.8.4.4 0 .8-.2.9-.6l.3.4zm-1.8-2.6h1.4c0-.3-.1-.6-.2-.8-.1-.2-.3-.3-.6-.3-.2 0-.4.1-.5.3-.1.2-.1.5-.1.8z"/></svg>`;
+    const ICON_WHATSAPP = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.79 14.07c-.24.68-1.39 1.3-1.94 1.38-.52.08-1.18.11-3.37-.8-2.62-1.09-4.3-3.75-4.43-3.92-.13-.18-1.05-1.4-1.05-2.67 0-1.27.66-1.89.9-2.15.24-.26.52-.33.7-.33.17 0 .35.01.5.01.16 0 .38-.06.59.45.22.53.75 1.83.82 1.97.07.14.12.31.02.5-.09.19-.14.31-.28.47-.14.17-.3.37-.42.5-.14.14-.28.3-.12.58.16.28.72 1.19 1.55 1.93 1.07.95 1.97 1.25 2.25 1.39.28.14.44.12.6-.07.17-.19.7-0.82.89-1.1.19-.28.38-.23.63-.14.26.09 1.63.77 1.91.91.28.14.47.21.54.33.07.12.07.68-.17 1.36z"/></svg>`;
+    const ICON_CALL = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.62 10.79a15.053 15.053 0 0 0 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>`;
+
+    // Obtener parámetro de usuario de la URL (en /home se resuelve desde la sesión firmada)
+    const urlParams = new URLSearchParams(window.location.search);
+    let paramUsuario = urlParams.get('usuario') || '';
+    // Configuración › Tickets: ?embed=1&ambito=gestion (todos los tickets, para resolverlos)
+    const TK_EMBEBIDO = urlParams.get('embed') === '1';
+    const TK_AMBITO = urlParams.get('ambito') === 'gestion' ? 'gestion' : '';
+    if (TK_EMBEBIDO) document.body.classList.add('embebido');
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      activarOrdenEncabezados('colaboradores-table', toggleOrdenColumna);
+      activarOrdenEncabezados('tabla-tickets', ordenarTicketsPor);
+      makeTableResizable(document.getElementById('colaboradores-table'));
+      makeTableResizable(document.getElementById('tabla-tickets'));
+      actualizarIconosOrden();
+      // Ícono Sincronizar (como en Facturación): header móvil y encabezado de cada pestaña
+      if (window.initBotonSync) {
+        initBotonSync({
+          alSincronizar: () => (modoVistaActual === 'tickets' ? cargarTickets() : cargarDirectorio()),
+          escritorio: [{ encabezado: '#tab-directorio .page-hd, #view-tickets .page-hd', acciones: '.page-hd-actions' }]
+        });
+      }
+      await inicializarUsuario();
+      if (TK_EMBEBIDO) {
+        cambiarModoVista('tickets');
+        if (TK_AMBITO === 'gestion') document.getElementById('tituloTickets').textContent = 'Configuración · Tickets';
+        return; // no se carga el directorio de colaboradores
+      }
+      // Pestaña desde la URL (?tab=... o ?vista=...)
+      const tabUrl = (urlParams.get('tab') || urlParams.get('vista') || '').toLowerCase();
+      const alias = { directorio: 'areas', departamentos: 'areas', organigrama: 'org', registros: 'table', tabla: 'table' };
+      const modoUrl = alias[tabUrl] || Object.keys(PESTANAS_DIRECTORIO).find(k => k === tabUrl || PESTANAS_DIRECTORIO[k].url === tabUrl) || 'inicio';
+      cambiarModoVista(modoUrl);
+
+      // Buscador reactivo
+      const input = document.getElementById('input-busqueda');
+      input.addEventListener('input', () => {
+        renderDirectorio();
+      });
+    });
+
+    // ════════ INICIALIZACIÓN DE USUARIO Y PERMISOS (SESIÓN FIRMADA) ════════
+    async function inicializarUsuario() {
+      try {
+        if (!TK_EMBEBIDO) {
+          const bootRes = await fetch('/home/api/bootstrap', { headers: { Accept: 'application/json' } });
+          if (bootRes.status === 401) {
+            window.location.assign('/login?next=' + encodeURIComponent(window.location.pathname + window.location.search));
+            return;
+          }
+          const boot = await bootRes.json();
+          if (boot.ok && boot.usuario) {
+            usuarioActual = {
+              ...boot.usuario,
+              puedeVerTickets: Boolean(boot.permisos && boot.permisos.puedeVerTickets)
+            };
+            paramUsuario = usuarioActual.id;
+            window.APP_CONFIG = { ...(window.APP_CONFIG || {}), usuarioId: usuarioActual.id };
+            mostrarUserPill(usuarioActual);
+
+            if (usuarioActual.esSistema) {
+              document.getElementById('btn-header-add').style.display = 'inline-flex';
+              document.getElementById('btn-header-sync').style.display = 'inline-flex';
+              document.getElementById('navTable').style.display = 'flex';
+            }
+            if (usuarioActual.puedeVerTickets) document.getElementById('navTickets').style.display = 'flex';
+
+            if (typeof window.initHomePortal === 'function') {
+              window.initHomePortal(boot, { cambiarVista: cambiarModoVista });
+            }
+            if (typeof initBotonTicket === 'function') {
+              initBotonTicket({ usuarioId: usuarioActual.id, moduloErp: 'directorio' });
+            }
+            return;
+          }
+        }
+
+        if (!paramUsuario) return;
+        const res = await fetch(`/directorio-corporativo/api/usuario-info?usuario=${encodeURIComponent(paramUsuario)}`);
+        const data = await res.json();
+
+        if (data.ok && data.usuario) {
+          usuarioActual = data.usuario;
+          mostrarUserPill(usuarioActual);
+
+          if (usuarioActual.esSistema) {
+            document.getElementById('btn-header-add').style.display = 'inline-flex';
+            document.getElementById('btn-header-sync').style.display = 'inline-flex';
+            document.getElementById('navTable').style.display = 'flex';
+          }
+          if (usuarioActual.puedeVerTickets) document.getElementById('navTickets').style.display = 'flex';
+        }
+      } catch (err) {
+        console.warn('[home] Error al inicializar usuario:', err);
+      }
+    }
+
+    function mostrarUserPill(user) {
+      // La foto de perfil la pinta app-launcher-profile.js (#mobileProfileThumb)
+      // una vez carga /perfil/api; aquí solo fijamos el nombre y mostramos el badge.
+      // El nombre y la foto los muestra la tarjeta "Mi perfil corporativo" de la barra lateral.
+      return user;
+    }
+
+    // ════════ CARGA DE DATOS ════════
+    async function cargarDirectorio() {
+      showLoading('Cargando directorio corporativo...');
+      try {
+        const queryUrl = paramUsuario
+          ? `/directorio-corporativo/api/colaboradores?usuario=${encodeURIComponent(paramUsuario)}`
+          : '/directorio-corporativo/api/colaboradores';
+
+        const res = await fetch(queryUrl);
+        const data = await res.json();
+
+        if (data.ok) {
+          colaboradoresData = data.colaboradores || [];
+          directorioCargado = true;
+          document.getElementById('stat-total').innerText = data.total || colaboradoresData.length;
+          document.getElementById('stat-areas').innerText = Object.keys(data.estadisticas.porArea || {}).length;
+          document.getElementById('stat-regionales').innerText = Object.keys(data.estadisticas.porRegional || {}).length;
+
+          renderDirectorio();
+        } else {
+          showToast('Error al cargar datos del directorio.', 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error de conexión al cargar directorio.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ════════ CAMBIO DE MODOS DE VISTA ════════
+    const PESTANAS_DIRECTORIO = {
+      inicio:    { icono: '🏠', titulo: 'Inicio', sub: 'Portal corporativo LOG&SER', url: 'inicio' },
+      identidad: { icono: '🧭', titulo: 'Misión, Visión y Valores', sub: 'Identidad y cultura organizacional', url: 'identidad' },
+      politicas: { icono: '📜', titulo: 'Políticas', sub: 'Políticas oficiales del Sistema Integrado de Gestión', url: 'politicas' },
+      procesos:  { icono: '🗺️', titulo: 'Mapa de Procesos', sub: 'GE-D-006 · Versión 02', url: 'procesos' },
+      areas:     { icono: '📑', titulo: 'Directorio', sub: 'Contactos, áreas y sedes por departamento', url: 'departamentos' },
+      org:       { icono: '🌳', titulo: 'Organigrama', sub: 'Estructura del equipo administrativo por área', url: 'organigrama' },
+      table:     { icono: '📋', titulo: 'Registros / Tabla', sub: 'Base de datos de firmas corporativas', url: 'registros' },
+      tickets:   { icono: '🎫', titulo: 'Tickets', sub: '', url: 'tickets' }
+    };
+
+    const NAV_IDS_HOME = {
+      inicio: 'navInicio', identidad: 'navIdentidad', politicas: 'navPoliticas', procesos: 'navProcesos',
+      areas: 'navAreas', org: 'navOrg', tickets: 'navTickets', table: 'navTable'
+    };
+
+    // Abre / cierra la barra lateral en celular (botón ☰ y fondo oscuro)
+    function toggleMobileSidebar(force) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('mobile-backdrop');
+      const abierto = typeof force === 'boolean' ? force : !sb.classList.contains('open');
+      sb.classList.toggle('open', abierto);
+      bd.classList.toggle('open', abierto);
+    }
+
+    function cambiarModoVista(modo) {
+      if (!PESTANAS_DIRECTORIO[modo]) modo = 'inicio';
+      if (modo === 'table' && !(usuarioActual && usuarioActual.esSistema)) modo = 'areas';
+      if (modo === 'tickets' && !(usuarioActual && usuarioActual.puedeVerTickets)) modo = 'inicio';
+      modoVistaActual = modo;
+
+      Object.keys(NAV_IDS_HOME).forEach(m => {
+        const nav = document.getElementById(NAV_IDS_HOME[m]);
+        if (nav) nav.classList.toggle('active', modo === m);
+      });
+
+      const p = PESTANAS_DIRECTORIO[modo];
+      const esHomePanel = ['inicio', 'identidad', 'politicas', 'procesos'].includes(modo);
+      const esDirPanel = ['areas', 'org', 'table'].includes(modo);
+
+      ['inicio', 'identidad', 'politicas', 'procesos'].forEach(id => {
+        const el = document.getElementById(`view-${id}`);
+        if (el) el.style.display = modo === id ? 'block' : 'none';
+      });
+      document.getElementById('tab-directorio').style.display = esDirPanel ? 'block' : 'none';
+      document.getElementById('view-tickets').style.display = modo === 'tickets' ? 'block' : 'none';
+
+      if (esDirPanel) {
+        document.getElementById('tituloPestana').textContent = p.titulo;
+        document.getElementById('subtituloPestana').textContent = p.sub;
+      }
+      document.getElementById('mobileHeaderTitle').textContent = p.titulo;
+      document.title = `${p.titulo} — LOG&SER`;
+
+      if (!TK_EMBEBIDO) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('vista');
+          if (modo === 'inicio') url.searchParams.delete('tab');
+          else url.searchParams.set('tab', p.url);
+          history.replaceState(history.state, '', url);
+        } catch (e) { /* sin cambio de URL */ }
+      }
+      toggleMobileSidebar(false);
+
+      if (esHomePanel) return;
+
+      document.getElementById('view-areas').style.display = modo === 'areas' ? 'flex' : 'none';
+      document.getElementById('view-org').style.display = modo === 'org' ? 'block' : 'none';
+      document.getElementById('view-table').style.display = modo === 'table' ? 'block' : 'none';
+
+      if (modo === 'tickets') {
+        if (!tkState.cargado) iniciarTickets();
+        return;
+      }
+      if (!directorioCargado) {
+        cargarDirectorio();
+      } else {
+        renderDirectorio();
+      }
+    }
+
+    // ════════ PESTAÑA TICKETS (API compartida en src/routes/tickets.js) ════════
+    // Directorio: cada usuario ve solo los tickets que puso. Configuración › Tickets carga esta
+    // misma pestaña con ?embed=1&ambito=gestion: todos los tickets, para resolverlos.
+    const tkState = {
+      cargado: false, datos: null, temporizador: null,
+      anio: '', mes: 0, q: 0,   // quincena escogida (mes 0 = todas las quincenas del año)
+      filtros: { estado: '', modulo: '', regional: '', operacion: '', solicitante: '', calificacion: '' },
+      orden: { col: 'fechaRegistro', dir: 'desc' }
+    };
+    const TK_ESTADOS = [
+      { key: 'En Proceso', label: '🔵 En Proceso' },
+      { key: 'Pendiente', label: '🟡 Pendiente' },
+      { key: 'Resuelto', label: '🟢 Resuelto' },
+      { key: 'Rechazado', label: '🔴 Rechazado' }
+    ];
+    // Calificación de quien puso el ticket (1 a 5): estrellas, o "Por calificar" si ya se cerró y no ha calificado
+    function tkCalificacionHtml(t) {
+      const n = Number(t.satisfaccion);
+      if (n >= 1 && n <= 5) return `<span style="color:#f59e0b; letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
+      return t.porCalificar ? '<span style="color:var(--text-muted); font-size:.8rem;">Por calificar</span>' : '—';
+    }
+    function tkEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+    function tkColores(estado) {
+      switch (String(estado || '').trim().toLowerCase()) {
+        case 'en proceso': return { bg: 'var(--info-soft)', color: 'var(--info-dark)' };
+        case 'pendiente':  return { bg: 'var(--warning-soft)', color: 'var(--warning-dark)' };
+        case 'resuelto':   return { bg: 'var(--success-soft)', color: 'var(--success-dark)' };
+        case 'rechazado':  return { bg: 'var(--danger-soft)', color: 'var(--danger-dark)' };
+        default:           return { bg: 'var(--bg-elevated)', color: 'var(--text-muted)' };
+      }
+    }
+    function tkBadge(estado) {
+      const c = tkColores(estado);
+      return `<span class="badge" style="background:${c.bg}; color:${c.color};">${tkEsc(estado || 'Sin estado')}</span>`;
+    }
+    // ── Quincena (1 al 15 y 16 a fin de mes, mismo nombre que Maestro_Fechas: "11. Noviembre Q2") ──
+    const TK_MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const TK_PRIMER_ANIO = 2025;
+    function tkNombreQuincena(mes, q) { return `${mes}. ${TK_MESES[mes - 1]} Q${q}`; }
+    function tkQuincenaDeHoy() {
+      const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+      return { anio: hoy.slice(0, 4), mes: Number(hoy.slice(5, 7)), q: Number(hoy.slice(8, 10)) <= 15 ? 1 : 2, hoy };
+    }
+    function tkEsQuincenaActual() {
+      const h = tkQuincenaDeHoy();
+      return tkState.anio === h.anio && tkState.mes === h.mes && tkState.q === h.q;
+    }
+    /** { desde, hasta } de la quincena escogida, o del año completo si son todas */
+    function tkRangoFechas() {
+      const h = tkQuincenaDeHoy();
+      if (tkState.anio === 'todos') return { desde: `${TK_PRIMER_ANIO}-01-01`, hasta: h.hoy };
+      const a = Number(tkState.anio);
+      if (!tkState.mes) return { desde: `${a}-01-01`, hasta: `${a}-12-31` };
+      const mm = String(tkState.mes).padStart(2, '0');
+      const ultimo = new Date(Date.UTC(a, tkState.mes, 0)).getUTCDate();
+      return tkState.q === 1 ? { desde: `${a}-${mm}-01`, hasta: `${a}-${mm}-15` } : { desde: `${a}-${mm}-16`, hasta: `${a}-${mm}-${ultimo}` };
+    }
+    function tkPintarSelectoresQuincena() {
+      const h = tkQuincenaDeHoy();
+      const selAnio = document.getElementById('tkAnio');
+      let anios = '';
+      for (let a = Number(h.anio); a >= TK_PRIMER_ANIO; a--) anios += `<option value="${a}"${String(a) === tkState.anio ? ' selected' : ''}>${a}</option>`;
+      selAnio.innerHTML = anios + `<option value="todos"${tkState.anio === 'todos' ? ' selected' : ''}>Todos los años</option>`;
+      // Quincenas del año escogido, de la más reciente a la más antigua (hasta la actual)
+      const selQ = document.getElementById('tkQuincena');
+      let opts = `<option value="">Todas las quincenas</option>`;
+      if (tkState.anio !== 'todos') {
+        const ultimoMes = tkState.anio === h.anio ? h.mes : 12;
+        for (let m = ultimoMes; m >= 1; m--) {
+          [2, 1].forEach(q => {
+            if (tkState.anio === h.anio && m === h.mes && q > h.q) return;
+            const v = `${m}-${q}`;
+            opts += `<option value="${v}"${tkState.mes === m && tkState.q === q ? ' selected' : ''}>${tkNombreQuincena(m, q)}</option>`;
+          });
+        }
+      }
+      selQ.innerHTML = opts;
+      selQ.disabled = tkState.anio === 'todos';
+      // Navegador
+      document.getElementById('tkQuincenaTxt').textContent = tkState.anio === 'todos' ? 'Todos los años'
+        : (tkState.mes ? tkNombreQuincena(tkState.mes, tkState.q) + (tkState.anio !== h.anio ? ` · ${tkState.anio}` : '') : `Todas · ${tkState.anio}`);
+      document.getElementById('tkQuincenaSig').disabled = tkEsQuincenaActual();
+    }
+    function tkIrAQuincenaActual() {
+      const h = tkQuincenaDeHoy();
+      Object.assign(tkState, { anio: h.anio, mes: h.mes, q: h.q });
+    }
+    function tkCambiarQuincena(delta) {
+      const h = tkQuincenaDeHoy();
+      // Sin quincena escogida (todas) se parte de la actual
+      if (tkState.anio === 'todos' || !tkState.mes) { tkIrAQuincenaActual(); cargarTickets(); return; }
+      let a = Number(tkState.anio), m = tkState.mes, q = tkState.q + delta;
+      if (q > 2) { q = 1; m += 1; }
+      if (q < 1) { q = 2; m -= 1; }
+      if (m > 12) { m = 1; a += 1; }
+      if (m < 1) { m = 12; a -= 1; }
+      if (a * 1000 + m * 10 + q > Number(h.anio) * 1000 + h.mes * 10 + h.q) return;
+      Object.assign(tkState, { anio: String(a), mes: m, q });
+      cargarTickets();
+    }
+    function tkCambiarAnio() {
+      tkState.anio = document.getElementById('tkAnio').value;
+      tkState.mes = 0; tkState.q = 0;
+      cargarTickets();
+    }
+    function tkElegirQuincena() {
+      const v = document.getElementById('tkQuincena').value;
+      const [m, q] = v ? v.split('-').map(Number) : [0, 0];
+      tkState.mes = m; tkState.q = q;
+      cargarTickets();
+    }
+    function iniciarTickets() {
+      tkState.cargado = true;
+      tkIrAQuincenaActual();
+      cargarTickets();
+    }
+    // Filtros plegados por defecto (la búsqueda queda siempre a la vista)
+    function toggleFiltrosTickets() {
+      const body = document.getElementById('tkFiltrosBody');
+      const abrir = body.style.display === 'none';
+      body.style.display = abrir ? 'block' : 'none';
+      document.getElementById('tkFiltrosChevron').style.transform = abrir ? 'rotate(90deg)' : 'rotate(0deg)';
+    }
+    function cambiarFiltroTicket(campo, valor) {
+      tkState.filtros[campo] = valor;
+      if (campo === 'regional') tkState.filtros.operacion = '';
+      cargarTickets();
+    }
+    function limpiarFiltrosTickets() {
+      tkState.filtros = { estado: '', modulo: '', regional: '', operacion: '', solicitante: '', calificacion: '' };
+      document.getElementById('tkBuscar').value = '';
+      document.getElementById('tkMios').checked = false;
+      tkIrAQuincenaActual();
+      cargarTickets();
+    }
+    function buscarTicketsDiferido() {
+      clearTimeout(tkState.temporizador);
+      tkState.temporizador = setTimeout(cargarTickets, 350);
+    }
+    async function cargarTickets() {
+      if (!tkState.anio) tkIrAQuincenaActual();
+      const { desde, hasta } = tkRangoFechas();
+      const qs = new URLSearchParams({ usuario: paramUsuario, desde, hasta });
+      if (TK_AMBITO) qs.set('ambito', TK_AMBITO);
+      tkPintarSelectoresQuincena();
+      const q = document.getElementById('tkBuscar').value.trim();
+      if (q) qs.set('q', q);
+      if (document.getElementById('tkMios').checked) qs.set('mios', '1');
+      Object.entries(tkState.filtros).forEach(([k, v]) => { if (v) qs.set(k, v); });
+      document.getElementById('tkContador').textContent = 'Cargando tickets...';
+      try {
+        const r = await fetch(`/tickets/api/listado?${qs.toString()}`);
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudieron cargar los tickets.');
+        tkState.datos = data;
+        renderTickets();
+      } catch (e) {
+        document.getElementById('tkContador').textContent = e.message;
+        document.getElementById('tkBody').innerHTML = '';
+      }
+    }
+    // Opciones de un filtro con su conteo; la opción escogida se conserva aunque quede en 0
+    function llenarSelectConConteo(id, facetas, valor, textoTodos, etiqueta = v => v) {
+      const sel = document.getElementById(id);
+      const opciones = (facetas || []).slice();
+      if (valor && !opciones.some(f => f.valor === valor)) opciones.unshift({ valor, n: 0 });
+      const total = opciones.reduce((a, f) => a + f.n, 0);
+      sel.innerHTML = `<option value="">${textoTodos} (${total.toLocaleString('es-CO')})</option>` +
+        opciones.map(f => `<option value="${tkEsc(f.valor)}"${f.valor === valor ? ' selected' : ''}>${tkEsc(etiqueta(f.valor))} (${f.n.toLocaleString('es-CO')})</option>`).join('');
+    }
+    // "4 estrellas" → "★★★★☆ 4 estrellas"
+    function tkEtiquetaCalificacion(v) {
+      const n = parseInt(v, 10);
+      return n >= 1 && n <= 5 ? `${'★'.repeat(n)}${'☆'.repeat(5 - n)} ${v}` : v;
+    }
+    function ordenarTickets(lista) {
+      const { col, dir } = tkState.orden;
+      const s = dir === 'asc' ? 1 : -1;
+      return lista.slice().sort((a, b) => String(a[col] == null ? '' : a[col])
+        .localeCompare(String(b[col] == null ? '' : b[col]), 'es', { sensitivity: 'base', numeric: true }) * s);
+    }
+    function ordenarTicketsPor(col) {
+      if (tkState.orden.col === col) tkState.orden.dir = tkState.orden.dir === 'asc' ? 'desc' : 'asc';
+      else tkState.orden = { col, dir: 'asc' };
+      if (tkState.datos) renderTickets();
+    }
+    function renderTickets() {
+      const d = tkState.datos;
+      const f = tkState.filtros;
+      const verTodos = Boolean(d.verTodos);
+      const verSolicitantes = Boolean(d.verSolicitantes);
+      document.getElementById('tkSubtitulo').textContent = d.resuelve
+        ? 'Tickets de todos los usuarios y módulos. Edita sus datos con ✏️ o cambia su estado con 🛠️.'
+        : 'Tickets que has puesto desde cualquier módulo. Puedes editarlos mientras estén En Proceso o Pendiente. Para poner uno nuevo usa el botón Ticket de cada módulo.';
+      document.getElementById('tkMiosWrap').style.display = verSolicitantes ? 'inline-flex' : 'none';
+      document.getElementById('tkCampoSolicitante').style.display = verSolicitantes ? '' : 'none';
+
+      llenarSelectConConteo('tkModulo', d.facetas.modulo, f.modulo, 'Todos los módulos');
+      llenarSelectConConteo('tkRegional', d.facetas.regional, f.regional, 'Todas las regionales');
+      llenarSelectConConteo('tkOperacion', d.facetas.operacion, f.operacion, 'Todas las operaciones');
+      if (verSolicitantes) llenarSelectConConteo('tkSolicitante', d.facetas.solicitante, f.solicitante, 'Todos los solicitantes');
+      llenarSelectConConteo('tkCalificacion', d.facetas.calificacion, f.calificacion, 'Todas las calificaciones', tkEtiquetaCalificacion);
+
+      // Chips de estado con conteo (cuentan con los demás filtros aplicados)
+      const conteo = {};
+      (d.facetas.estado || []).forEach(e => { conteo[e.valor] = e.n; });
+      const extras = Object.keys(conteo).filter(k => !TK_ESTADOS.some(x => x.key === k)).map(k => ({ key: k, label: k }));
+      const total = Object.values(conteo).reduce((a, n) => a + n, 0);
+      const chip = (key, label, n) => `<button type="button" class="category-chip ${f.estado === key ? 'active' : ''}" data-v="${tkEsc(key)}" onclick="cambiarFiltroTicket('estado', this.dataset.v)"><span class="chip-title">${tkEsc(label)}</span><span class="chip-sub">${n.toLocaleString('es-CO')} ticket${n === 1 ? '' : 's'}</span></button>`;
+      document.getElementById('tkEstados').innerHTML = chip('', '📋 Todos', total) +
+        TK_ESTADOS.concat(extras).map(e => chip(e.key, e.label, conteo[e.key] || 0)).join('');
+
+      const activos = Object.entries(f).filter(([k, v]) => v && k !== 'estado').length
+        + (tkEsQuincenaActual() ? 0 : 1) + (document.getElementById('tkMios').checked ? 1 : 0);
+      const badge = document.getElementById('tkFiltrosBadge');
+      badge.textContent = activos;
+      badge.style.display = activos ? 'inline-flex' : 'none';
+
+      const periodo = tkState.anio === 'todos' ? 'de todos los años'
+        : (tkState.mes ? `de la quincena ${tkNombreQuincena(tkState.mes, tkState.q)} ${tkState.anio}` : `de todo ${tkState.anio}`);
+      document.getElementById('tkContador').textContent =
+        `${d.total.toLocaleString('es-CO')} ticket${d.total === 1 ? '' : 's'} ${periodo}${d.truncado ? ' · se muestran los 5.000 más recientes, escoge una quincena' : ''}`;
+
+      document.querySelectorAll('#tabla-tickets thead th[data-sort]').forEach(th => {
+        const activa = th.dataset.sort === tkState.orden.col;
+        th.classList.toggle('sorted', activa);
+        th.querySelector('.sort-indicator').textContent = activa ? (tkState.orden.dir === 'asc' ? ' ▲' : ' ▼') : '';
+      });
+
+      const body = document.getElementById('tkBody');
+      tkState.vista = ordenarTickets(d.tickets);
+      if (!tkState.vista.length) {
+        body.innerHTML = '<tr><td colspan="16" style="text-align:center; padding:28px; color:var(--text-muted);">No hay tickets con estos filtros.</td></tr>';
+        return;
+      }
+      body.innerHTML = tkState.vista.map((t, i) => `
+        <tr onclick="verTicket(${i})" title="Clic para ver el detalle">
+          <td style="text-align:center; padding-left:4px; padding-right:4px; text-overflow:clip;">${t.puedeEditar ? `<button type="button" class="tk-lapiz" title="Editar ticket" aria-label="Editar ticket" onclick="event.stopPropagation(); editarTicket(${i})">✏️</button>` : ''}${t.puedeResolver ? `<button type="button" class="tk-lapiz" title="Gestionar ticket" aria-label="Gestionar ticket" onclick="event.stopPropagation(); gestionarTicket(${i})">🛠️</button>` : ''}</td>
+          <td>${tkBadge(t.estado)}</td>
+          <td>${tkCalificacionHtml(t)}</td>
+          <td style="font-weight:700;">${tkEsc(t.ticket)}</td>
+          <td>${tkEsc(t.fechaRegistro)}</td>
+          <td>${tkEsc(t.modulo)}</td>
+          <td title="${tkEsc(t.operacion || '')}">${tkEsc(t.operacion || '—')}</td>
+          <td>${tkReferenciaHtml(t)}</td>
+          <td title="${tkEsc(t.motivo || '')}">${tkEsc(t.motivo || '—')}</td>
+          <td title="${tkEsc((t.trabajadores || []).map(w => w.nombre + ' (' + w.identificacion + ')').join(', '))}">${(t.trabajadores || []).length ? tkTrabajadoresHtml(t, ', ') : '—'}</td>
+          <td title="${tkEsc(t.descripcion || '')}">${tkEsc(t.descripcion || '—')}</td>
+          <td title="${tkEsc(t.solicitante || '')}">${tkEsc(t.solicitante || '—')}</td>
+          <td title="${tkEsc(t.observaciones || '')}">${tkEsc(t.observaciones || '—')}</td>
+          <td>${tkEsc(t.fechaFinalizacion || '—')}</td>
+          <td title="${tkEsc(t.sugerencia || '')}">${tkEsc(t.sugerencia || '—')}</td>
+          <td>${tkEsc(t.fechaCalificacion || '—')}</td>
+        </tr>`).join('');
+    }
+    function abrirModalTicket(titulo, html) {
+      document.getElementById('tkModalTitulo').innerHTML = titulo;
+      document.getElementById('tkModalBody').innerHTML = html;
+      document.getElementById('tkModal').classList.add('abierto');
+    }
+    function cerrarModalTicket() { document.getElementById('tkModal').classList.remove('abierto'); }
+    function tkReferenciaHtml(t) {
+      if (!t.idrecibo) return '—';
+      const id = encodeURIComponent(t.idrecibo);
+      const usuario = encodeURIComponent(paramUsuario);
+      const enlaces = [];
+      if (Number(t.esRecibo) === 1) enlaces.push(`<a href="/facturacion?usuario=${usuario}&amp;tab=recibos&amp;idrecibo=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir recibo">${tkEsc(t.idrecibo)}</a>`);
+      if (Number(t.esServicio) === 1) enlaces.push(`<a href="/facturacion?usuario=${usuario}&amp;tab=servicios&amp;idservicio=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir servicio">${tkEsc(t.idrecibo)}${Number(t.esRecibo) === 1 ? ' (servicio)' : ''}</a>`);
+      return enlaces.length ? enlaces.join(' / ') : tkEsc(t.idrecibo);
+    }
+    // Trabajadores del ticket. En Configuración › Tickets cada uno abre Nómina › Asistencia y Novedades
+    // buscando su identificación, para hacer el cambio que piden.
+    function tkTrabajadoresHtml(t, separador) {
+      return (t.trabajadores || []).map(w => {
+        const txt = `${tkEsc(w.nombre || '')} (${tkEsc(w.identificacion)})`;
+        if (TK_AMBITO !== 'gestion') return txt;
+        const url = `/nomina?usuario=${encodeURIComponent(paramUsuario)}&tab=asistencia&identificacion=${encodeURIComponent(w.identificacion)}`;
+        return `<a href="${url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir Asistencia y Novedades con esta identificación">${txt}</a>`;
+      }).join(separador || '<br>');
+    }
+    function verTicket(i) {
+      const t = tkState.vista[i];
+      const fila = (etq, val) => val ? `<div class="tk-det-fila"><span>${etq}</span><div>${val}</div></div>` : '';
+      const multilinea = v => tkEsc(v).replace(/\n/g, '<br>');
+      abrirModalTicket(`🎫 Ticket #${tkEsc(t.ticket)}`, `
+        <div style="margin-bottom:8px;">${tkBadge(t.estado)}</div>
+        ${fila('Fecha', tkEsc(t.fechaRegistro))}
+        ${fila('Solicitante', tkEsc(t.solicitante))}
+        ${fila('Módulo', tkEsc(t.modulo))}
+        ${fila('Regional', tkEsc(t.regional))}
+        ${fila('Operación', tkEsc(t.operacion))}
+        ${fila('Recibo / Servicio', t.idrecibo ? tkReferenciaHtml(t) : '')}
+        ${fila('Motivo', tkEsc(t.motivo))}
+        ${fila('Trabajadores', tkTrabajadoresHtml(t))}
+        ${fila('Descripción', multilinea(t.descripcion))}
+        ${fila('Teléfono', tkEsc(t.telefono))}
+        ${fila('Evidencia', t.evidencia ? `<a href="${tkEsc(t.evidencia)}" target="_blank" rel="noopener">Ver archivo</a>` : '')}
+        ${fila('Respuesta', multilinea(t.observaciones))}
+        ${fila('Finalizado', tkEsc(t.fechaFinalizacion))}
+        ${fila('Satisfacción', t.satisfaccion ? '★'.repeat(Number(t.satisfaccion)) : '')}
+        ${fila('Sugerencia', multilinea(t.sugerencia))}
+        ${t.puedeEditar || t.puedeResolver
+          ? `<div class="tk-modal-acciones">
+              ${t.puedeResolver ? `<button type="button" class="btn-header${t.puedeEditar ? '' : ' accent'}" onclick="gestionarTicket(${i})">🛠️ Gestionar</button>` : ''}
+              ${t.puedeEditar ? `<button type="button" class="btn-header accent" onclick="editarTicket(${i})">✏️ Editar</button>` : ''}
+            </div>`
+          : '<div class="tk-nota">Solo quien puso el ticket puede editarlo, y solo mientras esté En Proceso o Pendiente.</div>'}`);
+    }
+    // Gestionar (resolver): roles de Config_Parametros configuracion / Tickets / "Roles que pueden resolver tickets"
+    function gestionarTicket(i) {
+      const t = tkState.vista[i];
+      const multilinea = v => tkEsc(v).replace(/\n/g, '<br>');
+      tkState.accion = '';
+      abrirModalTicket(`🛠️ Gestionar ticket #${tkEsc(t.ticket)}`, `
+        <div style="margin-bottom:10px;">${tkBadge(t.estado)} <span style="color:var(--text-muted); font-size:.82rem;">${tkEsc(t.modulo)} · ${tkEsc(t.operacion || '')} · ${tkEsc(t.solicitante || '')}</span></div>
+        <div class="tk-det-fila"><span>Motivo</span><div>${tkEsc(t.motivo || '—')}</div></div>
+        ${(t.trabajadores || []).length ? `<div class="tk-det-fila"><span>Trabajadores</span><div>${tkTrabajadoresHtml(t)}</div></div>` : ''}
+        <div class="tk-det-fila"><span>Descripción</span><div>${multilinea(t.descripcion || '—')}</div></div>
+        ${t.telefono ? `<div class="tk-det-fila"><span>Teléfono</span><div>${tkEsc(t.telefono)}</div></div>` : ''}
+        ${t.evidencia ? `<div class="tk-det-fila"><span>Evidencia</span><div><a href="${tkEsc(t.evidencia)}" target="_blank" rel="noopener">Ver archivo</a></div></div>` : ''}
+        <div class="tk-form-campo" style="margin-top:14px;"><label>Acción a ejecutar *</label>
+          <div class="tk-acc-grupo">
+            <button type="button" class="tk-acc" data-acc="En Proceso" onclick="tkElegirAccion(this)">🔵 En Proceso</button>
+            <button type="button" class="tk-acc" data-acc="Pendiente" onclick="tkElegirAccion(this)">🟡 Pendiente</button>
+            <button type="button" class="tk-acc" data-acc="Rechazado" onclick="tkElegirAccion(this)">🔴 Rechazado</button>
+            <button type="button" class="tk-acc" data-acc="Resuelto" onclick="tkElegirAccion(this)">🟢 Resuelto</button>
+          </div>
+        </div>
+        <div class="tk-form-campo"><label>Respuesta para quien puso el ticket *</label><textarea id="tkGesRespuesta" rows="4">${tkEsc(t.observaciones || '')}</textarea></div>
+        <div class="tk-modal-acciones">
+          <button type="button" class="btn-header" onclick="cerrarModalTicket()">Cancelar</button>
+          <button type="button" class="btn-header accent" id="tkGesGuardar" onclick="guardarGestionTicket(${i})">Guardar</button>
+        </div>`);
+    }
+    function tkElegirAccion(btn) {
+      tkState.accion = btn.dataset.acc;
+      document.querySelectorAll('.tk-acc').forEach(b => b.classList.toggle('sel', b === btn));
+    }
+    async function guardarGestionTicket(i) {
+      const t = tkState.vista[i];
+      const observaciones = document.getElementById('tkGesRespuesta').value.trim();
+      if (!tkState.accion) return showToast('Escoge un estado para el ticket.', 'error');
+      if (!observaciones) return showToast('Escribe la respuesta para quien puso el ticket.', 'error');
+      const btn = document.getElementById('tkGesGuardar');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      try {
+        const r = await fetch(`/tickets/api/ticket/${encodeURIComponent(t.ticket)}/estado`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: paramUsuario, estado: tkState.accion, observaciones })
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo actualizar el ticket.');
+        cerrarModalTicket();
+        showToast(`Ticket #${t.ticket} quedó ${data.ticket.estado}.`);
+        cargarTickets();
+      } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Guardar';
+      }
+    }
+    async function editarTicket(i) {
+      const t = tkState.vista[i];
+      if (t.puedeEditarGestion) return editarTicketGestion(i);
+      abrirModalTicket(`✏️ Editar ticket #${tkEsc(t.ticket)}`, `
+        <div style="margin-bottom:10px;">${tkBadge(t.estado)} <span style="color:var(--text-muted); font-size:.82rem;">${tkEsc(t.modulo)} · ${tkEsc(t.operacion || '')}</span></div>
+        <div class="tk-form-campo"><label>Motivo</label><div id="tkEdMotivoWrap"><input type="text" id="tkEdMotivo" value="${tkEsc(t.motivo || '')}"></div></div>
+        <div class="tk-form-campo"><label>Descripción *</label><textarea id="tkEdDescripcion" rows="5">${tkEsc(t.descripcion || '')}</textarea></div>
+        <div class="tk-form-campo"><label>Teléfono de contacto</label><input type="text" id="tkEdTelefono" value="${tkEsc(t.telefono || '')}"></div>
+        <div class="tk-modal-acciones">
+          <button type="button" class="btn-header" onclick="cerrarModalTicket()">Cancelar</button>
+          <button type="button" class="btn-header accent" id="tkEdGuardar" onclick="guardarTicketEditado(${i})">Guardar cambios</button>
+        </div>`);
+      try {
+        const r = await fetch(`/tickets/api/motivos?modulo=${encodeURIComponent(t.modulo)}`);
+        const motivos = await r.json();
+        const wrap = document.getElementById('tkEdMotivoWrap');
+        if (r.ok && Array.isArray(motivos) && motivos.length && wrap) {
+          const lista = motivos.includes(t.motivo) || !t.motivo ? motivos : [t.motivo, ...motivos];
+          wrap.innerHTML = '<select id="tkEdMotivo">' + lista.map(m => `<option value="${tkEsc(m)}"${m === t.motivo ? ' selected' : ''}>${tkEsc(m)}</option>`).join('') + '</select>';
+        }
+      } catch (e) { /* queda el campo de texto */ }
+    }
+    async function editarTicketGestion(i) {
+      const t = tkState.vista[i];
+      try {
+        const [rMod, rOps] = await Promise.all([
+          fetch('/tickets/api/modulos'),
+          fetch(`/tickets/api/operaciones?usuario=${encodeURIComponent(paramUsuario)}`)
+        ]);
+        const [modulos, operaciones] = await Promise.all([rMod.json(), rOps.json()]);
+        if (!rMod.ok || !Array.isArray(modulos)) throw new Error(modulos.error || 'No se pudieron cargar los módulos.');
+        if (!rOps.ok || !operaciones.ok) throw new Error(operaciones.error || 'No se pudieron cargar las operaciones.');
+        const opciones = (lista, actual) => [...new Set([actual, ...lista].filter(Boolean))]
+          .map(v => `<option value="${tkEsc(v)}"${v === actual ? ' selected' : ''}>${tkEsc(v)}</option>`).join('');
+        const ops = Object.values(operaciones.opsPorRegional || {}).flat();
+        abrirModalTicket(`✏️ Editar ticket #${tkEsc(t.ticket)}`, `
+          <div class="tk-nota">El número, las fechas y la calificación se conservan. Cambiar el módulo no elimina el recibo ni los trabajadores asociados.</div>
+          <div class="tk-form-campo"><label>Módulo *</label><select id="tkAdmModulo" onchange="tkCargarMotivosGestion()"><option value="">Seleccione módulo</option>${opciones(modulos, t.moduloOriginal)}</select></div>
+          <div class="tk-form-campo"><label>Operación *</label><select id="tkAdmOperacion"><option value="">Seleccione operación</option>${opciones(ops, t.operacion)}</select></div>
+          <div class="tk-form-campo"><label>Solicitante (ID de usuario) *</label><input id="tkAdmSolicitante" value="${tkEsc(t.solicitante || '')}"></div>
+          <div class="tk-form-campo"><label>Motivo</label><div id="tkAdmMotivoWrap"></div></div>
+          <div class="tk-form-campo"><label>Descripción *</label><textarea id="tkAdmDescripcion" rows="4">${tkEsc(t.descripcion || '')}</textarea></div>
+          <div class="tk-form-campo"><label>Teléfono de contacto</label><input id="tkAdmTelefono" inputmode="numeric" value="${tkEsc(t.telefono || '')}"></div>
+          <div class="tk-form-campo"><label>ID del recibo o servicio</label><input id="tkAdmRecibo" value="${tkEsc(t.idrecibo || '')}"></div>
+          <div class="tk-form-campo"><label>Identificaciones de trabajadores (separadas por coma)</label><textarea id="tkAdmTrabajadores" rows="2">${tkEsc(t.identificaciones || '')}</textarea></div>
+          <div class="tk-form-campo"><label>Respuesta</label><textarea id="tkAdmRespuesta" rows="3">${tkEsc(t.observaciones || '')}</textarea></div>
+          <div class="tk-form-campo"><label>Reemplazar evidencia (opcional, máximo 15 MB)</label>
+            ${t.evidencia ? `<a href="${tkEsc(t.evidencia)}" target="_blank" rel="noopener">Ver evidencia actual</a>` : ''}
+            <input id="tkAdmEvidencia" type="file">
+          </div>
+          <div class="tk-modal-acciones">
+            <button type="button" class="btn-header" onclick="cerrarModalTicket()">Cancelar</button>
+            <button type="button" class="btn-header accent" id="tkAdmGuardar" onclick="guardarTicketGestion(${i})">Guardar cambios</button>
+          </div>`);
+        await tkCargarMotivosGestion(t.motivo || '');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+    let tkSolicitudMotivos = 0;
+    async function tkCargarMotivosGestion(motivoActual = '') {
+      const solicitud = ++tkSolicitudMotivos;
+      const moduloEl = document.getElementById('tkAdmModulo');
+      const wrap = document.getElementById('tkAdmMotivoWrap');
+      const btn = document.getElementById('tkAdmGuardar');
+      const modulo = moduloEl.value;
+      wrap.innerHTML = '<select id="tkAdmMotivo" disabled><option value="">Cargando motivos...</option></select>';
+      btn.disabled = true;
+      if (!modulo) {
+        wrap.innerHTML = '<select id="tkAdmMotivo" disabled><option value="">Seleccione un módulo</option></select>';
+        return;
+      }
+      try {
+        const r = await fetch(`/tickets/api/motivos?modulo=${encodeURIComponent(modulo)}`);
+        const datosMotivos = await r.json();
+        if (solicitud !== tkSolicitudMotivos || document.getElementById('tkAdmMotivoWrap') !== wrap || moduloEl.value !== modulo) return;
+        if (!r.ok || !Array.isArray(datosMotivos)) throw new Error(datosMotivos.error || 'No se pudieron cargar los motivos.');
+        const motivos = datosMotivos.map(m => String(m || '').trim()).filter(Boolean);
+        if (motivos.length) {
+          const lista = [...new Set(motivoActual && !motivos.includes(motivoActual) ? [motivoActual, ...motivos] : motivos)];
+          wrap.innerHTML = '<select id="tkAdmMotivo"><option value="">— Seleccione un motivo —</option>' +
+            lista.map(m => `<option value="${tkEsc(m)}"${m === motivoActual ? ' selected' : ''}>${tkEsc(m)}</option>`).join('') + '</select>';
+        } else {
+          wrap.innerHTML = `<input type="text" id="tkAdmMotivo" value="${tkEsc(motivoActual)}" placeholder="Este módulo no tiene motivos configurados">`;
+        }
+        btn.disabled = false;
+      } catch (e) {
+        if (solicitud !== tkSolicitudMotivos || document.getElementById('tkAdmMotivoWrap') !== wrap || moduloEl.value !== modulo) return;
+        wrap.innerHTML = '<button type="button" class="btn-header">Reintentar carga de motivos</button>';
+        wrap.querySelector('button').onclick = () => tkCargarMotivosGestion(motivoActual);
+        showToast(e.message, 'error');
+      }
+    }
+    async function guardarTicketGestion(i) {
+      const t = tkState.vista[i];
+      const campos = {
+        modulo: 'tkAdmModulo', operacion: 'tkAdmOperacion', solicitante: 'tkAdmSolicitante',
+        motivo: 'tkAdmMotivo', descripcion: 'tkAdmDescripcion', telefono: 'tkAdmTelefono',
+        idrecibo: 'tkAdmRecibo', identificaciones: 'tkAdmTrabajadores', observaciones: 'tkAdmRespuesta'
+      };
+      const datos = new FormData();
+      datos.append('usuario', paramUsuario);
+      Object.entries(campos).forEach(([nombre, id]) => datos.append(nombre, document.getElementById(id).value.trim()));
+      const archivo = document.getElementById('tkAdmEvidencia').files[0];
+      if (archivo && archivo.size > 15 * 1024 * 1024) return showToast('La evidencia supera los 15 MB.', 'error');
+      if (archivo) datos.append('evidencia', archivo);
+      const btn = document.getElementById('tkAdmGuardar');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      try {
+        const r = await fetch(`/tickets/api/ticket/${encodeURIComponent(t.ticket)}/gestion`, { method: 'PUT', body: datos });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar.');
+        cerrarModalTicket();
+        showToast('Ticket actualizado.');
+        await cargarTickets();
+      } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Guardar cambios';
+      }
+    }
+    async function guardarTicketEditado(i) {
+      const t = tkState.vista[i];
+      const motivo = (document.getElementById('tkEdMotivo').value || '').trim();
+      const descripcion = document.getElementById('tkEdDescripcion').value.trim();
+      const telefono = document.getElementById('tkEdTelefono').value.trim();
+      if (!descripcion) return showToast('La Descripción es obligatoria.', 'error');
+      const btn = document.getElementById('tkEdGuardar');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      try {
+        const r = await fetch(`/tickets/api/ticket/${encodeURIComponent(t.ticket)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: paramUsuario, motivo, descripcion, telefono })
+        });
+        const data = await r.json();
+        if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo guardar.');
+        const pos = tkState.datos.tickets.findIndex(x => String(x.ticket) === String(t.ticket));
+        if (pos >= 0) tkState.datos.tickets[pos] = data.ticket;
+        renderTickets();
+        const nuevo = tkState.vista.findIndex(x => String(x.ticket) === String(t.ticket));
+        if (nuevo >= 0) verTicket(nuevo); else cerrarModalTicket();
+        showToast('Ticket actualizado.');
+      } catch (e) {
+        showToast(e.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Guardar cambios';
+      }
+    }
+
+    // ════════ FILTROS DEL DIRECTORIO (Departamentos, Organigrama y Registros) ════════
+    const dirFiltros = { regional: '', area: '', operacion: '' };
+    function toggleFiltrosDirectorio() {
+      const body = document.getElementById('dirFiltrosBody');
+      const abrir = body.style.display === 'none';
+      body.style.display = abrir ? 'block' : 'none';
+      document.getElementById('dirFiltrosChevron').style.transform = abrir ? 'rotate(90deg)' : 'rotate(0deg)';
+    }
+    function cambiarFiltroDirectorio(campo, valor) {
+      dirFiltros[campo] = valor;
+      renderDirectorio();
+    }
+    function limpiarFiltrosDirectorio() {
+      dirFiltros.regional = dirFiltros.area = dirFiltros.operacion = '';
+      document.getElementById('input-busqueda').value = '';
+      renderDirectorio();
+    }
+    function valorFiltroDirectorio(c, campo) {
+      if (campo === 'regional') return c.regional || 'GENERAL';
+      if (campo === 'area') return (c.area || 'auxiliares_administrativos').replace(/_/g, ' ');
+      return formatearOperacion(c.operacion) || 'Sin operación';
+    }
+    // Conteo de cada opción con los demás filtros aplicados (como en Facturación)
+    function pintarFiltrosDirectorio(base) {
+      ['regional', 'area', 'operacion'].forEach(campo => {
+        const conteo = {};
+        base.filter(c => Object.keys(dirFiltros).every(k => k === campo || !dirFiltros[k] || valorFiltroDirectorio(c, k) === dirFiltros[k]))
+          .forEach(c => { const v = valorFiltroDirectorio(c, campo); conteo[v] = (conteo[v] || 0) + 1; });
+        const facetas = Object.entries(conteo).map(([valor, n]) => ({ valor, n })).sort((a, b) => a.valor.localeCompare(b.valor, 'es'));
+        const ids = { regional: ['dirFiltroRegional', 'Todas las regionales'], area: ['dirFiltroArea', 'Todas las áreas'], operacion: ['dirFiltroOperacion', 'Todas las operaciones'] };
+        llenarSelectConConteo(ids[campo][0], facetas, dirFiltros[campo], ids[campo][1]);
+      });
+      const activos = Object.values(dirFiltros).filter(Boolean).length;
+      const badge = document.getElementById('dirFiltrosBadge');
+      badge.textContent = activos;
+      badge.style.display = activos ? 'inline-flex' : 'none';
+    }
+
+    // Redimensionar columnas arrastrando el borde del encabezado (igual que Facturación)
+    function makeTableResizable(table) {
+      if (!table) return;
+      const row = table.querySelector('thead tr');
+      const cols = row ? row.children : [];
+      if (!cols.length) return;
+      let totalWidth = 0;
+      for (let i = 0; i < cols.length; i++) {
+        const declared = parseInt(cols[i].style.width) || 0;
+        totalWidth += declared > 0 ? declared : 110;
+      }
+      table.style.minWidth = totalWidth + 'px';
+      for (let i = 0; i < cols.length; i++) {
+        const th = cols[i];
+        const existing = th.querySelector('.th-resize');
+        if (existing) existing.remove();
+        const handle = document.createElement('span');
+        handle.className = 'th-resize';
+        handle.title = 'Arrastra para cambiar el ancho';
+        th.style.position = 'sticky';
+        th.appendChild(handle);
+        let startX, startWidth;
+        handle.addEventListener('click', (e) => e.stopPropagation());
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          startX = e.clientX;
+          startWidth = th.offsetWidth;
+          handle.classList.add('resizing');
+          try { handle.setPointerCapture(e.pointerId); } catch (err) { /* sin captura */ }
+          const onPointerMove = (ev) => {
+            const width = Math.max(50, startWidth + (ev.clientX - startX));
+            th.style.width = width + 'px';
+            th.style.minWidth = width + 'px';
+            table.style.minWidth = [...cols].reduce((a, c) => a + c.offsetWidth, 0) + 'px';
+          };
+          const onPointerUp = () => {
+            handle.classList.remove('resizing');
+            handle.removeEventListener('pointermove', onPointerMove);
+            handle.removeEventListener('pointerup', onPointerUp);
+            handle.removeEventListener('pointercancel', onPointerUp);
+          };
+          handle.addEventListener('pointermove', onPointerMove);
+          handle.addEventListener('pointerup', onPointerUp);
+          handle.addEventListener('pointercancel', onPointerUp);
+        });
+      }
+    }
+    // Clic en el encabezado: ordena ascendente / descendente
+    function activarOrdenEncabezados(tablaId, alOrdenar) {
+      document.querySelectorAll(`#${tablaId} thead th[data-sort]`).forEach(th => {
+        th.addEventListener('click', (e) => {
+          if (e.target.classList.contains('th-resize')) return;
+          alOrdenar(th.dataset.sort);
+        });
+      });
+    }
+
+    // ════════ RENDER GENERAL ════════
+    function renderDirectorio() {
+      const q = document.getElementById('input-busqueda').value.toLowerCase().trim();
+
+      const porBusqueda = colaboradoresData.filter(c => {
+        if (!q) return true;
+        const nombre = (c.nombre || '').toLowerCase();
+        const cedula = String(c.identificacion || '');
+        const cargo = (c.cargo || '').toLowerCase();
+        const operacion = (c.operacion || '').toLowerCase();
+        const regional = (c.regional || '').toLowerCase();
+        const area = (c.area || '').toLowerCase();
+        const email = (c.email || '').toLowerCase();
+        const celular = (c.celular || '').toLowerCase();
+
+        return nombre.includes(q) ||
+               cedula.includes(q) ||
+               cargo.includes(q) ||
+               operacion.includes(q) ||
+               regional.includes(q) ||
+               area.includes(q) ||
+               email.includes(q) ||
+               celular.includes(q);
+      });
+      pintarFiltrosDirectorio(porBusqueda);
+      const filtrados = porBusqueda.filter(c => Object.keys(dirFiltros).every(k => !dirFiltros[k] || valorFiltroDirectorio(c, k) === dirFiltros[k]));
+      const hayFiltro = !!q || Object.values(dirFiltros).some(Boolean);
+
+      if (modoVistaActual === 'areas') {
+        renderVistaAreas(filtrados, hayFiltro);
+      } else if (modoVistaActual === 'org') {
+        renderVistaOrganigrama(filtrados);
+      } else if (modoVistaActual === 'table') {
+        const ordenados = ordenarColaboradores(filtrados);
+        renderVistaTabla(ordenados);
+      }
+    }
+
+    // ════════ ORDENAMIENTO Y REDIMENSIONAMIENTO DE TABLA ════════
+    function toggleOrdenColumna(columna) {
+      if (ordenColumna === columna) {
+        ordenDireccion = (ordenDireccion === 'asc') ? 'desc' : 'asc';
+      } else {
+        ordenColumna = columna;
+        ordenDireccion = 'asc';
+      }
+      actualizarIconosOrden();
+      renderDirectorio();
+    }
+
+    function actualizarIconosOrden() {
+      document.querySelectorAll('#colaboradores-table thead th[data-sort]').forEach(th => {
+        const activa = th.dataset.sort === ordenColumna;
+        th.classList.toggle('sorted', activa);
+        th.querySelector('.sort-indicator').textContent = activa ? (ordenDireccion === 'asc' ? ' ▲' : ' ▼') : '';
+      });
+    }
+
+    function ordenarColaboradores(items) {
+      return [...items].sort((a, b) => {
+        let valA = '';
+        let valB = '';
+
+        switch (ordenColumna) {
+          case 'colaborador':
+            valA = (a.nombre || '').trim();
+            valB = (b.nombre || '').trim();
+            break;
+          case 'cargo':
+            valA = (a.cargo || '').trim();
+            valB = (b.cargo || '').trim();
+            break;
+          case 'regional':
+            valA = (a.regional || '').trim();
+            valB = (b.regional || '').trim();
+            break;
+          case 'operacion':
+            valA = formatearOperacion(a.operacion || '').trim();
+            valB = formatearOperacion(b.operacion || '').trim();
+            break;
+          case 'area':
+            valA = (a.area || '').trim();
+            valB = (b.area || '').trim();
+            break;
+          case 'contacto':
+            valA = (a.email || a.celular || '').trim();
+            valB = (b.email || b.celular || '').trim();
+            break;
+          case 'usuario':
+            valA = (a.usuario || '').trim();
+            valB = (b.usuario || '').trim();
+            break;
+          default:
+            valA = (a.nombre || '').trim();
+            valB = (b.nombre || '').trim();
+        }
+
+        const cmp = valA.localeCompare(valB, 'es', { sensitivity: 'base', numeric: true });
+        return ordenDireccion === 'asc' ? cmp : -cmp;
+      });
+    }
+
+
+    // ════════ MODO 1: DEPARTAMENTOS / ÁREAS ════════
+    function renderVistaAreas(items, abrirTodos = false) {
+      const container = document.getElementById('view-areas');
+
+      if (!items.length) {
+        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-muted);">No se encontraron colaboradores que coincidan con la búsqueda.</div>';
+        return;
+      }
+
+      const gruposArea = {};
+      items.forEach(c => {
+        const areaKey = (c.area || 'auxiliares_administrativos').toLowerCase();
+        if (!gruposArea[areaKey]) gruposArea[areaKey] = [];
+        gruposArea[areaKey].push(c);
+      });
+
+      const areasOrdenadas = Object.keys(gruposArea).sort();
+
+      container.innerHTML = areasOrdenadas.map(areaKey => {
+        const colabs = gruposArea[areaKey];
+        const areaNombreFmt = areaKey.replace(/_/g, ' ').toUpperCase();
+
+        const gruposRegional = {};
+        colabs.forEach(c => {
+          const regKey = (c.regional || 'GENERAL').toUpperCase();
+          if (!gruposRegional[regKey]) gruposRegional[regKey] = [];
+          gruposRegional[regKey].push(c);
+        });
+
+        const regionalesOrdenadas = Object.keys(gruposRegional).sort();
+
+        const htmlRegionales = regionalesOrdenadas.map(regKey => {
+          const listEnReg = gruposRegional[regKey];
+          const cardsHtml = listEnReg.map(c => renderCardHtml(c)).join('');
+
+          return `
+            <div class="regional-section">
+              <div class="regional-title">
+                <span>📍 ${regKey}</span>
+                <span class="badge-count">${listEnReg.length}</span>
+              </div>
+              <div class="colab-grid">
+                ${cardsHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        const isOpenClass = abrirTodos ? 'open' : '';
+
+        return `
+          <div class="area-item ${isOpenClass}" id="area-item-${areaKey}">
+            <div class="area-header" onclick="toggleArea('${areaKey}')">
+              <div class="area-title-wrap">
+                <span class="area-name">${areaNombreFmt}</span>
+                <span class="badge-count">${colabs.length}</span>
+              </div>
+              <span class="area-chevron">▶</span>
+            </div>
+            <div class="area-body">
+              ${htmlRegionales}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleArea(areaKey) {
+      const el = document.getElementById(`area-item-${areaKey}`);
+      if (el) el.classList.toggle('open');
+    }
+
+    // Render individual de una tarjeta
+    function renderCardHtml(c) {
+      const foto = c.foto_url || DEFAULT_FOTO;
+      const celularLimpio = String(c.celular || '').replace(/\D/g, '');
+      const telHref = celularLimpio ? `tel:${celularLimpio}` : '#';
+      const emailHref = c.email ? `mailto:${c.email}` : '#';
+
+      let waNum = celularLimpio;
+      if (waNum.length === 10 && waNum.startsWith('3')) waNum = '57' + waNum;
+      const waHref = waNum ? `https://wa.me/${waNum}?text=${encodeURIComponent('Hola, me comunico desde el Directorio Logyser.')}` : '#';
+
+      const badgeEditable = c.esPropio
+        ? `<div class="colab-editable-badge">Mi Perfil</div>`
+        : (usuarioActual && usuarioActual.esSistema ? `<div class="colab-editable-badge" style="background:#7C3AED;">Admin</div>` : '');
+
+      const opStr = formatearOperacion(c.operacion);
+
+      return `
+        <div class="colab-card" onclick="abrirDetalleColaborador('${c.identificacion}')">
+          ${badgeEditable}
+          <img src="${foto}" class="colab-avatar" loading="lazy" alt="Foto">
+          <div class="colab-info">
+            <div class="colab-name" title="${c.nombre}">${c.nombre}</div>
+            <div class="colab-cargo" title="${c.cargo}">${c.cargo}</div>
+            <div class="colab-operacion" title="${opStr}">${opStr}</div>
+          </div>
+          <div class="colab-actions" onclick="event.stopPropagation()">
+            ${c.email ? `<a href="${emailHref}" class="btn-action-icon outlook" title="Enviar Correo Outlook">${ICON_OUTLOOK}</a>` : ''}
+            ${celularLimpio ? `<a href="${telHref}" class="btn-action-icon call" title="Llamar">${ICON_CALL}</a>` : ''}
+            ${waNum ? `<a href="${waHref}" target="_blank" class="btn-action-icon whatsapp" title="Chat WhatsApp">${ICON_WHATSAPP}</a>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function normalizarOrganigrama(valor) {
+      return String(valor || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toUpperCase()
+        .trim();
+    }
+
+    function escaparOrganigrama(valor) {
+      return String(valor || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function personasPorCargo(items, termino) {
+      const cargoBuscado = normalizarOrganigrama(termino);
+      return items.filter(c => normalizarOrganigrama(c.cargoVinculacion).includes(cargoBuscado));
+    }
+
+    function personasPorArea(items, area, cargosExcluidos = []) {
+      const areaBuscada = normalizarOrganigrama(area);
+      const excluidos = cargosExcluidos.map(normalizarOrganigrama);
+      return items.filter(c => {
+        const cargo = normalizarOrganigrama(c.cargoVinculacion);
+        return normalizarOrganigrama(c.area) === areaBuscada && !excluidos.some(excluido => cargo.includes(excluido));
+      });
+    }
+
+    function renderPersonasOrganigrama(items) {
+      if (!items.length) return '<div class="org-empty">Sin registros asociados</div>';
+
+      return `<div class="org-people">${items.map(c => `
+        <div class="org-person" onclick="abrirDetalleColaborador('${escaparOrganigrama(c.identificacion)}')">
+          <img src="${escaparOrganigrama(c.foto_url || DEFAULT_FOTO)}" loading="lazy" alt="Foto">
+          <div class="org-person-info">
+            <div class="org-person-name" title="${escaparOrganigrama(c.nombre)}">${escaparOrganigrama(c.nombre)}</div>
+            <div class="org-person-cargo" title="${escaparOrganigrama(c.cargoVinculacion || 'Cargo no disponible')}">${escaparOrganigrama(c.cargoVinculacion || 'Cargo no disponible')}</div>
+          </div>
+        </div>
+      `).join('')}</div>`;
+    }
+
+    function renderNodoOrganigrama(titulo, items = [], hijos = [], clase = 'area', subtitulo = '') {
+      return `
+        <div class="org-node">
+          <div class="org-node-title ${clase}">${escaparOrganigrama(titulo)}${subtitulo ? `<small>${escaparOrganigrama(subtitulo)}</small>` : ''}</div>
+          ${renderPersonasOrganigrama(items)}
+          ${hijos.length ? `<div class="org-children">${hijos.join('')}</div>` : ''}
+        </div>
+      `;
+    }
+
+    function renderVistaOrganigrama(items) {
+      const container = document.getElementById('org-chart-container');
+      if (!items.length) {
+        container.innerHTML = '<div style="text-align:center; padding: 40px; color: var(--text-muted);">No se encontraron colaboradores para el organigrama.</div>';
+        return;
+      }
+
+      const gerentes = {
+        comercial: personasPorCargo(items, 'GERENTE COMERCIAL'),
+        financiero: personasPorCargo(items, 'GERENTE FINANCIERO'),
+        operaciones: personasPorCargo(items, 'GERENTE OPERACIONES'),
+        juridica: personasPorCargo(items, 'GERENTE JURIDICA')
+      };
+      const dth = personasPorCargo(items, 'DIRECTOR TALENTO HUMANO');
+      const subgerente = personasPorCargo(items, 'SUBGERENTE DE OPERACIONES');
+      const directorSst = personasPorCargo(items, 'DIRECTOR SST');
+
+      const talentoHumano = renderNodoOrganigrama('DIRECTOR TALENTO HUMANO', dth, [
+        renderNodoOrganigrama('Selección', personasPorArea(items, 'seleccion'), [], 'area'),
+        renderNodoOrganigrama('Contratación', personasPorArea(items, 'contratacion'), [], 'area'),
+        renderNodoOrganigrama('Documental', personasPorArea(items, 'documental'), [], 'area'),
+        renderNodoOrganigrama('Nómina', personasPorArea(items, 'nomina'), [], 'area')
+      ], 'branch');
+
+      const cuentas = renderNodoOrganigrama('Cuentas', personasPorArea(items, 'cuentas'), [
+        renderNodoOrganigrama('Inventario', personasPorArea(items, 'inventario'), [], 'area')
+      ], 'area');
+
+      const gerenteComercial = renderNodoOrganigrama('GERENTE COMERCIAL', gerentes.comercial, [
+        renderNodoOrganigrama('GERENTE JURIDICA', gerentes.juridica, [], 'branch', 'Apoyo a GERENTE COMERCIAL'),
+        talentoHumano,
+        renderNodoOrganigrama('Tecnología', personasPorArea(items, 'tecnologia'), [], 'area'),
+        cuentas
+      ], 'manager');
+
+      const gerenteFinanciero = renderNodoOrganigrama('GERENTE FINANCIERO', gerentes.financiero, [
+        renderNodoOrganigrama('REVISOR FISCAL', personasPorCargo(items, 'REVISOR FISCAL'), [], 'branch', 'Apoyo a GERENTE FINANCIERO'),
+        renderNodoOrganigrama('Facturación', personasPorArea(items, 'facturacion'), [], 'area', 'JEFE DE FACTURACION'),
+        renderNodoOrganigrama('Contabilidad', personasPorArea(items, 'contabilidad'), [
+          renderNodoOrganigrama('Tesorería', personasPorArea(items, 'tesoreria'), [], 'area', 'Supervisada por CONTADOR')
+        ], 'area', 'CONTADOR')
+      ], 'manager');
+
+      const sst = renderNodoOrganigrama('SST', directorSst, [
+        renderNodoOrganigrama('Equipo SST', personasPorArea(items, 'sst', ['DIRECTOR SST']), [], 'area', 'Analistas, auxiliares y aprendices')
+      ], 'area', 'DIRECTOR SST');
+
+      const gerenteOperaciones = renderNodoOrganigrama('GERENTE OPERACIONES', gerentes.operaciones, [
+        renderNodoOrganigrama('Calidad', personasPorArea(items, 'calidad'), [], 'area'),
+        sst,
+        renderNodoOrganigrama('SUBGERENTE DE OPERACIONES', subgerente, [
+          renderNodoOrganigrama('Coordinadores', personasPorArea(items, 'coordinadores'), [], 'area'),
+          renderNodoOrganigrama('Auxiliares Administrativos', personasPorArea(items, 'auxiliares_administrativos'), [], 'area')
+        ], 'branch')
+      ], 'manager');
+
+      container.innerHTML = `<div class="org-chart">
+        ${renderNodoOrganigrama('Junta Directiva', [], [
+          gerenteComercial,
+          gerenteFinanciero,
+          gerenteOperaciones
+        ], 'board')}
+      </div>`;
+    }
+
+    // ════════ MODO 3: REGISTROS / TABLA (Rol Sistema) ════════
+    function renderVistaTabla(items) {
+      const tbody = document.getElementById('table-body');
+      document.getElementById('table-record-count').textContent = `${items.length.toLocaleString('es-CO')} de ${colaboradoresData.length.toLocaleString('es-CO')} registros`;
+      if (!items.length) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 30px; color: var(--text-muted);">No hay colaboradores registrados con el criterio de búsqueda.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = items.map(c => {
+        const foto = c.foto_url || DEFAULT_FOTO;
+        const celularLimpio = String(c.celular || '').replace(/\D/g, '');
+        let waNum = celularLimpio;
+        if (waNum.length === 10 && waNum.startsWith('3')) waNum = '57' + waNum;
+        const areaStr = (c.area || 'auxiliares_administrativos').replace(/_/g, ' ');
+        const opStr = formatearOperacion(c.operacion) || '—';
+
+        return `
+          <tr onclick="abrirModalEdicionConId('${c.identificacion}')">
+            <td style="text-align: center;">
+              <img src="${foto}" class="table-avatar" loading="lazy" alt="Foto">
+            </td>
+            <td>
+              <div class="colab-name-cell" title="${c.nombre}">${c.nombre}</div>
+              <div class="colab-id-cell">CC: ${c.identificacion}</div>
+            </td>
+            <td title="${c.cargo || ''}">${c.cargo || '—'}</td>
+            <td><span class="badge-regional">${c.regional || 'GENERAL'}</span></td>
+            <td title="${opStr}">${opStr}</td>
+            <td><span class="badge-area">${areaStr}</span></td>
+            <td onclick="event.stopPropagation()">
+              <div style="display: flex; gap: 5px;">
+                ${c.email ? `<a href="mailto:${c.email}" class="btn-action-icon outlook" style="width:28px; height:28px;" title="${c.email}">${ICON_OUTLOOK}</a>` : ''}
+                ${celularLimpio ? `<a href="tel:${celularLimpio}" class="btn-action-icon call" style="width:28px; height:28px;" title="${celularLimpio}">${ICON_CALL}</a>` : ''}
+                ${waNum ? `<a href="https://wa.me/${waNum}" target="_blank" class="btn-action-icon whatsapp" style="width:28px; height:28px;" title="WhatsApp">${ICON_WHATSAPP}</a>` : ''}
+              </div>
+            </td>
+            <td style="font-size: 0.76rem; color: var(--text-muted);">${c.usuario || 'Sistema'}</td>
+            <td onclick="event.stopPropagation()" style="text-align: center; overflow: visible; width: 110px; min-width: 105px;">
+              <div class="table-row-actions">
+                <button type="button" class="btn-row-action" title="Editar Colaborador" onclick="abrirModalEdicionConId('${c.identificacion}')">✏️</button>
+                <button type="button" class="btn-row-action delete" title="Eliminar Colaborador" onclick="confirmarEliminar('${c.identificacion}', '${c.nombre.replace(/'/g, "\\'")}')">🗑️</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // ════════ MODAL 1: DETALLE DE COLABORADOR ════════
+    function abrirDetalleColaborador(identificacion) {
+      const c = colaboradoresData.find(x => String(x.identificacion) === String(identificacion));
+      if (!c) return;
+
+      colaboradorSeleccionado = c;
+
+      document.getElementById('m-breadcrumb-id').innerText = c.identificacion;
+      document.getElementById('m-avatar').src = c.foto_url || DEFAULT_FOTO;
+      document.getElementById('m-nombre').innerText = c.nombre;
+      document.getElementById('m-cargo').innerText = c.cargo || 'Sin Cargo';
+      document.getElementById('m-operacion').innerText = formatearOperacion(c.operacion) || 'Sede Principal';
+
+      document.getElementById('m-regional').innerText = c.regional || 'GENERAL';
+      document.getElementById('m-area').innerText = (c.area || 'auxiliares_administrativos').replace(/_/g, ' ');
+      document.getElementById('m-direccion').innerText = c.direccion || 'No especificada';
+      document.getElementById('m-email').innerText = c.email || 'No registrado';
+      document.getElementById('m-celular').innerText = c.celular || 'No registrado';
+
+      // Último usuario
+      const rowUsuario = document.getElementById('m-row-usuario');
+      if (c.usuario) {
+        document.getElementById('m-usuario').innerText = c.usuario;
+        rowUsuario.style.display = 'flex';
+      } else {
+        rowUsuario.style.display = 'none';
+      }
+
+      // Contactos
+      const btnOutlook = document.getElementById('m-btn-outlook');
+      if (c.email) {
+        btnOutlook.href = `mailto:${c.email}`;
+        btnOutlook.style.display = 'inline-flex';
+      } else {
+        btnOutlook.style.display = 'none';
+      }
+
+      const btnWa = document.getElementById('m-btn-whatsapp');
+      const celularLimpio = String(c.celular || '').replace(/\D/g, '');
+      let waNum = celularLimpio;
+      if (waNum.length === 10 && waNum.startsWith('3')) waNum = '57' + waNum;
+
+      if (waNum) {
+        btnWa.href = `https://wa.me/${waNum}?text=${encodeURIComponent('Hola ' + c.nombre + ', te contacto desde el Directorio Logyser.')}`;
+        btnWa.style.display = 'inline-flex';
+      } else {
+        btnWa.style.display = 'none';
+      }
+
+      // Botón Editar según permisos
+      const btnEditar = document.getElementById('m-btn-editar');
+      if (c.puedeEditar) {
+        btnEditar.style.display = 'inline-flex';
+        btnEditar.innerText = c.esPropio ? '✏️ Editar Mi Perfil' : '✏️ Editar Colaborador';
+      } else {
+        btnEditar.style.display = 'none';
+      }
+
+      // Botón Eliminar según permisos (Rol Sistema)
+      const btnEliminar = document.getElementById('m-btn-eliminar');
+      if (c.puedeEliminar || (usuarioActual && usuarioActual.esSistema)) {
+        btnEliminar.style.display = 'inline-flex';
+      } else {
+        btnEliminar.style.display = 'none';
+      }
+
+      document.getElementById('modal-detalle').style.display = 'flex';
+    }
+
+    function cerrarModalDetalle() {
+      document.getElementById('modal-detalle').style.display = 'none';
+      colaboradorSeleccionado = null;
+    }
+
+    function abrirEdicionDesdeDetalle() {
+      if (!colaboradorSeleccionado) return;
+      const c = colaboradorSeleccionado;
+      cerrarModalDetalle();
+      abrirModalEdicion(c);
+    }
+
+    function eliminarDesdeDetalle() {
+      if (!colaboradorSeleccionado) return;
+      const id = colaboradorSeleccionado.identificacion;
+      const nombre = colaboradorSeleccionado.nombre;
+      cerrarModalDetalle();
+      confirmarEliminar(id, nombre);
+    }
+
+    // ════════ MODAL 2: FORMULARIO DE EDICIÓN / CREACIÓN ════════
+    function abrirModalNuevoColaborador() {
+      if (!usuarioActual || !usuarioActual.esSistema) {
+        showToast('Solo el usuario con Rol de Sistema puede registrar nuevos colaboradores.', 'error');
+        return;
+      }
+
+      document.getElementById('form-modal-title').innerText = '＋ Agregar Nuevo Colaborador';
+      document.getElementById('f-is-new').value = '1';
+      document.getElementById('f-identificacion').value = '';
+      document.getElementById('f-identificacion').disabled = false;
+      document.getElementById('f-nombre').value = '';
+      document.getElementById('f-cargo').value = '';
+      document.getElementById('f-area').value = 'auxiliares_administrativos';
+      document.getElementById('f-area').disabled = false;
+      document.getElementById('f-regional').value = 'BOGOTA';
+      document.getElementById('f-regional').disabled = false;
+      document.getElementById('f-operacion').value = 'Sede Principal';
+      document.getElementById('f-operacion').disabled = false;
+      document.getElementById('f-direccion').value = '';
+      document.getElementById('f-email').value = '';
+      document.getElementById('f-celular').value = '';
+      document.getElementById('f-foto-actual').value = '';
+      document.getElementById('f-foto-file').value = '';
+      document.getElementById('f-preview-img').src = DEFAULT_FOTO;
+      document.getElementById('form-banner-colab').style.display = 'none';
+
+      // Ocultar botón eliminar al crear nuevo colaborador
+      const btnDelModal = document.getElementById('f-btn-eliminar');
+      if (btnDelModal) btnDelModal.style.display = 'none';
+
+      document.getElementById('modal-edicion').style.display = 'flex';
+    }
+
+    function abrirModalEdicionConId(identificacion) {
+      const c = colaboradoresData.find(x => String(x.identificacion) === String(identificacion));
+      if (!c) return;
+      abrirModalEdicion(c);
+    }
+
+    function abrirModalEdicion(c) {
+      const esSistema = usuarioActual && usuarioActual.esSistema;
+      const esPropio = c.esPropio;
+
+      if (!esSistema && !esPropio) {
+        showToast('No tienes permisos para editar este colaborador.', 'error');
+        return;
+      }
+
+      document.getElementById('form-modal-title').innerText = esPropio
+        ? '✏️ Editar Mi Información de Colaborador'
+        : `✏️ Editar Colaborador: ${c.nombre}`;
+
+      document.getElementById('f-is-new').value = '0';
+      document.getElementById('f-identificacion').value = c.identificacion;
+      document.getElementById('f-identificacion').disabled = true; // Cédula no modificable en edición
+      document.getElementById('f-nombre').value = c.nombre;
+      document.getElementById('f-cargo').value = c.cargo || '';
+      document.getElementById('f-regional').value = c.regional || '';
+      document.getElementById('f-operacion').value = formatearOperacion(c.operacion) || '';
+      document.getElementById('f-area').value = (c.area || 'auxiliares_administrativos').toLowerCase();
+      document.getElementById('f-direccion').value = c.direccion || '';
+      document.getElementById('f-email').value = c.email || '';
+      document.getElementById('f-celular').value = c.celular || '';
+      document.getElementById('f-foto-actual').value = c.foto_url || '';
+      document.getElementById('f-foto-file').value = '';
+      document.getElementById('f-preview-img').src = c.foto_url || DEFAULT_FOTO;
+
+      // Si es colaborador propio (no Sistema), deshabilitar campos de estructura corporativa
+      const bannerColab = document.getElementById('form-banner-colab');
+      if (!esSistema && esPropio) {
+        bannerColab.style.display = 'block';
+        document.getElementById('f-regional').disabled = true;
+        document.getElementById('f-operacion').disabled = true;
+        document.getElementById('f-area').disabled = true;
+      } else {
+        bannerColab.style.display = 'none';
+        document.getElementById('f-regional').disabled = false;
+        document.getElementById('f-operacion').disabled = false;
+        document.getElementById('f-area').disabled = false;
+      }
+
+      // Botón Eliminar en ventana emergente de edición
+      const btnDelModal = document.getElementById('f-btn-eliminar');
+      if (btnDelModal) {
+        if (esSistema || c.puedeEliminar) {
+          btnDelModal.style.display = 'inline-flex';
+          btnDelModal.setAttribute('data-id', c.identificacion);
+          btnDelModal.setAttribute('data-name', c.nombre);
+        } else {
+          btnDelModal.style.display = 'none';
+        }
+      }
+
+      document.getElementById('modal-edicion').style.display = 'flex';
+    }
+
+    function cerrarModalEdicion() {
+      document.getElementById('modal-edicion').style.display = 'none';
+    }
+
+    function eliminarDesdeModalEdicion() {
+      const btnDelModal = document.getElementById('f-btn-eliminar');
+      const id = (btnDelModal && btnDelModal.getAttribute('data-id')) || document.getElementById('f-identificacion').value.trim();
+      const nombre = (btnDelModal && btnDelModal.getAttribute('data-name')) || document.getElementById('f-nombre').value.trim();
+      if (!id) return;
+      cerrarModalEdicion();
+      confirmarEliminar(id, nombre);
+    }
+
+    function previewFotoSeleccionada(e) {
+      const file = e.target.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          document.getElementById('f-preview-img').src = evt.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+
+    // ════════ GUARDAR COLABORADOR (SUBMIT) ════════
+    async function guardarColaborador(e) {
+      e.preventDefault();
+
+      if (!usuarioActual) {
+        showToast('Debes ingresar con un usuario válido en la URL (?usuario=ID).', 'error');
+        return;
+      }
+
+      const identificacion = document.getElementById('f-identificacion').value.trim();
+      const nombre = document.getElementById('f-nombre').value.trim();
+      if (!identificacion || !nombre) {
+        showToast('Identificación y Nombre son obligatorios.', 'error');
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append('usuario_id', usuarioActual.id);
+      formData.append('identificacion', identificacion);
+      formData.append('nombre', nombre);
+      formData.append('cargo', document.getElementById('f-cargo').value.trim());
+      formData.append('regional', document.getElementById('f-regional').value.trim());
+      formData.append('operacion', formatearOperacion(document.getElementById('f-operacion').value.trim()));
+      formData.append('area', document.getElementById('f-area').value);
+      formData.append('direccion', document.getElementById('f-direccion').value.trim());
+      formData.append('email', document.getElementById('f-email').value.trim());
+      formData.append('celular', document.getElementById('f-celular').value.trim());
+      formData.append('foto_url', document.getElementById('f-foto-actual').value);
+      formData.append('generarPng', document.getElementById('f-generar-png').checked ? 'true' : 'false');
+
+      const fotoFile = document.getElementById('f-foto-file').files[0];
+      if (fotoFile) {
+        formData.append('foto', fotoFile);
+      }
+
+      showLoading('Guardando colaborador y actualizando firma...');
+      try {
+        const res = await fetch('/directorio-corporativo/api/colaborador/guardar', {
+          method: 'POST',
+          body: formData
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          showToast(data.mensaje || 'Colaborador guardado exitosamente.');
+          cerrarModalEdicion();
+          await cargarDirectorio();
+        } else {
+          showToast('Error: ' + (data.error || 'No se pudo guardar.'), 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error de conexión al guardar.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ════════ ELIMINAR COLABORADOR (Rol Sistema) ════════
+    async function confirmarEliminar(identificacion, nombre) {
+      const idStr = String(identificacion || '').trim();
+      const nomStr = String(nombre || idStr).trim();
+      if (!idStr) return;
+
+      const userParam = (usuarioActual && usuarioActual.id) || paramUsuario || '';
+
+      if (!confirm(`¿Estás seguro de eliminar a "${nomStr}" (CC: ${idStr}) del Directorio Corporativo?\nEsta acción eliminará el registro de la base de datos de firmas.`)) {
+        return;
+      }
+
+      showLoading('Eliminando colaborador...');
+      try {
+        const queryUser = userParam ? `?usuario=${encodeURIComponent(userParam)}` : '';
+        const res = await fetch(`/directorio-corporativo/api/colaborador/${encodeURIComponent(idStr)}${queryUser}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          showToast(`Colaborador "${nomStr}" eliminado correctamente.`);
+          await cargarDirectorio();
+        } else {
+          showToast('Error al eliminar: ' + (data.error || 'No autorizado.'), 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error de conexión al eliminar.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    // ════════ SINCRONIZACIÓN BAJO DEMANDA ════════
+    async function sincronizarVinculacion() {
+      if (!usuarioActual || !usuarioActual.esSistema) {
+        showToast('Solo usuarios con Rol Sistema pueden sincronizar.', 'error');
+        return;
+      }
+
+      if (!confirm('¿Deseas sincronizar los colaboradores activos desde Maestro_Vinculación?\nSe agregarán nuevos contratos y se actualizarán cargos y sedes.')) {
+        return;
+      }
+
+      showLoading('Sincronizando con Maestro_Vinculación...');
+      try {
+        const res = await fetch('/directorio-corporativo/api/sincronizar', { method: 'POST' });
+        const data = await res.json();
+
+        if (data.ok) {
+          showToast(`Sincronización completa: ${data.creados} nuevos, ${data.actualizados} actualizados.`);
+          await cargarDirectorio();
+        } else {
+          showToast('Error al sincronizar datos: ' + (data.error || ''), 'error');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('Error de conexión al sincronizar.', 'error');
+      } finally {
+        hideLoading();
+      }
+    }
+
+    function cerrarModalFuera(e, modalId) {
+      if (e.target.id === modalId) {
+        document.getElementById(modalId).style.display = 'none';
+      }
+    }
+
+    // ════════ HELPERS UI ════════
+    function showLoading(msg = 'Cargando...') {
+      document.getElementById('loading-text').innerText = msg;
+      document.getElementById('loading').style.display = 'flex';
+    }
+    function hideLoading() {
+      document.getElementById('loading').style.display = 'none';
+    }
+
+    function showToast(msg, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const t = document.createElement('div');
+      t.className = `toast toast-${type}`;
+      t.innerText = msg;
+      container.appendChild(t);
+      setTimeout(() => t.remove(), 4000);
+    }
+  </script>
+  <script src="/js/theme.js" defer></script>
+  <script src="/js/boton-sync.js" defer></script>
+  <script src="/js/firma-correo.js?v=20261120b" defer></script>
+  <script src="/js/app-launcher-profile.js?v=20261215" defer></script>
+  <script src="/js/ticket-boton.js?v=20261201a" defer></script>
+  <script src="/js/home.js?v=20261215c" defer></script>
+</body>
+</html>

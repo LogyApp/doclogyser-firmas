@@ -72,6 +72,7 @@ async function accesoSeccion(modulo, rol, seccion) {
 // Nombre y orden de los módulos en el menú (solo presentación). Qué enlaces ve cada rol y en
 // qué orden lo decide Maestro_Menu; un módulo que no esté aquí aparece al final con su nombre.
 const MODULOS_MENU = [
+  ['home', 'Home'],
   ['nomina', 'Nómina'],
   ['facturacion', 'Facturación'],
   ['contabilidad', 'Contabilidad'],
@@ -79,7 +80,6 @@ const MODULOS_MENU = [
   ['talenthub', 'TalentHub'],
   ['clouddocs', 'Cloud Docs'],
   ['inventario', 'Inventario'],
-  ['directorio', 'Directorio Corporativo'],
   ['configuracion', 'Configuración'],
   ['auditoria', 'Auditoría'],
 ];

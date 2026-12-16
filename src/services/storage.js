@@ -636,4 +636,22 @@ module.exports = {
     });
     return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
   },
+  // Adjunto de novedad corporativa en /home (imagen, PDF, Excel, Word, etc.)
+  subirAdjuntoNovedadHome: async function (buffer, originalName, contentType) {
+    const ext = path.extname(originalName || '').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10);
+    const base = path.basename(originalName || 'adjunto', path.extname(originalName || ''))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'adjunto';
+    const nombreObjeto = `home-novedades/${Date.now()}_${base}${ext}`;
+    const file = storage.bucket(BUCKET_RECURSOS).file(nombreObjeto);
+    await file.save(buffer, {
+      contentType: contentType || 'application/octet-stream',
+      resumable: false,
+    });
+    return {
+      url: `https://storage.googleapis.com/${BUCKET_RECURSOS}/${nombreObjeto}`,
+      nombre: String(originalName || `${base}${ext}`).slice(0, 200),
+      tipo: String(contentType || 'application/octet-stream').slice(0, 100),
+    };
+  },
 };

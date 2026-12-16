@@ -4,8 +4,15 @@ const pool = require('../services/db');
 const { guardarEmpleadoFirma, asegurarFirmaPngActual } = require('../services/firmaSyncService');
 const { obtenerFirmaBase64Reciente, subirFirma } = require('../services/storage');
 const { menuDelRol } = require('../services/maestroMenu');
+const { cargarSesionOpcional } = require('../middleware/sesion');
 
 const router = express.Router();
+router.use(cargarSesionOpcional, (req, res, next) => {
+  if (req.sesion) {
+    req.query.usuario = req.sesion.id;
+  }
+  next();
+});
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 async function obtenerPerfilPropio(usuarioId) {

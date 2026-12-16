@@ -76,6 +76,8 @@ const reciboPublicoRoutes             = require('./src/routes/reciboPublico');
 const ticketsRoutes                   = require('./src/routes/tickets');
 const auditoriaRoutes                 = require('./src/routes/auditoria');
 const authRoutes                      = require('./src/routes/auth');
+const homeRoutes                      = require('./src/routes/home');
+const { cargarSesionOpcional }        = require('./src/middleware/sesion');
 
 const app = express();
 
@@ -96,6 +98,16 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 // Autenticación con sesión firmada (Fase 1): /login, /logout, /cambiar-clave, /recuperar-clave, /restablecer-clave, /auth/*
 app.use('/', authRoutes);
+
+// Entrada raíz del ERP: sin sesión → /login?next=/home; con sesión → /home
+app.get('/', cargarSesionOpcional, (req, res) => {
+  if (!req.sesion) return res.redirect(302, '/login?next=%2Fhome');
+  if (req.sesion.debeCambiarClave) return res.redirect(302, '/cambiar-clave?next=%2Fhome');
+  return res.redirect(302, '/home');
+});
+
+// Home Corporativo (Fase 2): 100% con sesión firmada
+app.use('/home', homeRoutes);
 
 app.use('/reportes', reportesRoutes);
 app.use('/admin', adminRoutes);
