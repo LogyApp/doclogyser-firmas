@@ -198,7 +198,7 @@
 
   function query(extra) {
     const p = new URLSearchParams({
-      usuario: CONFIG.usuarioId, modulo, desde: el('f-desde').value, hasta: el('f-hasta').value,
+      modulo, desde: el('f-desde').value, hasta: el('f-hasta').value,
       accion: el('f-accion').value, quien: el('f-quien').value.trim(), texto: el('f-texto').value.trim(),
       bajadas: el('f-bajadas').checked && bajadasDisponible() ? '1' : '', ...extra,
     });
@@ -229,6 +229,7 @@
     el('mobileHeaderTitle').textContent = m ? m.nombre : 'Auditoría';
     el('campo-bajadas').style.display = bajadasDisponible() ? 'flex' : 'none';
     const url = new URL(location.href);
+    url.searchParams.delete('usuario');
     if (modulo) url.searchParams.set('tab', modulo); else url.searchParams.delete('tab');
     history.replaceState(history.state, '', url);
     pagina = 1;

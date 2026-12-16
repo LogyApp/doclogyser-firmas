@@ -79,7 +79,8 @@ router.get('/api/preferencias', async (req, res) => {
 
 router.post('/api/preferencias', async (req, res) => {
   try {
-    const { usuario, tema, colorAcento } = req.body || {};
+    const usuario = (req.sesion && req.sesion.id) || (req.body && req.body.usuario);
+    const { tema, colorAcento } = req.body || {};
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const [uRows] = await pool.execute('SELECT ID FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
     if (!uRows.length) return res.status(403).json({ error: 'Usuario no registrado' });
@@ -110,7 +111,10 @@ router.get('/api/menu', async (req, res) => {
     const [usuarios] = await pool.execute('SELECT ID, Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
     if (!usuarios.length) return res.status(403).json({ ok: false, error: 'Usuario no registrado' });
 
-    const conUsuario = (url) => `${url}${url.includes('?') ? '&' : '?'}usuario=${encodeURIComponent(usuarios[0].ID)}`;
+    // Módulos ya migrados a sesión firmada no llevan ?usuario= en el enlace
+    const PREFIJOS_SESION = ['/home', '/configuracion', '/auditoria'];
+    const usaSesion = (url) => PREFIJOS_SESION.some((p) => url === p || url.startsWith(`${p}?`) || url.startsWith(`${p}/`));
+    const conUsuario = (url) => (usaSesion(url) ? url : `${url}${url.includes('?') ? '&' : '?'}usuario=${encodeURIComponent(usuarios[0].ID)}`);
     const modulos = (await menuDelRol(usuarios[0].Rol)).map((m) => ({
       ...m,
       items: m.items.map((i) => ({ etiqueta: i.etiqueta, url: conUsuario(i.url) })),
@@ -166,7 +170,7 @@ router.post('/api', (req, res, next) => {
   });
 }, async (req, res) => {
   try {
-    const result = await obtenerPerfilPropio(req.body.usuario);
+    const result = await obtenerPerfilPropio((req.sesion && req.sesion.id) || req.body.usuario);
     if (result.error) return res.status(result.status).json({ error: result.error });
     if (!result.perfil) return res.status(404).json({ error: 'No se encontró un perfil corporativo relacionado con este usuario.' });
     if (req.file && !['image/png', 'image/jpeg', 'image/webp'].includes(req.file.mimetype)) {

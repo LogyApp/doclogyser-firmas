@@ -1624,7 +1624,7 @@
 
     // Obtener parámetro de usuario de la URL
     const urlParams = new URLSearchParams(window.location.search);
-    const paramUsuario = urlParams.get('usuario') || '';
+    let paramUsuario = urlParams.get('usuario') || '';
     // Configuración › Tickets: ?embed=1&ambito=gestion (todos los tickets, para resolverlos)
     const TK_EMBEBIDO = urlParams.get('embed') === '1';
     const TK_AMBITO = urlParams.get('ambito') === 'gestion' ? 'gestion' : '';
@@ -1667,14 +1667,14 @@
 
     // ════════ INICIALIZACIÓN DE USUARIO Y PERMISOS ════════
     async function inicializarUsuario() {
-      if (!paramUsuario) return;
-
       try {
-        const res = await fetch(`/directorio-corporativo/api/usuario-info?usuario=${encodeURIComponent(paramUsuario)}`);
+        const qs = paramUsuario ? `?usuario=${encodeURIComponent(paramUsuario)}` : '';
+        const res = await fetch(`/directorio-corporativo/api/usuario-info${qs}`);
         const data = await res.json();
 
         if (data.ok && data.usuario) {
           usuarioActual = data.usuario;
+          if (!paramUsuario) paramUsuario = usuarioActual.id;
           mostrarUserPill(usuarioActual);
 
           if (usuarioActual.esSistema) {

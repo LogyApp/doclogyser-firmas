@@ -1,6 +1,7 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
-  const usuario = params.get('usuario') || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || 'Sistema';
+  let usuario = params.get('usuario') || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || '';
+  const sessionModules = new Set(['home', 'configuracion', 'auditoria']);
 
   const currentModule = window.location.pathname.split('/').filter(Boolean)[0] || '';
   const homeModules = new Set(['home', 'nomina', 'facturacion', 'contabilidad', 'sst', 'talenthub', 'cloud-docs', 'inventario', 'cajaoperativa', 'configuracion', 'auditoria']);
@@ -61,7 +62,9 @@
   function volverAlInicioModulo() {
     if (!homeModules.has(currentModule) || !confirmarSalidaModulo()) return;
     const destino = new URL(`/${currentModule}`, window.location.origin);
-    destino.searchParams.set('usuario', usuario);
+    if (!sessionModules.has(currentModule) && usuario) {
+      destino.searchParams.set('usuario', usuario);
+    }
     window.location.assign(destino.toString());
   }
 
@@ -84,7 +87,8 @@
   // Las direcciones ya traen el usuario. No se muestra el módulo en el que está la persona.
   async function cargarMenuOtros() {
     try {
-      const response = await fetch(`/perfil/api/menu?usuario=${encodeURIComponent(usuario)}`);
+      const qs = usuario ? `?usuario=${encodeURIComponent(usuario)}` : '';
+      const response = await fetch(`/perfil/api/menu${qs}`);
       const data = await response.json();
       if (!response.ok || !data.ok) return null;
       const modulo = url => String(url || '').split('?')[0].split('/').filter(Boolean)[0] || '';
@@ -441,7 +445,8 @@
 
   async function loadProfile() {
     try {
-      const response = await fetch(`/perfil/api?usuario=${encodeURIComponent(usuario)}`);
+      const qs = usuario ? `?usuario=${encodeURIComponent(usuario)}` : '';
+      const response = await fetch(`/perfil/api${qs}`);
       if (!response.ok) return;
       const data = await response.json();
       if (!data.ok || !data.perfil) return;

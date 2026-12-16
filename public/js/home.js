@@ -35,9 +35,10 @@
     return 'home-badge-novedad';
   }
 
+  const PREFIJOS_SESION = ['/home', '/configuracion', '/auditoria'];
   function urlModulo(url) {
     if (!url) return '#';
-    if (url.startsWith('/home')) return url;
+    if (PREFIJOS_SESION.some((p) => url === p || url.startsWith(`${p}?`) || url.startsWith(`${p}/`))) return url;
     if (url.startsWith('/directorio-corporativo')) return '/home?tab=departamentos';
     if (!state.usuario) return url;
     const sep = url.includes('?') ? '&' : '?';

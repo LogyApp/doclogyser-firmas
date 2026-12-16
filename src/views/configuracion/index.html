@@ -234,6 +234,10 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
         <span>Visual</span>
       </li>
+      <li class="nav-item" id="navAccesos" onclick="switchTab('accesos')" style="display:none">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="nav-icon"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+        <span>Accesos y Claves</span>
+      </li>
     </ul>
   </div>
 
@@ -243,6 +247,51 @@
     <!-- Reutiliza la pestaña Tickets del Directorio en modo gestión (misma interfaz y API /tickets) -->
     <div id="panelTickets" class="panel-tickets" style="display:none">
       <iframe id="frameTickets" title="Tickets" style="border:0; width:100%; height:100%; display:block; background: var(--bg, transparent);"></iframe>
+    </div>
+
+    <!-- ══════════════ Pestaña: Accesos y Claves (Auth_Usuarios — exclusivo Sistema) ══════════════ -->
+    <div id="panelAccesos" style="display:none">
+      <div class="page-hd">
+        <div>
+          <div class="page-title">Configuración · Accesos y Claves</div>
+          <div class="page-sub">Administra contraseñas y estado de acceso de los usuarios del ERP. Reiniciar clave vuelve la contraseña a su identificación y obliga a cambiarla al ingresar.</div>
+        </div>
+        <button type="button" class="btn btn-secundario" onclick="cargarAccesos()">↻ Actualizar</button>
+      </div>
+      <div class="card">
+        <div class="filtros-grid">
+          <div class="campo">
+            <label>Estado</label>
+            <select id="fAccEstado" onchange="renderAccesos()">
+              <option value="">Todos</option>
+              <option value="pendiente">Pendiente cambiar clave</option>
+              <option value="personal">Con clave personal</option>
+              <option value="sin_correo">Sin correo electrónico</option>
+              <option value="inactivo">Desactivados</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label>Buscar</label>
+            <input type="search" id="fAccTexto" placeholder="Nombre, usuario, cédula, rol o correo" oninput="renderAccesos()">
+          </div>
+        </div>
+      </div>
+      <div class="barra"><span id="accContador">Cargando usuarios…</span></div>
+      <div class="card" style="padding:0; overflow-x:auto">
+        <table style="width:100%; border-collapse:collapse; font-size:.84rem">
+          <thead>
+            <tr style="border-bottom:1.5px solid var(--border); text-align:left; color:var(--text-muted); font-size:.76rem; text-transform:uppercase">
+              <th style="padding:11px 14px">Usuario / Identificación</th>
+              <th style="padding:11px 12px">Rol / Operación</th>
+              <th style="padding:11px 12px">Correo</th>
+              <th style="padding:11px 12px">Estado clave</th>
+              <th style="padding:11px 12px">Último ingreso</th>
+              <th style="padding:11px 14px; text-align:right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="accBody"></tbody>
+        </table>
+      </div>
     </div>
 
     <!-- ══════════════ Pestaña: Parámetros (Config_Parametros) ══════════════ -->
@@ -453,12 +502,15 @@
   }
 
   async function api(metodo, url, body) {
-    const sep = url.includes('?') ? '&' : '?';
-    const res = await fetch(`${url}${sep}usuario=${U}`, {
+    const res = await fetch(url, {
       method: metodo,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: body ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 401) {
+      location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search));
+      throw new Error('Sesión expirada');
+    }
     let data = null;
     try { data = await res.json(); } catch {}
     if (!res.ok) throw new Error((data && data.error) || `Error ${res.status}`);
@@ -473,23 +525,110 @@
     document.getElementById('mobile-backdrop').classList.toggle('open', abrir);
   }
 
+  const ES_SISTEMA = norm(CONFIG.rol) === 'sistema';
+  let _accesos = [];
+  let _accesosCargado = false;
+
+  async function cargarAccesos() {
+    document.getElementById('accContador').textContent = 'Cargando usuarios…';
+    try {
+      const data = await api('GET', '/configuracion/api/accesos');
+      _accesos = data.usuarios || [];
+      _accesosCargado = true;
+      renderAccesos();
+    } catch (err) {
+      document.getElementById('accContador').textContent = err.message;
+    }
+  }
+
+  function renderAccesos() {
+    const est = document.getElementById('fAccEstado').value;
+    const q = norm(document.getElementById('fAccTexto').value);
+    const filtrados = _accesos.filter(u => {
+      if (est === 'pendiente' && !u.debeCambiarClave) return false;
+      if (est === 'personal' && (!u.tieneClavePersonal || u.debeCambiarClave)) return false;
+      if (est === 'sin_correo' && u.email && String(u.email).trim() !== '') return false;
+      if (est === 'inactivo' && u.activo !== 0) return false;
+      if (q) {
+        const hay = norm(`${u.usuarioId} ${u.nombre} ${u.identificacion || ''} ${u.rol || ''} ${u.operacion || ''} ${u.email || ''}`);
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    document.getElementById('accContador').textContent = `Mostrando ${filtrados.length} de ${_accesos.length} usuarios`;
+    const body = document.getElementById('accBody');
+    if (!filtrados.length) {
+      body.innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-muted)">No hay usuarios con estos filtros.</td></tr>';
+      return;
+    }
+    body.innerHTML = filtrados.map(u => {
+      const inactivo = u.activo === 0;
+      const badge = inactivo
+        ? '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--danger-soft);color:var(--danger)">Desactivado</span>'
+        : u.debeCambiarClave
+          ? '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--warning-soft);color:var(--warning)">Pendiente cambiar</span>'
+          : '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--success-soft);color:var(--success)">Clave personal</span>';
+      const ingreso = u.ultimoIngreso ? String(u.ultimoIngreso).replace('T', ' ').slice(0, 16) : 'Sin ingreso';
+      const btnEstado = u.usuarioId === CONFIG.usuarioId ? '' :
+        `<button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem" onclick="toggleEstadoAcceso(${JSON.stringify(u.usuarioId)}, ${inactivo ? 1 : 0})">${inactivo ? 'Activar' : 'Desactivar'}</button>`;
+      return `<tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:10px 14px"><div style="font-weight:700">${esc(u.nombre || u.usuarioId)}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(u.usuarioId)}${u.identificacion ? ' · ID ' + esc(u.identificacion) : ''}</div></td>
+        <td style="padding:10px 12px"><div>${esc(u.rol || '—')}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(u.operacion || '')}</div></td>
+        <td style="padding:10px 12px;font-size:.8rem;color:${u.email ? 'var(--text)' : 'var(--text-muted)'}">${esc(u.email || 'Sin correo')}</td>
+        <td style="padding:10px 12px">${badge}</td>
+        <td style="padding:10px 12px;font-size:.78rem;color:var(--text-muted)">${esc(ingreso)}</td>
+        <td style="padding:10px 14px;text-align:right;white-space:nowrap">
+          <button type="button" class="btn btn-primario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="reiniciarClaveUsuario(${JSON.stringify(u.usuarioId)}, ${JSON.stringify(u.nombre || u.usuarioId)})">Reiniciar clave</button>
+          ${btnEstado}
+        </td>
+      </tr>`;
+    }).join('');
+  }
+
+  async function reiniciarClaveUsuario(usuarioId, nombre) {
+    if (!confirm(`¿Reiniciar la contraseña de ${nombre} (${usuarioId})?\n\nVolverá a ser su número de identificación y el sistema le exigirá crear una clave nueva al ingresar.`)) return;
+    try {
+      const r = await api('POST', '/auth/admin/reiniciar-clave', { usuarioId });
+      toast(r.mensaje || 'Contraseña reiniciada.');
+      cargarAccesos();
+    } catch (err) { toast(err.message, 5000); }
+  }
+
+  async function toggleEstadoAcceso(usuarioId, nuevoActivo) {
+    const accion = nuevoActivo ? 'reactivar' : 'desactivar';
+    if (!confirm(`¿Seguro que deseas ${accion} el acceso de ${usuarioId}?`)) return;
+    try {
+      await api('POST', '/configuracion/api/accesos/estado', { usuarioId, activo: nuevoActivo });
+      toast(nuevoActivo ? 'Cuenta reactivada.' : 'Cuenta desactivada y sesiones cerradas.');
+      cargarAccesos();
+    } catch (err) { toast(err.message, 5000); }
+  }
+
   function switchTab(tab) {
-    if (!PERM[tab] || !PERM[tab].ver) return;
+    if (tab === 'accesos') {
+      if (!ES_SISTEMA) return;
+    } else if (!PERM[tab] || !PERM[tab].ver) {
+      return;
+    }
     _st.tab = tab;
     document.getElementById('navParametros').classList.toggle('active', tab === 'parametros');
     document.getElementById('navVisual').classList.toggle('active', tab === 'visual');
     document.getElementById('navTickets').classList.toggle('active', tab === 'tickets');
+    document.getElementById('navAccesos').classList.toggle('active', tab === 'accesos');
     document.getElementById('panelParametros').style.display = tab === 'parametros' ? 'block' : 'none';
     document.getElementById('panelVisual').style.display = tab === 'visual' ? 'block' : 'none';
     document.getElementById('panelTickets').style.display = tab === 'tickets' ? 'block' : 'none';
-    document.getElementById('mobileHeaderTitle').textContent = { parametros: 'Parámetros', visual: 'Visual', tickets: 'Tickets' }[tab];
+    document.getElementById('panelAccesos').style.display = tab === 'accesos' ? 'block' : 'none';
+    document.getElementById('mobileHeaderTitle').textContent = { parametros: 'Parámetros', visual: 'Visual', tickets: 'Tickets', accesos: 'Accesos' }[tab];
     const frameTk = document.getElementById('frameTickets');
-    if (tab === 'tickets' && !frameTk.src) frameTk.src = `/directorio-corporativo?usuario=${U}&tab=tickets&embed=1&ambito=gestion`;
+    if (tab === 'tickets' && !frameTk.src) frameTk.src = `/directorio-corporativo?tab=tickets&embed=1&ambito=gestion`;
     const url = new URL(location.href);
+    url.searchParams.delete('usuario');
     url.searchParams.set('tab', tab);
     history.replaceState(history.state, '', url);
     if (tab === 'parametros' && !_st.par.cargado) cargarParametros();
     if (tab === 'visual' && !_st.men.cargado) cargarMenu();
+    if (tab === 'accesos' && !_accesosCargado) cargarAccesos();
     toggleMobileSidebar(false);
   }
 
@@ -1002,6 +1141,7 @@
     if (PERM.parametros.ver) document.getElementById('navParametros').style.display = 'flex';
     if (PERM.visual.ver) document.getElementById('navVisual').style.display = 'flex';
     if (PERM.tickets && PERM.tickets.ver) document.getElementById('navTickets').style.display = 'flex';
+    if (ES_SISTEMA) document.getElementById('navAccesos').style.display = 'flex';
     if (PERM.parametros.editar) document.getElementById('btnAgregarParametro').style.display = 'inline-flex';
     if (PERM.visual.editar) document.getElementById('btnAgregarMenu').style.display = 'inline-flex';
     // Al cambiar el módulo en la ventana, Sistema queda fijo si es el propio módulo Configuración
@@ -1009,8 +1149,9 @@
     document.getElementById('parModulo').addEventListener('change', () => { if (esCondicionRol(document.getElementById('parCondicion').value)) pintarEditorParametro(); });
     await cargarRoles();
     const pedida = norm(new URLSearchParams(location.search).get('tab'));
-    const destino = (PERM[pedida] && PERM[pedida].ver) ? pedida
-      : (PERM.parametros.ver ? 'parametros' : (PERM.visual.ver ? 'visual' : 'tickets'));
+    const destino = (pedida === 'accesos' && ES_SISTEMA) ? 'accesos'
+      : ((PERM[pedida] && PERM[pedida].ver) ? pedida
+      : (PERM.parametros.ver ? 'parametros' : (PERM.visual.ver ? 'visual' : 'tickets')));
     switchTab(destino);
   })();
 </script>

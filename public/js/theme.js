@@ -279,8 +279,9 @@
     guardarCache({ tema: temaValido, colorAcento: hexValido });
     suscribirSistema(temaValido, hexValido);
 
-    if (!opts.sinGuardar && usuario) {
-      guardarConDebounce({ usuario, tema: temaValido, colorAcento: hexValido });
+    if (!opts.sinGuardar) {
+      const uid = usuario || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || '';
+      guardarConDebounce({ usuario: uid, tema: temaValido, colorAcento: hexValido });
     }
   };
 
@@ -291,17 +292,16 @@
   aplicarVariables(resolverTema(cache.tema), cache.colorAcento);
   suscribirSistema(cache.tema, cache.colorAcento);
 
-  if (usuario) {
-    fetch(`/perfil/api/preferencias?usuario=${encodeURIComponent(usuario)}`)
-      .then(res => (res.ok ? res.json() : null))
-      .then(data => {
-        if (!data || !data.ok) return;
-        if (data.tema !== cache.tema || data.colorAcento !== cache.colorAcento) {
-          window.aplicarPreferenciasUI(data.tema, data.colorAcento, { sinGuardar: true });
-        }
-      })
-      .catch(() => {});
-  }
+  const qsPrefs = usuario ? `?usuario=${encodeURIComponent(usuario)}` : '';
+  fetch(`/perfil/api/preferencias${qsPrefs}`)
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => {
+      if (!data || !data.ok) return;
+      if (data.tema !== cache.tema || data.colorAcento !== cache.colorAcento) {
+        window.aplicarPreferenciasUI(data.tema, data.colorAcento, { sinGuardar: true });
+      }
+    })
+    .catch(() => {});
 
   // Sincronización en tiempo real entre múltiples pestañas abiertas
   window.addEventListener('storage', (event) => {

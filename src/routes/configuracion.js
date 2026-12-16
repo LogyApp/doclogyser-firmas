@@ -1,15 +1,18 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
 const { normalizar } = require('../services/maestroMenu');
 const { computarAccesoConfiguracion, listaRoles, rolEnLista, MODULO, ROL_PROTEGIDO } = require('../services/accesoConfiguracion');
+const { requerirSesion, requerirRol } = require('../middleware/sesion');
 
-// Módulo Configuración: Parámetros (Config_Parametros) y Visual (Maestro_Menu).
+// Módulo Configuración: Parámetros (Config_Parametros), Visual (Maestro_Menu) y Accesos (Auth_Usuarios).
 // Ver cada pestaña: Maestro_Menu (configuracion). Crear, editar y eliminar: Config_Parametros
 // (accesoConfiguracion.js). Ningún cambio puede dejar a Sistema sin acceso a este módulo.
 const router = express.Router();
+router.use(requerirSesion());
 const HTML = path.join(__dirname, '../views/configuracion/index.html');
 
 const CONCEPTOS_PERMISO = [
@@ -392,6 +395,77 @@ router.delete('/api/menu/:id', async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     responderError(res, err, 'DELETE /api/menu');
+  }
+});
+
+// ══════════════════════════════════════════════════════════════════════════
+// Accesos y Contraseñas (Auth_Usuarios — exclusivo rol Sistema)
+// ══════════════════════════════════════════════════════════════════════════
+router.get('/api/accesos', requerirRol('Sistema'), async (req, res) => {
+  try {
+    const [rows] = await pool.query(`
+      SELECT
+        mu.ID AS usuarioId,
+        mu.Nombre AS nombre,
+        mu.Rol AS rol,
+        mu.Cargo AS cargo,
+        mu.\`Operación\` AS operacion,
+        mu.Email AS email,
+        au.identificacion,
+        CASE WHEN au.clave_hash IS NOT NULL THEN 1 ELSE 0 END AS tieneClavePersonal,
+        COALESCE(au.debe_cambiar_clave, 1) AS debeCambiarClave,
+        COALESCE(au.activo, 1) AS activo,
+        au.intentos_fallidos AS intentosFallidos,
+        au.bloqueado_hasta AS bloqueadoHasta,
+        au.ultimo_ingreso AS ultimoIngreso
+      FROM Maestro_Usuarios mu
+      LEFT JOIN Auth_Usuarios au ON au.usuario_id = mu.ID
+      ORDER BY mu.Rol ASC, mu.Nombre ASC
+    `);
+    res.json({ ok: true, usuarios: rows });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos');
+  }
+});
+
+router.post('/api/accesos/estado', requerirRol('Sistema'), async (req, res) => {
+  try {
+    const usuarioId = String((req.body && req.body.usuarioId) || '').trim();
+    const activo = req.body && (req.body.activo === true || req.body.activo === 1 || req.body.activo === '1') ? 1 : 0;
+    if (!usuarioId) return res.status(400).json({ error: 'usuarioId requerido.' });
+    if (usuarioId === req.sesion.id && activo === 0) {
+      return res.status(409).json({ error: 'No puedes desactivar tu propia cuenta.' });
+    }
+    const [actuales] = await pool.execute(
+      'SELECT usuario_id, identificacion, activo, session_version FROM Auth_Usuarios WHERE usuario_id = ? LIMIT 1',
+      [usuarioId]
+    );
+    if (!actuales.length) return res.status(404).json({ error: 'Cuenta no encontrada en Auth_Usuarios.' });
+    const antes = actuales[0];
+    const nuevaVersion = (Number(antes.session_version) || 1) + 1;
+    await pool.withTransaction(async (conn) => {
+      await conn.execute(
+        'UPDATE Auth_Usuarios SET activo = ?, session_version = ?, bloqueado_hasta = NULL, intentos_fallidos = 0 WHERE usuario_id = ?',
+        [activo, nuevaVersion, usuarioId]
+      );
+      await auditoria.registrar(
+        conn,
+        { usuarioId: req.sesion.id, usuarioNombre: req.sesion.nombre, rol: req.sesion.rol, ip: req.ip || null, requestId: crypto.randomUUID(), origen: 'APP' },
+        {
+          modulo: 'configuracion',
+          seccion: 'Autenticacion',
+          tabla: 'Auth_Usuarios',
+          registroId: usuarioId,
+          referencia: antes.identificacion || usuarioId,
+          accion: 'EDITAR',
+          cambios: { activo: { antes: Number(antes.activo), despues: activo } },
+          motivo: activo ? 'Reactivación de cuenta de usuario' : 'Desactivación de cuenta de usuario',
+        }
+      );
+    });
+    res.json({ ok: true, usuarioId, activo: Boolean(activo) });
+  } catch (err) {
+    responderError(res, err, 'POST /api/accesos/estado');
   }
 });
 

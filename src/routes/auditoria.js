@@ -2,12 +2,19 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const auditoria = require('../services/auditoria');
+const { cargarSesionOpcional, requerirSesion } = require('../middleware/sesion');
 
 // Módulo Auditoría de cambios (/auditoria) y botón Historial de cada registro.
 // Quién ve qué módulo: Config_Parametros configuracion / Auditoria (src/services/auditoria.js).
 // El filtro por módulo se aplica SIEMPRE en el servidor: si el rol no tiene el módulo, no recibe nada.
 const router = express.Router();
 const HTML = path.join(__dirname, '../views/auditoria/index.html');
+
+// Si hay sesión firmada activa, se usa siempre su identidad (ignora ?usuario= falsificado)
+router.use(cargarSesionOpcional, (req, res, next) => {
+  if (req.sesion) req.query.usuario = req.sesion.id;
+  next();
+});
 
 function paginaError(mensaje) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Auditoría de cambios</title></head>
@@ -33,7 +40,7 @@ function filtrosDe(q) {
   };
 }
 
-router.get('/', async (req, res) => {
+router.get('/', requerirSesion(), async (req, res) => {
   try {
     if (!req.query.usuario) return res.status(400).send(paginaError('Falta el usuario en la dirección.'));
     const acceso = await auditoria.computarAccesoAuditoria(req.query.usuario);
@@ -71,7 +78,7 @@ router.get('/api/permisos', async (req, res) => {
   }
 });
 
-router.get('/api/cambios', async (req, res) => {
+router.get('/api/cambios', requerirSesion(), async (req, res) => {
   try {
     const acceso = await exigir(req, res);
     if (!acceso) return;
@@ -121,7 +128,7 @@ function textoValor(v) {
   return v == null ? '(vacío)' : String(v);
 }
 
-router.get('/api/exportar', async (req, res) => {
+router.get('/api/exportar', requerirSesion(), async (req, res) => {
   try {
     const acceso = await exigir(req, res);
     if (!acceso) return;
