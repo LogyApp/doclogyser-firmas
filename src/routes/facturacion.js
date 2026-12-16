@@ -35,6 +35,8 @@ const CELDA_MASIVO_POR_CAMPO = {
 };
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const FACTURACION_HTML = path.join(__dirname, '../views/facturacion/index.html');
 
 // Replica AppSheet UNIQUEID("PackedUUID"): 16 bytes aleatorios en base64 URL-safe sin

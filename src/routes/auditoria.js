@@ -2,19 +2,14 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const auditoria = require('../services/auditoria');
-const { cargarSesionOpcional, requerirSesion } = require('../middleware/sesion');
+const { requerirSesion } = require('../middleware/sesion');
 
 // Módulo Auditoría de cambios (/auditoria) y botón Historial de cada registro.
 // Quién ve qué módulo: Config_Parametros configuracion / Auditoria (src/services/auditoria.js).
 // El filtro por módulo se aplica SIEMPRE en el servidor: si el rol no tiene el módulo, no recibe nada.
 const router = express.Router();
+router.use(requerirSesion());
 const HTML = path.join(__dirname, '../views/auditoria/index.html');
-
-// Si hay sesión firmada activa, se usa siempre su identidad (ignora ?usuario= falsificado)
-router.use(cargarSesionOpcional, (req, res, next) => {
-  if (req.sesion) req.query.usuario = req.sesion.id;
-  next();
-});
 
 function paginaError(mensaje) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Auditoría de cambios</title></head>

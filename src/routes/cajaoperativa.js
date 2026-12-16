@@ -17,9 +17,29 @@ const metaResponsable = (id, motivo) => metaCaja('Responsables', 'Maestro_respon
   (f) => f && [f.identificacion, f.operacionprincipal].filter(Boolean).join(' · '), motivo);
 const { subirSoporteGasto, storage } = require('../services/storage');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
-
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
+
+// Rutas públicas de reembolso de trabajadores (/reembolso y sus endpoints sin login de ERP)
+function esRutaPublicaReembolso(req) {
+  const p = req.path || '';
+  if (req.baseUrl === '/reembolso' && p === '/') return true;
+  if (p === '/reembolso') return true;
+  if (p === '/api/reembolsos/solicitar-publico') return true;
+  if (p === '/api/soportes/ver') return true;
+  if (p.startsWith('/api/reembolsos/gasto-trabajador/')) return true;
+  if (p.startsWith('/api/reembolsos/firmar-gasto-trabajador/')) return true;
+  if (p.startsWith('/api/reembolsos/contacto-colaborador/')) return true;
+  if (p.startsWith('/api/trabajador/')) return true;
+  return false;
+}
+
+const exigirSesionCaja = requerirSesion();
+router.use((req, res, next) => {
+  if (esRutaPublicaReembolso(req)) return next();
+  return exigirSesionCaja(req, res, next);
+});
 
 const HTML_REEMBOLSO_PATH = path.join(__dirname, '../views/reembolso/index.html');
 
@@ -336,9 +356,7 @@ router.get('/', (req, res) => {
   if (req.baseUrl === '/reembolso') {
     res.sendFile(HTML_REEMBOLSO_PATH);
   } else {
-    const qs = new URLSearchParams({ tab: 'caja-flujo' });
-    if (req.query.usuario) qs.set('usuario', String(req.query.usuario));
-    res.redirect(302, `/contabilidad?${qs.toString()}`);
+    res.redirect(302, '/contabilidad?tab=caja-flujo');
   }
 });
 

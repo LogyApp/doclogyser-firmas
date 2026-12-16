@@ -8,6 +8,10 @@
   <script>
     (function () {
       try {
+        var u = new URL(location.href);
+        if (u.searchParams.has('usuario')) { u.searchParams.delete('usuario'); history.replaceState(history.state, '', u); }
+      } catch (e) {}
+      try {
         var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
         var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
           : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
@@ -2078,7 +2082,7 @@
           <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: #475569; letter-spacing: 0.05em; margin-bottom: 8px;">
             📄 Documentos para Firma de la Operación
           </label>
-          <div id="firmas-lista-docs" style="max-height: 180px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px; background: #fafafa;">
+          <div id="firmas-lista-docs" style="max-height: 360px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px; background: #fafafa;">
             <!-- Renderizado dinámico -->
           </div>
         </div>

@@ -11,18 +11,11 @@ const {
   verificarPermisosColaborador
 } = require('../services/firmaSyncService');
 const { accesoSeccion } = require('../services/maestroMenu');
-const { cargarSesionOpcional } = require('../middleware/sesion');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
+router.use(requerirSesion());
 const HTML_VIEW_PATH = path.join(__dirname, '../views/directoriocorporativo/index.html');
-
-// Si hay sesión firmada activa, la identidad siempre viene de la cookie (ignora ?usuario= falsificado)
-router.use(cargarSesionOpcional, (req, res, next) => {
-  if (req.sesion) {
-    req.query.usuario = req.sesion.id;
-  }
-  next();
-});
 
 // Configuración Multer para carga de fotos
 const upload = multer({

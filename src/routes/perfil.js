@@ -4,15 +4,10 @@ const pool = require('../services/db');
 const { guardarEmpleadoFirma, asegurarFirmaPngActual } = require('../services/firmaSyncService');
 const { obtenerFirmaBase64Reciente, subirFirma } = require('../services/storage');
 const { menuDelRol } = require('../services/maestroMenu');
-const { cargarSesionOpcional } = require('../middleware/sesion');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
-router.use(cargarSesionOpcional, (req, res, next) => {
-  if (req.sesion) {
-    req.query.usuario = req.sesion.id;
-  }
-  next();
-});
+router.use(requerirSesion());
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 async function obtenerPerfilPropio(usuarioId) {
@@ -111,10 +106,8 @@ router.get('/api/menu', async (req, res) => {
     const [usuarios] = await pool.execute('SELECT ID, Rol FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
     if (!usuarios.length) return res.status(403).json({ ok: false, error: 'Usuario no registrado' });
 
-    // Módulos ya migrados a sesión firmada no llevan ?usuario= en el enlace
-    const PREFIJOS_SESION = ['/home', '/configuracion', '/auditoria'];
-    const usaSesion = (url) => PREFIJOS_SESION.some((p) => url === p || url.startsWith(`${p}?`) || url.startsWith(`${p}/`));
-    const conUsuario = (url) => (usaSesion(url) ? url : `${url}${url.includes('?') ? '&' : '?'}usuario=${encodeURIComponent(usuarios[0].ID)}`);
+    // Todos los módulos del ERP usan sesión firmada: URLs limpias sin ?usuario=
+    const conUsuario = (url) => url;
     const modulos = (await menuDelRol(usuarios[0].Rol)).map((m) => ({
       ...m,
       items: m.items.map((i) => ({ etiqueta: i.etiqueta, url: conUsuario(i.url) })),

@@ -6,14 +6,14 @@ const fs = require('fs');
 const path = require('path');
 const { subirEvidenciaTicket } = require('../services/storage');
 const calificacion = require('../services/calificacionTickets');
-const { cargarSesionOpcional } = require('../middleware/sesion');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
-router.use(cargarSesionOpcional, (req, res, next) => {
-  if (req.sesion) {
-    req.query.usuario = req.sesion.id;
-  }
-  next();
+const exigirSesionTickets = requerirSesion();
+router.use((req, res, next) => {
+  // Enlace público de calificación por correo (con token propio)
+  if (req.path === '/calificar' || req.path === '/api/calificar') return next();
+  return exigirSesionTickets(req, res, next);
 });
 const uploadTicket = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
 const HTML_CALIFICAR = path.join(__dirname, '../views/tickets/calificar.html');

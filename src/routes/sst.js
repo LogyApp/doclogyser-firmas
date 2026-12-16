@@ -29,6 +29,8 @@ const {
 } = require('../services/exportarReporte');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const HTML_INDEX_PATH = path.join(__dirname, '../views/sst/index.html');
 const SECCION_INSPECCIONES_SST = 'Inspecciones_vehiculos';
 

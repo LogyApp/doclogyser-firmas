@@ -32,6 +32,8 @@ async function puedeEnCaso(acceso, usuario, registro, accion) {
 const { recalcularAlertasCasos } = require('../services/casosMedicosAlertas');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 function normalizarNombreColumna(nombre) {
   return String(nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');

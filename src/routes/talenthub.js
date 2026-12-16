@@ -33,6 +33,8 @@ const {
 } = require('../services/documentRegistry');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const uploadFotoPerfil = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
 const HTML_PATH = path.join(__dirname, '../views/talenthub/index.html');

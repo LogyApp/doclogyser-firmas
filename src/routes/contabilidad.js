@@ -1,4 +1,5 @@
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
@@ -7,8 +8,10 @@ const transferenciasService = require('../services/transferenciasService');
 const auditoria = require('../services/auditoria');
 const formasPagoService = require('../services/formasPagoService');
 const { obtenerOperacionesConRegistro } = require('../services/operacionesConRegistro');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
+router.use(requerirSesion());
 const uploadConsignacion = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB
@@ -70,7 +73,14 @@ router.get('/', async (req, res) => {
       return res.status(403).send(paginaError('No tienes permisos asignados en Maestro_Menu para el módulo de Contabilidad.'));
     }
 
-    res.sendFile(CONTABILIDAD_HTML);
+    const cfg = JSON.stringify({
+      usuarioId: req.sesion.id,
+      usuarioNombre: req.sesion.nombre,
+      rol: req.sesion.rol,
+    }).replace(/<\/script>/gi, '<\\/script>');
+    const html = fs.readFileSync(CONTABILIDAD_HTML, 'utf8')
+      .replace('<head>', `<head>\n  <script>window.CONFIG = ${cfg};</script>`);
+    res.send(html);
   } catch (err) {
     console.error('[contabilidad] GET / error:', err);
     res.status(500).send(paginaError(`Error interno del servidor: ${err.message}`));

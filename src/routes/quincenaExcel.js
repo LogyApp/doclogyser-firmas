@@ -13,6 +13,8 @@ const auditoria = require('../services/auditoria');
 //     Quincena_Excel (migraciones/2026-12-03_nomina_quincena_excel_administrar.sql). Sin la fila: Sistema, Nomina.
 // Cada cambio queda en la Auditoría de cambios (Auditoria_Cambios, módulo Nómina).
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const SECCION = 'Quincena_Excel';
 const P_ADMINISTRAR = 'Roles que pueden agregar, editar y eliminar operaciones en Quincena Excel';
 const ROLES_DEFECTO = 'Sistema, Nomina';

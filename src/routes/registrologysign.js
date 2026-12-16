@@ -1,5 +1,7 @@
 const express = require('express');
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
 const { storage } = require('../services/storage');

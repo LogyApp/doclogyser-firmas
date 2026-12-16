@@ -11,6 +11,8 @@ const { hoyBogota } = require('../services/trasladoVinculacion');
 const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toUpperCase();
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 const FORM_HTML = path.join(__dirname, '../views/formtraslado/form.html');
 

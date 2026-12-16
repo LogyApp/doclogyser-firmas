@@ -28,6 +28,8 @@ const configDocRetiros = require('../services/configClouddocsDocRetiros');
 const { faltantesPorTrabajador } = require('../services/docRetirosFaltantes');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 const HTML_INDEX_PATH = path.join(__dirname, '../views/clouddocs/index.html');
 

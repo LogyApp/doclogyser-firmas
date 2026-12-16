@@ -1,5 +1,22 @@
 const express = require('express');
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+
+// Rutas públicas de firma de documentos por token (sin login de ERP)
+function esRutaPublicaLogysign(req) {
+  const p = req.path || '';
+  if (p.startsWith('/sign/')) return true;
+  if (p.startsWith('/api/pdf/')) return true;
+  if (p.startsWith('/api/signed-pdf/')) return true;
+  if (['/api/apertura', '/api/firma-reciente', '/api/firmar'].includes(p)) return true;
+  return false;
+}
+
+const exigirSesionLogysign = requerirSesion();
+router.use((req, res, next) => {
+  if (esRutaPublicaLogysign(req)) return next();
+  return exigirSesionLogysign(req, res, next);
+});
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');

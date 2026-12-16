@@ -95,7 +95,7 @@
 
   function obtenerUsuario() {
     const params = new URLSearchParams(window.location.search);
-    return params.get('usuario') || localStorage.getItem('usuario_logyser');
+    return (window.CONFIG && window.CONFIG.usuarioId) || params.get('usuario') || localStorage.getItem('usuario_logyser');
   }
 
   // Alternar filtros plegables

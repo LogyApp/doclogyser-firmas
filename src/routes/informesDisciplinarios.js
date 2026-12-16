@@ -14,6 +14,8 @@ const { notificarInformeDisciplinario } = require('../services/email');
 const idis = require('../services/informesDisciplinarios');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const FORM_HTML = path.join(__dirname, '../views/informesdisciplinarios/form.html');
 const SECCION_MENU = 'InformesDisciplinarios';
 const MAX_EVIDENCIAS = 12;

@@ -8,6 +8,10 @@
   <script>
     (function () {
       try {
+        var u = new URL(location.href);
+        if (u.searchParams.has('usuario')) { u.searchParams.delete('usuario'); history.replaceState(history.state, '', u); }
+      } catch (e) {}
+      try {
         var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
         var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
           : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
@@ -4509,8 +4513,8 @@
         if (typeof window.inicializarReingresos === 'function') window.inicializarReingresos();
       }
 
-      // Actualizar URL sin recargar
-      const newUrl = `${window.location.pathname}?usuario=${encodeURIComponent(CONFIG.usuarioId)}&tab=${encodeURIComponent(tabName)}`;
+      // Actualizar URL sin recargar (sin ?usuario=, sesión firmada)
+      const newUrl = `${window.location.pathname}?tab=${encodeURIComponent(tabName)}`;
       window.history.replaceState({}, '', newUrl);
     }
 
@@ -8433,7 +8437,7 @@
     let _adminNavsIframe = 0;   // navegaciones dentro del iframe (cargues, aprobaciones...)
 
     function urlListadoAspirantes() {
-      return `${window.location.pathname}?usuario=${encodeURIComponent(CONFIG.usuarioId)}&tab=Aspirantes`;
+      return `${window.location.pathname}?tab=Aspirantes`;
     }
 
     // Cambia la página del iframe sin crear entradas nuevas en el historial
@@ -8494,7 +8498,7 @@
       }
 
       _adminNavsIframe = -1;   // el primer "load" es el cargue inicial
-      cargarFrameAdmin(`/seleccion/admin/${encodeURIComponent(aspId)}?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
+      cargarFrameAdmin(`/seleccion/admin/${encodeURIComponent(aspId)}`);
 
       if (!opciones.sinHistorial) {
         const urlAdmin = `${urlListadoAspirantes()}&subtab=Admin&asp=${encodeURIComponent(aspId)}`;

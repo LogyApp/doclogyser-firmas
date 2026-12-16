@@ -8,6 +8,10 @@
 <script>
   (function () {
     try {
+      var u = new URL(location.href);
+      if (u.searchParams.has('usuario')) { u.searchParams.delete('usuario'); history.replaceState(history.state, '', u); }
+    } catch (e) {}
+    try {
       var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
       var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
         : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');

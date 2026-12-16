@@ -6,6 +6,8 @@ const auditoria = require('../services/auditoria');
 const { storage } = require('../services/storage');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 const HTML_PATH = path.join(__dirname, '../views/integridad/index.html');
 

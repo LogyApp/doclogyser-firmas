@@ -68,6 +68,8 @@ async function validarGestorImagenes(usuario) {
 const multer = require('multer');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const upload = multer({ storage: multer.memoryStorage() });
 const HTML_PATH = path.join(__dirname, '../views/inventario/index.html');
 

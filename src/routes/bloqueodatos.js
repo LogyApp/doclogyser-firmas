@@ -6,8 +6,10 @@ const auditoria = require('../services/auditoria');
 const { computarAccesoNomina } = require('../services/accesoNomina');
 const { computarAccesoFacturacion } = require('../services/accesoFacturacion');
 const { obtenerPermisosBloqueo } = require('../services/configBloqueo');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
+router.use(requerirSesion());
 
 const HTML_INDEX_PATH = path.join(__dirname, '../views/bloqueodatos/index.html');
 

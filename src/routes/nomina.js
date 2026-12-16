@@ -68,6 +68,8 @@ function fechaHoraBogota() {
 }
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const NOMINA_HTML = path.join(__dirname, '../views/nomina/index.html');
 const uploadFotoPerfil = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const ROLES_BIOMETRICO_FALLBACK = ['Nomina', 'Sistema', 'Control', 'Juridica', 'AdmSst', 'LiderSst', 'Asistencial'];

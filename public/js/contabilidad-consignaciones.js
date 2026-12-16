@@ -141,10 +141,10 @@
   // Obtener usuario de la sesión
   function obtenerUsuario() {
     const params = new URLSearchParams(window.location.search);
-    const u = params.get('usuario') || localStorage.getItem('usuario_logyser');
+    const u = (window.CONFIG && window.CONFIG.usuarioId) || params.get('usuario') || localStorage.getItem('usuario_logyser');
     if (!u) {
       alert('Error: No se encontró el usuario en la sesión.');
-      window.location.href = '/';
+      window.location.href = '/login';
       return null;
     }
     return u;

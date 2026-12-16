@@ -3,6 +3,8 @@ const path = require('path');
 const pool = require('../services/db');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const INDEX_HTML = path.join(__dirname, '../views/reportes/index.html');
 
 router.get('/', (req, res) => {

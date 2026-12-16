@@ -45,6 +45,8 @@ function articulosValidos(articulos, observaciones) {
 }
 
 const router   = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const FORM_HTML = path.join(__dirname, '../views/formretiro/form.html');
 
 // TipoDocumento fijos para los documentos que se cargan manualmente desde este formulario.

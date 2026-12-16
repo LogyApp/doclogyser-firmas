@@ -356,6 +356,24 @@ async function guardarArchivo(id_aspirante, id_config_doc, file) {
 }
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+
+// Rutas públicas del portal de aspirantes/candidatos (sin login de ERP)
+function esRutaPublicaSeleccion(req) {
+  const p = req.path || '';
+  if (p.startsWith('/portal/')) return true;
+  if (p.startsWith('/firma-unica/')) return true;
+  if (p.startsWith('/firmar/')) return true;
+  if (['/api/classify-doc', '/api/confirm-doc', '/upload-multiple', '/delete-doc', '/api/ciudades', '/api/regionales'].includes(p)) return true;
+  if (p.startsWith('/api/operaciones/')) return true;
+  return false;
+}
+
+const exigirSesionSeleccion = requerirSesion();
+router.use((req, res, next) => {
+  if (esRutaPublicaSeleccion(req)) return next();
+  return exigirSesionSeleccion(req, res, next);
+});
 
 // ══════════════════════════════════════════════════════════════
 // Vistas (páginas HTML)

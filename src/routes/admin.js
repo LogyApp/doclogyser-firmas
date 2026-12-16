@@ -15,6 +15,8 @@ const { generarPDF } = require('../services/renderer');
 const { subirPDF, fechaFirmaPDFTraslado } = require('../services/storage');
 
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 const EDITOR_HTML    = path.join(__dirname, '../views/admin/editor.html');
 const TABLA_TR       = 'Dynamic_traslados_trabajador';

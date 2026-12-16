@@ -1,7 +1,6 @@
 (() => {
   const params = new URLSearchParams(window.location.search);
   let usuario = params.get('usuario') || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || '';
-  const sessionModules = new Set(['home', 'configuracion', 'auditoria']);
 
   const currentModule = window.location.pathname.split('/').filter(Boolean)[0] || '';
   const homeModules = new Set(['home', 'nomina', 'facturacion', 'contabilidad', 'sst', 'talenthub', 'cloud-docs', 'inventario', 'cajaoperativa', 'configuracion', 'auditoria']);
@@ -62,9 +61,6 @@
   function volverAlInicioModulo() {
     if (!homeModules.has(currentModule) || !confirmarSalidaModulo()) return;
     const destino = new URL(`/${currentModule}`, window.location.origin);
-    if (!sessionModules.has(currentModule) && usuario) {
-      destino.searchParams.set('usuario', usuario);
-    }
     window.location.assign(destino.toString());
   }
 

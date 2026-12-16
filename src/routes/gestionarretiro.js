@@ -18,6 +18,8 @@ const { regenerarExamenEgreso } = require('./firmarexamenegreso');
 const { regenerarCesantiasRetiro } = require('./firmarcesantias');
 
 const router   = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const DASHBOARD_HTML = path.join(__dirname, '../views/gestionarretiro/index.html');
 
 // CR = Carta de Renuncia (doc 55, cargada manualmente). TCR/TCRP = Terminación de Contrato

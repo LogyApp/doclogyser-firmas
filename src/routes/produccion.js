@@ -8,6 +8,8 @@ const { obtenerPermisosProduccion } = require('../services/configProduccion');
 // Nómina · Producción (destajo colectivo). Ver cada subpestaña: Maestro_Menu (nomina /
 // Produccion, Produccion_Areas, Produccion_Tarifas). Acciones: Config_Parametros (configProduccion.js).
 const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
