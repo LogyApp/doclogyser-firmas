@@ -291,8 +291,10 @@ if (tareasDesactivadas) {
   iniciarProgramadorDepuracionPlacas();
 
   // Auditoría de cambios: archiva en Cloud Storage y borra de la tabla lo que tenga más de 12 meses (día 1, 03:00)
-  const { iniciarProgramadorRetencionAuditoria } = require('./src/services/auditoriaOperacion');
+  const { iniciarProgramadorRetencionAuditoria, iniciarArchivoLogueosLegado } = require('./src/services/auditoriaOperacion');
   iniciarProgramadorRetencionAuditoria();
+  // Una sola vez: sube a Cloud Storage las bitácoras viejas (Dynamic_Logueo_*_Hist) antes de borrarlas
+  iniciarArchivoLogueosLegado();
 
   // Resumen diario de Casos Médicos en alerta (7:25 AM Colombia; Config_Parametros sst / Casos Medicos)
   const { iniciarProgramadorAlertasCasos } = require('./src/services/casosMedicosAlertas');
