@@ -3,6 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
+
+// Largo máximo de Observaciones (Dynamic_Asistencia y Dynamic_Servicios: VARCHAR(512)).
+// Si la observación más la marca de bloqueo no cabe, se deja la observación como está.
+const MAX_OBS_ASISTENCIA = 512;
+const MAX_OBS_SERVICIOS = 512;
+const TAG_FACT_MAX = ' [Desbloqueado por Facturación]'.length;
 const { computarAccesoNomina } = require('../services/accesoNomina');
 const { computarAccesoFacturacion } = require('../services/accesoFacturacion');
 const { obtenerPermisosBloqueo } = require('../services/configBloqueo');
@@ -296,6 +302,8 @@ router.post('/api/crear', async (req, res) => {
            SET Estado = ?,
                Observaciones = CASE
                  WHEN Observaciones IS NULL OR TRIM(Observaciones) = '' THEN ?
+                 -- Observación ya casi llena: se deja igual (solo cambia el Estado) para no pasar el límite de la columna
+                 WHEN CHAR_LENGTH(TRIM(REPLACE(REPLACE(Observaciones, '[Bloqueado por Nomina]', ''), '[Desbloqueado por Nomina]', ''))) + CHAR_LENGTH(?) > ${MAX_OBS_ASISTENCIA} THEN Observaciones
                  ELSE TRIM(CONCAT(
                    TRIM(REPLACE(REPLACE(Observaciones, '[Bloqueado por Nomina]', ''), '[Desbloqueado por Nomina]', '')),
                    ?
@@ -303,7 +311,7 @@ router.post('/api/crear', async (req, res) => {
                END
            WHERE Origen IN (${opPh})
              AND Día >= ? AND Día < ?`,
-          [estadoAsistencia, tagDefault, tagObservacion, ...targetOps, inicio, limite]
+          [estadoAsistencia, tagDefault, tagObservacion, tagObservacion, ...targetOps, inicio, limite]
         );
         affectedAsistencia = rAsis.affectedRows || 0;
         resumen = {
@@ -379,6 +387,8 @@ router.post('/api/crear', async (req, res) => {
               ds.Edición = ?,
               ds.Observaciones = CASE
                 WHEN ds.Observaciones IS NULL OR TRIM(ds.Observaciones) = '' THEN ?
+                -- Observación ya casi llena: se deja igual (solo cambia el Estado) para no pasar el límite de la columna
+                WHEN CHAR_LENGTH(TRIM(REPLACE(REPLACE(ds.Observaciones, '[Bloqueado por Facturación]', ''), '[Desbloqueado por Facturación]', ''))) + ${TAG_FACT_MAX} > ${MAX_OBS_SERVICIOS} THEN ds.Observaciones
                 ELSE TRIM(CONCAT(
                   TRIM(REPLACE(REPLACE(ds.Observaciones, '[Bloqueado por Facturación]', ''), '[Desbloqueado por Facturación]', '')),
                   ?
