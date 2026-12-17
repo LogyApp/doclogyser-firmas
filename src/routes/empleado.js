@@ -1,7 +1,9 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const multer = require('multer');
 const pool = require('../services/db');
+const { subirFotoEmpleado } = require('../services/firmaSyncService');
 const {
   buscarTrabajadorCesantias,
   obtenerFondosCesantias,
@@ -23,10 +25,27 @@ const {
 const { obtenerUrlFirmaReciente } = require('../services/storage');
 const { educativoEmpleadoRouter } = require('./educativo');
 const { listarCursosParaEmpleado } = require('../services/educativoService');
+const authService = require('../services/authService');
+const authEmp = require('../services/authEmpleadoService');
+const { IDENTIDAD, POLITICAS, MAPA_PROCESOS } = require('../data/identidadCorporativa');
+const { cargarSesionEmpleadoOpcional, requerirSesionEmpleado } = require('../middleware/sesionEmpleado');
+const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
-router.use('/api/capacitaciones', educativoEmpleadoRouter);
+const uploadFotoEmp = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
+router.use('/api/capacitaciones', requerirSesionEmpleado(), educativoEmpleadoRouter);
 const HTML_INDEX_PATH = path.join(__dirname, '../views/empleado/index.html');
+
+function obtenerIp(req) {
+  const xff = req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return req.ip || (req.socket && req.socket.remoteAddress) || null;
+}
+
+function obtenerBaseUrl(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+}
 
 function limpiarNombre(nombre) {
   if (!nombre) return '';
@@ -203,9 +222,9 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
     } catch (_) { /* ignorar error de firma opcional */ }
   }
 
-  // Consultar estadísticas, historial y persona a quien reporta para inspecciones preoperacionales
+  // Consultar estadísticas, historial, persona a quien reporta y foto de perfil
   const operacionCol = vin.operacion || seg.Operacion || '';
-  const [inspeccionesStats, inspeccionesRecientes, limitesInspeccion, vehiculosHabituales, reportaPorDefecto, capacitacionesResumen] = await Promise.all([
+  const [inspeccionesStats, inspeccionesRecientes, limitesInspeccion, vehiculosHabituales, reportaPorDefecto, capacitacionesResumen, fotoCorpRows, fotoEmpRows] = await Promise.all([
     calcularEstadisticasMesColaborador(identificacion).catch(() => ({
       totalMonth: 0, aptoCount: 0, novedadCount: 0, noAptoCount: 0, uniqueVehicles: 0,
     })),
@@ -214,7 +233,14 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
     listarVehiculosHabitualesColaborador(identificacion, vin.idVinculacion, limpiarNombre(vin.trabajador || '')).catch(() => ({ placas: [], equipos: [] })),
     resolverCoordinadorReporta(operacionCol, vin.regional).catch(() => ''),
     listarCursosParaEmpleado(vin.idVinculacion).then(d => d?.resumen || null).catch(() => null),
+    pool.execute('SELECT foto_url FROM Maestro_firma_corporativa WHERE Identificacion = ? LIMIT 1', [identificacion]).then(([r]) => r).catch(() => []),
+    pool.execute('SELECT foto_url FROM Auth_Empleados WHERE identificacion = ? LIMIT 1', [identificacion]).then(([r]) => r).catch(() => []),
   ]);
+
+  const esFotoValida = (u) => Boolean(u && typeof u === 'string' && u.trim() && !u.includes('/usuario.png'));
+  const fotoCorp = fotoCorpRows && fotoCorpRows[0] && fotoCorpRows[0].foto_url;
+  const fotoEmp = fotoEmpRows && fotoEmpRows[0] && fotoEmpRows[0].foto_url;
+  const fotoUrl = esFotoValida(fotoCorp) ? fotoCorp.trim() : (esFotoValida(fotoEmp) ? fotoEmp.trim() : null);
 
   return {
     idVinculacion: vin.idVinculacion,
@@ -228,6 +254,7 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
     fechaIngreso: vin.fechaIngreso || null,
     fechaRetiro: vin.fechaRetiro || null,
     firmaUrl: firmaUrl || null,
+    fotoUrl,
     datosPersonales: {
       trabajador: vin.trabajador || seg.Trabajador || '',
       operacion: seg.Operacion || vin.operacion || '',
@@ -265,38 +292,134 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
   };
 }
 
-// ── API: Validar Identificación y obtener Id Vinculación ─────────────────────
-router.get('/api/ingresar/:identificacion', async (req, res) => {
+// ── Autenticación Portal Empleado (contraseña + sesión firmada) ──────────────
+router.post('/api/login', async (req, res) => {
   try {
-    const vinc = await buscarVinculacionPorIdentificacion(req.params.identificacion);
-    if (!vinc) {
-      return res.status(404).json({
-        ok: false,
-        error: 'No encontramos una vinculación registrada con esa identificación. Verifica tu número de documento.',
-      });
+    const { identificacion, clave } = req.body || {};
+    if (!identificacion || !clave) {
+      return res.status(400).json({ ok: false, error: 'Ingresa tu identificación y contraseña.' });
     }
-    res.json({
+    const r = await authEmp.autenticarEmpleado(identificacion, clave, { ip: obtenerIp(req) });
+    if (!r.ok) {
+      const status = r.codigo === 'BLOQUEADO' ? 423 : r.codigo === 'INACTIVO' ? 403 : 401;
+      return res.status(status).json({ ok: false, codigo: r.codigo, error: r.error });
+    }
+    authEmp.establecerCookieEmpleado(res, req, r.tokenEmpleado, r.duracionHoras);
+    if (r.tokenErp) {
+      authService.establecerCookieSesion(res, req, r.tokenErp, r.duracionHoras);
+    }
+    return res.json({
       ok: true,
-      idVinculacion: vinc.idVinculacion,
-      identificacion: vinc.identificacion,
-      nombre: vinc.nombre,
-      cargo: vinc.cargo,
-      operacion: vinc.operacion,
-      estado: vinc.estado,
+      debeCambiarClave: r.debeCambiarClave,
+      tieneAccesoErp: r.tieneAccesoErp,
+      empleado: r.empleado,
     });
   } catch (err) {
-    console.error('[empleado] Error en GET /api/ingresar/:identificacion:', err);
-    res.status(500).json({ ok: false, error: 'Error al consultar la identificación en el sistema.' });
+    console.error('[empleado] POST /api/login:', err.message);
+    return res.status(500).json({ ok: false, error: 'Error al iniciar sesión.' });
   }
 });
 
-// ── API: Obtener todos los datos del portal por Id Vinculación ───────────────
-router.get('/api/datos', async (req, res) => {
+router.post('/api/logout', (req, res) => {
+  authEmp.limpiarCookieEmpleado(res, req);
+  return res.json({ ok: true });
+});
+
+router.post('/api/cambiar-clave', requerirSesionEmpleado({ permitirCambioPendiente: true }), async (req, res) => {
   try {
-    const idVinculacion = req.query.idvinculacion || req.query.idVinculacion || '';
-    if (!idVinculacion) {
-      return res.status(400).json({ ok: false, error: 'El parámetro idvinculacion es requerido.' });
+    const { claveActual, claveNueva, confirmar } = req.body || {};
+    const r = await authEmp.cambiarClaveEmpleado(req.sesionEmpleado, {
+      claveActual,
+      claveNueva,
+      confirmar,
+      ip: obtenerIp(req),
+    });
+    if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
+    authEmp.establecerCookieEmpleado(res, req, r.tokenEmpleado, r.duracionHoras);
+    if (r.tokenErp) {
+      authService.establecerCookieSesion(res, req, r.tokenErp, r.duracionHoras);
     }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[empleado] POST /api/cambiar-clave:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo cambiar la contraseña.' });
+  }
+});
+
+router.post('/api/recuperar-clave', async (req, res) => {
+  try {
+    const { identificacion } = req.body || {};
+    if (!identificacion || !String(identificacion).trim()) {
+      return res.status(400).json({ ok: false, error: 'Ingresa tu número de identificación.' });
+    }
+    const r = await authEmp.solicitarRecuperacionEmpleado(identificacion, {
+      baseUrl: obtenerBaseUrl(req),
+      ip: obtenerIp(req),
+    });
+    return res.json({ ok: true, mensaje: r.mensaje });
+  } catch (err) {
+    console.error('[empleado] POST /api/recuperar-clave:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo procesar la solicitud.' });
+  }
+});
+
+router.post('/api/restablecer-clave', async (req, res) => {
+  try {
+    const { token, claveNueva, confirmar } = req.body || {};
+    const r = await authEmp.restablecerClaveEmpleadoConToken(token, {
+      claveNueva,
+      confirmar,
+      ip: obtenerIp(req),
+    });
+    if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[empleado] POST /api/restablecer-clave:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo restablecer la contraseña.' });
+  }
+});
+
+// ── Puente bidireccional (SSO transparente) ERP <-> /empleado ────────────────
+router.get('/desde-erp', requerirSesion(), async (req, res) => {
+  try {
+    const r = await authEmp.emitirSesionEmpleadoDesdeErp(req.sesion);
+    if (!r.ok) {
+      return res.status(403).send(
+        `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Mi Portal Colaborador</title></head>`
+        + `<body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f5f9;color:#101425">`
+        + `<div style="background:#fff;padding:28px;border-radius:14px;max-width:440px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08)">`
+        + `<h2 style="margin:0 0 10px;color:#000b59">Portal Empleado no disponible</h2>`
+        + `<p style="color:#6b7280;font-size:14px;margin:0 0 18px">${String(r.error).replace(/[<>&]/g, '')}</p>`
+        + `<a href="/home" style="display:inline-block;padding:10px 18px;border-radius:8px;background:#F55400;color:#fff;text-decoration:none;font-weight:700">Volver al Home</a>`
+        + `</div></body></html>`
+      );
+    }
+    authEmp.establecerCookieEmpleado(res, req, r.tokenEmpleado, r.duracionHoras);
+    return res.redirect(302, '/empleado');
+  } catch (err) {
+    console.error('[empleado] GET /desde-erp:', err.message);
+    return res.redirect(302, '/empleado');
+  }
+});
+
+router.get('/ir-al-erp', requerirSesionEmpleado(), async (req, res) => {
+  try {
+    const r = await authEmp.emitirSesionErpDesdeEmpleado(req.sesionEmpleado);
+    if (!r.ok) {
+      return res.status(r.status || 403).json({ ok: false, error: r.error });
+    }
+    authService.establecerCookieSesion(res, req, r.tokenErp, r.duracionHoras);
+    return res.redirect(302, r.redirectTo);
+  } catch (err) {
+    console.error('[empleado] GET /ir-al-erp:', err.message);
+    return res.redirect(302, '/login');
+  }
+});
+
+// ── API: Obtener todos los datos del portal (protegido por cookie firmada) ───
+router.get('/api/datos', requerirSesionEmpleado(), async (req, res) => {
+  try {
+    const idVinculacion = req.sesionEmpleado.idVinculacion;
 
     const portalData = await obtenerDatosPortalPorVinculacion(idVinculacion);
     if (!portalData) {
@@ -315,6 +438,8 @@ router.get('/api/datos', async (req, res) => {
     res.json({
       ok: true,
       colaborador: portalData,
+      tieneAccesoErp: req.sesionEmpleado.tieneAccesoErp,
+      usuarioErpRol: req.sesionEmpleado.usuarioErpRol,
       catalogosCesantias: {
         motivos,
         fondos,
@@ -328,7 +453,7 @@ router.get('/api/datos', async (req, res) => {
 });
 
 // ── API Inspecciones: Buscar placas en Maestro_Placas (autocompletado) ────────
-router.get('/api/inspecciones/placas', async (req, res) => {
+router.get('/api/inspecciones/placas', requerirSesionEmpleado(), async (req, res) => {
   try {
     const lista = await buscarPlacasEnMaestro(req.query.q || '');
     res.json({ ok: true, placas: lista });
@@ -338,7 +463,7 @@ router.get('/api/inspecciones/placas', async (req, res) => {
 });
 
 // ── API Inspecciones: Obtener plantilla completa por tipo/subtipo ─────────────
-router.get('/api/inspecciones/plantilla', (req, res) => {
+router.get('/api/inspecciones/plantilla', requerirSesionEmpleado(), (req, res) => {
   try {
     const { type, subtype } = req.query;
     const template = obtenerPlantillaInspeccion(type, subtype);
@@ -349,7 +474,7 @@ router.get('/api/inspecciones/plantilla', (req, res) => {
 });
 
 // ── API Inspecciones: Descargar formato en blanco en PDF ─────────────────────
-router.get('/api/inspecciones/formato-blanco', async (req, res) => {
+router.get('/api/inspecciones/formato-blanco', requerirSesionEmpleado(), async (req, res) => {
   try {
     const { type, subtype } = req.query;
     const { buffer, filename } = await generarFormatoBlancoPDF(type, subtype);
@@ -363,7 +488,7 @@ router.get('/api/inspecciones/formato-blanco', async (req, res) => {
 });
 
 // ── API Inspecciones: Guardar inspección preoperacional y generar PDF ─────────
-router.post('/api/inspecciones/guardar', async (req, res) => {
+router.post('/api/inspecciones/guardar', requerirSesionEmpleado(), async (req, res) => {
   try {
     const { idVinculacion } = req.body || {};
     if (!idVinculacion) {
@@ -391,66 +516,114 @@ router.post('/api/inspecciones/guardar', async (req, res) => {
   }
 });
 
+// ── API Foto de Perfil del Colaborador (sincronizada con Maestro_firma_corporativa) ──
+router.post('/api/foto', requerirSesionEmpleado(), (req, res, next) => {
+  uploadFotoEmp.single('foto')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({
+        ok: false,
+        error: err.code === 'LIMIT_FILE_SIZE' ? 'La foto no puede superar 5 MB.' : 'No se pudo recibir la foto.',
+      });
+    }
+    next();
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ ok: false, error: 'Selecciona una imagen PNG, JPG o WEBP.' });
+    }
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(req.file.mimetype)) {
+      return res.status(400).json({ ok: false, error: 'La foto debe ser PNG, JPG o WEBP.' });
+    }
+    const identificacion = req.sesionEmpleado.identificacion;
+    const fotoUrl = await subirFotoEmpleado(identificacion, req.file.buffer, req.file.mimetype, req.file.originalname);
+
+    // Sincronizar en Maestro_firma_corporativa si el colaborador tiene perfil corporativo (misma foto que el ERP)
+    await pool.execute(
+      'UPDATE Maestro_firma_corporativa SET foto_url = ? WHERE Identificacion = ?',
+      [fotoUrl, identificacion]
+    ).catch(() => {});
+
+    // Guardar también en Auth_Empleados si tiene fila allí
+    await pool.execute(
+      'UPDATE Auth_Empleados SET foto_url = ? WHERE identificacion = ?',
+      [fotoUrl, identificacion]
+    ).catch(() => {});
+
+    res.json({ ok: true, fotoUrl });
+  } catch (err) {
+    console.error('[empleado] Error subiendo foto de perfil:', err);
+    res.status(500).json({ ok: false, error: 'No se pudo guardar la foto de perfil.' });
+  }
+});
+
 // ── Vista Principal: /empleado y /empleado/:tab ──────────────────────────────
-router.get(['/', '/:tab'], async (req, res, next) => {
+router.get(['/', '/:tab'], cargarSesionEmpleadoOpcional, async (req, res, next) => {
   try {
     const tabParam = (req.params.tab || '').toLowerCase();
     // Evitar interceptar subrutas estáticas o de API
-    if (tabParam === 'api' || tabParam === 'formcesantias') {
+    if (tabParam === 'api' || tabParam === 'formcesantias' || tabParam === 'desde-erp' || tabParam === 'ir-al-erp') {
       return next();
     }
 
-    const tabsValidas = ['inicio', 'cesantias', 'actualizardatos', 'inspecciones', 'capacitaciones'];
+    const tabsValidas = ['inicio', 'cesantias', 'actualizardatos', 'inspecciones', 'capacitaciones', 'cultura'];
     const tabInicial = tabsValidas.includes(tabParam)
       ? tabParam
       : (tabsValidas.includes(String(req.query.tab || '').toLowerCase()) ? String(req.query.tab).toLowerCase() : 'inicio');
-
-    const idVinculacion = String(req.query.idvinculacion || req.query.idVinculacion || '').trim();
 
     if (!fs.existsSync(HTML_INDEX_PATH)) {
       return res.status(500).send('<h2>Error: Plantilla de Mi Portal no encontrada</h2>');
     }
 
     const html = fs.readFileSync(HTML_INDEX_PATH, 'utf8');
+    const sesionEmp = req.sesionEmpleado;
 
     let initialConfig = {
-      modo: 'login',
+      modo: tabParam === 'restablecer' ? 'restablecer' : 'login',
+      tokenRestablecer: tabParam === 'restablecer' ? String(req.query.token || '') : '',
       idVinculacion: '',
       tabInicial,
       errorInicial: null,
       colaborador: null,
+      tieneAccesoErp: false,
+      usuarioErpRol: null,
       catalogosCesantias: { motivos: [], fondos: [], maxSoporteMB: 15 },
     };
 
-    if (idVinculacion) {
-      const portalData = await obtenerDatosPortalPorVinculacion(idVinculacion);
-      if (portalData) {
-        const [motivos, fondos, limites] = await Promise.all([
-          obtenerMotivosCesantias().catch(() => []),
-          obtenerFondosCesantias().catch(() => []),
-          obtenerLimitesCesantias().catch(() => ({ maxSoporteMB: 15 })),
-        ]);
+    if (sesionEmp && tabParam !== 'restablecer') {
+      if (sesionEmp.debeCambiarClave) {
         initialConfig = {
-          modo: 'portal',
-          idVinculacion: portalData.idVinculacion,
-          tabInicial,
-          errorInicial: null,
-          colaborador: portalData,
-          catalogosCesantias: {
-            motivos,
-            fondos,
-            maxSoporteMB: limites.maxSoporteMB || 15,
-          },
+          ...initialConfig,
+          modo: 'cambiar_clave',
+          idVinculacion: sesionEmp.idVinculacion,
+          colaborador: { nombre: sesionEmp.nombre, identificacion: sesionEmp.identificacion },
+          tieneAccesoErp: sesionEmp.tieneAccesoErp,
+          usuarioErpRol: sesionEmp.usuarioErpRol,
         };
       } else {
-        initialConfig = {
-          modo: 'login',
-          idVinculacion: '',
-          tabInicial,
-          errorInicial: `No se encontró ningún colaborador con el Id de Vinculación "${idVinculacion}". Por favor ingresa tu número de identificación.`,
-          colaborador: null,
-          catalogosCesantias: { motivos: [], fondos: [], maxSoporteMB: 15 },
-        };
+        const portalData = await obtenerDatosPortalPorVinculacion(sesionEmp.idVinculacion);
+        if (portalData) {
+          const [motivos, fondos, limites] = await Promise.all([
+            obtenerMotivosCesantias().catch(() => []),
+            obtenerFondosCesantias().catch(() => []),
+            obtenerLimitesCesantias().catch(() => ({ maxSoporteMB: 15 })),
+          ]);
+          initialConfig = {
+            modo: 'portal',
+            idVinculacion: portalData.idVinculacion,
+            tabInicial,
+            errorInicial: null,
+            colaborador: portalData,
+            tieneAccesoErp: sesionEmp.tieneAccesoErp,
+            usuarioErpRol: sesionEmp.usuarioErpRol,
+            cultura: { identidad: IDENTIDAD, politicas: POLITICAS, mapaProcesos: MAPA_PROCESOS },
+            catalogosCesantias: {
+              motivos,
+              fondos,
+              maxSoporteMB: limites.maxSoporteMB || 15,
+            },
+          };
+        }
       }
     }
 

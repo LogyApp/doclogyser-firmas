@@ -110,13 +110,22 @@ router.post('/auth/logout', (req, res) => {
   return res.json({ ok: true, redirectTo: '/login' });
 });
 
-router.get('/auth/me', cargarSesionOpcional, (req, res) => {
+router.get('/auth/me', cargarSesionOpcional, async (req, res) => {
   if (!req.sesion) {
     return res.json({ ok: true, autenticado: false, usuario: null });
+  }
+  let tienePortalEmpleado = false;
+  if (req.sesion.identificacion) {
+    try {
+      const authEmp = require('../services/authEmpleadoService');
+      const vinc = await authEmp.buscarVinculacionActiva(req.sesion.identificacion);
+      tienePortalEmpleado = Boolean(vinc);
+    } catch {}
   }
   return res.json({
     ok: true,
     autenticado: true,
+    tienePortalEmpleado,
     usuario: {
       id: req.sesion.id,
       nombre: req.sesion.nombre,

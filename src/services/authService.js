@@ -195,7 +195,7 @@ function establecerCookieSesion(res, req, token, duracionHoras) {
     `Max-Age=${maxAge}`,
   ];
   if (esHttps(req)) partes.push('Secure');
-  res.setHeader('Set-Cookie', partes.join('; '));
+  res.append('Set-Cookie', partes.join('; '));
 }
 
 function limpiarCookieSesion(res, req) {
@@ -208,7 +208,7 @@ function limpiarCookieSesion(res, req) {
     'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
   ];
   if (esHttps(req)) partes.push('Secure');
-  res.setHeader('Set-Cookie', partes.join('; '));
+  res.append('Set-Cookie', partes.join('; '));
 }
 
 function sanitizarDestino(next, fallback = '/home') {
@@ -279,21 +279,36 @@ async function obtenerCuentaPorId(usuarioId) {
   return rows.length ? mapearUsuario(rows[0]) : null;
 }
 
+async function sincronizarIdentificacionSiCambio(cuenta) {
+  if (!cuenta || cuenta.id === 'Sistema') return cuenta;
+  const cedulaActual = extraerCedulaDeColaborador(cuenta.colaborador);
+  if (cedulaActual && cedulaActual !== cuenta.identificacion) {
+    try {
+      await pool.execute('UPDATE Auth_Usuarios SET identificacion = ? WHERE usuario_id = ?', [cedulaActual, cuenta.id]);
+      cuenta.identificacion = cedulaActual;
+    } catch (err) {
+      console.warn('[authService] No se pudo sincronizar identificacion:', cuenta.id, err.message);
+    }
+  }
+  return cuenta;
+}
+
 async function buscarCuentaPorIdentificador(identificador) {
   const limpio = String(identificador || '').trim();
   if (!limpio) return null;
   const soloDigitos = /^[\d.\s-]+$/.test(limpio) ? limpio.replace(/\D/g, '') : null;
 
-  // 1. Buscar directamente en Auth_Usuarios + Maestro_Usuarios
+  // 1. Buscar directamente en Auth_Usuarios + Maestro_Usuarios (también por cédula actual en Colaborador)
   let rows;
   if (soloDigitos && soloDigitos.length >= 5) {
     [rows] = await pool.execute(
       `${SELECT_USUARIO_SQL}
        WHERE au.identificacion = ?
+          OR TRIM(COALESCE(mu.Colaborador, '')) LIKE CONCAT(?, ' **%')
           OR LOWER(TRIM(mu.ID)) = LOWER(?)
           OR LOWER(TRIM(mu.Nombre)) = LOWER(?)
        LIMIT 1`,
-      [soloDigitos, limpio, limpio]
+      [soloDigitos, soloDigitos, limpio, limpio]
     );
   } else {
     [rows] = await pool.execute(
@@ -305,7 +320,7 @@ async function buscarCuentaPorIdentificador(identificador) {
       [limpio, limpio, limpio]
     );
   }
-  if (rows.length) return mapearUsuario(rows[0]);
+  if (rows.length) return sincronizarIdentificacionSiCambio(mapearUsuario(rows[0]));
 
   // 2. Si el usuario fue creado recientemente en Maestro_Usuarios (ej. desde AppSheet),
   //    aprovisionar automáticamente su fila en Auth_Usuarios.

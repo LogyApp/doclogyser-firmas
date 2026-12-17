@@ -16,12 +16,13 @@
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
   <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261207b">
+  <link rel="stylesheet" href="/css/home.css?v=20261215c">
   <title>Mi Portal — Colaborador | LOG&SER</title>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <style>
     :root,
@@ -1920,6 +1921,665 @@
         bottom: 14px;
       }
     }
+    /* ══════════════════════════════════════════════════════════
+       REDISEÑO MODERNO DEL PORTAL DEL EMPLEADO (BUK + HR PORTAL)
+    ══════════════════════════════════════════════════════════ */
+    :root,
+    :root[data-theme="claro"] {
+      --primary: #0b1d51;
+      --primary-dark: #071338;
+      --primary-light: #19347a;
+      --bg: #f5f7fb;
+      --bg-elevated: #eef2f8;
+      --card-bg: #ffffff;
+      --border: rgba(15, 23, 42, 0.07);
+      --border-strong: rgba(15, 23, 42, 0.13);
+      --shadow-sm: 0 2px 8px -2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 28px -8px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      --shadow-lg: 0 18px 40px -12px rgba(11, 29, 81, 0.14);
+      --radius-lg: 20px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+    }
+
+    :root[data-theme="oscuro"] {
+      --primary: #0b1330;
+      --bg: #0b101b;
+      --bg-elevated: #141c2e;
+      --card-bg: #121928;
+      --border: rgba(148, 163, 184, 0.12);
+      --border-strong: rgba(148, 163, 184, 0.22);
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    h1, h2, h3, .emp-welcome-name, .emp-sec-title, .tab-title, .card-title, .emp-qa-title, .emp-cult-title {
+      font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+    }
+
+    .sidebar {
+      width: 262px;
+      background: linear-gradient(180deg, #0b1d51 0%, #071338 100%);
+      box-shadow: 4px 0 24px rgba(7, 19, 56, 0.16);
+    }
+
+    .main-wrapper {
+      margin-left: 262px;
+      padding: 26px 32px 52px;
+    }
+
+    .tab-pane {
+      max-width: 1180px;
+    }
+
+    .sidebar-user {
+      padding: 16px 16px 14px;
+      background: rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .user-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      background: linear-gradient(135deg, var(--accent) 0%, #ff7a33 100%);
+      position: relative;
+      cursor: pointer;
+    }
+
+    .user-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .nav-item {
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+    }
+
+    .nav-item.active {
+      background: rgba(255, 255, 255, 0.13);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+
+    .card {
+      border-radius: 18px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* ── Banner Superior de Bienvenida (Blanco Flotante con Foto) ── */
+    .emp-welcome-banner {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px 26px;
+      margin-bottom: 22px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .emp-welcome-banner::after {
+      content: '';
+      position: absolute;
+      right: -60px;
+      top: -60px;
+      width: 260px;
+      height: 260px;
+      background: radial-gradient(circle, rgba(245, 84, 0, 0.08) 0%, rgba(11, 29, 81, 0.04) 45%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .emp-welcome-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-width: 0;
+      flex: 1 1 380px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .emp-avatar-wrap {
+      position: relative;
+      width: 74px;
+      height: 74px;
+      flex-shrink: 0;
+    }
+
+    .emp-avatar-circle {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      padding: 3px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--accent) 100%);
+      box-shadow: 0 8px 20px -6px rgba(11, 29, 81, 0.28);
+      cursor: pointer;
+    }
+
+    .emp-avatar-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: var(--card-bg);
+      padding: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .emp-avatar-inner img {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .emp-avatar-initials {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0b1d51 0%, #244296 100%);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-weight: 800;
+      font-size: 1.45rem;
+      letter-spacing: -0.5px;
+    }
+
+    .emp-avatar-cam {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 2px solid var(--card-bg);
+      background: var(--primary);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+      transition: transform 0.16s ease, background 0.16s ease;
+    }
+
+    .emp-avatar-cam:hover {
+      background: var(--accent);
+      transform: scale(1.08);
+    }
+
+    .emp-welcome-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .emp-welcome-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+
+    .emp-welcome-name {
+      font-size: 1.48rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .emp-welcome-cargo {
+      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-weight: 500;
+      margin-top: 2px;
+    }
+
+    .emp-meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 11px;
+    }
+
+    .emp-meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .emp-meta-pill strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .emp-welcome-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .emp-erp-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent) 0%, #e04600 100%);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.84rem;
+      text-decoration: none;
+      box-shadow: 0 8px 18px -6px rgba(245, 84, 0, 0.45);
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      white-space: nowrap;
+    }
+
+    .emp-erp-pill-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 22px -6px rgba(245, 84, 0, 0.55);
+    }
+
+    /* ── Grid Asimétrico 2 Columnas (Estilo Buk) ── */
+    .emp-dash-grid {
+      display: grid;
+      grid-template-columns: minmax(275px, 318px) minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .emp-dash-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .emp-panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .emp-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .emp-sec-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.01em;
+    }
+
+    .emp-sec-sub {
+      font-size: 0.77rem;
+      color: var(--text-muted);
+    }
+
+    /* ── Acciones Rápidas (Lista Vertical Compacta) ── */
+    .emp-qa-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .emp-qa-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: var(--bg);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+      text-align: left;
+      width: 100%;
+      font-family: inherit;
+    }
+
+    .emp-qa-row:hover:not(.disabled) {
+      background: var(--card-bg);
+      border-color: var(--border-strong);
+      box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.09);
+      transform: translateX(2px);
+    }
+
+    .emp-qa-row.disabled {
+      opacity: 0.56;
+      cursor: default;
+    }
+
+    .emp-qa-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .emp-qa-icon svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    .emp-qa-icon.c-indigo { background: rgba(79, 70, 229, 0.11); color: #4f46e5; }
+    .emp-qa-icon.c-emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
+    .emp-qa-icon.c-blue { background: rgba(37, 99, 235, 0.11); color: #2563eb; }
+    .emp-qa-icon.c-amber { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+    .emp-qa-icon.c-orange { background: rgba(245, 84, 0, 0.11); color: #F55400; }
+    .emp-qa-icon.c-muted { background: var(--bg-elevated); color: var(--text-muted); }
+
+    :root[data-theme="oscuro"] .emp-qa-icon.c-indigo { background: rgba(129, 140, 248, 0.16); color: #a5b4fc; }
+    :root[data-theme="oscuro"] .emp-qa-icon.c-emerald { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+    :root[data-theme="oscuro"] .emp-qa-icon.c-blue { background: rgba(96, 165, 250, 0.16); color: #93c5fd; }
+    :root[data-theme="oscuro"] .emp-qa-icon.c-amber { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+
+    .emp-qa-body {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .emp-qa-title {
+      font-size: 0.87rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.25;
+    }
+
+    .emp-qa-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .emp-qa-arrow {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      font-weight: 600;
+      transition: transform 0.16s ease, color 0.16s ease;
+    }
+
+    .emp-qa-row:hover:not(.disabled) .emp-qa-arrow {
+      color: var(--accent);
+      transform: translateX(3px);
+    }
+
+    /* ── Tarjeta de Progreso Capacitaciones con Anillo SVG ── */
+    .emp-progress-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .emp-ring-box {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex: 1 1 260px;
+    }
+
+    .emp-ring-svg {
+      width: 78px;
+      height: 78px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .emp-ring-svg svg {
+      transform: rotate(-90deg);
+      width: 78px;
+      height: 78px;
+    }
+
+    .emp-ring-bg {
+      fill: none;
+      stroke: var(--bg-elevated);
+      stroke-width: 7;
+    }
+
+    .emp-ring-fg {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 7;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.6s ease;
+    }
+
+    .emp-ring-pct {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .emp-cap-kpis {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .emp-cap-kpi {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    .emp-cap-kpi strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    /* ── Actividad Reciente (Inspecciones + Cesantías) ── */
+    .emp-activity-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 14px;
+    }
+
+    .emp-mini-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .emp-mini-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .emp-mini-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .emp-mini-stats {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .emp-stat-num {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: var(--text);
+      line-height: 1.1;
+    }
+
+    .emp-stat-lbl {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .emp-link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      color: var(--accent);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .emp-link-btn:hover {
+      text-decoration: underline;
+    }
+
+    /* ── Franja Editorial: Nuestra Cultura LOG&SER ── */
+    .emp-culture-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .emp-cult-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    }
+
+    .emp-cult-card:hover {
+      background: var(--card-bg);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-2px);
+    }
+
+    .emp-cult-tag {
+      display: inline-flex;
+      width: fit-content;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .emp-cult-tag.t-navy { background: rgba(11, 29, 81, 0.09); color: #0b1d51; }
+    .emp-cult-tag.t-orange { background: rgba(245, 84, 0, 0.11); color: #c74200; }
+    .emp-cult-tag.t-teal { background: rgba(13, 148, 136, 0.11); color: #0f766e; }
+
+    :root[data-theme="oscuro"] .emp-cult-tag.t-navy { background: rgba(147, 197, 253, 0.16); color: #93c5fd; }
+    :root[data-theme="oscuro"] .emp-cult-tag.t-orange { background: rgba(251, 146, 60, 0.18); color: #fdba74; }
+    :root[data-theme="oscuro"] .emp-cult-tag.t-teal { background: rgba(45, 212, 191, 0.16); color: #5eead4; }
+
+    .emp-cult-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 6px;
+    }
+
+    .emp-cult-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.48;
+      margin-top: 4px;
+    }
+
+    .emp-cult-cta {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    @media (max-width: 1080px) {
+      .emp-dash-grid {
+        grid-template-columns: 1fr;
+      }
+      .emp-culture-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .emp-welcome-banner {
+        padding: 18px 16px;
+      }
+      .emp-avatar-wrap, .emp-avatar-circle {
+        width: 60px;
+        height: 60px;
+      }
+      .emp-welcome-name {
+        font-size: 1.24rem;
+      }
+    }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -1951,11 +2611,16 @@
       </div>
 
       <div class="login-card-body">
+        <div id="login-alert-ok" class="alert-box" style="display: none; background: rgba(22,163,74,.1); color: #15803d; border: 1px solid rgba(22,163,74,.3);">
+          <span>✅</span>
+          <div id="login-alert-ok-text"></div>
+        </div>
         <div id="login-alert-error" class="alert-box alert-danger" style="display: none;">
           <span>⚠️</span>
           <div id="login-alert-text">No se encontró la identificación.</div>
         </div>
 
+        <!-- Formulario 1: Iniciar sesión con cédula y contraseña -->
         <form id="form-login-empleado" onsubmit="ingresarPorIdentificacion(event)">
           <div class="login-input-wrap">
             <label class="login-label" for="input-login-identificacion">Número de Identificación (Cédula)</label>
@@ -1965,15 +2630,95 @@
               class="login-input"
               placeholder="Ej: 1023456789"
               inputmode="numeric"
-              autocomplete="off"
+              autocomplete="username"
               required
             >
-            <span class="login-hint">Ingresa tu documento sin puntos ni espacios para entrar a tu portal.</span>
+          </div>
+
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-login-clave">Contraseña</label>
+            <div style="position: relative;">
+              <input
+                type="password"
+                id="input-login-clave"
+                class="login-input"
+                style="padding-right: 74px;"
+                placeholder="Ingresa tu contraseña"
+                autocomplete="current-password"
+                required
+              >
+              <button type="button" id="btn-toggle-clave-emp" onclick="toggleClaveLoginEmp()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--primary,#000b59);font-weight:700;font-size:.78rem;cursor:pointer;padding:4px 6px;">Mostrar</button>
+            </div>
+            <span class="login-hint"><b>¿Primer ingreso?</b> Tu contraseña inicial es tu número de identificación. Si ya tienes cuenta en LogyApp (ERP), usa esa misma contraseña.</span>
           </div>
 
           <button type="submit" class="btn btn-primary" id="btn-login-submit" style="width: 100%; height: 48px; font-size: 1rem;">
             <span id="btn-login-text">Ingresar a Mi Portal →</span>
           </button>
+
+          <div style="text-align:center; margin-top: 14px;">
+            <button type="button" onclick="mostrarModoAuthEmp('recuperar')" style="border:none;background:transparent;color:var(--primary,#000b59);font-weight:600;font-size:.85rem;cursor:pointer;text-decoration:underline;">¿Olvidaste tu contraseña?</button>
+          </div>
+        </form>
+
+        <!-- Formulario 2: Cambio obligatorio / voluntario de contraseña -->
+        <form id="form-cambiar-clave-emp" onsubmit="cambiarClavePortal(event)" style="display: none;">
+          <p id="cambiar-clave-sub" style="font-size:.86rem;color:var(--text-muted);margin:0 0 14px;line-height:1.45;">
+            Por seguridad, debes crear una contraseña personal antes de entrar a Mi Portal.
+          </p>
+          <div class="login-input-wrap" id="wrap-clave-actual-emp" style="display:none;">
+            <label class="login-label" for="input-clave-actual-emp">Contraseña actual</label>
+            <input type="password" id="input-clave-actual-emp" class="login-input" autocomplete="current-password">
+          </div>
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-clave-nueva-emp">Nueva contraseña</label>
+            <input type="password" id="input-clave-nueva-emp" class="login-input" autocomplete="new-password" required>
+          </div>
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-clave-confirmar-emp">Confirmar nueva contraseña</label>
+            <input type="password" id="input-clave-confirmar-emp" class="login-input" autocomplete="new-password" required>
+            <span class="login-hint">Mínimo 8 caracteres, con al menos una letra y un número. No puede ser tu cédula.</span>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-cambiar-clave-submit" style="width: 100%; height: 46px; font-size: .95rem;">Guardar contraseña</button>
+          <div style="text-align:center; margin-top: 12px; display:flex; justify-content:space-between; font-size:.84rem;">
+            <button type="button" id="btn-volver-portal-clave" onclick="volverDesdeCambioClave()" style="display:none;border:none;background:transparent;color:var(--primary);font-weight:600;cursor:pointer;">← Volver al portal</button>
+            <button type="button" onclick="cerrarSesionPortal()" style="border:none;background:transparent;color:var(--text-muted);font-weight:600;cursor:pointer;margin-left:auto;">Cerrar sesión</button>
+          </div>
+        </form>
+
+        <!-- Formulario 3: Solicitar recuperación por correo -->
+        <form id="form-recuperar-emp" onsubmit="solicitarRecuperacionPortal(event)" style="display: none;">
+          <p style="font-size:.86rem;color:var(--text-muted);margin:0 0 14px;line-height:1.45;">
+            Ingresa tu cédula y te enviaremos un enlace temporal al correo electrónico registrado en tu ficha.
+          </p>
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-rec-identificacion">Número de Identificación (Cédula)</label>
+            <input type="text" id="input-rec-identificacion" class="login-input" inputmode="numeric" placeholder="Ej: 1023456789" required>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-rec-submit" style="width: 100%; height: 46px;">Enviar enlace de recuperación</button>
+          <div style="text-align:center; margin-top: 14px;">
+            <button type="button" onclick="mostrarModoAuthEmp('login')" style="border:none;background:transparent;color:var(--primary,#000b59);font-weight:600;font-size:.85rem;cursor:pointer;">← Volver a iniciar sesión</button>
+          </div>
+        </form>
+
+        <!-- Formulario 4: Restablecer con token del correo -->
+        <form id="form-restablecer-emp" onsubmit="restablecerClavePortal(event)" style="display: none;">
+          <p style="font-size:.86rem;color:var(--text-muted);margin:0 0 14px;line-height:1.45;">
+            Crea tu nueva contraseña para ingresar a Mi Portal Colaborador.
+          </p>
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-rest-nueva">Nueva contraseña</label>
+            <input type="password" id="input-rest-nueva" class="login-input" autocomplete="new-password" required>
+          </div>
+          <div class="login-input-wrap">
+            <label class="login-label" for="input-rest-confirmar">Confirmar nueva contraseña</label>
+            <input type="password" id="input-rest-confirmar" class="login-input" autocomplete="new-password" required>
+            <span class="login-hint">Mínimo 8 caracteres, al menos una letra y un número.</span>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-rest-submit" style="width: 100%; height: 46px;">Guardar nueva contraseña</button>
+          <div style="text-align:center; margin-top: 14px;">
+            <a href="/empleado" style="color:var(--primary,#000b59);font-weight:600;font-size:.85rem;text-decoration:none;">← Volver a iniciar sesión</a>
+          </div>
         </form>
 
         <div class="login-footer">
@@ -1999,6 +2744,7 @@
       </div>
       <div class="mobile-title"><span id="mobileHeaderTitle">Mi Portal — Inicio</span></div>
       <div class="mobile-header-right">
+        <a href="/empleado/ir-al-erp" id="mobile-erp-btn" style="display:none;background:var(--accent,#F55400);color:#fff;font-weight:700;font-size:.72rem;padding:5px 9px;border-radius:7px;text-decoration:none;white-space:nowrap;" title="Ir a LogyApp (ERP)">ERP ↗</a>
         <button type="button" class="mobile-icon-btn" id="mobile-theme-btn" onclick="alternarTemaPortal()" title="Cambiar tema Claro / Oscuro">🌓</button>
         <button type="button" class="mobile-icon-btn" onclick="cerrarSesionPortal()" title="Cerrar Sesión">🚪</button>
       </div>
@@ -2018,7 +2764,7 @@
 
       <!-- Datos del Colaborador Conectado -->
       <div class="sidebar-user">
-        <div class="user-avatar" id="sidebar-user-avatar">C</div>
+        <div class="user-avatar" id="sidebar-user-avatar" title="Cambiar foto de perfil" onclick="abrirSelectorFotoPerfil()">C</div>
         <div class="user-info">
           <div class="user-name" id="sidebar-user-name">Colaborador</div>
           <div class="user-meta">
@@ -2028,6 +2774,7 @@
           <div class="user-vinc-pill" id="sidebar-user-vinc">ID: —</div>
         </div>
       </div>
+      <input type="file" id="input-foto-perfil" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="subirFotoPerfilPortal(this)">
 
       <!-- Navegación -->
       <ul class="nav-list">
@@ -2082,9 +2829,27 @@
           <span>Capacitaciones</span>
           <span class="nav-badge" id="nav-cap-badge" style="display: none;">0</span>
         </li>
+
+        <li class="nav-section-label">Nuestra Empresa</li>
+        <li class="nav-item" data-tab="cultura" onclick="switchTab('cultura')">
+          <div class="nav-icon" title="Misión, Visión, Políticas y Procesos">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2 2 7l10 5 10-5-10-5zm0 7.18L4.74 5.5 12 1.82 19.26 5.5 12 9.18zM2 17l10 5 10-5-1.41-1.41L12 19.17l-8.59-3.58L2 17zm0-5 10 5 10-5-1.41-1.41L12 14.17l-8.59-3.58L2 12z"/>
+            </svg>
+          </div>
+          <span>Cultura y Políticas</span>
+        </li>
       </ul>
 
       <div class="sidebar-footer" id="sidebar-footer-wrap">
+        <a href="/empleado/ir-al-erp" id="sidebar-btn-erp" class="sidebar-btn" style="display:none;background:var(--accent,#F55400);color:#fff;font-weight:700;text-decoration:none;border-color:transparent;">
+          <span>🚀</span>
+          <span>Ir a LogyApp (ERP)</span>
+        </a>
+        <button type="button" class="sidebar-btn" onclick="abrirCambioClaveVoluntario()">
+          <span>🔑</span>
+          <span>Cambiar contraseña</span>
+        </button>
         <button type="button" class="sidebar-btn" onclick="recargarDatosPortal()" style="display:none;">
           <span id="icon-refresh-portal">🔄</span>
           <span>Actualizar datos</span>
@@ -2104,161 +2869,258 @@
     <main class="main-wrapper">
 
       <!-- ──────────────────────────────────────────────────────────
-           PESTAÑA 1: MI RESUMEN (INICIO)
+           PESTAÑA 1: MI RESUMEN (INICIO — DISEÑO MODERNO)
       ────────────────────────────────────────────────────────── -->
       <section class="tab-pane active" id="pane-inicio">
-        <div class="welcome-hero">
-          <div class="welcome-hero-top">
-            <div>
-              <div class="welcome-greeting">Bienvenido(a) a Mi Portal</div>
-              <h1 class="welcome-name" id="hero-nombre">—</h1>
-              <div class="welcome-cargo" id="hero-cargo">—</div>
+
+        <!-- Banner Flotante de Bienvenida con Foto de Perfil -->
+        <div class="emp-welcome-banner">
+          <div class="emp-welcome-left">
+            <div class="emp-avatar-wrap">
+              <div class="emp-avatar-circle" onclick="abrirSelectorFotoPerfil()" title="Cambiar foto de perfil">
+                <div class="emp-avatar-inner" id="hero-user-avatar">
+                  <span class="emp-avatar-initials">C</span>
+                </div>
+              </div>
+              <button type="button" class="emp-avatar-cam" onclick="abrirSelectorFotoPerfil()" title="Actualizar foto de perfil" aria-label="Actualizar foto de perfil">
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
+                  <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z"/>
+                  <path d="M9 3 7.17 5H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2h-3.17L15 3H9zm3 14c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"/>
+                </svg>
+              </button>
             </div>
-            <span class="badge badge-success" id="hero-estado-badge" style="font-size: 0.8rem; padding: 5px 12px;">Activo</span>
+            <div class="emp-welcome-info">
+              <div class="emp-welcome-eyebrow">
+                <span id="hero-saludo">Hola, bienvenido(a)</span>
+                <span class="badge badge-success" id="hero-estado-badge" style="font-size:0.68rem;padding:2px 9px;">Activo</span>
+              </div>
+              <h1 class="emp-welcome-name" id="hero-nombre">—</h1>
+              <div class="emp-welcome-cargo" id="hero-cargo">—</div>
+              <div class="emp-meta-pills">
+                <span class="emp-meta-pill">Operación: <strong id="hero-operacion">—</strong></span>
+                <span class="emp-meta-pill">Regional: <strong id="hero-regional">—</strong></span>
+                <span class="emp-meta-pill">Ingreso: <strong id="hero-ingreso">—</strong></span>
+                <span class="emp-meta-pill">CC: <strong id="hero-identificacion">—</strong></span>
+                <span class="emp-meta-pill" style="display:none;">Vinc: <strong id="hero-idvinculacion">—</strong></span>
+              </div>
+            </div>
           </div>
 
-          <div class="welcome-meta-grid">
-            <div class="welcome-meta-item">
-              <span class="welcome-meta-lbl">Identificación</span>
-              <span class="welcome-meta-val" id="hero-identificacion">—</span>
-            </div>
-            <div class="welcome-meta-item">
-              <span class="welcome-meta-lbl">Id Vinculación</span>
-              <span class="welcome-meta-val" id="hero-idvinculacion">—</span>
-            </div>
-            <div class="welcome-meta-item">
-              <span class="welcome-meta-lbl">Operación</span>
-              <span class="welcome-meta-val" id="hero-operacion">—</span>
-            </div>
-            <div class="welcome-meta-item">
-              <span class="welcome-meta-lbl">Regional</span>
-              <span class="welcome-meta-val" id="hero-regional">—</span>
-            </div>
-            <div class="welcome-meta-item">
-              <span class="welcome-meta-lbl">Fecha de Ingreso</span>
-              <span class="welcome-meta-val" id="hero-ingreso">—</span>
-            </div>
+          <div class="emp-welcome-actions">
+            <a href="/empleado/ir-al-erp" id="hero-btn-erp" class="emp-erp-pill-btn" style="display:none;">
+              <span>Ir a LogyApp (ERP)</span>
+              <span>→</span>
+            </a>
           </div>
         </div>
 
-        <!-- Accesos Directos de Autogestión -->
-        <div class="services-grid">
-          <div class="service-card" onclick="switchTab('capacitaciones')">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box">🎓</div>
-                <span class="badge badge-info" id="home-cap-count">Logyser Educativo</span>
+        <!-- Workspace Asimétrico de 2 Columnas -->
+        <div class="emp-dash-grid">
+
+          <!-- Columna Izquierda: Acciones Rápidas -->
+          <div class="emp-dash-col">
+            <div class="emp-panel">
+              <div class="emp-panel-head">
+                <div>
+                  <div class="emp-sec-title">Acciones rápidas</div>
+                  <div class="emp-sec-sub">Tus trámites y herramientas</div>
+                </div>
               </div>
-              <div class="service-card-title">Capacitaciones y Cursos</div>
-              <div class="service-card-desc">
-                Realiza tus inducciones, capacitaciones y cursos interactivos, sigue tu progreso y descarga tus certificados oficiales.
+
+              <div class="emp-qa-list">
+                <button type="button" class="emp-qa-row" onclick="switchTab('capacitaciones')">
+                  <div class="emp-qa-icon c-indigo">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 13.18v4L12 21l7-3.82v-4L12 17l-7-3.82zM12 3 1 9l11 6 9-4.91V17h2V9L12 3z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Capacitaciones y Cursos</div>
+                    <div class="emp-qa-sub" id="home-cap-count">Logyser Educativo</div>
+                  </div>
+                  <span class="emp-qa-arrow">›</span>
+                </button>
+
+                <button type="button" class="emp-qa-row" onclick="switchTab('cesantias')">
+                  <div class="emp-qa-icon c-emerald">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.8 10.9c-2.27-.59-3-1.2-3-2.15 0-1.09 1.01-1.85 2.7-1.85 1.78 0 2.44.85 2.5 2.1h2.21c-.07-1.72-1.12-3.3-3.21-3.81V3h-3v2.16c-1.94.42-3.5 1.68-3.5 3.61 0 2.31 1.91 3.46 4.7 4.13 2.5.6 3 1.48 3 2.41 0 .69-.49 1.79-2.7 1.79-2.06 0-2.87-.92-2.98-2.1h-2.2c.12 2.19 1.76 3.42 3.68 3.83V21h3v-2.15c1.95-.37 3.5-1.5 3.5-3.55 0-2.84-2.43-3.81-4.7-4.4z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Retiro de Cesantías</div>
+                    <div class="emp-qa-sub" id="card-cesantias-status-pill">Vivienda o educación</div>
+                  </div>
+                  <span class="emp-qa-arrow">›</span>
+                </button>
+
+                <button type="button" class="emp-qa-row" onclick="switchTab('actualizardatos')">
+                  <div class="emp-qa-icon c-blue">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Actualizar mis Datos</div>
+                    <div class="emp-qa-sub">Contacto, dotación y banco</div>
+                  </div>
+                  <span class="emp-qa-arrow">›</span>
+                </button>
+
+                <button type="button" class="emp-qa-row" onclick="switchTab('inspecciones')">
+                  <div class="emp-qa-icon c-amber">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.85 7h10.29l1.08 3.11H5.77L6.85 7zM19 17H5v-5h14v5z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Inspecciones Vehículo</div>
+                    <div class="emp-qa-sub" id="card-inspecciones-status-pill">Preoperacional y PDF</div>
+                  </div>
+                  <span class="emp-qa-arrow">›</span>
+                </button>
+
+                <button type="button" class="emp-qa-row" onclick="abrirCulturaEn('identidad')">
+                  <div class="emp-qa-icon c-orange">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 2 7l10 5 10-5-10-5zm0 7.18L4.74 5.5 12 1.82 19.26 5.5 12 9.18zM2 17l10 5 10-5-1.41-1.41L12 19.17l-8.59-3.58L2 17zm0-5 10 5 10-5-1.41-1.41L12 14.17l-8.59-3.58L2 12z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Cultura y Políticas</div>
+                    <div class="emp-qa-sub">Misión, visión y procesos</div>
+                  </div>
+                  <span class="emp-qa-arrow">›</span>
+                </button>
+
+                <div class="emp-qa-row disabled" aria-disabled="true">
+                  <div class="emp-qa-icon c-muted">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Vacaciones</div>
+                    <div class="emp-qa-sub">Próximamente</div>
+                  </div>
+                </div>
+
+                <div class="emp-qa-row disabled" aria-disabled="true">
+                  <div class="emp-qa-icon c-muted">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                  </div>
+                  <div class="emp-qa-body">
+                    <div class="emp-qa-title">Certificado Laboral</div>
+                    <div class="emp-qa-sub">Próximamente</div>
+                  </div>
+                </div>
               </div>
-            </div>
-            <div class="service-card-footer">
-              <span>Ir a Capacitaciones</span>
-              <span>→</span>
             </div>
           </div>
 
-          <div class="service-card" onclick="switchTab('cesantias')">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box">💰</div>
-                <span class="badge badge-info" id="card-cesantias-status-pill">Disponible</span>
-              </div>
-              <div class="service-card-title">Retiro Parcial de Cesantías</div>
-              <div class="service-card-desc">
-                Radica tu solicitud digital de cesantías para Vivienda o Educación Superior y consulta el estado de tus radicados.
-              </div>
-            </div>
-            <div class="service-card-footer">
-              <span>Gestionar Cesantías</span>
-              <span>→</span>
-            </div>
-          </div>
+          <!-- Columna Derecha: Progreso, Actividad y Cultura -->
+          <div class="emp-dash-col">
 
-          <div class="service-card" onclick="switchTab('actualizardatos')">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box">👤</div>
-                <span class="badge badge-success">En línea</span>
-              </div>
-              <div class="service-card-title">Actualización de Datos</div>
-              <div class="service-card-desc">
-                Mantén al día tu celular, correo electrónico, contacto de emergencia, tallas de dotación y cuenta bancaria.
+            <!-- 1. Mi Progreso de Capacitaciones -->
+            <div class="emp-panel">
+              <div class="emp-progress-wrap">
+                <div class="emp-ring-box">
+                  <div class="emp-ring-svg">
+                    <svg viewBox="0 0 80 80">
+                      <circle class="emp-ring-bg" cx="40" cy="40" r="32"></circle>
+                      <circle class="emp-ring-fg" id="emp-cap-ring-fg" cx="40" cy="40" r="32" stroke-dasharray="201.06" stroke-dashoffset="201.06"></circle>
+                    </svg>
+                    <div class="emp-ring-pct" id="emp-cap-ring-pct">0%</div>
+                  </div>
+                  <div>
+                    <div class="emp-sec-title" id="emp-cap-headline">Tu ruta de aprendizaje</div>
+                    <div class="emp-sec-sub" id="emp-cap-subtext">Inducciones, cursos obligatorios y certificados en línea.</div>
+                    <div class="emp-cap-kpis">
+                      <span class="emp-cap-kpi">Completados: <strong id="emp-cap-done">0</strong></span>
+                      <span class="emp-cap-kpi">Pendientes: <strong id="emp-cap-pend">0</strong></span>
+                      <span class="emp-cap-kpi">Certificados: <strong id="emp-cap-cert">0</strong></span>
+                    </div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="switchTab('capacitaciones')">
+                  Ir a mis cursos →
+                </button>
               </div>
             </div>
-            <div class="service-card-footer">
-              <span>Actualizar mi información</span>
-              <span>→</span>
-            </div>
-          </div>
 
-          <div class="service-card" onclick="switchTab('inspecciones')">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box">🚗</div>
-                <span class="badge badge-info" id="card-inspecciones-status-pill">Preoperacional</span>
+            <!-- 2. Mi Actividad Reciente -->
+            <div class="emp-panel">
+              <div class="emp-panel-head">
+                <div>
+                  <div class="emp-sec-title">Mi actividad reciente</div>
+                  <div class="emp-sec-sub">Resumen del mes en curso</div>
+                </div>
               </div>
-              <div class="service-card-title">Inspecciones Vehículo</div>
-              <div class="service-card-desc">
-                Realiza la inspección preoperacional de vehículos, camiones, montacargas eléctricas o transpaletas y descarga tu PDF.
-              </div>
-            </div>
-            <div class="service-card-footer">
-              <span>Ir a Inspecciones</span>
-              <span>(→)</span>
-            </div>
-          </div>
-          <div style="display:none;">
-            <div>
-              <span>Oculto</span>
-              <span>→</span>
-            </div>
-          </div>
+              <div class="emp-activity-grid">
+                <div class="emp-mini-box">
+                  <div class="emp-mini-head">
+                    <span class="emp-mini-label">Inspecciones del mes</span>
+                    <button type="button" class="emp-link-btn" onclick="switchTab('inspecciones')">Nueva →</button>
+                  </div>
+                  <div class="emp-mini-stats">
+                    <div>
+                      <div class="emp-stat-num" id="emp-ins-total">0</div>
+                      <div class="emp-stat-lbl">Realizadas</div>
+                    </div>
+                    <div>
+                      <div class="emp-stat-num" id="emp-ins-apto" style="color:var(--success);">0</div>
+                      <div class="emp-stat-lbl">Aptas</div>
+                    </div>
+                    <div>
+                      <div class="emp-stat-num" id="emp-ins-nov" style="color:var(--warning);">0</div>
+                      <div class="emp-stat-lbl">Novedad</div>
+                    </div>
+                  </div>
+                </div>
 
-          <div class="service-card disabled">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box" style="background:var(--bg-elevated); color:var(--text-muted);">🏖️</div>
-                <span class="badge badge-muted">Próximamente</span>
-              </div>
-              <div class="service-card-title">Solicitud de Vacaciones</div>
-              <div class="service-card-desc">
-                Consulta tus días disponibles y programa tus solicitudes de vacaciones de forma digital.
+                <div class="emp-mini-box">
+                  <div class="emp-mini-head">
+                    <span class="emp-mini-label">Retiro de Cesantías</span>
+                    <button type="button" class="emp-link-btn" onclick="switchTab('cesantias')">Gestionar →</button>
+                  </div>
+                  <div id="emp-ces-empty-note" style="font-size:0.8rem;color:var(--text-muted);line-height:1.45;">
+                    Sin solicitudes radicadas recientemente. Puedes iniciar tu trámite digital cuando lo necesites.
+                  </div>
+                  <div id="home-cesantias-summary-card" style="display:none;">
+                    <div class="ces-history-list" id="home-cesantias-list"></div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div class="service-card-footer" style="color:var(--text-muted);">
-              <span>En habilitación</span>
-              <span>⏳</span>
-            </div>
-          </div>
 
-          <div class="service-card disabled">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                <div class="service-icon-box" style="background:var(--bg-elevated); color:var(--text-muted);">📄</div>
-                <span class="badge badge-muted">Próximamente</span>
+            <!-- 3. Nuestra Cultura LOG&SER (Franja Editorial) -->
+            <div class="emp-panel">
+              <div class="emp-panel-head">
+                <div>
+                  <div class="emp-sec-title">Conoce LOG&amp;SER</div>
+                  <div class="emp-sec-sub">Identidad corporativa, políticas y mapa de procesos</div>
+                </div>
+                <button type="button" class="emp-link-btn" onclick="abrirCulturaEn('identidad')">Explorar todo →</button>
               </div>
-              <div class="service-card-title">Certificado Laboral</div>
-              <div class="service-card-desc">
-                Genera y descarga inmediatamente tu certificación laboral firmada en formato PDF.
-              </div>
-            </div>
-            <div class="service-card-footer" style="color:var(--text-muted);">
-              <span>En habilitación</span>
-              <span>⏳</span>
-            </div>
-          </div>
-        </div>
+              <div class="emp-culture-grid">
+                <div class="emp-cult-card" onclick="abrirCulturaEn('identidad')">
+                  <div>
+                    <span class="emp-cult-tag t-navy">Identidad</span>
+                    <div class="emp-cult-title">Misión, Visión y Valores</div>
+                    <div class="emp-cult-desc">Nuestro propósito al 2030 y los 6 valores que guían cada operación.</div>
+                  </div>
+                  <span class="emp-cult-cta">Leer ahora →</span>
+                </div>
 
-        <!-- Resumen rápido de Solicitudes de Cesantías del Colaborador -->
-        <div class="card" id="home-cesantias-summary-card" style="display: none;">
-          <div class="card-title">
-            <span>📋 Mis Solicitudes Recientes de Cesantías</span>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('cesantias')">Ver detalle en Cesantías →</button>
+                <div class="emp-cult-card" onclick="abrirCulturaEn('politicas')">
+                  <div>
+                    <span class="emp-cult-tag t-orange">Calidad y SST</span>
+                    <div class="emp-cult-title">Políticas Oficiales</div>
+                    <div class="emp-cult-desc">Política Integral, de Calidad y Ambiental vigentes con control de cambios.</div>
+                  </div>
+                  <span class="emp-cult-cta">Consultar políticas →</span>
+                </div>
+
+                <div class="emp-cult-card" onclick="abrirCulturaEn('procesos')">
+                  <div>
+                    <span class="emp-cult-tag t-teal">GE-D-006 V02</span>
+                    <div class="emp-cult-title">Mapa de Procesos</div>
+                    <div class="emp-cult-desc">Descubre cómo se conectan los procesos estratégicos, misionales y de apoyo.</div>
+                  </div>
+                  <span class="emp-cult-cta">Ver diagrama →</span>
+                </div>
+              </div>
+            </div>
+
           </div>
-          <div class="ces-history-list" id="home-cesantias-list"></div>
         </div>
       </section>
 
@@ -2964,7 +3826,64 @@
         </div>
         <div id="emp-capacitaciones-root" class="edu-wrap"></div>
       </section>
+
+      <!-- ──────────────────────────────────────────────────────────
+           PESTAÑA 6: CULTURA, POLÍTICAS Y MAPA DE PROCESOS
+      ────────────────────────────────────────────────────────── -->
+      <section class="tab-pane" id="pane-cultura">
+        <div class="tab-header">
+          <div class="tab-header-left">
+            <h1 class="tab-title">🏢 Cultura, Políticas y Procesos</h1>
+            <p class="tab-subtitle">Conoce nuestra Misión, Visión 2030, Valores Corporativos, Políticas oficiales y el Mapa de Procesos de LOG&amp;SER S.A.S.</p>
+          </div>
+        </div>
+
+        <div class="home-policy-tabs" id="empCulturaTabs" style="margin-bottom: 18px;">
+          <button type="button" class="home-policy-tab active" data-emp-cultura="identidad" onclick="cambiarSubtabCultura('identidad')">
+            <span>Misión, Visión y Valores</span>
+            <small>Identidad corporativa</small>
+          </button>
+          <button type="button" class="home-policy-tab" data-emp-cultura="politicas" onclick="cambiarSubtabCultura('politicas')">
+            <span>Políticas Oficiales</span>
+            <small>Calidad · Ambiental · SST</small>
+          </button>
+          <button type="button" class="home-policy-tab" data-emp-cultura="procesos" onclick="cambiarSubtabCultura('procesos')">
+            <span>Mapa de Procesos</span>
+            <small>GE-D-006 · Versión 02</small>
+          </button>
+        </div>
+
+        <div id="emp-sub-identidad">
+          <div class="home-mv-grid" id="empMvGrid"></div>
+          <h3 style="font-family:'Outfit',sans-serif;font-size:1.15rem;margin:8px 0 4px;">Valores Corporativos</h3>
+          <p style="font-size:.84rem;color:var(--text-muted);margin-bottom:14px;">Haz clic en cualquier valor para ver cómo lo aplicamos en el día a día.</p>
+          <div class="home-valores-grid" id="empValoresGrid"></div>
+        </div>
+
+        <div id="emp-sub-politicas" style="display:none;">
+          <div class="home-policy-tabs" id="empPolicyTabs"></div>
+          <div class="card" id="empPolicyViewer" style="background:var(--card-bg);border:1px solid var(--border);border-radius:14px;padding:20px;"></div>
+        </div>
+
+        <div id="emp-sub-procesos" style="display:none;">
+          <p id="empMapaSub" style="font-size:.86rem;color:var(--text-muted);margin-bottom:14px;"></p>
+          <div class="home-proc-diagram" id="empProcessDiagram"></div>
+          <div class="home-mejora-bar">↻ MEJORA CONTINUA — Retroalimentación permanente desde la Satisfacción hacia las Necesidades del Cliente</div>
+          <div style="margin-top:16px;" id="empProcessInspector"></div>
+        </div>
+      </section>
     </main>
+  </div>
+
+  <!-- Modal Control de Cambios (Políticas en Portal Empleado) -->
+  <div class="home-modal-overlay" id="empModalCC" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="empCcTitulo">Control de cambios</h3>
+        <button type="button" class="home-btn home-btn-outline home-btn-sm" onclick="document.getElementById('empModalCC').classList.remove('open')">Cerrar ×</button>
+      </div>
+      <div class="home-modal-body" id="empCcBody"></div>
+    </div>
   </div>
 
   <!-- MODAL ASISTENTE INTERACTIVO DE 3 PASOS PARA INSPECCIÓN PREOPERACIONAL -->
@@ -3476,13 +4395,28 @@
     };
 
     document.addEventListener('DOMContentLoaded', () => {
+      try {
+        var u = new URL(location.href);
+        if (u.searchParams.has('idvinculacion') || u.searchParams.has('idVinculacion')) {
+          u.searchParams.delete('idvinculacion');
+          u.searchParams.delete('idVinculacion');
+          history.replaceState(history.state, '', u);
+        }
+      } catch (e) {}
+
       initCanvas();
       initCanvasInspeccion();
       actualizarBotonTemaPortal(document.documentElement.getAttribute('data-theme') || 'claro');
 
-      if (!window.CONFIG || window.CONFIG.modo === 'login' || !window.CONFIG.colaborador) {
+      const modo = window.CONFIG ? window.CONFIG.modo : 'login';
+      if (modo === 'cambiar_clave') {
+        mostrarModoAuthEmp('cambiar_clave', { forzado: true });
+      } else if (modo === 'restablecer') {
+        mostrarModoAuthEmp('restablecer');
+      } else if (!window.CONFIG || modo === 'login' || !window.CONFIG.colaborador) {
         mostrarPantallaLogin(window.CONFIG ? window.CONFIG.errorInicial : null);
       } else {
+        mostrarBotonesErp(Boolean(window.CONFIG.tieneAccesoErp));
         iniciarPortalConDatos(window.CONFIG.colaborador, window.CONFIG.catalogosCesantias);
         if (window.CONFIG.tabInicial) {
           switchTab(window.CONFIG.tabInicial, false);
@@ -3502,17 +4436,76 @@
       }, 3800);
     }
 
-    function mostrarPantallaLogin(mensajeError) {
+    function mostrarBotonesErp(visible) {
+      const sb = document.getElementById('sidebar-btn-erp');
+      const mb = document.getElementById('mobile-erp-btn');
+      const hb = document.getElementById('hero-btn-erp');
+      if (sb) sb.style.display = visible ? 'flex' : 'none';
+      if (mb) mb.style.display = visible ? 'inline-flex' : 'none';
+      if (hb) hb.style.display = visible ? 'inline-flex' : 'none';
+    }
+
+    function toggleClaveLoginEmp() {
+      const inp = document.getElementById('input-login-clave');
+      const btn = document.getElementById('btn-toggle-clave-emp');
+      if (!inp || !btn) return;
+      const oculta = inp.type === 'password';
+      inp.type = oculta ? 'text' : 'password';
+      btn.textContent = oculta ? 'Ocultar' : 'Mostrar';
+    }
+
+    let _cambioClaveForzado = true;
+    function mostrarModoAuthEmp(modo, opts = {}) {
       document.getElementById('portal-shell').style.display = 'none';
       document.getElementById('login-screen').style.display = 'flex';
-      const alertBox = document.getElementById('login-alert-error');
-      const alertTxt = document.getElementById('login-alert-text');
-      if (mensajeError) {
-        alertTxt.textContent = mensajeError;
-        alertBox.style.display = 'flex';
-      } else {
-        alertBox.style.display = 'none';
+      document.getElementById('login-alert-error').style.display = 'none';
+      document.getElementById('login-alert-ok').style.display = 'none';
+
+      document.getElementById('form-login-empleado').style.display = modo === 'login' ? 'block' : 'none';
+      document.getElementById('form-cambiar-clave-emp').style.display = modo === 'cambiar_clave' ? 'block' : 'none';
+      document.getElementById('form-recuperar-emp').style.display = modo === 'recuperar' ? 'block' : 'none';
+      document.getElementById('form-restablecer-emp').style.display = modo === 'restablecer' ? 'block' : 'none';
+
+      if (modo === 'cambiar_clave') {
+        _cambioClaveForzado = opts.forzado !== false;
+        const wrapAct = document.getElementById('wrap-clave-actual-emp');
+        const inpAct = document.getElementById('input-clave-actual-emp');
+        const btnVolver = document.getElementById('btn-volver-portal-clave');
+        const sub = document.getElementById('cambiar-clave-sub');
+        wrapAct.style.display = _cambioClaveForzado ? 'none' : 'block';
+        inpAct.required = !_cambioClaveForzado;
+        btnVolver.style.display = _cambioClaveForzado ? 'none' : 'inline-block';
+        sub.textContent = _cambioClaveForzado
+          ? 'Por seguridad, debes crear una contraseña personal antes de entrar a Mi Portal.'
+          : 'Actualiza tu contraseña personal. Si también usas LogyApp (ERP), se actualizará para ambos.';
       }
+    }
+
+    function abrirCambioClaveVoluntario() {
+      toggleMobileSidebar(false);
+      mostrarModoAuthEmp('cambiar_clave', { forzado: false });
+    }
+
+    function volverDesdeCambioClave() {
+      document.getElementById('login-screen').style.display = 'none';
+      document.getElementById('portal-shell').style.display = 'flex';
+    }
+
+    function mostrarErrorLoginEmp(msg) {
+      document.getElementById('login-alert-ok').style.display = 'none';
+      document.getElementById('login-alert-text').textContent = msg;
+      document.getElementById('login-alert-error').style.display = 'flex';
+    }
+
+    function mostrarOkLoginEmp(msg) {
+      document.getElementById('login-alert-error').style.display = 'none';
+      document.getElementById('login-alert-ok-text').textContent = msg;
+      document.getElementById('login-alert-ok').style.display = 'flex';
+    }
+
+    function mostrarPantallaLogin(mensajeError) {
+      mostrarModoAuthEmp('login');
+      if (mensajeError) mostrarErrorLoginEmp(mensajeError);
       setTimeout(() => {
         const inp = document.getElementById('input-login-identificacion');
         if (inp) inp.focus();
@@ -3521,45 +4514,129 @@
 
     async function ingresarPorIdentificacion(e) {
       e.preventDefault();
-      const input = document.getElementById('input-login-identificacion');
-      const identificacion = (input.value || '').replace(/[.\s,]/g, '').trim();
-      const alertBox = document.getElementById('login-alert-error');
-      const alertTxt = document.getElementById('login-alert-text');
+      const identificacion = (document.getElementById('input-login-identificacion').value || '').replace(/[.\s,]/g, '').trim();
+      const clave = document.getElementById('input-login-clave').value || '';
       const btn = document.getElementById('btn-login-submit');
       const btnText = document.getElementById('btn-login-text');
 
-      alertBox.style.display = 'none';
-      if (!identificacion) {
-        alertTxt.textContent = 'Por favor ingresa tu número de identificación.';
-        alertBox.style.display = 'flex';
+      document.getElementById('login-alert-error').style.display = 'none';
+      if (!identificacion || !clave) {
+        mostrarErrorLoginEmp('Ingresa tu número de identificación y tu contraseña.');
         return;
       }
 
       btn.disabled = true;
-      btnText.textContent = 'Consultando vinculación...';
+      btnText.textContent = 'Verificando...';
 
       try {
-        const res = await fetch(`/empleado/api/ingresar/${encodeURIComponent(identificacion)}`);
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.idVinculacion) {
-          alertTxt.textContent = data.error || 'No se encontró ningún colaborador con esa identificación.';
-          alertBox.style.display = 'flex';
+        const res = await fetch('/empleado/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ identificacion, clave }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          mostrarErrorLoginEmp(data.error || 'Identificación o contraseña incorrectos.');
           return;
         }
-
-        // Redirigir a BASE_URL/empleado?idvinculacion=[Id Vinculación]
-        window.location.href = `/empleado?idvinculacion=${encodeURIComponent(data.idVinculacion)}`;
+        window.location.assign('/empleado');
       } catch (err) {
-        alertTxt.textContent = 'Error de conexión con el servidor. Intenta nuevamente.';
-        alertBox.style.display = 'flex';
+        mostrarErrorLoginEmp('Error de conexión con el servidor. Intenta nuevamente.');
       } finally {
         btn.disabled = false;
         btnText.textContent = 'Ingresar a Mi Portal →';
       }
     }
 
-    function cerrarSesionPortal() {
-      window.location.href = '/empleado';
+    async function cambiarClavePortal(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-cambiar-clave-submit');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      try {
+        const res = await fetch('/empleado/api/cambiar-clave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            claveActual: _cambioClaveForzado ? '' : document.getElementById('input-clave-actual-emp').value,
+            claveNueva: document.getElementById('input-clave-nueva-emp').value,
+            confirmar: document.getElementById('input-clave-confirmar-emp').value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          mostrarErrorLoginEmp(data.error || 'No se pudo actualizar la contraseña.');
+          return;
+        }
+        window.location.assign('/empleado');
+      } catch {
+        mostrarErrorLoginEmp('Error de conexión con el servidor.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar contraseña';
+      }
+    }
+
+    async function solicitarRecuperacionPortal(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-rec-submit');
+      btn.disabled = true;
+      btn.textContent = 'Enviando...';
+      try {
+        const res = await fetch('/empleado/api/recuperar-clave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ identificacion: document.getElementById('input-rec-identificacion').value.trim() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          mostrarErrorLoginEmp(data.error || 'No se pudo procesar la solicitud.');
+        } else {
+          mostrarOkLoginEmp(data.mensaje);
+          document.getElementById('form-recuperar-emp').reset();
+        }
+      } catch {
+        mostrarErrorLoginEmp('Error de conexión con el servidor.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Enviar enlace de recuperación';
+      }
+    }
+
+    async function restablecerClavePortal(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btn-rest-submit');
+      btn.disabled = true;
+      btn.textContent = 'Guardando...';
+      try {
+        const token = (window.CONFIG && window.CONFIG.tokenRestablecer) || new URLSearchParams(location.search).get('token') || '';
+        const res = await fetch('/empleado/api/restablecer-clave', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({
+            token,
+            claveNueva: document.getElementById('input-rest-nueva').value,
+            confirmar: document.getElementById('input-rest-confirmar').value,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          mostrarErrorLoginEmp(data.error || 'No se pudo restablecer la contraseña.');
+          return;
+        }
+        mostrarModoAuthEmp('login');
+        mostrarOkLoginEmp('Tu contraseña se actualizó correctamente. Ya puedes iniciar sesión.');
+      } catch {
+        mostrarErrorLoginEmp('Error de conexión con el servidor.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Guardar nueva contraseña';
+      }
+    }
+
+    async function cerrarSesionPortal() {
+      try { await fetch('/empleado/api/logout', { method: 'POST' }); } catch {}
+      window.location.assign('/empleado');
     }
 
     function actualizarBotonTemaPortal(tema) {
@@ -3617,7 +4694,8 @@
         cesantias: 'Mi Portal — Cesantías',
         actualizardatos: 'Mi Portal — Actualizar Datos',
         inspecciones: 'Mi Portal — Inspecciones Vehículo',
-        capacitaciones: 'Mi Portal — Capacitaciones'
+        capacitaciones: 'Mi Portal — Capacitaciones',
+        cultura: 'Mi Portal — Cultura y Políticas'
       };
       const mTitle = document.getElementById('mobileHeaderTitle');
       if (mTitle) mTitle.textContent = titles[tabName] || 'Mi Portal';
@@ -3632,10 +4710,14 @@
       if (tabName === 'capacitaciones' && typeof window.inicializarEmpleadoCapacitaciones === 'function') {
         window.inicializarEmpleadoCapacitaciones();
       }
+      if (tabName === 'cultura') {
+        renderCulturaEmpleado();
+      }
 
       if (updateUrl && window.CONFIG && window.CONFIG.idVinculacion) {
         const url = new URL(window.location.href);
-        url.searchParams.set('idvinculacion', window.CONFIG.idVinculacion);
+        url.searchParams.delete('idvinculacion');
+        url.searchParams.delete('idVinculacion');
         if (tabName && tabName !== 'inicio') {
           url.searchParams.set('tab', tabName);
         } else {
@@ -3643,6 +4725,143 @@
         }
         window.history.replaceState({}, '', url.toString());
       }
+    }
+
+    // ── Cultura, Políticas y Mapa de Procesos (fuente única: identidadCorporativa.js) ──
+    let _empCulturaRenderizada = false;
+    let _empPoliticaActiva = 'calidad';
+    let _empProcesoActivo = 'gestion-operaciones';
+
+    function empEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function cambiarSubtabCultura(sub) {
+      document.querySelectorAll('#empCulturaTabs .home-policy-tab').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-emp-cultura') === sub);
+      });
+      document.getElementById('emp-sub-identidad').style.display = sub === 'identidad' ? 'block' : 'none';
+      document.getElementById('emp-sub-politicas').style.display = sub === 'politicas' ? 'block' : 'none';
+      document.getElementById('emp-sub-procesos').style.display = sub === 'procesos' ? 'block' : 'none';
+    }
+
+    function renderCulturaEmpleado() {
+      const c = window.CONFIG && window.CONFIG.cultura;
+      if (!c) return;
+      if (!_empCulturaRenderizada) {
+        _empCulturaRenderizada = true;
+        const id = c.identidad;
+        document.getElementById('empMvGrid').innerHTML = `
+          <article class="home-mv-card">
+            <div class="home-mv-head"><h3 class="home-mv-title">${empEsc(id.mision.titulo)}</h3><span class="home-mv-meta">${empEsc(id.mision.version)} · ${empEsc(id.mision.fechaEmision)}</span></div>
+            <p class="home-mv-text">${empEsc(id.mision.texto)}</p>
+            <div class="home-pills">${id.mision.pilares.map(p => `<span class="home-pill">${empEsc(p)}</span>`).join('')}</div>
+          </article>
+          <article class="home-mv-card vision">
+            <div class="home-mv-head"><h3 class="home-mv-title">${empEsc(id.vision.titulo)}</h3><span class="home-mv-meta">${empEsc(id.vision.version)} · ${empEsc(id.vision.fechaEmision)}</span></div>
+            <p class="home-mv-text">${empEsc(id.vision.texto)}</p>
+            <div class="home-pills">${id.vision.pilares.map(p => `<span class="home-pill">${empEsc(p)}</span>`).join('')}</div>
+          </article>`;
+
+        const vGrid = document.getElementById('empValoresGrid');
+        vGrid.innerHTML = id.valores.map((v, i) => `
+          <button type="button" class="home-valor-card ${i === 0 ? 'expanded' : ''}">
+            <div class="home-valor-top"><span class="home-valor-name">${empEsc(v.nombre)}</span><span style="font-size:.72rem;color:var(--text-muted)">Práctica diaria ▾</span></div>
+            <div class="home-valor-lema">${empEsc(v.lema)}</div>
+            <div class="home-valor-desc">${empEsc(v.descripcion)}</div>
+            <div class="home-valor-practica"><b>En el día a día:</b> ${empEsc(v.practicaDiaria)}</div>
+          </button>`).join('');
+        vGrid.querySelectorAll('.home-valor-card').forEach(el => el.addEventListener('click', () => el.classList.toggle('expanded')));
+      }
+      renderEmpPoliticas();
+      renderEmpProcesos();
+    }
+
+    function renderEmpPoliticas() {
+      const lista = (window.CONFIG && window.CONFIG.cultura && window.CONFIG.cultura.politicas) || [];
+      if (!lista.length) return;
+      const tabs = document.getElementById('empPolicyTabs');
+      tabs.innerHTML = lista.map(p => `
+        <button type="button" class="home-policy-tab ${p.id === _empPoliticaActiva ? 'active' : ''}" data-pol="${empEsc(p.id)}">
+          <span>${empEsc(p.titulo)}</span>
+          <small>${empEsc(p.codigo)} · ${empEsc(p.version)} (${empEsc(p.fecha)})</small>
+        </button>`).join('');
+      tabs.querySelectorAll('.home-policy-tab').forEach(b => b.addEventListener('click', () => { _empPoliticaActiva = b.dataset.pol; renderEmpPoliticas(); }));
+
+      const p = lista.find(x => x.id === _empPoliticaActiva) || lista[0];
+      const lid = p.liderazgo ? `<div style="margin-top:16px;padding:14px 16px;border-radius:11px;background:var(--bg);border:1px solid var(--border)">
+        <div class="home-card-label" style="margin-bottom:6px">${empEsc(p.liderazgo.titulo)}</div>
+        <p style="font-size:.84rem;color:var(--text-muted);margin-bottom:10px">${empEsc(p.liderazgo.intro)}</p>
+        <ul class="home-policy-list">${p.liderazgo.puntos.map(pt => `<li>${empEsc(pt)}</li>`).join('')}</ul></div>` : '';
+
+      document.getElementById('empPolicyViewer').innerHTML = `
+        <div class="home-policy-head">
+          <div>
+            <span class="home-policy-code">${empEsc(p.codigo)} · ${empEsc(p.version)} · ${empEsc(p.fecha)}</span>
+            <h3 style="font-family:'Outfit',sans-serif;font-size:1.22rem;margin-top:8px">${empEsc(p.titulo)}</h3>
+            <p style="font-size:.86rem;color:var(--text-muted);margin-top:4px;max-width:780px">${empEsc(p.introduccion)}</p>
+          </div>
+          <button type="button" class="home-btn home-btn-outline home-btn-sm" id="btnEmpCC">Control de cambios</button>
+        </div>
+        <div class="home-policy-cols">
+          <div><div class="home-card-label">Nuestros compromisos</div><ul class="home-policy-list">${p.compromisos.map(x => `<li>${empEsc(x)}</li>`).join('')}</ul></div>
+          <div><div class="home-card-label">Objetivos de la política</div><div class="home-obj-grid">${p.objetivos.map(o => `<div class="home-obj-item"><strong>${empEsc(o.titulo)}</strong><p>${empEsc(o.detalle)}</p></div>`).join('')}</div></div>
+        </div>
+        ${lid}
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);font-size:.8rem;color:var(--text-muted)"><b>Alcance:</b> ${empEsc(p.alcance)}</div>`;
+
+      document.getElementById('btnEmpCC')?.addEventListener('click', () => {
+        document.getElementById('empCcTitulo').textContent = `${p.titulo} (${p.codigo} ${p.version})`;
+        document.getElementById('empCcBody').innerHTML = `
+          <div style="font-size:.84rem;margin-bottom:14px;display:flex;flex-direction:column;gap:4px">
+            <div><b>Elaboró:</b> ${empEsc(p.aprobacion.elaboro)}</div>
+            <div><b>Revisó:</b> ${empEsc(p.aprobacion.reviso)}</div>
+            <div><b>Aprobó:</b> ${empEsc(p.aprobacion.aprobo)}</div>
+          </div>
+          <div class="home-card-label">Historial de versiones</div>
+          <div style="display:flex;flex-direction:column;gap:8px">${p.controlCambios.map(cc => `<div style="padding:10px 12px;border-radius:9px;background:var(--bg);border:1px solid var(--border);font-size:.82rem"><b>Versión ${empEsc(cc.version)}</b> · <span style="color:var(--text-muted)">${empEsc(cc.fecha)}</span><div style="margin-top:3px">${empEsc(cc.descripcion)}</div></div>`).join('')}</div>`;
+        document.getElementById('empModalCC').classList.add('open');
+      });
+    }
+
+    function renderEmpProcesos() {
+      const mapa = window.CONFIG && window.CONFIG.cultura && window.CONFIG.cultura.mapaProcesos;
+      if (!mapa) return;
+      document.getElementById('empMapaSub').textContent = `${mapa.codigo} · ${mapa.version} (${mapa.actualizacion}) — Haz clic en cada proceso para conocer su rol.`;
+      const todos = [];
+      mapa.niveles.forEach(n => n.procesos.forEach(pr => todos.push({ ...pr, nivelTitulo: n.titulo })));
+
+      document.getElementById('empProcessDiagram').innerHTML = `
+        <div class="home-proc-side entrada"><span>${empEsc(mapa.entrada.titulo)}</span><small>${empEsc(mapa.entrada.descripcion)}</small></div>
+        <div class="home-proc-lanes">${mapa.niveles.map(nivel => `
+          <div class="home-proc-lane ${empEsc(nivel.id)}">
+            <div class="home-lane-head"><span class="home-lane-title">${empEsc(nivel.titulo)}</span><span class="home-lane-sub">${empEsc(nivel.subtitulo)}</span></div>
+            <div class="home-proc-nodes">${nivel.procesos.map(pr => `
+              <button type="button" class="home-proc-node ${pr.id === _empProcesoActivo ? 'selected' : ''}" data-emp-proc="${empEsc(pr.id)}">
+                <span>${empEsc(pr.nombre)}</span>
+              </button>`).join('')}
+            </div>
+          </div>`).join('')}
+        </div>
+        <div class="home-proc-side salida"><span>${empEsc(mapa.salida.titulo)}</span><small>${empEsc(mapa.salida.descripcion)}</small></div>`;
+
+      document.querySelectorAll('#empProcessDiagram .home-proc-node').forEach(b => b.addEventListener('click', () => { _empProcesoActivo = b.dataset.empProc; renderEmpProcesos(); }));
+
+      const activo = todos.find(x => x.id === _empProcesoActivo) || todos[0];
+      const mostrarModulos = Boolean(window.CONFIG && window.CONFIG.tieneAccesoErp);
+      document.getElementById('empProcessInspector').innerHTML = `
+        <div class="home-proc-inspector">
+          <div>
+            <div class="home-card-label">${empEsc(activo.nivelTitulo)}</div>
+            <h3 style="font-family:'Outfit',sans-serif;font-size:1.18rem;margin-bottom:8px">${empEsc(activo.nombre)}</h3>
+            <p style="font-size:.88rem;color:var(--text-muted);line-height:1.56">${empEsc(activo.descripcion)}</p>
+          </div>
+          <div>
+            <div class="home-card-label">Entregables clave</div>
+            <div class="home-pills" style="margin-bottom:${mostrarModulos ? '14px' : '0'}">${activo.entregables.map(e => `<span class="home-pill">${empEsc(e)}</span>`).join('')}</div>
+            ${mostrarModulos ? `<div class="home-card-label">Módulos en LogyApp</div><div style="display:flex;gap:8px;flex-wrap:wrap">${activo.modulos.map(m => `<a class="home-btn home-btn-outline home-btn-sm" href="${empEsc(m.ruta)}">${empEsc(m.nombre)} →</a>`).join('')}</div>` : ''}
+          </div>
+        </div>`;
     }
 
     function obtenerIniciales(nombre) {
@@ -3659,18 +4878,89 @@
       return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : str;
     }
 
+    function obtenerSaludoDia() {
+      const h = new Date().getHours();
+      if (h < 12) return 'Buenos días';
+      if (h < 19) return 'Buenas tardes';
+      return 'Buenas noches';
+    }
+
+    function aplicarFotoPerfilPortal(fotoUrl, nombre) {
+      const iniciales = obtenerIniciales(nombre);
+      const sbEl = document.getElementById('sidebar-user-avatar');
+      const heroEl = document.getElementById('hero-user-avatar');
+      const ponerIniciales = () => {
+        if (sbEl) sbEl.textContent = iniciales;
+        if (heroEl) heroEl.innerHTML = `<span class="emp-avatar-initials">${empEsc(iniciales)}</span>`;
+      };
+      if (!fotoUrl) {
+        ponerIniciales();
+        return;
+      }
+      const urlSeguro = empEsc(fotoUrl);
+      if (sbEl) {
+        sbEl.innerHTML = `<img src="${urlSeguro}" alt="Foto de perfil" onerror="this.parentElement.textContent='${empEsc(iniciales)}'">`;
+      }
+      if (heroEl) {
+        heroEl.innerHTML = `<img src="${urlSeguro}" alt="Foto de perfil" onerror="this.parentElement.innerHTML='<span class=\\'emp-avatar-initials\\'>${empEsc(iniciales)}</span>'">`;
+      }
+    }
+
+    function abrirSelectorFotoPerfil() {
+      const inp = document.getElementById('input-foto-perfil');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    }
+
+    async function subirFotoPerfilPortal(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('La foto no puede superar 5 MB.', 'error');
+        return;
+      }
+      const fd = new FormData();
+      fd.append('foto', file);
+      showToast('Subiendo foto de perfil...', 'info');
+      try {
+        const res = await fetch('/empleado/api/foto', { method: 'POST', body: fd });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'No se pudo actualizar la foto.');
+        }
+        if (window.CONFIG && window.CONFIG.colaborador) {
+          window.CONFIG.colaborador.fotoUrl = data.fotoUrl;
+        }
+        aplicarFotoPerfilPortal(data.fotoUrl, (window.CONFIG && window.CONFIG.colaborador && window.CONFIG.colaborador.nombre) || 'C');
+        showToast('Foto de perfil actualizada', 'success');
+      } catch (err) {
+        showToast(err.message || 'No se pudo subir la foto.', 'error');
+      }
+    }
+
+    function abrirCulturaEn(subtab) {
+      switchTab('cultura');
+      setTimeout(() => {
+        if (typeof switchEmpCulturaSub === 'function') switchEmpCulturaSub(subtab);
+      }, 10);
+    }
+
     function iniciarPortalConDatos(col, catalogos) {
       document.getElementById('login-screen').style.display = 'none';
       document.getElementById('portal-shell').style.display = 'flex';
 
-      // Poblar Sidebar
-      document.getElementById('sidebar-user-avatar').textContent = obtenerIniciales(col.nombre);
+      // Poblar Sidebar y Foto de Perfil (sincronizada con Maestro_firma_corporativa)
+      aplicarFotoPerfilPortal(col.fotoUrl, col.nombre);
       document.getElementById('sidebar-user-name').textContent = col.nombre || 'Colaborador';
       document.getElementById('sidebar-user-cargo').textContent = col.cargo || '—';
       document.getElementById('sidebar-user-op').textContent = `${col.operacion || '—'} · ${col.regional || '—'}`;
       document.getElementById('sidebar-user-vinc').textContent = `Vinculación: ${col.idVinculacion}`;
 
-      // Poblar Hero de Inicio
+      // Poblar Banner de Inicio
+      const saludoEl = document.getElementById('hero-saludo');
+      if (saludoEl) saludoEl.textContent = `${obtenerSaludoDia()} · Mi Portal Colaborador`;
       document.getElementById('hero-nombre').textContent = col.nombre || '—';
       document.getElementById('hero-cargo').textContent = col.cargo || '—';
       document.getElementById('hero-identificacion').textContent = col.identificacion || '—';
@@ -3702,7 +4992,10 @@
       }
 
       // Renderizar Historial de Cesantías
-      renderizarHistorialCesantias(col.solicitudesCesantias || []);
+      const solicitudesCes = col.solicitudesCesantias || [];
+      renderizarHistorialCesantias(solicitudesCes);
+      const cesEmpty = document.getElementById('emp-ces-empty-note');
+      if (cesEmpty) cesEmpty.style.display = solicitudesCes.length > 0 ? 'none' : 'block';
 
       // Configurar Formulario de Cesantías
       configurarSeccionCesantias(col);
@@ -3710,21 +5003,55 @@
       // Configurar Formulario de Actualizar Datos
       poblarFormularioActualizarDatos(col);
 
-      // Configurar Sección de Inspecciones de Vehículo
+      // Configurar Sección de Inspecciones de Vehículo + Mini-resumen del mes
       configurarSeccionInspecciones(col);
+      const insStats = (col.inspecciones && col.inspecciones.stats) || {};
+      const elInsTot = document.getElementById('emp-ins-total');
+      const elInsApto = document.getElementById('emp-ins-apto');
+      const elInsNov = document.getElementById('emp-ins-nov');
+      if (elInsTot) elInsTot.textContent = insStats.totalMonth || 0;
+      if (elInsApto) elInsApto.textContent = insStats.aptoCount || 0;
+      if (elInsNov) elInsNov.textContent = (insStats.novedadCount || 0) + (insStats.noAptoCount || 0);
+
+      // Anillo de Progreso de Capacitaciones
       if (col.capacitacionesResumen) {
         const cr = col.capacitacionesResumen;
+        const total = cr.total || 0;
+        const comp = cr.completados || 0;
         const pend = (cr.pendientes || 0) + (cr.enProgreso || 0);
+        const certs = cr.certificados || 0;
+        const pct = total > 0 ? Math.round((comp / total) * 100) : 0;
+
         const navCap = document.getElementById('nav-cap-badge');
         if (navCap) {
           navCap.textContent = pend;
           navCap.style.display = pend > 0 ? 'inline-flex' : 'none';
         }
         const homeCap = document.getElementById('home-cap-count');
-        if (homeCap && (cr.total || 0) > 0) {
+        if (homeCap && total > 0) {
           homeCap.textContent = pend > 0
-            ? `${pend} pendiente${pend === 1 ? '' : 's'} · ${cr.certificados || 0} cert.`
-            : `${cr.completados || 0} completado${cr.completados === 1 ? '' : 's'}`;
+            ? `${pend} pendiente${pend === 1 ? '' : 's'} · ${certs} cert.`
+            : `${comp} completado${comp === 1 ? '' : 's'}`;
+        }
+
+        const ringFg = document.getElementById('emp-cap-ring-fg');
+        const ringPct = document.getElementById('emp-cap-ring-pct');
+        if (ringFg) {
+          const circum = 201.06;
+          ringFg.style.strokeDashoffset = String(circum - (circum * pct) / 100);
+        }
+        if (ringPct) ringPct.textContent = `${pct}%`;
+        const elDone = document.getElementById('emp-cap-done');
+        const elPend = document.getElementById('emp-cap-pend');
+        const elCert = document.getElementById('emp-cap-cert');
+        if (elDone) elDone.textContent = comp;
+        if (elPend) elPend.textContent = pend;
+        if (elCert) elCert.textContent = certs;
+        const elSub = document.getElementById('emp-cap-subtext');
+        if (elSub && total > 0) {
+          elSub.textContent = pend > 0
+            ? `Tienes ${pend} curso${pend === 1 ? '' : 's'} por completar. ¡Sigue avanzando!`
+            : '¡Excelente! Has completado todos tus cursos asignados.';
         }
       }
     }
