@@ -151,3 +151,42 @@ test('retención real: sube el mes comprimido, lo comprueba y SOLO después borr
     if (original) require.cache[rutaStorage] = original; else delete require.cache[rutaStorage];
   }
 });
+
+test('bitácoras viejas: sube cada tabla completa y comprueba que el archivo tenga todas sus filas', async () => {
+  const { Writable } = require('node:stream');
+  const zlib = require('node:zlib');
+  const subidos = {};
+  const rutaStorage = require.resolve('@google-cloud/storage');
+  const original = require.cache[rutaStorage];
+  require.cache[rutaStorage] = { id: rutaStorage, filename: rutaStorage, loaded: true, exports: { Storage: class {
+    bucket(nombre) {
+      return {
+        name: nombre,
+        exists: async () => [true],
+        file: (n) => ({
+          createWriteStream: () => { const p = []; return new Writable({ write(c, e, cb) { p.push(c); cb(); }, final(cb) { subidos[n] = Buffer.concat(p); cb(); } }); },
+          exists: async () => [n in subidos],
+          setMetadata: async () => {},
+        }),
+      };
+    }
+  } } };
+  try {
+    const datos = { Dynamic_Logueo_Servicios_Hist: [{ IdLogueo: 1 }, { IdLogueo: 2 }], Dynamic_Logueo_Trabajadores_Hist: [{ IdLogueo: 'a' }] };
+    reiniciar((sql, p) => {
+      if (/Config_Parametros/.test(sql)) return [[]];
+      const t = Object.keys(datos).find((k) => sql.includes(k));
+      if (/COUNT\(\*\)/.test(sql)) return [[{ total: datos[t].length }]];
+      if (/SELECT \*/.test(sql)) return [/WHERE/.test(sql) ? [] : datos[t]];
+      return [[]];
+    });
+    const res = await op.archivarLogueosLegado();
+    assert.deepEqual(res.map((r) => r.filas), [2, 1]);
+    assert.match(res[0].archivo, /^gs:\/\/logyser-auditoria-archivo\/logueo_legado\/Dynamic_Logueo_Servicios_Hist_\d+\.jsonl\.gz$/);
+    const n = Object.keys(subidos).find((k) => k.includes('Trabajadores'));
+    assert.equal(JSON.parse(zlib.gunzipSync(subidos[n]).toString().trim()).IdLogueo, 'a');
+    assert.ok(!consultas.some((c) => /DROP|DELETE/i.test(c.sql)), 'no debe borrar nada');
+  } finally {
+    if (original) require.cache[rutaStorage] = original; else delete require.cache[rutaStorage];
+  }
+});

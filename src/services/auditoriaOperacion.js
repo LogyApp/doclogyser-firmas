@@ -253,6 +253,95 @@ async function ejecutarRetencion({ seco = false } = {}) {
   return r;
 }
 
+// ── Archivo único de las bitácoras viejas (antes de la Auditoría de cambios) ──
+// Sube cada tabla completa a gs://<bucket>/logueo_legado/<tabla>_<marca>.jsonl.gz, comprueba que el archivo
+// tenga las mismas filas que la tabla y anota el resultado en Sistema_Tareas_Programadas. NO borra las tablas:
+// el borrado se hace aparte, después de revisar ese resultado (migraciones/2026-12-16_borrar_logueos_legado.sql).
+const TABLAS_LEGADO = [
+  { tabla: 'Dynamic_Logueo_Servicios_Hist', llave: 'IdLogueo' },
+  { tabla: 'Dynamic_Logueo_Trabajadores_Hist', llave: 'IdLogueo' },
+];
+const TAREA_LEGADO = 'archivo_logueos_legado';
+
+async function archivarTablaCompleta(bucket, tabla, llave) {
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM \`${tabla}\``);
+  const nombre = `logueo_legado/${tabla}_${Date.now()}.jsonl.gz`;
+  const archivo = bucket.file(nombre);
+  const gzip = zlib.createGzip();
+  const subida = archivo.createWriteStream({ contentType: 'application/gzip', resumable: false });
+  const terminado = new Promise((resolve, reject) => { subida.on('finish', resolve); subida.on('error', reject); gzip.on('error', reject); });
+  gzip.pipe(subida);
+  let filas = 0;
+  let ultima = null;
+  for (;;) {
+    const [rows] = ultima === null
+      ? await pool.query(`SELECT * FROM \`${tabla}\` ORDER BY \`${llave}\` LIMIT ?`, [LOTE_LECTURA])
+      : await pool.query(`SELECT * FROM \`${tabla}\` WHERE \`${llave}\` > ? ORDER BY \`${llave}\` LIMIT ?`, [ultima, LOTE_LECTURA]);
+    if (!rows.length) break;
+    for (const r of rows) {
+      if (!gzip.write(JSON.stringify(r) + '\n')) await new Promise((res) => gzip.once('drain', res));
+    }
+    filas += rows.length;
+    ultima = rows[rows.length - 1][llave];
+  }
+  gzip.end();
+  await terminado;
+  const [existe] = await archivo.exists();
+  if (!existe) throw new Error(`El archivo ${nombre} no quedó en el bucket`);
+  if (filas !== Number(total)) throw new Error(`${tabla}: el archivo tiene ${filas} filas y la tabla ${total}`);
+  await archivo.setMetadata({ metadata: { filas: String(filas), tabla } });
+  return { tabla, filas, archivo: `gs://${bucket.name}/${nombre}` };
+}
+
+async function archivarLogueosLegado() {
+  const cfg = await leerConfig();
+  const bucket = bucketDe(cfg.bucket);
+  const [existe] = await bucket.exists();
+  if (!existe) throw new Error(`El bucket "${cfg.bucket}" no existe todavía`);
+  const res = [];
+  for (const t of TABLAS_LEGADO) res.push(await archivarTablaCompleta(bucket, t.tabla, t.llave));
+  return res;
+}
+
+async function tablasLegadoPendientes() {
+  const [rows] = await pool.query(
+    'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN (?)',
+    [TABLAS_LEGADO.map((t) => t.tabla)]
+  );
+  if (!rows.length) return false;
+  // Ya archivadas con éxito (falta solo el borrado): no se repite
+  const [ok] = await pool.query(
+    "SELECT 1 FROM Sistema_Tareas_Programadas WHERE Tarea = ? AND Resumen LIKE 'OK%' LIMIT 1", [TAREA_LEGADO]
+  ).catch(() => [[]]);
+  return !ok.length;
+}
+
+// Se intenta una vez al día (desde las 08:00 de Colombia) hasta que salga bien; si falla, avisa por correo
+let ultimoIntentoLegado = null;
+function iniciarArchivoLogueosLegado() {
+  setInterval(async () => {
+    const ahora = new Date(Date.now() - 5 * 3600000);
+    const hoy = ahora.toISOString().slice(0, 10);
+    if (ahora.getUTCHours() < 8 || ultimoIntentoLegado === hoy) return;
+    ultimoIntentoLegado = hoy;
+    try {
+      if (!(await tablasLegadoPendientes())) return;
+      if (!(await reclamarTareaDiaria(TAREA_LEGADO, hoy))) return;
+      try {
+        const res = await archivarLogueosLegado();
+        const resumen = 'OK ' + res.map((r) => `${r.tabla}: ${r.filas} filas en ${r.archivo}`).join(' | ');
+        console.log('[auditoriaOperacion] Bitácoras viejas archivadas:', resumen);
+        await terminarTareaDiaria(TAREA_LEGADO, hoy, resumen);
+      } catch (err) {
+        console.error('[auditoriaOperacion] No se pudieron archivar las bitácoras viejas:', err.message);
+        await terminarTareaDiaria(TAREA_LEGADO, hoy, `ERROR: ${err.message}`.slice(0, 250));
+      }
+    } catch (err) {
+      console.error('[auditoriaOperacion] Error revisando las bitácoras viejas:', err.message);
+    }
+  }, 5 * 60000);
+}
+
 let ultimoMes = null;
 function iniciarProgramadorRetencionAuditoria() {
   console.log('[auditoriaOperacion] Retención mensual programada (día 1, 03:00 hora de Colombia).');
@@ -281,6 +370,7 @@ function iniciarProgramadorRetencionAuditoria() {
 
 module.exports = {
   leerConfig, notificarFalloAuditoria, ejecutarRetencion, iniciarProgramadorRetencionAuditoria,
+  archivarLogueosLegado, iniciarArchivoLogueosLegado, tablasLegadoPendientes,
   fechaCorte, rangoMes, correosDeRoles,
   _reiniciarAlertas: () => { ultimoAviso = 0; fallosSinAvisar = 0; },
 };
