@@ -2041,8 +2041,8 @@
       const id = encodeURIComponent(t.idrecibo);
       const usuario = encodeURIComponent(paramUsuario);
       const enlaces = [];
-      if (Number(t.esRecibo) === 1) enlaces.push(`<a href="/facturacion?usuario=${usuario}&amp;tab=recibos&amp;idrecibo=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir recibo">${tkEsc(t.idrecibo)}</a>`);
-      if (Number(t.esServicio) === 1) enlaces.push(`<a href="/facturacion?usuario=${usuario}&amp;tab=servicios&amp;idservicio=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir servicio">${tkEsc(t.idrecibo)}${Number(t.esRecibo) === 1 ? ' (servicio)' : ''}</a>`);
+      if (Number(t.esRecibo) === 1) enlaces.push(`<a href="/facturacion?tab=recibos&amp;idrecibo=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir recibo">${tkEsc(t.idrecibo)}</a>`);
+      if (Number(t.esServicio) === 1) enlaces.push(`<a href="/facturacion?tab=servicios&amp;idservicio=${id}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir servicio">${tkEsc(t.idrecibo)}${Number(t.esRecibo) === 1 ? ' (servicio)' : ''}</a>`);
       return enlaces.length ? enlaces.join(' / ') : tkEsc(t.idrecibo);
     }
     // Trabajadores del ticket. En Configuración › Tickets cada uno abre Nómina › Asistencia y Novedades
@@ -2051,7 +2051,7 @@
       return (t.trabajadores || []).map(w => {
         const txt = `${tkEsc(w.nombre || '')} (${tkEsc(w.identificacion)})`;
         if (TK_AMBITO !== 'gestion') return txt;
-        const url = `/nomina?usuario=${encodeURIComponent(paramUsuario)}&tab=asistencia&identificacion=${encodeURIComponent(w.identificacion)}`;
+        const url = `/nomina?tab=asistencia&identificacion=${encodeURIComponent(w.identificacion)}`;
         return `<a href="${url}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir Asistencia y Novedades con esta identificación">${txt}</a>`;
       }).join(separador || '<br>');
     }

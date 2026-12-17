@@ -1422,7 +1422,7 @@
         tr.style.cursor = 'pointer';
         tr.title = 'Abrir detalle del servicio en Facturación (nueva pestaña)';
         tr.onclick = () => {
-          window.open(`/facturacion?tab=servicios&usuario=${encodeURIComponent(usuario)}&idservicio=${encodeURIComponent(s.idServicio)}`, '_blank');
+          window.open(`/facturacion?tab=servicios&idservicio=${encodeURIComponent(s.idServicio)}`, '_blank');
         };
 
         tr.innerHTML = `

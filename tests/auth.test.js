@@ -196,4 +196,18 @@ test('atajos legados de PWA con ?usuario= redirigen a /login o /home y manifest 
     () => {}
   );
   assert.equal(redir2, '/home');
+
+  // Enlace profundo con otros parámetros (/facturacion?usuario=Juan&tab=recibos&idrecibo=123) NO redirige al Home
+  let nextLlamado = false;
+  const reqDeep = {
+    method: 'GET',
+    path: '/facturacion',
+    originalUrl: '/facturacion?usuario=Juan&tab=recibos&idrecibo=123',
+    headers: { accept: 'text/html' },
+    query: { usuario: 'Juan', tab: 'recibos', idrecibo: '123' },
+    sesion: { id: 'Real - 1', debeCambiarClave: false },
+  };
+  await mw(reqDeep, { redirect: () => { throw new Error('No debía redirigir'); } }, () => { nextLlamado = true; });
+  assert.equal(nextLlamado, true);
+  assert.equal(reqDeep.query.usuario, 'Real - 1');
 });

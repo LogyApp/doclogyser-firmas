@@ -300,7 +300,7 @@
       if (window.parent && window.parent !== window && typeof window.parent.cerrarModalCrear === 'function') {
         window.parent.cerrarModalCrear();
       } else {
-        (window.top || window).location.href = `/sst?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+        (window.top || window).location.href = '/sst';
       }
     }
 

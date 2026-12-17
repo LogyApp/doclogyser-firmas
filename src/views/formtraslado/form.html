@@ -434,7 +434,7 @@
           if (window.self !== window.top) {
             try { window.parent.postMessage({ tipo: 'trasladoRegistrado', id: data.IdTraslado }, window.location.origin); return; } catch (e) {}
           }
-          window.location.href = '/nomina?usuario=' + encodeURIComponent(USUARIO) + '&tab=traslados&subtab=listado';
+          window.location.href = '/nomina?tab=traslados&subtab=listado';
         };
       } else {
         alert('Error: ' + (data.error || 'No se pudo registrar'));

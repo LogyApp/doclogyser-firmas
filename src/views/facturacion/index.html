@@ -7889,7 +7889,7 @@
 
           const fpStr = s.formaDePago === 3 ? '3 - Crédito' : (s.formaDePago === 1 ? '1 - Efectivo' : (s.formaDePago === 2 ? '2 - Transf.' : (s.formaDePago || '—')));
           // ID Servicio abre el detalle del servicio (como en la pestaña Servicios) en otra pestaña del navegador
-          const urlDetalle = `/facturacion?usuario=${encodeURIComponent(CONFIG.usuario)}&tab=servicios&idservicio=${encodeURIComponent(s.idServicio || '')}`;
+          const urlDetalle = `/facturacion?tab=servicios&idservicio=${encodeURIComponent(s.idServicio || '')}`;
           const idServicioHtml = s.idServicio
             ? `<a href="${urlDetalle}" target="_blank" rel="noopener" title="Ver el detalle del servicio" style="color: var(--accent); text-decoration: underline;">${esc(s.idServicio)}</a>`
             : '—';
@@ -11279,7 +11279,7 @@
         // Guardar detalle actual para el modal de edición/eliminación
         reciboDetalleActual = { recibo: r, servicios: srvs, totales: tots, estadoColor };
         document.getElementById('btn-expandir-recibo').href =
-          `/facturacion?tab=servicios&usuario=${encodeURIComponent(CONFIG.usuario)}&q=${encodeURIComponent(r.IdRecibo)}`;
+          `/facturacion?tab=servicios&q=${encodeURIComponent(r.IdRecibo)}`;
 
         // Editar/Eliminar: Facturación y Sistema editan todo siempre; los demás, con el recibo en
         // verde, solo los campos marcados "Editable en verde" (el formulario bloquea el resto).
@@ -11670,7 +11670,7 @@
       tbody.innerHTML = allTickets.map(t => {
         const colors = estadoTicketColors(t.estado);
         const idReciboHtml = t.idrecibo
-          ? `<a href="/facturacion?usuario=${encodeURIComponent(CONFIG.usuario)}&tab=recibos&idrecibo=${encodeURIComponent(t.idrecibo)}" target="_blank" onclick="event.stopPropagation()" style="color: var(--accent); font-weight:700; text-decoration: underline;">${esc(t.idrecibo)}</a>`
+          ? `<a href="/facturacion?tab=recibos&idrecibo=${encodeURIComponent(t.idrecibo)}" target="_blank" onclick="event.stopPropagation()" style="color: var(--accent); font-weight:700; text-decoration: underline;">${esc(t.idrecibo)}</a>`
           : '-';
 
         return `
@@ -11814,7 +11814,7 @@
       if (t.idrecibo) {
         idRecRow.style.display = '';
         const link = document.getElementById('tk-modal-idrecibo-link');
-        link.href = `/facturacion?usuario=${encodeURIComponent(CONFIG.usuario)}&tab=recibos&idrecibo=${encodeURIComponent(t.idrecibo)}`;
+        link.href = `/facturacion?tab=recibos&idrecibo=${encodeURIComponent(t.idrecibo)}`;
         link.textContent = t.idrecibo;
       } else {
         idRecRow.style.display = 'none';

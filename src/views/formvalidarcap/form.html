@@ -547,7 +547,7 @@
       }
       
       // Update back links
-      const backUrl = `/cloud-docs?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+      const backUrl = '/cloud-docs';
       document.getElementById('btn-cancelar').href = backUrl;
     });
 
@@ -663,7 +663,7 @@
 
     // Navigation and reset actions
     function volverListado() {
-      window.location.href = `/cloud-docs?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+      window.location.href = '/cloud-docs';
     }
 
     function reiniciarFormulario() {

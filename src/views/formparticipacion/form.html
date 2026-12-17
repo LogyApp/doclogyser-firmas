@@ -415,8 +415,8 @@
       window.parent[cerrar]();
     } else {
       (window.top || window).location.href = ES_TH
-        ? `/talenthub?usuario=${encodeURIComponent(CONFIG.usuarioId)}&tab=RegistroAsistencia`
-        : `/sst?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+        ? '/talenthub?tab=RegistroAsistencia'
+        : '/sst';
     }
   }
 

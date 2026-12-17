@@ -66,8 +66,11 @@ const RUTAS_MODULOS_RAIZ = new Set([
 
 function esAtajoLegadoConUsuario(req) {
   if (req.method !== 'GET' || esPeticionApi(req)) return false;
-  const tieneParamUsuario = Boolean(req.query && (req.query.usuario || req.query.Usuario));
-  if (!tieneParamUsuario) return false;
+  const claves = Object.keys(req.query || {});
+  if (!claves.length) return false;
+  // Solo redirige al Home si ?usuario= es el ÚNICO parámetro (atajo viejo de PWA/marcador).
+  // Si trae parámetros específicos (tab, idrecibo, idservicio, q, etc.), es un enlace profundo y se respeta.
+  if (!claves.every((k) => k.toLowerCase() === 'usuario')) return false;
   const rutaLimpia = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/';
   return RUTAS_MODULOS_RAIZ.has(rutaLimpia.toLowerCase());
 }

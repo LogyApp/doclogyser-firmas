@@ -337,8 +337,8 @@
 
     // Populate user and navigation
     userBadge.innerText = CONFIG.usuarioNombre;
-    btnVolver.href = `/cloud-docs?usuario=${encodeURIComponent(CONFIG.usuarioId)}&tab=descuentonomina`;
-    document.getElementById('success-btn-volver').href = `/cloud-docs?usuario=${encodeURIComponent(CONFIG.usuarioId)}&tab=descuentonomina`;
+    btnVolver.href = '/cloud-docs?tab=descuentonomina';
+    document.getElementById('success-btn-volver').href = '/cloud-docs?tab=descuentonomina';
 
     // Set default values
     document.getElementById('input-fecha').value = new Date().toISOString().slice(0, 10);

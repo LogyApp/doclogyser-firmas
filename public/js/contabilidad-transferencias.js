@@ -492,7 +492,7 @@
     return Boolean(estadoUsuario && estadoUsuario.puedeValidarTransferencias && validacionDisponible);
   }
   function urlDetalleServicio(item) {
-    return `/facturacion?tab=servicios&usuario=${encodeURIComponent(usuario)}&idservicio=${encodeURIComponent(item.idServicio)}`;
+    return `/facturacion?tab=servicios&idservicio=${encodeURIComponent(item.idServicio)}`;
   }
   function esSeleccionable(item) {
     return Boolean(item.urlSoporte || resolverUrlSoporte(item.fotoTransferencia));
