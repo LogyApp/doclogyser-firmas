@@ -19,9 +19,9 @@
   <title>Inicio Corporativo — LOG&amp;SER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261011b">
-  <link rel="stylesheet" href="/css/home.css?v=20261215c">
+  <link rel="stylesheet" href="/css/home.css?v=20261217a">
   <style>
     :root {
       /* Marcas de terceros (Outlook/WhatsApp), fijas, no parte del tema */
@@ -1233,9 +1233,16 @@
     <section id="view-inicio" class="home-section">
       <header class="home-hero">
         <div class="home-hero-top">
-          <div>
-            <h1 class="home-hero-title" id="heroSaludo">Bienvenido a LOG&amp;SER</h1>
-            <div class="home-hero-meta" id="heroMeta">Cargando tu sesión...</div>
+          <div class="home-hero-left">
+            <div class="home-hero-avatar">
+              <div class="home-hero-avatar-inner" id="heroAvatar">
+                <span class="home-hero-avatar-initials">L</span>
+              </div>
+            </div>
+            <div>
+              <h1 class="home-hero-title" id="heroSaludo">Bienvenido a LOG&amp;SER</h1>
+              <div class="home-hero-meta" id="heroMeta">Cargando tu sesión...</div>
+            </div>
           </div>
           <div class="home-hero-actions">
             <button type="button" class="home-btn home-btn-accent" id="btnPublicarNovedadHero" style="display:none">+ Publicar novedad</button>
@@ -1274,6 +1281,10 @@
               <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="identidad">Misión, Visión y Valores</button>
               <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="politicas">Políticas</button>
               <button type="button" class="home-btn home-btn-outline home-btn-sm" data-ir-tab="procesos">Mapa de Procesos</button>
+            </div>
+            <div style="margin-top:12px;padding-top:11px;border-top:1px solid var(--border);display:flex;gap:8px;flex-wrap:wrap">
+              <a class="home-btn home-btn-accent home-btn-sm" href="https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/RIT2026.pdf" target="_blank" rel="noopener noreferrer" style="text-decoration:none">📄 Reglamento Interno de Trabajo ↗</a>
+              <a class="home-btn home-btn-accent home-btn-sm" href="https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/MCL2026.pdf" target="_blank" rel="noopener noreferrer" style="text-decoration:none">📘 Manual de Convivencia ↗</a>
             </div>
           </div>
 
@@ -1332,6 +1343,16 @@
         <div>
           <div class="page-title">Políticas Corporativas</div>
           <div class="page-sub">Documentos oficiales del Sistema Integrado de Gestión (Calidad, Ambiental y SST).</div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap">
+        <div>
+          <div class="home-card-label" style="margin-bottom:4px"><span>Documentos Normativos Oficiales</span></div>
+          <div style="font-size:.84rem;color:var(--text-muted)">Consulta y descarga los documentos laborales y de convivencia vigentes en LOG&amp;SER.</div>
+        </div>
+        <div style="display:flex;gap:9px;flex-wrap:wrap">
+          <a class="home-btn home-btn-accent home-btn-sm" href="https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/RIT2026.pdf" target="_blank" rel="noopener noreferrer" style="text-decoration:none">📄 Reglamento Interno de Trabajo (PDF) ↗</a>
+          <a class="home-btn home-btn-outline home-btn-sm" href="https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/MCL2026.pdf" target="_blank" rel="noopener noreferrer" style="text-decoration:none">📘 Manual de Convivencia (PDF) ↗</a>
         </div>
       </div>
       <div class="home-policy-tabs" id="policyTabs"></div>
@@ -3414,6 +3435,6 @@
   <script src="/js/firma-correo.js?v=20261120b" defer></script>
   <script src="/js/app-launcher-profile.js?v=20261215" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
-  <script src="/js/home.js?v=20261215c" defer></script>
+  <script src="/js/home.js?v=20261217a" defer></script>
 </body>
 </html>

@@ -359,8 +359,26 @@ const MAPA_PROCESOS = {
   ],
 };
 
+const DOCUMENTOS_NORMATIVOS = [
+  {
+    id: 'reglamento-interno',
+    titulo: 'Reglamento Interno de Trabajo',
+    codigo: 'RIT 2026',
+    descripcion: 'Normas laborales, derechos, deberes y disposiciones vigentes en LOG&SER S.A.S.',
+    url: 'https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/RIT2026.pdf',
+  },
+  {
+    id: 'manual-convivencia',
+    titulo: 'Manual de Convivencia',
+    codigo: 'MCL 2026',
+    descripcion: 'Lineamientos de respeto, buen trato y sana convivencia laboral.',
+    url: 'https://storage.googleapis.com/logyser-recursos-corporativos/Doc-Logyser/MCL2026.pdf',
+  },
+];
+
 module.exports = {
   IDENTIDAD,
   POLITICAS,
   MAPA_PROCESOS,
+  DOCUMENTOS_NORMATIVOS,
 };

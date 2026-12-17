@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const pool = require('./db');
 const auditoria = require('./auditoria');
 const { subirAdjuntoNovedadHome } = require('./storage');
-const { IDENTIDAD, POLITICAS, MAPA_PROCESOS } = require('../data/identidadCorporativa');
+const { IDENTIDAD, POLITICAS, MAPA_PROCESOS, DOCUMENTOS_NORMATIVOS } = require('../data/identidadCorporativa');
 
 const MODULO_CONFIG = 'configuracion';
 const SECCION_CONFIG = 'Home';
@@ -304,6 +304,7 @@ function obtenerContenidoCorporativo() {
     identidad: IDENTIDAD,
     politicas: POLITICAS,
     mapaProcesos: MAPA_PROCESOS,
+    documentosNormativos: DOCUMENTOS_NORMATIVOS,
   };
 }
 

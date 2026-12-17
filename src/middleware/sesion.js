@@ -58,8 +58,24 @@ async function cargarSesionOpcional(req, res, next) {
   }
 }
 
+const RUTAS_MODULOS_RAIZ = new Set([
+  '/', '/home', '/nomina', '/facturacion', '/contabilidad', '/sst',
+  '/talenthub', '/cloud-docs', '/clouddocs', '/inventario',
+  '/configuracion', '/auditoria', '/directorio', '/directoriocorporativo',
+]);
+
+function esAtajoLegadoConUsuario(req) {
+  if (req.method !== 'GET' || esPeticionApi(req)) return false;
+  const tieneParamUsuario = Boolean(req.query && (req.query.usuario || req.query.Usuario));
+  if (!tieneParamUsuario) return false;
+  const rutaLimpia = String(req.originalUrl || '').split('?')[0].replace(/\/+$/, '') || '/';
+  return RUTAS_MODULOS_RAIZ.has(rutaLimpia.toLowerCase());
+}
+
 /**
  * Exige una sesión válida.
+ * - Si llega un acceso directo legado de PWA/marcador (ej. /facturacion?usuario=ID):
+ *   redirige al Home (/home si ya hay sesión, o /login sin next si no hay sesión).
  * - Si no hay sesión: redirige a /login?next=... (HTML) o responde 401 (API).
  * - Si debe_cambiar_clave = 1 (y permitirCambioPendiente = false): redirige a /cambiar-clave?next=...
  * - Sobrescribe req.query.usuario con el usuario verificado de la sesión para compatibilidad
@@ -68,7 +84,12 @@ async function cargarSesionOpcional(req, res, next) {
 function requerirSesion({ permitirCambioPendiente = false } = {}) {
   return async (req, res, next) => {
     const continuar = () => {
+      const esAtajoLegado = esAtajoLegadoConUsuario(req);
+
       if (!req.sesion) {
+        if (esAtajoLegado) {
+          return res.redirect(302, '/login');
+        }
         const destino = authService.sanitizarDestino(req.originalUrl, '/home');
         const loginUrl = `/login?next=${encodeURIComponent(destino)}`;
         if (esPeticionApi(req)) {
@@ -78,7 +99,7 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
       }
 
       if (req.sesion.debeCambiarClave && !permitirCambioPendiente) {
-        const destino = authService.sanitizarDestino(req.originalUrl, '/home');
+        const destino = esAtajoLegado ? '/home' : authService.sanitizarDestino(req.originalUrl, '/home');
         const cambiarUrl = `/cambiar-clave?next=${encodeURIComponent(destino)}`;
         if (esPeticionApi(req)) {
           return res.status(403).json({
@@ -89,6 +110,10 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
           });
         }
         return res.redirect(302, cambiarUrl);
+      }
+
+      if (esAtajoLegado) {
+        return res.redirect(302, '/home');
       }
 
       // Fuente única de verdad: ignora cualquier ?usuario= manipulado en la URL

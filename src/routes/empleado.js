@@ -27,7 +27,7 @@ const { educativoEmpleadoRouter } = require('./educativo');
 const { listarCursosParaEmpleado } = require('../services/educativoService');
 const authService = require('../services/authService');
 const authEmp = require('../services/authEmpleadoService');
-const { IDENTIDAD, POLITICAS, MAPA_PROCESOS } = require('../data/identidadCorporativa');
+const { IDENTIDAD, POLITICAS, MAPA_PROCESOS, DOCUMENTOS_NORMATIVOS } = require('../data/identidadCorporativa');
 const { cargarSesionEmpleadoOpcional, requerirSesionEmpleado } = require('../middleware/sesionEmpleado');
 const { requerirSesion } = require('../middleware/sesion');
 
@@ -616,7 +616,7 @@ router.get(['/', '/:tab'], cargarSesionEmpleadoOpcional, async (req, res, next) 
             colaborador: portalData,
             tieneAccesoErp: sesionEmp.tieneAccesoErp,
             usuarioErpRol: sesionEmp.usuarioErpRol,
-            cultura: { identidad: IDENTIDAD, politicas: POLITICAS, mapaProcesos: MAPA_PROCESOS },
+            cultura: { identidad: IDENTIDAD, politicas: POLITICAS, mapaProcesos: MAPA_PROCESOS, documentosNormativos: DOCUMENTOS_NORMATIVOS },
             catalogosCesantias: {
               motivos,
               fondos,

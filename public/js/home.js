@@ -49,11 +49,24 @@
     const primerNombre = String(u.nombre || u.id).split(' ')[0];
     document.getElementById('heroSaludo').textContent = `${saludo}, ${primerNombre}`;
 
+    // Avatar circular con foto corporativa (o iniciales)
+    const avatarEl = document.getElementById('heroAvatar');
+    if (avatarEl) {
+      const partesNom = String(u.nombre || u.id || 'L').trim().split(/\s+/).filter(Boolean);
+      const iniciales = partesNom.length >= 2
+        ? (partesNom[0][0] + partesNom[1][0]).toUpperCase()
+        : (partesNom[0] || 'L').slice(0, 2).toUpperCase();
+      const tieneFoto = Boolean(u.foto && typeof u.foto === 'string' && !u.foto.includes('/usuario.png'));
+      avatarEl.innerHTML = tieneFoto
+        ? `<img src="${esc(u.foto)}" alt="Foto de perfil" onerror="this.parentElement.innerHTML='<span class=\\'home-hero-avatar-initials\\'>${esc(iniciales)}</span>'">`
+        : `<span class="home-hero-avatar-initials">${esc(iniciales)}</span>`;
+    }
+
     const partes = [];
-    if (u.cargo) partes.push(`<span>${esc(u.cargo)}</span>`);
-    if (u.rol) partes.push(`<span>Rol: <b>${esc(u.rol)}</b></span>`);
-    if (u.operacion) partes.push(`<span>Operación: <b>${esc(u.operacion)}</b></span>`);
-    document.getElementById('heroMeta').innerHTML = partes.join(' · ') || esc(u.id);
+    if (u.cargo) partes.push(`<span class="home-meta-pill">${esc(u.cargo)}</span>`);
+    if (u.rol) partes.push(`<span class="home-meta-pill">Rol: <b>${esc(u.rol)}</b></span>`);
+    if (u.operacion) partes.push(`<span class="home-meta-pill">Operación: <b>${esc(u.operacion)}</b></span>`);
+    document.getElementById('heroMeta').innerHTML = partes.join('') || `<span class="home-meta-pill">${esc(u.id)}</span>`;
 
     if (state.permisos.puedePublicarNovedades) {
       const b1 = document.getElementById('btnPublicarNovedadHero');

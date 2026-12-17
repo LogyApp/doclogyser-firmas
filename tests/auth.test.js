@@ -156,3 +156,44 @@ test('authService llama a auditoria.registrar con 3 argumentos (conn, ctx, event
     assert.match(l, /modulo:\s*'configuracion'/);
   }
 });
+
+test('atajos legados de PWA con ?usuario= redirigen a /login o /home y manifest fija start_url /home', async () => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.webmanifest'), 'utf8')
+  );
+  assert.equal(manifest.start_url, '/home');
+
+  const mw = requerirSesion();
+
+  // Sin sesión + atajo legado /facturacion?usuario=Juan -> /login (sin next)
+  let redir1 = null;
+  await mw(
+    {
+      method: 'GET',
+      path: '/facturacion',
+      originalUrl: '/facturacion?usuario=Juan',
+      headers: { accept: 'text/html' },
+      query: { usuario: 'Juan' },
+      sesion: null,
+    },
+    { redirect: (_c, url) => { redir1 = url; } },
+    () => {}
+  );
+  assert.equal(redir1, '/login');
+
+  // Con sesión + atajo legado /facturacion?usuario=Juan -> /home
+  let redir2 = null;
+  await mw(
+    {
+      method: 'GET',
+      path: '/facturacion',
+      originalUrl: '/facturacion?usuario=Juan',
+      headers: { accept: 'text/html' },
+      query: { usuario: 'Juan' },
+      sesion: { id: 'Real - 1', debeCambiarClave: false },
+    },
+    { redirect: (_c, url) => { redir2 = url; } },
+    () => {}
+  );
+  assert.equal(redir2, '/home');
+});

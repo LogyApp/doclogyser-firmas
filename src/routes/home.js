@@ -55,7 +55,7 @@ router.get('/api/bootstrap', async (req, res) => {
       if (c.area) areas.add(String(c.area).trim().toLowerCase());
     }
 
-    const { identidad, politicas, mapaProcesos } = homeService.obtenerContenidoCorporativo();
+    const { identidad, politicas, mapaProcesos, documentosNormativos } = homeService.obtenerContenidoCorporativo();
 
     return res.json({
       ok: true,
@@ -79,6 +79,7 @@ router.get('/api/bootstrap', async (req, res) => {
       identidad,
       politicas,
       mapaProcesos,
+      documentosNormativos,
       novedades,
       directorioResumen: {
         totalColaboradores: colaboradores.length,
