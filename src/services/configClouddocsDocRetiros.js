@@ -29,7 +29,7 @@ const DEFAULTS = {
 };
 
 // Roles que se resuelven según la Operación del trabajador (configRetiro.js)
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxInv', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 const TTL_MS = 60 * 1000;
 let cache = { t: 0, data: null };

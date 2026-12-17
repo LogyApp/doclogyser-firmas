@@ -53,7 +53,7 @@ const DEFAULTS_TRASLADOS = {
 
 // Roles que se resuelven según la Operación Destino (misma lógica de Retiros:
 // regional + operación y, si no hay nadie, SOCIODEMOGRAFICA en Dispositivo).
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxInv', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();

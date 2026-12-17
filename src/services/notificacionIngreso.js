@@ -33,7 +33,7 @@ const DEFAULTS = {
 };
 
 const PARA_POR_GRUPO = { 1: P.GRUPO_1_PARA, 2: P.GRUPO_2_PARA, 3: P.GRUPO_3_PARA };
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxInv', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();

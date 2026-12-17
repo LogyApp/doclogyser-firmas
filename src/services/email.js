@@ -432,7 +432,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 // Roles que la lógica de "responsables por Operación/Regional" ya cubre —
 // si quien registra el retiro tiene uno de estos roles, no se le duplica
 // la notificación (ya va a quedar en el CC por la búsqueda de responsables).
-const ROLES_YA_CUBIERTOS_RESPONSABLES = ['Auxiliar', 'Coordinador', 'AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
+const ROLES_YA_CUBIERTOS_RESPONSABLES = ['Auxiliar', 'AuxInv', 'Coordinador', 'AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
 
 // Diferencia en días (hoy en Bogotá − fecha de retiro). fechaRetiro puede ser
 // 'YYYY-MM-DD' (string, tal como llega del formulario) o un Date (columna DB).
@@ -3329,7 +3329,7 @@ ${encabezadoLogo('#4f46e5')}
 async function resolverEmailsRolesPorOperacion(rolesArray, operacionTrabajador) {
   if (!rolesArray || !rolesArray.length) return [];
   const rolesNorm = rolesArray.map(r => r.trim().toLowerCase()).filter(Boolean);
-  const territorialRoles = ['auxiliar', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr'];
+  const territorialRoles = ['auxiliar', 'auxinv', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr'];
 
   const nonTerritorial = rolesNorm.filter(r => !territorialRoles.includes(r));
   const reqTerritorial = rolesNorm.filter(r => territorialRoles.includes(r));
@@ -3378,7 +3378,7 @@ async function resolverEmailsRolesPorOperacion(rolesArray, operacionTrabajador) 
     }
 
     // Paso B: Buscar por Operación en Maestro_Usuarios para Auxiliar o Coordinador
-    const rolesOp = reqTerritorial.filter(r => ['auxiliar', 'coordinador'].includes(r));
+    const rolesOp = reqTerritorial.filter(r => ['auxiliar', 'auxinv', 'coordinador'].includes(r));
     if (rolesOp.length) {
       const phRolesOp = rolesOp.map(() => '?').join(',');
       const [uOpRows] = await pool.query(

@@ -187,7 +187,7 @@ const DEFAULT_CORREO_POR_CATEGORIA = {
 const DEFAULT_CORREO_OTRA_CATEGORIA = 'Sistema, Control';
 
 // Roles que se resuelven según la Operación (misma lógica de Retiros/Traslados).
-const ROLES_RESPONSABLES = ['Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
+const ROLES_RESPONSABLES = ['Auxiliar', 'AuxInv', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'];
 
 function normalizarTexto(valor) {
   return String(valor || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();

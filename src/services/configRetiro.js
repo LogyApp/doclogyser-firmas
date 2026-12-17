@@ -139,7 +139,7 @@ const MOTIVO_NO_TOMO_CARGO = 'No tomó cargo';
 
 // Roles que se resuelven según la Operación del trabajador (no se envía a todos
 // los usuarios con ese rol). Ver resolverResponsablesRetiro.
-const ROLES_POR_OPERACION = ['Auxiliar', 'Coordinador'];
+const ROLES_POR_OPERACION = ['Auxiliar', 'AuxInv', 'Coordinador'];
 const ROLES_POR_REGIONAL  = ['AuxiliarR', 'AuxiliarRSst', 'CoordinadorR'];
 const ROLES_RESPONSABLES  = [...ROLES_POR_OPERACION, ...ROLES_POR_REGIONAL];
 
@@ -519,7 +519,7 @@ async function obtenerResponsablesOperacionRegional(operacion, regional) {
   if (operacion) {
     const [rowsOp] = await pool.execute(
       `SELECT ID, Email, Nombre, Rol FROM Maestro_Usuarios
-       WHERE Rol IN ('Auxiliar','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR') AND \`Operación\` = ?
+       WHERE Rol IN ('Auxiliar','AuxInv','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR') AND \`Operación\` = ?
          AND Email IS NOT NULL AND Email <> ''`,
       [operacion]
     );
@@ -535,7 +535,7 @@ async function obtenerResponsablesOperacionRegional(operacion, regional) {
       const [rowsDisp] = await pool.execute(
         `SELECT Email, Nombre, Rol FROM Maestro_Usuarios
          WHERE LOWER(Dispositivo) LIKE ?
-           AND Rol IN ('Auxiliar','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR')
+           AND Rol IN ('Auxiliar','AuxInv','Coordinador','AuxiliarR','AuxiliarRSst','CoordinadorR')
            AND Email IS NOT NULL AND Email <> ''`,
         [`%${sociodemografica.toLowerCase()}%`]
       );

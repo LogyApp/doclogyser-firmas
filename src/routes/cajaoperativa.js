@@ -111,7 +111,7 @@ async function computarAccesoCajaOperativaFijo(usuarioId) {
 
   const ALLOWED_ROLES = [
     'Contabilidad', 'Control', 'Sistema', 
-    'Auxiliar', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'
+    'Auxiliar', 'AuxInv', 'AuxiliarR', 'AuxiliarRSst', 'Coordinador', 'CoordinadorR'
   ];
   if (!ALLOWED_ROLES.includes(rol)) return null;
 

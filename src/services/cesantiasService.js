@@ -54,7 +54,7 @@ const RESPALDO_TRAMITAR = ['nomina', 'sistema'];
 const RESPALDO_DEVOLVER = ['sistema', 'juridica'];
 // "Puede corregir documentos de Cesantias devueltas": además de quien radicó la solicitud.
 // Si la fila no existe o está vacía, corrigen los mismos roles que validan (primer filtro).
-const RESPALDO_VALIDAR = ['sistema', 'juridica', 'auxiliar', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr', 'nomina'];
+const RESPALDO_VALIDAR = ['sistema', 'juridica', 'auxiliar', 'auxinv', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr', 'nomina'];
 const OBS_FORMATO_SOLICITUD = 'Formato de Solicitud de Retiro de Cesantías';
 const RESPALDO_DIAS_ENLACE = 30;
 const RESPALDO_MAX_SOPORTE_MB = 15;
@@ -97,7 +97,7 @@ async function obtenerPermisosUsuarioCesantias(rolUsuario) {
   const opsSinVal = (paramMap['Operación no requiere Validacion'] || ['administracion']);
 
   return {
-    puedeValidar: check('Puede validar registros de Cesantias', ['sistema', 'juridica', 'auxiliar', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr', 'nomina']),
+    puedeValidar: check('Puede validar registros de Cesantias', ['sistema', 'juridica', 'auxiliar', 'auxinv', 'auxiliarr', 'auxiliarrsst', 'coordinador', 'coordinadorr', 'nomina']),
     puedeAprobar: check('Puede aprobar registros de Cesantias', ['sistema', 'juridica']),
     puedeRechazar: check('Puede rechazar registros de Cesantias', ['sistema', 'juridica']),
     puedeAnular: check('Puede anular registros de Cesantias', ['sistema', 'juridica']),
