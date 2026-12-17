@@ -1158,15 +1158,16 @@
     /* ── Pestaña Formatos (Maestro_Plantillas) ── */
     .fmt-toolbar { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
     .fmt-toolbar input, .fmt-toolbar select { padding:8px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--card-bg); color:var(--text); font-size:.88rem; }
-    .fmt-toolbar input { flex:1; min-width:200px; }
+    .fmt-toolbar input { flex:1 1 240px; min-width:200px; }
+    #formatos-container > .fmt-toolbar select { width:auto; flex:0 1 auto; max-width:240px; margin:0; }
     .fmt-aviso { font-size:.82rem; color:var(--text-muted); margin:0 0 12px 0; }
-    .fmt-tabla { width:max-content; min-width:100%; border-collapse:collapse; font-size:.86rem; table-layout:fixed; }
+    .fmt-tabla { width:max-content; border-collapse:collapse; font-size:.86rem; table-layout:fixed; }
     .fmt-tabla th { position:sticky; top:0; z-index:10; text-align:left; padding:10px 14px 10px 10px; background:var(--bg-elevated); color:var(--text-muted); font-weight:700; border-bottom:1.5px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; }
     .fmt-tabla th[data-orden] { cursor:pointer; }
     .fmt-tabla th[data-orden]:hover { color:var(--text); }
     .fmt-tabla th .fmt-sort { margin-left:4px; opacity:.45; font-size:.75rem; }
     .fmt-tabla th.ordenada .fmt-sort { opacity:1; color:var(--accent); }
-    .fmt-tabla td { padding:10px; border-bottom:1px solid var(--border); vertical-align:middle; color:var(--text); overflow:hidden; text-overflow:ellipsis; word-break:break-word; }
+    .fmt-tabla td { padding:10px; border-bottom:1px solid var(--border); vertical-align:middle; color:var(--text); overflow:hidden; white-space:normal; overflow-wrap:anywhere; }
     .fmt-resizer { position:absolute; top:0; right:0; width:8px; height:100%; cursor:col-resize; touch-action:none; z-index:2; }
     .fmt-resizer::after { content:''; position:absolute; top:25%; right:3px; height:50%; width:2px; background:var(--border); border-radius:2px; }
     .fmt-resizer:hover::after, .fmt-resizer.activo::after { background:var(--accent); }
@@ -1177,6 +1178,29 @@
     .fmt-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.74rem; font-weight:700; }
     .fmt-pill.si { background:var(--success-soft, #dcfce7); color:var(--success, #16a34a); }
     .fmt-pill.no { background:var(--danger-soft, #fee2e2); color:var(--danger, #dc2626); }
+    .fmt-pill.pend { background:var(--warning-soft, #fef3c7); color:var(--warning-dark, #b45309); }
+    .fmt-pill.neutro { background:var(--bg-elevated); color:var(--text-muted); }
+    .fmt-pill + .fmt-pill { margin-left:4px; }
+    .fmt-bloque { border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; margin-top:14px; font-size:.85rem; color:var(--text); }
+    .fmt-bloque h4 { margin:0 0 8px; font-size:.9rem; }
+    .fmt-bloque.pend { border-color:var(--warning, #f59e0b); background:var(--warning-soft, #fffbeb); }
+    .fmt-resp { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
+    .fmt-resp div span { display:block; font-size:.74rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.03em; }
+    .fmt-ver-tabla { width:100%; border-collapse:collapse; font-size:.82rem; }
+    .fmt-ver-tabla th { text-align:left; padding:8px; background:var(--bg-elevated); color:var(--text-muted); border-bottom:1.5px solid var(--border); white-space:nowrap; }
+    .fmt-ver-tabla td { padding:8px; border-bottom:1px solid var(--border); vertical-align:top; color:var(--text); }
+    .fmt-ver-tabla td small { display:block; color:var(--text-muted); }
+    .fmt-detalle { white-space:pre-wrap; font-size:.78rem; color:var(--text-muted); margin-top:6px; max-height:180px; overflow-y:auto; }
+    .fmt-acciones { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+    .fmt-acciones textarea { flex:1 1 100%; min-height:54px; padding:8px 10px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--card-bg); color:var(--text); font-family:inherit; font-size:.85rem; }
+    .fmt-celda-clas { cursor:pointer; }
+    .fmt-celda-clas .fmt-lapiz { opacity:0; margin-left:6px; font-size:.8rem; color:var(--accent); }
+    .fmt-celda-clas:hover .fmt-lapiz, .fmt-celda-clas:focus-visible .fmt-lapiz { opacity:1; }
+    .fmt-celda-clas:hover { text-decoration:underline dotted; }
+    .fmt-dialogo-resumen { width:100%; border-collapse:collapse; font-size:.88rem; margin:6px 0 4px; }
+    .fmt-dialogo-resumen td { padding:6px 8px; border-bottom:1px solid var(--border); color:var(--text); }
+    .fmt-dialogo-resumen td:first-child { color:var(--text-muted); white-space:nowrap; }
+    .fmt-form-version { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; }
 
     /* ── Pestaña Renovación de documentos (lógica en /js/clouddocs-renovacion.js) ── */
     .rn-barra { height:8px; border-radius:999px; background:var(--border); overflow:hidden; min-width:90px; }
@@ -1602,6 +1626,17 @@
           <option value="1" selected>Activos</option>
           <option value="0">Inactivos</option>
         </select>
+        <select id="fmt-filtro-clasificacion" onchange="renderFormatos()" aria-label="Clasificación">
+          <option value="">Todas las clasificaciones</option>
+        </select>
+        <select id="fmt-filtro-proceso" onchange="renderFormatos()" aria-label="Proceso">
+          <option value="">Todos los procesos</option>
+        </select>
+        <select id="fmt-filtro-control" onchange="renderFormatos()" aria-label="Cambios">
+          <option value="">Todos los cambios</option>
+          <option value="pendiente">Con cambio pendiente</option>
+          <option value="mios">Pendientes de mi revisión o aprobación</option>
+        </select>
       </div>
       <p class="fmt-aviso" id="fmt-aviso-permisos"></p>
       <div class="table-container">
@@ -1609,14 +1644,16 @@
           <thead>
             <tr id="fmt-thead-fila">
               <th data-orden="nombre" data-col="nombre" style="width:340px;">Formato<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
+              <th data-orden="activo" data-col="estado" style="width:190px;">Estado<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
               <th data-orden="codigo_formato" data-col="codigo" style="width:130px;">Código<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
               <th data-orden="version_formato" data-col="version" style="width:95px;">Versión<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
               <th data-orden="fecha_version" data-col="fecha" style="width:115px;">Fecha<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
-              <th data-orden="activo" data-col="estado" class="fmt-col-opc" style="width:100px;">Estado<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
+              <th data-orden="clasificacion" data-col="clasificacion" style="width:140px;">Clasificación<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
+              <th data-orden="proceso" data-col="proceso" style="width:140px;">Proceso<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
               <th data-orden="ultima_actualizacion" data-col="actualizado" class="fmt-col-opc" style="width:150px;">Actualizado<span class="fmt-sort">↕</span><div class="fmt-resizer"></div></th>
             </tr>
           </thead>
-          <tbody id="fmt-tbody"><tr><td colspan="6">Cargando...</td></tr></tbody>
+          <tbody id="fmt-tbody"><tr><td colspan="8">Cargando...</td></tr></tbody>
         </table>
       </div>
     </section>
@@ -1892,7 +1929,7 @@
         <button type="button" data-panel="textos" onclick="verPanelFormato('textos')">Textos</button>
         <button type="button" data-panel="vista" onclick="verPanelFormato('vista')">Vista previa</button>
         <button type="button" data-panel="html" id="fmt-tab-html" onclick="verPanelFormato('html')" style="display:none;">Código HTML</button>
-        <button type="button" data-panel="historial" onclick="verPanelFormato('historial')">Historial</button>
+        <button type="button" data-panel="historial" onclick="verPanelFormato('historial')">Control de cambios</button>
       </div>
       <div class="modal-body" style="overflow-y:auto;">
         <div class="fmt-panel active" id="fmt-panel-datos">
@@ -1909,29 +1946,96 @@
             <div class="field" id="fmt-campo-activo"><label for="fmt-activo">Estado</label>
               <select id="fmt-activo" onchange="marcarCambioFormato()"><option value="1">Activo</option><option value="0">Inactivo</option></select>
             </div>
+            <div class="field"><label for="fmt-clasificacion">Clasificación</label>
+              <select id="fmt-clasificacion" onchange="marcarCambioFormato()"><option value="">Sin clasificación</option></select>
+            </div>
+            <div class="field"><label for="fmt-proceso">Proceso</label>
+              <select id="fmt-proceso" onchange="marcarCambioFormato()"><option value="">Sin proceso</option></select>
+            </div>
           </div>
           <div class="field" style="margin-top:14px;"><label for="fmt-observaciones">Descripción</label><input type="text" id="fmt-observaciones" maxlength="200" oninput="marcarCambioFormato()"></div>
+          <div id="fmt-pendiente-aviso"></div>
+          <div class="fmt-bloque" id="fmt-responsables"></div>
           <p class="fmt-aviso" style="margin-top:14px;" id="fmt-info-tecnica"></p>
         </div>
         <div class="fmt-panel" id="fmt-panel-textos">
-          <p class="fmt-aviso">Cambia la redacción del documento. Lo que está entre <b>{{ }}</b> se llena solo con los datos de cada trabajador: debe quedar igual. Los textos cambiados se marcan en amarillo.</p>
+          <p class="fmt-aviso">Cambia la redacción del documento. Lo que está entre <b>{{ }}</b> se llena solo con los datos de cada trabajador: debe quedar igual. Para quitar un texto (por ejemplo un subtítulo), bórralo completo. Los textos cambiados se marcan en amarillo.</p>
           <div class="fmt-toolbar"><input type="search" id="fmt-buscar-texto" placeholder="🔍 Buscar texto..." oninput="filtrarSegmentosFormato()"></div>
           <div id="fmt-segmentos"></div>
         </div>
         <div class="fmt-panel" id="fmt-panel-vista">
-          <p class="fmt-aviso">Vista con los cambios sin guardar. Los datos del trabajador se ven como {{variable}}.</p>
-          <iframe id="fmt-preview" class="fmt-preview" sandbox="" title="Vista previa del formato"></iframe>
+          <p class="fmt-aviso">Vista con los cambios sin guardar. Los datos del trabajador se ven como {{variable}}. <a href="#" onclick="pintarVistaPreviaFormato(); return false;">↻ Recargar</a></p>
+          <iframe id="fmt-preview" class="fmt-preview" sandbox="allow-same-origin" title="Vista previa del formato"></iframe>
         </div>
         <div class="fmt-panel" id="fmt-panel-html">
           <p class="fmt-aviso">Edición avanzada del código completo. Si cambias el código, no se aplican los cambios de la pestaña Textos.</p>
           <textarea id="fmt-html" class="fmt-html" spellcheck="false" oninput="marcarCambioFormato()"></textarea>
         </div>
-        <div class="fmt-panel" id="fmt-panel-historial"><div id="fmt-historial"></div></div>
+        <div class="fmt-panel" id="fmt-panel-historial">
+          <div id="fmt-cambio-pendiente"></div>
+          <div class="fmt-toolbar" style="justify-content:space-between; margin-top:6px;">
+            <b style="font-size:.92rem;">Historial de versiones</b>
+            <button type="button" class="btn btn-request" id="fmt-btn-registrar" onclick="mostrarRegistroVersion(true)">+ Registrar versión anterior</button>
+          </div>
+          <div class="fmt-bloque" id="fmt-registro-version" style="display:none; margin-top:0; margin-bottom:12px;">
+            <h4>Registrar una versión anterior</h4>
+            <p class="fmt-aviso">Para versiones que existían antes de este sistema, o para dejar los responsables de la versión vigente. No cambia el documento.</p>
+            <div class="fmt-form-version">
+              <div class="field"><label for="fmt-rv-version">Versión</label><input type="text" id="fmt-rv-version" maxlength="10" placeholder="Ej. 02"></div>
+              <div class="field"><label for="fmt-rv-fecha">Fecha de la versión</label><input type="date" id="fmt-rv-fecha"></div>
+              <div class="field"><label for="fmt-rv-elaboro">Elaboró</label><select id="fmt-rv-elaboro"></select></div>
+              <div class="field"><label for="fmt-rv-reviso">Revisó</label><select id="fmt-rv-reviso"></select></div>
+              <div class="field"><label for="fmt-rv-aprobo">Aprobó</label><select id="fmt-rv-aprobo"></select></div>
+            </div>
+            <div class="field" style="margin-top:10px;"><label for="fmt-rv-descripcion">Qué cambió en esa versión</label><textarea id="fmt-rv-descripcion" rows="3" maxlength="4000" style="width:100%;"></textarea></div>
+            <div class="fmt-acciones">
+              <button type="button" class="btn btn-submit" onclick="registrarVersionFormato()">Registrar</button>
+              <button type="button" class="btn btn-request" onclick="mostrarRegistroVersion(false)">Cancelar</button>
+            </div>
+          </div>
+          <div id="fmt-versiones"></div>
+          <div class="fmt-bloque" id="fmt-version-vista" style="display:none;">
+            <div class="fmt-toolbar" style="justify-content:space-between; margin-bottom:8px;">
+              <b id="fmt-version-vista-titulo"></b>
+              <button type="button" class="btn btn-request" onclick="document.getElementById('fmt-version-vista').style.display='none'">Cerrar</button>
+            </div>
+            <iframe id="fmt-version-preview" class="fmt-preview" sandbox="allow-same-origin" title="Documento de la versión"></iframe>
+          </div>
+          <details style="margin-top:16px;">
+            <summary style="cursor:pointer; font-size:.85rem; color:var(--text-muted);">Registro técnico de ediciones</summary>
+            <div id="fmt-historial" style="margin-top:8px;"></div>
+          </details>
+        </div>
       </div>
       <div class="modal-footer" id="fmt-footer" style="flex-wrap:wrap; gap:8px;">
         <input type="text" id="fmt-motivo" maxlength="500" placeholder="Motivo del cambio" style="flex:1; min-width:200px; padding:9px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); background:var(--card-bg); color:var(--text);">
         <button class="btn btn-request" onclick="cerrarFormato()">Cerrar</button>
         <button class="btn btn-submit" id="fmt-btn-guardar" onclick="guardarFormato()" disabled>Guardar cambios</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Formatos: ventana de confirmación (versión automática, clasificación con justificación) -->
+  <div class="modal-overlay" id="modal-formato-dialogo">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 class="modal-title" id="fmt-dlg-titulo">Confirmar</h3>
+        <button class="modal-close" onclick="fmtCerrarDialogo(false)">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="fmt-dlg-cuerpo"></div>
+        <div class="field" id="fmt-dlg-campo-select" style="margin-top:12px;">
+          <label for="fmt-dlg-select" id="fmt-dlg-select-label"></label>
+          <select id="fmt-dlg-select"></select>
+        </div>
+        <div class="field" id="fmt-dlg-campo-texto" style="margin-top:12px;">
+          <label for="fmt-dlg-texto" id="fmt-dlg-texto-label"></label>
+          <textarea id="fmt-dlg-texto" rows="3" maxlength="500" style="width:100%;"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer" style="gap:8px;">
+        <button type="button" class="btn btn-request" onclick="fmtCerrarDialogo(false)">Cancelar</button>
+        <button type="button" class="btn btn-submit" id="fmt-dlg-ok" onclick="fmtCerrarDialogo(true)">Confirmar</button>
       </div>
     </div>
   </div>
@@ -5127,26 +5231,63 @@
     let formatosPermisos = null;
     let formatoActual = null;      // formato abierto en el modal (con segmentos y contenido_html)
     let formatoTextos = {};        // indice → texto editado
+    let formatoVersiones = [];     // control de cambios del formato abierto (Formatos_Versiones)
+    let formatosUsuarios = null;   // usuarios del sistema para elegir responsables
+    let formatoUrlPendiente = new URLSearchParams(window.location.search).get('formato'); // ?formato=ID abre ese formato
     // Mismo corte de etiquetas que src/services/formatosPlantillas.js (los índices deben coincidir)
     const FMT_RE_TOKEN = /(<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<style\b[\s\S]*?<\/style\s*>|<title\b[\s\S]*?<\/title\s*>|<[^>]*>)/gi;
 
     async function cargarFormatos() {
       iniciarTablaFormatos();
       const tbody = document.getElementById('fmt-tbody');
-      tbody.innerHTML = '<tr><td colspan="6">Cargando...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="8">Cargando...</td></tr>';
       try {
         const res = await fetch(`/cloud-docs/api/formatos?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los formatos');
         formatosLista = data.formatos || [];
         formatosPermisos = data.permisos || {};
+        const perm = formatosPermisos;
         const aviso = document.getElementById('fmt-aviso-permisos');
-        aviso.textContent = formatosPermisos.puedeEditar
-          ? 'Toca un formato para cambiar sus textos, código, versión o fecha. Cada cambio queda en el historial con una copia de lo anterior.'
-          : 'Toca un formato para verlo. Tu rol puede consultarlos pero no editarlos.';
+        const partes = [];
+        if (perm.puedeEditar) {
+          partes.push(perm.exigirAprobacion
+            ? 'Toca un formato para proponer un cambio: queda en revisión y luego en aprobación; solo al aprobarse llega a los documentos.'
+            : 'Toca un formato para cambiar sus textos, código, versión o fecha. Cada cambio queda en el historial con una copia de lo anterior.');
+        } else {
+          partes.push('Toca un formato para verlo.');
+        }
+        const porRevisar = formatosLista.filter(f => f.pendiente && f.pendiente.acciones && f.pendiente.acciones.revisar).length;
+        const porAprobar = formatosLista.filter(f => f.pendiente && f.pendiente.acciones && f.pendiente.acciones.aprobar).length;
+        if (porRevisar) partes.push(`Tienes ${porRevisar} ${porRevisar === 1 ? 'cambio' : 'cambios'} por revisar.`);
+        if (porAprobar) partes.push(`Tienes ${porAprobar} ${porAprobar === 1 ? 'cambio' : 'cambios'} por aprobar.`);
+        aviso.textContent = partes.join(' ');
+
+        // Filtro de clasificación: opciones de Config_Parametros más las que ya tengan los formatos
+        const selClas = document.getElementById('fmt-filtro-clasificacion');
+        const actualClas = selClas.value;
+        const opciones = [...new Set([...(perm.clasificaciones || []), ...formatosLista.map(f => f.clasificacion).filter(Boolean)])];
+        selClas.innerHTML = '<option value="">Todas las clasificaciones</option>'
+          + opciones.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')
+          + '<option value="__sin__">Sin clasificación</option>';
+        selClas.value = actualClas;
+        const selProc = document.getElementById('fmt-filtro-proceso');
+        const actualProc = selProc.value;
+        const opcProc = [...new Set([...(perm.procesos || []), ...formatosLista.map(f => f.proceso).filter(Boolean)])];
+        selProc.innerHTML = '<option value="">Todos los procesos</option>'
+          + opcProc.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')
+          + '<option value="__sin__">Sin proceso</option>';
+        selProc.value = actualProc;
+        document.getElementById('fmt-filtro-control').style.display = perm.exigirAprobacion ? '' : 'none';
         renderFormatos();
+
+        if (formatoUrlPendiente) {
+          const id = Number(formatoUrlPendiente);
+          formatoUrlPendiente = null;
+          if (id && formatosLista.some(f => Number(f.id_plantilla) === id)) abrirFormato(id, 'historial');
+        }
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--danger);">${esc(err.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--danger);">${esc(err.message)}</td></tr>`;
       }
     }
 
@@ -5164,25 +5305,38 @@
       const tbody = document.getElementById('fmt-tbody');
       const q = fmtNormalizar(document.getElementById('fmt-buscar').value);
       const estado = document.getElementById('fmt-filtro-activo').value;
+      const clas = document.getElementById('fmt-filtro-clasificacion').value;
+      const proc = document.getElementById('fmt-filtro-proceso').value;
+      const control = document.getElementById('fmt-filtro-control').value;
       const filas = formatosLista.filter(f => {
         if (estado !== '' && String(Number(f.activo)) !== estado) return false;
+        if (clas === '__sin__' && f.clasificacion) return false;
+        if (clas && clas !== '__sin__' && f.clasificacion !== clas) return false;
+        if (proc === '__sin__' && f.proceso) return false;
+        if (proc && proc !== '__sin__' && f.proceso !== proc) return false;
+        if (control === 'pendiente' && !f.pendiente) return false;
+        if (control === 'mios' && !(f.pendiente && f.pendiente.acciones && (f.pendiente.acciones.revisar || f.pendiente.acciones.aprobar))) return false;
         if (!q) return true;
-        return fmtNormalizar([f.nombre, f.nombre_proceso, f.observaciones, f.documento, f.codigo_formato, f.tabla_datos].join(' ')).includes(q);
+        return fmtNormalizar([f.nombre, f.nombre_proceso, f.observaciones, f.documento, f.codigo_formato, f.tabla_datos, f.clasificacion, f.proceso].join(' ')).includes(q);
       });
       ordenarFormatos(filas);
       pintarOrdenFormatos();
       actualizarBadgeRegistrosCD(filas.length);
       if (!filas.length) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:var(--text-muted);">No hay formatos con ese filtro.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="color:var(--text-muted);">No hay formatos con ese filtro.</td></tr>';
         return;
       }
+      const permLista = formatosPermisos || {};
+      const puedeLista = c => !!permLista.puedeEditar && (permLista.campos || []).includes(c);
       tbody.innerHTML = filas.map(f => `
         <tr tabindex="0" onclick="abrirFormato(${Number(f.id_plantilla)})" onkeydown="if (event.key === 'Enter') abrirFormato(${Number(f.id_plantilla)})">
           <td title="${esc(f.nombre || f.nombre_proceso)}"><b>${esc(f.nombre || f.nombre_proceso)}</b><span class="fmt-sub">${esc(f.nombre_proceso)}${f.observaciones && f.observaciones !== f.nombre ? ' · ' + esc(f.observaciones) : ''}</span></td>
+          <td><span class="fmt-pill ${Number(f.activo) ? 'si' : 'no'}">${Number(f.activo) ? 'Activo' : 'Inactivo'}</span>${f.pendiente ? `<span class="fmt-pill pend" title="Cambio #${Number(f.pendiente.id)}">${esc(f.pendiente.estado)}</span>` : ''}</td>
           <td>${esc(f.codigo_formato || '—')}</td>
           <td>${esc(f.version_formato || '—')}</td>
           <td>${fmtFechaCorta(f.fecha_version)}</td>
-          <td class="fmt-col-opc"><span class="fmt-pill ${Number(f.activo) ? 'si' : 'no'}">${Number(f.activo) ? 'Activo' : 'Inactivo'}</span></td>
+          ${fmtCeldaLista(f, 'clasificacion', puedeLista('clasificacion'))}
+          ${fmtCeldaLista(f, 'proceso', puedeLista('proceso'))}
           <td class="fmt-col-opc">${esc(String(f.ultima_actualizacion || '').replace('T', ' ').slice(0, 16)) || '—'}</td>
         </tr>`).join('');
     }
@@ -5277,7 +5431,7 @@
       });
     }
 
-    async function abrirFormato(id) {
+    async function abrirFormato(id, panel = 'datos') {
       showLoader('Cargando formato...');
       try {
         const res = await fetch(`/cloud-docs/api/formatos/${id}?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
@@ -5286,8 +5440,9 @@
         formatoActual = data.formato;
         formatosPermisos = data.permisos || formatosPermisos || {};
         formatoTextos = {};
+        formatoVersiones = data.versiones || [];
         pintarFormato(data.historial || []);
-        verPanelFormato('datos');
+        verPanelFormato(panel);
         openModal('modal-formato');
       } catch (err) {
         showToast(err.message, 'error');
@@ -5300,8 +5455,18 @@
       const f = formatoActual;
       const perm = formatosPermisos || {};
       const campos = perm.campos || [];
-      const puede = c => !!perm.puedeEditar && campos.includes(c);
+      // Con un cambio pendiente, lo que pasa por el flujo queda bloqueado hasta que se apruebe o se devuelva
+      const pendiente = fmtCambioPendiente();
+      const sinAprobacion = perm.sinAprobacion || [];
+      const bloqueado = c => !!pendiente && !!perm.exigirAprobacion && !sinAprobacion.includes(c);
+      const puede = c => !!perm.puedeEditar && campos.includes(c) && !bloqueado(c);
       document.getElementById('fmt-modal-titulo').textContent = f.nombre || `Formato ${f.nombre_proceso}`;
+
+      const selClas = document.getElementById('fmt-clasificacion');
+      const opcionesClas = [...new Set([...(perm.clasificaciones || []), f.clasificacion].filter(Boolean))];
+      selClas.innerHTML = '<option value="">Sin clasificación</option>' + opcionesClas.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
+      const opcionesProc = [...new Set([...(perm.procesos || []), f.proceso].filter(Boolean))];
+      document.getElementById('fmt-proceso').innerHTML = '<option value="">Sin proceso</option>' + opcionesProc.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('');
 
       const setCampo = (id, valor, campo) => {
         const el = document.getElementById(id);
@@ -5313,13 +5478,22 @@
       setCampo('fmt-fecha', f.fecha_version, 'fecha_version');
       setCampo('fmt-observaciones', f.observaciones, 'observaciones');
       setCampo('fmt-activo', String(Number(f.activo) ? 1 : 0), 'activo');
-      document.getElementById('fmt-btn-subir-version').style.display = puede('version_formato') ? '' : 'none';
+      setCampo('fmt-clasificacion', f.clasificacion || '', 'clasificacion');
+      setCampo('fmt-proceso', f.proceso || '', 'proceso');
+
+      document.getElementById('fmt-pendiente-aviso').innerHTML = pendiente
+        ? `<div class="fmt-bloque pend">Este formato tiene el cambio #${Number(pendiente.id)} <b>${esc(pendiente.estado.toLowerCase())}</b>. Hasta que se apruebe o se devuelva no se pueden proponer otros cambios al documento. <a href="#" onclick="verPanelFormato('historial'); return false;">Ver el cambio</a></div>`
+        : '';
+      pintarResponsablesFormato();
+      pintarControlCambios();
+      document.getElementById('fmt-btn-subir-version').style.display = puede('version_formato') && !perm.subirVersion ? '' : 'none';
       document.getElementById('fmt-info-tecnica').textContent =
         `Plantilla #${f.id_plantilla} (${f.nombre_proceso})${f.documento ? ' · documento ' + f.documento : ''} · revisión interna ${f.version} · última actualización ${String(f.ultima_actualizacion || '').replace('T', ' ').slice(0, 16) || '—'}`;
 
       // Textos
       const cont = document.getElementById('fmt-segmentos');
       const editableTexto = puede('texto');
+      document.getElementById('fmt-html').readOnly = bloqueado('contenido_html');
       cont.innerHTML = (f.segmentos || []).map(seg => `
         <div class="fmt-seg" id="fmt-seg-${seg.indice}" data-buscar="${esc(fmtNormalizar(seg.texto))}">
           <textarea rows="${Math.min(8, Math.max(1, Math.ceil(seg.texto.length / 90)))}" data-indice="${seg.indice}" ${editableTexto ? '' : 'readonly'}
@@ -5348,9 +5522,372 @@
       const motivo = document.getElementById('fmt-motivo');
       motivo.value = '';
       motivo.style.display = footerEdit ? '' : 'none';
-      motivo.placeholder = perm.exigirMotivo ? 'Motivo del cambio (obligatorio)' : 'Motivo del cambio (opcional)';
+      motivo.placeholder = perm.exigirAprobacion
+        ? 'Motivo del cambio (si cambias textos, describe qué cambia: queda en el control de cambios)'
+        : (perm.exigirMotivo ? 'Motivo del cambio (obligatorio)' : 'Motivo del cambio (opcional)');
       document.getElementById('fmt-btn-guardar').style.display = footerEdit ? '' : 'none';
       marcarCambioFormato();
+    }
+
+    // Ventana de confirmación. opciones: { titulo, html, boton, select: {label, opciones:[{valor,texto}], valor},
+    // texto: {label, placeholder, obligatorio, mensaje} }. Devuelve { select, texto } o null si se cancela.
+    let fmtDialogoResolver = null;
+    function fmtDialogo(op) {
+      document.getElementById('fmt-dlg-titulo').textContent = op.titulo || 'Confirmar';
+      document.getElementById('fmt-dlg-cuerpo').innerHTML = op.html || '';
+      document.getElementById('fmt-dlg-ok').textContent = op.boton || 'Confirmar';
+      const cSel = document.getElementById('fmt-dlg-campo-select');
+      cSel.style.display = op.select ? '' : 'none';
+      if (op.select) {
+        document.getElementById('fmt-dlg-select-label').textContent = op.select.label || '';
+        const sel = document.getElementById('fmt-dlg-select');
+        sel.innerHTML = op.select.opciones.map(o => `<option value="${esc(o.valor)}">${esc(o.texto)}</option>`).join('');
+        sel.value = op.select.valor || '';
+      }
+      const cTxt = document.getElementById('fmt-dlg-campo-texto');
+      cTxt.style.display = op.texto ? '' : 'none';
+      const txt = document.getElementById('fmt-dlg-texto');
+      txt.value = '';
+      if (op.texto) {
+        document.getElementById('fmt-dlg-texto-label').textContent = op.texto.label || '';
+        txt.placeholder = op.texto.placeholder || '';
+      }
+      fmtDialogoActual = op;
+      openModal('modal-formato-dialogo');
+      setTimeout(() => (op.select ? document.getElementById('fmt-dlg-select') : op.texto ? txt : document.getElementById('fmt-dlg-ok')).focus(), 50);
+      return new Promise(resolve => { fmtDialogoResolver = resolve; });
+    }
+    let fmtDialogoActual = null;
+    let fmtRequiereVersion = true; // última decisión de versión al guardar (se reusa si se reintenta)
+    function fmtCerrarDialogo(ok) {
+      const op = fmtDialogoActual || {};
+      const texto = document.getElementById('fmt-dlg-texto').value.trim();
+      if (ok && op.texto && op.texto.obligatorio && !texto) {
+        showToast(op.texto.mensaje || 'Este campo es obligatorio.', 'error');
+        document.getElementById('fmt-dlg-texto').focus();
+        return;
+      }
+      closeModal('modal-formato-dialogo');
+      const resolver = fmtDialogoResolver;
+      fmtDialogoResolver = null;
+      fmtDialogoActual = null;
+      if (resolver) resolver(ok ? { select: document.getElementById('fmt-dlg-select').value, texto } : null);
+    }
+
+    function fmtSiguienteVersion(v) {
+      const s = String(v || '').trim();
+      const m = s.match(/^(.*?)(\d+)$/);
+      return m ? m[1] + String(Number(m[2]) + 1).padStart(m[2].length, '0') : (s || '1');
+    }
+
+    // Clasificación y Proceso desde la columna de la tabla: piden justificación y se guardan de una vez
+    const FMT_CAMPOS_LISTA = {
+      clasificacion: { etiqueta: 'Clasificación', vacio: 'Sin clasificación', vacioCelda: 'Sin clasificar', opciones: p => p.clasificaciones },
+      proceso: { etiqueta: 'Proceso', vacio: 'Sin proceso', vacioCelda: 'Sin proceso', opciones: p => p.procesos }
+    };
+
+    function fmtCeldaLista(f, campo, editable) {
+      const cfg = FMT_CAMPOS_LISTA[campo];
+      const valor = f[campo];
+      if (!editable) return `<td>${valor ? esc(valor) : '<span style="color:var(--text-muted);">—</span>'}</td>`;
+      const id = Number(f.id_plantilla);
+      return `<td class="fmt-celda-clas" tabindex="0" title="Cambiar ${cfg.etiqueta.toLowerCase()}" onclick="event.stopPropagation(); editarCampoListaFila(${id}, '${campo}')" onkeydown="if (event.key === 'Enter') { event.stopPropagation(); editarCampoListaFila(${id}, '${campo}'); }">${valor ? esc(valor) : `<span style="color:var(--text-muted);">${cfg.vacioCelda}</span>`}<span class="fmt-lapiz">✎</span></td>`;
+    }
+
+    async function editarCampoListaFila(id, campo) {
+      const cfg = FMT_CAMPOS_LISTA[campo];
+      const f = formatosLista.find(x => Number(x.id_plantilla) === Number(id));
+      if (!f || !cfg) return;
+      const perm = formatosPermisos || {};
+      const opciones = [...new Set([...(cfg.opciones(perm) || []), f[campo]].filter(Boolean))];
+      const nombre = cfg.etiqueta.toLowerCase();
+      const r = await fmtDialogo({
+        titulo: `Cambiar ${nombre}`,
+        html: `<p class="fmt-aviso" style="margin:0;"><b>${esc(f.nombre || f.nombre_proceso)}</b>${f.codigo_formato ? ' · ' + esc(f.codigo_formato) : ''}<br>${cfg.etiqueta} actual: <b>${esc(f[campo] || cfg.vacio)}</b></p>`,
+        boton: `Guardar ${nombre}`,
+        select: { label: `Nuevo ${campo === 'proceso' ? 'proceso' : 'valor'}`, opciones: [{ valor: '', texto: cfg.vacio }, ...opciones.map(o => ({ valor: o, texto: o }))], valor: f[campo] || '' },
+        texto: { label: 'Justificación del cambio', placeholder: `Por qué se cambia ${campo === 'proceso' ? 'el proceso' : 'la clasificación'}`, obligatorio: true, mensaje: 'Escribe la justificación del cambio.' }
+      });
+      if (!r) return;
+      if (r.select === (f[campo] || '')) { showToast(`${cfg.etiqueta}: no hubo cambio.`); return; }
+      showLoader('Guardando...');
+      try {
+        const res = await fetch(`/cloud-docs/api/formatos/${Number(id)}?usuario=${encodeURIComponent(CONFIG.usuarioId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: CONFIG.usuarioId, [campo]: r.select, motivo: r.texto })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        showToast(`${cfg.etiqueta} guardado.`);
+        await cargarFormatos();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    function fmtCambioPendiente() {
+      return (formatoVersiones || []).find(v => v.estado === 'En revisión' || v.estado === 'En aprobación') || null;
+    }
+
+    function fmtFechaHora(v) {
+      if (!v) return '';
+      const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+      return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : fmtFechaCorta(v);
+    }
+
+    // Responsables de la versión vigente: última fila aprobada o registrada con la versión actual
+    function pintarResponsablesFormato() {
+      const f = formatoActual;
+      const vig = (formatoVersiones || []).find(v => (v.estado === 'Aprobada' || v.estado === 'Registrada')
+        && String(v.version_formato || '') === String(f.version_formato || ''));
+      const caja = document.getElementById('fmt-responsables');
+      if (!vig) {
+        caja.innerHTML = `<h4>Responsables de la versión vigente${f.version_formato ? ' (' + esc(f.version_formato) + ')' : ''}</h4>
+          <p class="fmt-aviso" style="margin:0;">Sin registrar. ${formatosPermisos && formatosPermisos.puedeEditar ? 'Regístralos en <a href="#" onclick="verPanelFormato(\'historial\'); mostrarRegistroVersion(true, true); return false;">Control de cambios</a>.' : ''}</p>`;
+        return;
+      }
+      const persona = (nombre, fecha) => `${esc(nombre || '—')}${fecha ? `<small style="display:block;color:var(--text-muted);">${fmtFechaHora(fecha)}</small>` : ''}`;
+      caja.innerHTML = `<h4>Responsables de la versión vigente (${esc(vig.version_formato)})</h4>
+        <div class="fmt-resp">
+          <div><span>Elaboró</span>${persona(vig.elaboro_nombre, vig.elaboro_fecha)}</div>
+          <div><span>Revisó</span>${persona(vig.reviso_nombre, vig.reviso_fecha)}</div>
+          <div><span>Aprobó</span>${persona(vig.aprobo_nombre, vig.aprobo_fecha)}</div>
+        </div>`;
+    }
+
+    const FMT_PILL_ESTADO = { 'En revisión': 'pend', 'En aprobación': 'pend', 'Aprobada': 'si', 'Registrada': 'neutro', 'Rechazada': 'no', 'Anulada': 'no' };
+
+    function pintarControlCambios() {
+      const perm = formatosPermisos || {};
+      const pendiente = fmtCambioPendiente();
+      document.getElementById('fmt-btn-registrar').style.display = perm.puedeEditar ? '' : 'none';
+      document.getElementById('fmt-registro-version').style.display = 'none';
+      document.getElementById('fmt-version-vista').style.display = 'none';
+
+      // Cambio pendiente con sus acciones
+      const cajaPend = document.getElementById('fmt-cambio-pendiente');
+      if (!pendiente) {
+        cajaPend.innerHTML = '';
+      } else {
+        const a = pendiente.acciones || {};
+        const paso = pendiente.estado === 'En revisión' ? 'revisar' : 'aprobar';
+        const puedeDecidir = paso === 'revisar' ? a.revisar : a.aprobar;
+        cajaPend.innerHTML = `
+          <div class="fmt-bloque pend" style="margin-top:0; margin-bottom:14px;">
+            <h4>Cambio #${Number(pendiente.id)} · ${esc(pendiente.estado)}</h4>
+            <div style="margin-bottom:4px;"><b>Versión:</b> ${String(pendiente.version_formato || '') !== String(formatoActual.version_formato || '')
+              ? `pasa de <b>${esc(formatoActual.version_formato || '—')}</b> a <b>${esc(pendiente.version_formato || '—')}</b>`
+              : `no requiere nueva versión (se mantiene <b>${esc(formatoActual.version_formato || '—')}</b>)`}</div>
+            <div><b>Qué cambia:</b> ${esc(pendiente.descripcion_cambio || '—')}</div>
+            <div style="margin-top:4px;"><b>Elaboró:</b> ${esc(pendiente.elaboro_nombre || '—')} · ${fmtFechaHora(pendiente.elaboro_fecha)}</div>
+            ${pendiente.reviso_nombre ? `<div><b>Revisó:</b> ${esc(pendiente.reviso_nombre)} · ${fmtFechaHora(pendiente.reviso_fecha)}${pendiente.reviso_observacion ? ' — ' + esc(pendiente.reviso_observacion) : ''}</div>` : ''}
+            ${pendiente.detalle_cambios ? `<div class="fmt-detalle">${esc(pendiente.detalle_cambios)}</div>` : ''}
+            <div class="fmt-acciones">
+              <button type="button" class="btn btn-request" onclick="verDocumentoVersion(${Number(pendiente.id)}, 'documento')">Ver documento propuesto</button>
+              ${puedeDecidir || a.anular ? `<textarea id="fmt-obs-cambio" maxlength="500" placeholder="${puedeDecidir ? 'Observación (obligatoria si lo devuelves)' : 'Motivo de la anulación'}"></textarea>` : ''}
+              ${puedeDecidir ? `<button type="button" class="btn btn-submit" onclick="accionCambioFormato(${Number(pendiente.id)}, '${paso}', 'aprobar')">${paso === 'revisar' ? 'Revisado: pasar a aprobación' : 'Aprobar y aplicar'}</button>
+                <button type="button" class="btn btn-request" onclick="accionCambioFormato(${Number(pendiente.id)}, '${paso}', 'devolver')">Devolver</button>` : ''}
+              ${a.anular ? `<button type="button" class="btn btn-request" onclick="accionCambioFormato(${Number(pendiente.id)}, 'anular')">Anular cambio</button>` : ''}
+            </div>
+            ${!puedeDecidir ? `<p class="fmt-aviso" style="margin:8px 0 0;">Esperando ${paso === 'revisar' ? 'la revisión' : 'la aprobación'}.</p>` : ''}
+          </div>`;
+      }
+
+      // Historial de versiones (sin el pendiente, que va arriba)
+      const filas = (formatoVersiones || []).filter(v => v !== pendiente);
+      const cont = document.getElementById('fmt-versiones');
+      if (!filas.length) {
+        cont.innerHTML = '<p class="fmt-aviso">Todavía no hay versiones registradas en el control de cambios.</p>';
+        return;
+      }
+      const persona = (nombre, fecha) => nombre ? `${esc(nombre)}${fecha ? `<small>${fmtFechaHora(fecha)}</small>` : ''}` : '—';
+      cont.innerHTML = `<div style="overflow-x:auto;"><table class="fmt-ver-tabla">
+        <thead><tr><th>Versión</th><th>Fecha</th><th>Qué cambió</th><th>Elaboró</th><th>Revisó</th><th>Aprobó</th><th>Estado</th><th></th></tr></thead>
+        <tbody>${filas.map(v => `
+          <tr>
+            <td><b>${esc(v.version_formato || '—')}</b></td>
+            <td>${fmtFechaCorta(v.fecha_version)}</td>
+            <td style="min-width:220px;">${esc(v.descripcion_cambio || '—')}
+              ${v.detalle_cambios ? `<details><summary style="cursor:pointer;font-size:.76rem;color:var(--text-muted);">Detalle</summary><div class="fmt-detalle">${esc(v.detalle_cambios)}</div></details>` : ''}
+              ${v.rechazo_motivo ? `<small>${esc(v.estado === 'Anulada' ? 'Anulado' : 'Devuelto en ' + (v.rechazo_etapa || '').toLowerCase())} por ${esc(v.rechazo_nombre || '')}: ${esc(v.rechazo_motivo)}</small>` : ''}
+              ${v.origen === 'Registro' ? '<small>Registrada a mano</small>' : ''}
+            </td>
+            <td>${persona(v.elaboro_nombre, v.elaboro_fecha)}</td>
+            <td>${persona(v.reviso_nombre, v.reviso_fecha)}</td>
+            <td>${persona(v.aprobo_nombre, v.aprobo_fecha)}</td>
+            <td><span class="fmt-pill ${FMT_PILL_ESTADO[v.estado] || 'neutro'}">${esc(v.estado)}</span></td>
+            <td style="white-space:nowrap;">
+              ${v.tiene_documento ? `<button type="button" class="rn-btn" onclick="verDocumentoVersion(${Number(v.id)}, 'documento')" title="${v.estado === 'Aprobada' ? 'Documento que quedó con esta versión' : 'Documento propuesto'}">Ver</button>` : ''}
+              ${v.tiene_documento_anterior ? `<button type="button" class="rn-btn" onclick="verDocumentoVersion(${Number(v.id)}, 'anterior')" title="Documento que había antes de este cambio">Anterior</button>` : ''}
+              ${v.acciones && v.acciones.anular ? `<button type="button" class="rn-btn" onclick="anularRegistroVersion(${Number(v.id)})" title="Anular este registro">Anular</button>` : ''}
+            </td>
+          </tr>`).join('')}</tbody></table></div>`;
+    }
+
+    async function accionCambioFormato(idCambio, accion, decision) {
+      const obsEl = document.getElementById('fmt-obs-cambio');
+      const observacion = obsEl ? obsEl.value.trim() : '';
+      if ((decision === 'devolver' || accion === 'anular') && !observacion) {
+        showToast(accion === 'anular' ? 'Escribe el motivo de la anulación.' : 'Escribe el motivo por el que lo devuelves.', 'error');
+        if (obsEl) obsEl.focus();
+        return;
+      }
+      const textos = {
+        'revisar|aprobar': '¿Marcar el cambio como revisado y pasarlo a aprobación?',
+        'aprobar|aprobar': `¿Aprobar el cambio? Se aplica de inmediato y los documentos nuevos saldrán con la versión ${(fmtCambioPendiente() || {}).version_formato || (formatoActual && formatoActual.version_formato) || ''}${fmtCambioPendiente() && fmtCambioPendiente().version_formato !== (formatoActual && formatoActual.version_formato) && !fmtCambioPendiente().fecha_version ? ' con fecha de hoy' : ''}.`,
+        'revisar|devolver': '¿Devolver el cambio? No se aplicará.',
+        'aprobar|devolver': '¿Devolver el cambio? No se aplicará.',
+        'anular|undefined': '¿Anular este cambio? No se aplicará.'
+      };
+      if (accion === 'aprobar' && decision === 'aprobar') {
+        const p = fmtCambioPendiente() || {};
+        const actualV = formatoActual.version_formato || '';
+        const sube = String(p.version_formato || '') !== String(actualV);
+        const nuevaV = sube ? p.version_formato : fmtSiguienteVersion(actualV);
+        const hoy = fmtFechaCorta(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()));
+        const r = await fmtDialogo({
+          titulo: 'Aprobar cambio',
+          html: `<p style="margin:0 0 8px;">El cambio #${Number(idCambio)} se aplica de inmediato y los documentos nuevos salen con él.</p>
+            <p class="fmt-aviso" style="margin:0;">Quien lo elaboró indicó que ${sube ? `<b>requiere nueva versión (${esc(nuevaV)})</b>` : '<b>no requiere nueva versión</b>'}. Confírmalo o corrígelo:</p>`,
+          boton: 'Aprobar y aplicar',
+          select: {
+            label: '¿El cambio requiere pasar a la siguiente versión?',
+            opciones: [
+              { valor: 'si', texto: `Sí: pasar a la versión ${nuevaV}${p.fecha_version ? ' con fecha ' + fmtFechaCorta(p.fecha_version) : ' con fecha de hoy (' + hoy + ')'}` },
+              { valor: 'no', texto: `No: mantener la versión ${actualV || '—'} y su fecha ${fmtFechaCorta(formatoActual.fecha_version)}` }
+            ],
+            valor: sube ? 'si' : 'no'
+          }
+        });
+        if (!r) return;
+        await enviarAccionFormato(idCambio, accion, { decision, observacion, requiere_version: r.select === 'si' });
+        return;
+      }
+      if (!confirm(textos[`${accion}|${decision}`] || '¿Continuar?')) return;
+      await enviarAccionFormato(idCambio, accion, accion === 'anular' ? { motivo: observacion } : { decision, observacion });
+    }
+
+    async function anularRegistroVersion(idCambio) {
+      const motivo = prompt('Motivo para anular este registro de versión:');
+      if (motivo == null) return;
+      if (!motivo.trim()) { showToast('Escribe el motivo de la anulación.', 'error'); return; }
+      await enviarAccionFormato(idCambio, 'anular', { motivo: motivo.trim() });
+    }
+
+    async function enviarAccionFormato(idCambio, accion, cuerpo) {
+      showLoader('Guardando...');
+      try {
+        const res = await fetch(`/cloud-docs/api/formatos/cambios/${idCambio}/${accion}?usuario=${encodeURIComponent(CONFIG.usuarioId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: CONFIG.usuarioId, ...cuerpo })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        const mensajes = { 'En aprobación': 'Cambio revisado: pasó a aprobación.', 'Aprobada': 'Cambio aprobado: ya está vigente.', 'Rechazada': 'Cambio devuelto.', 'Anulada': 'Registro anulado.' };
+        showToast(mensajes[data.estado] || 'Listo.');
+        const id = formatoActual.id_plantilla;
+        formatoActual = null;
+        closeModal('modal-formato');
+        await cargarFormatos();
+        abrirFormato(id, 'historial');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    async function verDocumentoVersion(idCambio, cual) {
+      showLoader('Cargando documento...');
+      try {
+        const res = await fetch(`/cloud-docs/api/formatos/cambios/${idCambio}/documento?cual=${encodeURIComponent(cual)}&usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo cargar el documento');
+        const fecha = fmtFechaCorta(data.fecha_version);
+        await fmtCargarImagenes();
+        const html = fmtPrepararVista(data.html, {
+          codigo: data.codigo_formato,
+          version: cual === 'anterior' ? '' : data.version_formato,
+          fecha: cual === 'anterior' || fecha === '—' ? '' : fecha
+        });
+        const v = (formatoVersiones || []).find(x => Number(x.id) === Number(idCambio)) || {};
+        document.getElementById('fmt-version-vista-titulo').textContent = cual === 'anterior'
+          ? `Documento antes del cambio #${idCambio}`
+          : `Documento ${v.estado === 'Aprobada' ? 'de la versión ' + (v.version_formato || '') : 'propuesto en el cambio #' + idCambio}`;
+        const caja = document.getElementById('fmt-version-vista');
+        caja.style.display = '';
+        if (!document.getElementById('fmt-panel-historial').classList.contains('active')) verPanelFormato('historial');
+        fmtMostrarEnIframe('fmt-version-preview', html);
+        setTimeout(() => caja.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
+    }
+
+    async function mostrarRegistroVersion(mostrar, vigente = false) {
+      const caja = document.getElementById('fmt-registro-version');
+      if (!mostrar) { caja.style.display = 'none'; return; }
+      if (!formatosUsuarios) {
+        try {
+          const res = await fetch(`/cloud-docs/api/formatos/usuarios?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los usuarios');
+          formatosUsuarios = data.usuarios || [];
+        } catch (err) {
+          showToast(err.message, 'error');
+          return;
+        }
+      }
+      const opciones = '<option value="">— Elige un usuario —</option>' + formatosUsuarios.map(u =>
+        `<option value="${esc(u.id)}">${esc(u.nombre)}${u.cargo || u.rol ? ' · ' + esc(u.cargo || u.rol) : ''}</option>`).join('');
+      ['fmt-rv-elaboro', 'fmt-rv-reviso', 'fmt-rv-aprobo'].forEach(id => { document.getElementById(id).innerHTML = opciones; });
+      document.getElementById('fmt-rv-version').value = vigente ? (formatoActual.version_formato || '') : '';
+      document.getElementById('fmt-rv-fecha').value = vigente ? (formatoActual.fecha_version || '') : '';
+      document.getElementById('fmt-rv-descripcion').value = '';
+      caja.style.display = '';
+      caja.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    async function registrarVersionFormato() {
+      const cuerpo = {
+        usuario: CONFIG.usuarioId,
+        version_formato: document.getElementById('fmt-rv-version').value.trim(),
+        fecha_version: document.getElementById('fmt-rv-fecha').value,
+        elaboro: document.getElementById('fmt-rv-elaboro').value,
+        reviso: document.getElementById('fmt-rv-reviso').value,
+        aprobo: document.getElementById('fmt-rv-aprobo').value,
+        descripcion_cambio: document.getElementById('fmt-rv-descripcion').value.trim()
+      };
+      if (!cuerpo.version_formato || !cuerpo.descripcion_cambio || !cuerpo.elaboro || !cuerpo.reviso || !cuerpo.aprobo) {
+        showToast('Completa versión, qué cambió, elaboró, revisó y aprobó.', 'error');
+        return;
+      }
+      showLoader('Registrando versión...');
+      try {
+        const res = await fetch(`/cloud-docs/api/formatos/${formatoActual.id_plantilla}/versiones?usuario=${encodeURIComponent(CONFIG.usuarioId)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cuerpo)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo registrar');
+        showToast('Versión registrada.');
+        const id = formatoActual.id_plantilla;
+        formatoActual = null;
+        closeModal('modal-formato');
+        await cargarFormatos();
+        abrirFormato(id, 'historial');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        hideLoader();
+      }
     }
 
     function verPanelFormato(panel) {
@@ -5365,7 +5902,25 @@
       if (valor.replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '') === seg.texto) delete formatoTextos[indice];
       else formatoTextos[indice] = valor;
       const caja = document.getElementById(`fmt-seg-${indice}`);
-      if (caja) caja.classList.toggle('cambiado', Object.prototype.hasOwnProperty.call(formatoTextos, indice));
+      if (caja) {
+        caja.classList.toggle('cambiado', Object.prototype.hasOwnProperty.call(formatoTextos, indice));
+        // Aviso al vaciar: se quita del documento, salvo que tenga datos automáticos {{...}}
+        let nota = caja.querySelector('.fmt-nota-quitar');
+        const vacio = !valor.trim();
+        if (vacio && !nota) {
+          nota = document.createElement('div');
+          nota.className = 'fmt-nota-quitar fmt-aviso';
+          nota.style.margin = '4px 0 0';
+          caja.appendChild(nota);
+        }
+        if (nota) {
+          nota.style.display = vacio ? '' : 'none';
+          nota.style.color = seg.variables.length ? 'var(--danger)' : '';
+          nota.textContent = seg.variables.length
+            ? 'Este texto tiene datos que se llenan solos: no se puede quitar completo. Deja las variables {{ }}.'
+            : 'Este texto se quitará del documento al guardar.';
+        }
+      }
       marcarCambioFormato();
     }
 
@@ -5379,7 +5934,7 @@
 
     function fmtHtmlEditado() {
       const perm = formatosPermisos || {};
-      if (!perm.puedeEditarHtml || !formatoActual) return null;
+      if (!perm.puedeEditarHtml || !formatoActual || document.getElementById('fmt-html').readOnly) return null;
       const v = document.getElementById('fmt-html').value;
       return v !== formatoActual.contenido_html ? v : null;
     }
@@ -5398,6 +5953,8 @@
       comparar('fmt-fecha', 'fecha_version', f.fecha_version);
       comparar('fmt-observaciones', 'observaciones', f.observaciones);
       comparar('fmt-activo', 'activo', Number(f.activo) ? 1 : 0);
+      comparar('fmt-clasificacion', 'clasificacion', f.clasificacion || '');
+      comparar('fmt-proceso', 'proceso', f.proceso || '');
       return d;
     }
 
@@ -5430,23 +5987,81 @@
         const i = Number(k);
         const raw = tokens[i];
         if (raw == null) return;
+        const texto = formatoTextos[k].replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '');
+        if (!texto) {
+          // Texto borrado: se quita con su etiqueta, igual que al guardar (src/services/formatosPlantillas.js)
+          tokens[i] = '';
+          const m = (tokens[i - 1] || '').match(/^<(div|p|span|h[1-6]|li|b|strong|em|i|u|small|label|font)\b[^>]*>$/i);
+          if (m && new RegExp(`^</${m[1]}\\s*>$`, 'i').test(tokens[i + 1] || '')) { tokens[i - 1] = ''; tokens[i + 1] = ''; }
+          return;
+        }
         const inicio = raw.match(/^[ \t\n\r\f]*/)[0];
         const fin = raw.match(/[ \t\n\r\f]*$/)[0];
-        tokens[i] = inicio + fmtCodificar(formatoTextos[k].replace(/^[ \t\n\r\f]+|[ \t\n\r\f]+$/g, '')) + fin;
+        tokens[i] = inicio + fmtCodificar(texto) + fin;
       });
       return tokens.join('');
     }
 
-    function pintarVistaPreviaFormato() {
+    // ── Vista previa robusta ──
+    // El iframe se crea de nuevo en cada carga, ya con su pestaña visible (algunos navegadores dejan en
+    // blanco un iframe actualizado dentro de una ventana con fondo desenfocado o mientras estaba oculto).
+    // Al cargar se comprueba que el documento tenga contenido; si quedó vacío, se reintenta.
+    // sandbox="allow-same-origin" sin allow-scripts: la plantilla no puede ejecutar código.
+    let fmtImagenes = null;
+    async function fmtCargarImagenes() {
+      if (fmtImagenes) return fmtImagenes;
+      try {
+        const res = await fetch(`/cloud-docs/api/formatos/imagenes?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
+        fmtImagenes = res.ok ? await res.json() : {};
+      } catch (_) {
+        fmtImagenes = {};
+      }
+      return fmtImagenes;
+    }
+
+    function fmtPrepararVista(html, { codigo, version, fecha }) {
+      let h = String(html || '')
+        .replace(/\{\{\s*codigo_formato\s*\}\}/g, fmtCodificar(codigo || ''))
+        .replace(/\{\{\s*version_formato\s*\}\}/g, fmtCodificar(version || ''))
+        .replace(/\{\{\s*fecha_formato\s*\}\}/g, fecha || '');
+      Object.entries(fmtImagenes || {}).forEach(([k, v]) => {
+        if (v) h = h.replace(new RegExp(`\\{\\{\\s*${k}\\s*\\}\\}`, 'g'), () => v);
+      });
+      return h;
+    }
+
+    function fmtMostrarEnIframe(id, html, intento = 0) {
+      const viejo = document.getElementById(id);
+      if (!viejo) return;
+      const nuevo = document.createElement('iframe');
+      ['id', 'class', 'title', 'sandbox'].forEach(a => { if (viejo.hasAttribute(a)) nuevo.setAttribute(a, viejo.getAttribute(a)); });
+      viejo.replaceWith(nuevo);
+      const contenido = String(html || '').trim() ? html : '<p style="font-family:sans-serif;color:#64748b;padding:16px;">Esta plantilla no tiene contenido.</p>';
+      requestAnimationFrame(() => {
+        if (!nuevo.isConnected) return;
+        nuevo.addEventListener('load', () => {
+          let vacio = false;
+          try {
+            const d = nuevo.contentDocument;
+            vacio = !d || !d.body || (!d.body.innerText.trim() && !d.body.querySelector('img, table, svg'));
+          } catch (_) { vacio = false; }
+          if (vacio && intento < 3 && nuevo.isConnected) setTimeout(() => fmtMostrarEnIframe(id, html, intento + 1), 200 * (intento + 1));
+        }, { once: true });
+        nuevo.srcdoc = contenido;
+      });
+    }
+
+    async function pintarVistaPreviaFormato() {
       if (!formatoActual) return;
-      const codigo = document.getElementById('fmt-codigo').value.trim();
-      const version = document.getElementById('fmt-version').value.trim();
+      await fmtCargarImagenes();
+      if (!formatoActual) return;
       const fecha = fmtFechaCorta(document.getElementById('fmt-fecha').value);
-      const html = fmtHtmlConCambios()
-        .replace(/\{\{\s*codigo_formato\s*\}\}/g, fmtCodificar(codigo))
-        .replace(/\{\{\s*version_formato\s*\}\}/g, fmtCodificar(version))
-        .replace(/\{\{\s*fecha_formato\s*\}\}/g, fecha === '—' ? '' : fecha);
-      document.getElementById('fmt-preview').srcdoc = html;
+      const html = fmtPrepararVista(fmtHtmlConCambios(), {
+        codigo: document.getElementById('fmt-codigo').value.trim(),
+        version: document.getElementById('fmt-version').value.trim(),
+        fecha: fecha === '—' ? '' : fecha
+      });
+      fmtMostrarEnIframe('fmt-preview', html);
     }
 
     function cerrarFormato() {
@@ -5461,17 +6076,74 @@
       if (!formatoActual) return;
       const perm = formatosPermisos || {};
       const motivo = document.getElementById('fmt-motivo').value.trim();
-      if (perm.exigirMotivo && !motivo) {
-        showToast('Escribe el motivo del cambio.', 'error');
+      // Con flujo, la descripción es obligatoria si algo del cambio pasa por aprobación
+      const sinAprob = perm.sinAprobacion || [];
+      const vaAlFlujo = Object.keys(formatoTextos).length > 0 || fmtHtmlEditado() !== null
+        || Object.keys(fmtCambiosDatos()).some(c => !sinAprob.includes(c));
+      // Solo datos de la pestaña Datos (sin tocar el documento): se guardan directo, se confirma
+      if (perm.exigirAprobacion && !vaAlFlujo && !forzarVariables) {
+        const etiquetas = { codigo_formato: 'Código', version_formato: 'Versión', fecha_version: 'Fecha de la versión', activo: 'Estado', clasificacion: 'Clasificación', proceso: 'Proceso', observaciones: 'Descripción' };
+        const f0 = formatoActual;
+        const antes = { ...f0, fecha_version: fmtFechaCorta(f0.fecha_version), activo: Number(f0.activo) ? 'Activo' : 'Inactivo' };
+        const filas = Object.entries(fmtCambiosDatos()).map(([c, v]) => {
+          const nuevo = c === 'fecha_version' ? fmtFechaCorta(v) : c === 'activo' ? (Number(v) ? 'Activo' : 'Inactivo') : (v || '—');
+          return `<tr><td>${esc(etiquetas[c] || c)}</td><td><b>${esc(antes[c] || '—')}</b> → <b>${esc(nuevo)}</b></td></tr>`;
+        }).join('');
+        if (filas) {
+          const r = await fmtDialogo({
+            titulo: 'Confirmar cambio de datos',
+            html: `<table class="fmt-dialogo-resumen">${filas}</table>
+              <p class="fmt-aviso" style="margin:8px 0 0;">Se guarda de inmediato, sin revisión ni aprobación (no cambia el contenido del documento).</p>`,
+            boton: 'Confirmar y guardar'
+          });
+          if (!r) return;
+        }
+      }
+      if ((perm.exigirMotivo || (perm.exigirAprobacion && vaAlFlujo)) && !motivo) {
+        showToast(perm.exigirAprobacion && vaAlFlujo ? 'Escribe la descripción del cambio: qué cambia y por qué.' : 'Escribe el motivo del cambio.', 'error');
         document.getElementById('fmt-motivo').focus();
         return;
+      }
+      // Cambio del documento: se pregunta si requiere pasar a la siguiente versión (no todos lo requieren)
+      const datosCambiados = fmtCambiosDatos();
+      const cambiaDocumento = Object.keys(formatoTextos).length > 0 || fmtHtmlEditado() !== null;
+      if (cambiaDocumento && !forzarVariables) {
+        const actualV = formatoActual.version_formato || '—';
+        const manual = Object.prototype.hasOwnProperty.call(datosCambiados, 'version_formato');
+        const nuevaV = manual ? datosCambiados.version_formato : fmtSiguienteVersion(formatoActual.version_formato);
+        const hoy = fmtFechaCorta(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date()));
+        const fechaManual = Object.prototype.hasOwnProperty.call(datosCambiados, 'fecha_version');
+        const fechaTxt = fechaManual ? fmtFechaCorta(datosCambiados.fecha_version)
+          : (perm.exigirAprobacion ? 'la del día en que se apruebe' : `hoy (${hoy})`);
+        const r = await fmtDialogo({
+          titulo: perm.exigirAprobacion ? 'Enviar cambio a revisión' : 'Guardar cambio del documento',
+          html: `<table class="fmt-dialogo-resumen">
+              <tr><td>Qué cambia</td><td>${esc(motivo || '—')}</td></tr>
+              <tr><td>Versión actual</td><td><b>${esc(actualV)}</b> · ${esc(fmtFechaCorta(formatoActual.fecha_version))}</td></tr>
+            </table>
+            <p class="fmt-aviso" style="margin:8px 0 0;">${perm.exigirAprobacion ? 'El cambio queda en revisión y se aplica cuando se apruebe. Quien aprueba puede confirmar o corregir la decisión de versión.' : 'El cambio se aplica de inmediato.'}</p>`,
+          boton: perm.exigirAprobacion ? 'Confirmar y enviar a revisión' : 'Confirmar y guardar',
+          select: {
+            label: '¿Este cambio requiere pasar a la siguiente versión?',
+            opciones: [
+              { valor: 'si', texto: `Sí: pasar a la versión ${nuevaV}${manual ? ' (escrita a mano)' : ''}, fecha ${fechaTxt}` },
+              { valor: 'no', texto: `No: mantener la versión ${actualV} y su fecha` }
+            ],
+            valor: manual || perm.subirVersion ? 'si' : 'no'
+          }
+        });
+        if (!r) return;
+        fmtRequiereVersion = r.select === 'si';
+        // Si no requiere versión, la versión escrita a mano no se envía
+        if (!fmtRequiereVersion) delete datosCambiados.version_formato;
       }
       const cuerpo = {
         usuario: CONFIG.usuarioId,
         version: formatoActual.version,
         motivo,
-        ...fmtCambiosDatos()
+        ...datosCambiados
       };
+      if (cambiaDocumento) cuerpo.requiere_version = fmtRequiereVersion;
       const html = fmtHtmlEditado();
       if (html !== null) {
         cuerpo.contenido_html = html;
@@ -5500,12 +6172,14 @@
           }
           throw new Error(data.error || 'No se pudo guardar');
         }
-        showToast(data.sinCambios ? 'No había cambios para guardar.' : 'Formato guardado.');
+        showToast(data.sinCambios ? 'No había cambios para guardar.'
+          : data.enRevision ? `Cambio #${data.idCambio} enviado a revisión. Se aplicará cuando se apruebe.${(data.cambios || []).length ? ' Los datos de catálogo ya quedaron guardados.' : ''}`
+          : 'Formato guardado.');
         const id = formatoActual.id_plantilla;
         formatoActual = null;
         closeModal('modal-formato');
         await cargarFormatos();
-        if (!data.sinCambios) abrirFormato(id);
+        if (!data.sinCambios) abrirFormato(id, data.enRevision ? 'historial' : 'datos');
       } catch (err) {
         showToast(err.message, 'error');
         btn.disabled = false;

@@ -16,6 +16,8 @@ const {
 
 const { accesoSeccion } = require('../services/maestroMenu');
 const formatos = require('../services/formatosPlantillas');
+const formatosControl = require('../services/formatosControl');
+const { notificarCambio: notificarCambioFormato } = require('../services/formatosNotificaciones');
 const {
   obtenerRolesPermitidosFirmas,
   verificarPermisoFirmas,
@@ -1926,33 +1928,93 @@ function responderErrorFormatos(res, err, ruta) {
 
 function permisosFormatos(acc) {
   return {
+    usuarioId: acc.usuarioId,
     puedeEditar: acc.puedeEditar,
     campos: acc.campos,
     puedeEditarHtml: acc.puedeEditarHtml,
     exigirMotivo: acc.exigirMotivo,
     subirVersion: acc.subirVersion,
+    exigirAprobacion: acc.exigirAprobacion,
+    puedeRevisar: acc.puedeRevisar,
+    puedeAprobar: acc.puedeAprobar,
+    mismaPersona: acc.mismaPersona,
+    clasificaciones: acc.clasificaciones,
+    procesos: acc.procesos,
+    sinAprobacion: acc.sinAprobacion,
   };
+}
+
+// Responde y, si la acción lo pide, envía el correo después (fuera de la transacción, sin hacer esperar)
+function responderConCorreoFormato(res, acc, r) {
+  const { notificar, ...cuerpo } = r || {};
+  res.json(cuerpo);
+  if (notificar) notificarCambioFormato(acc, notificar).catch(() => {});
+}
+
+async function accesoFormatosReq(req, res) {
+  const acc = await formatos.accesoFormatos(req.query.usuario || (req.body && req.body.usuario));
+  if (!acc) res.status(403).json({ error: 'No autorizado' });
+  return acc;
 }
 
 router.get('/api/formatos', async (req, res) => {
   try {
-    const acc = await formatos.accesoFormatos(req.query.usuario);
-    if (!acc) return res.status(403).json({ error: 'No autorizado' });
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
     const lista = await formatos.listarFormatos(acc);
+    const control = await formatos.resumenControl().catch((err) => {
+      console.error('[cloud-docs] resumen de control de formatos:', err.message);
+      return {};
+    });
+    lista.forEach((f) => {
+      const c = control[f.id_plantilla] || {};
+      f.pendiente = c.pendiente
+        ? { id: c.pendiente.id, estado: c.pendiente.estado, acciones: formatosControl.accionesDe(acc, c.pendiente) }
+        : null;
+      f.responsables = c.vigente
+        ? { elaboro: c.vigente.elaboro_nombre, reviso: c.vigente.reviso_nombre, aprobo: c.vigente.aprobo_nombre }
+        : null;
+    });
     res.json({ permisos: permisosFormatos(acc), formatos: lista });
   } catch (err) {
     responderErrorFormatos(res, err, 'GET /api/formatos');
   }
 });
 
+// Imágenes que las plantillas usan como variables ({{logo_src}}, {{logo_italcol}}), para la vista previa
+// (va antes de /api/formatos/:id)
+router.get('/api/formatos/imagenes', async (req, res) => {
+  try {
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
+    const { LOGO_BASE64, LOGO_ITALCOL_BASE64 } = require('../services/assets');
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.json({ logo_src: LOGO_BASE64, LOGO_URL: LOGO_BASE64, logo_italcol: LOGO_ITALCOL_BASE64 });
+  } catch (err) {
+    responderErrorFormatos(res, err, 'GET /api/formatos/imagenes');
+  }
+});
+
+// Usuarios del sistema para elegir responsables (va antes de /api/formatos/:id)
+router.get('/api/formatos/usuarios', async (req, res) => {
+  try {
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
+    res.json({ usuarios: await formatosControl.usuariosSeleccionables() });
+  } catch (err) {
+    responderErrorFormatos(res, err, 'GET /api/formatos/usuarios');
+  }
+});
+
 router.get('/api/formatos/:id', async (req, res) => {
   try {
-    const acc = await formatos.accesoFormatos(req.query.usuario);
-    if (!acc) return res.status(403).json({ error: 'No autorizado' });
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
     const formato = await formatos.obtenerFormato(acc, Number(req.params.id));
     if (!formato) return res.status(404).json({ error: 'Formato no encontrado' });
     const historial = await formatos.historialFormato(formato.id_plantilla).catch(() => []);
-    res.json({ permisos: permisosFormatos(acc), formato, historial });
+    const versiones = await formatosControl.listarVersiones(acc, formato.id_plantilla);
+    res.json({ permisos: permisosFormatos(acc), formato, historial, versiones });
   } catch (err) {
     responderErrorFormatos(res, err, 'GET /api/formatos/:id');
   }
@@ -1960,12 +2022,52 @@ router.get('/api/formatos/:id', async (req, res) => {
 
 router.put('/api/formatos/:id', async (req, res) => {
   try {
-    const acc = await formatos.accesoFormatos(req.query.usuario || (req.body && req.body.usuario));
-    if (!acc) return res.status(403).json({ error: 'No autorizado' });
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
     const r = await formatos.guardarFormato(acc, Number(req.params.id), req.body || {});
-    res.json(r);
+    responderConCorreoFormato(res, acc, r);
   } catch (err) {
     responderErrorFormatos(res, err, 'PUT /api/formatos/:id');
+  }
+});
+
+// Registrar una versión anterior del formato (o los responsables de la vigente)
+router.post('/api/formatos/:id/versiones', async (req, res) => {
+  try {
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
+    res.json(await formatosControl.registrarVersion(acc, Number(req.params.id), req.body || {}));
+  } catch (err) {
+    responderErrorFormatos(res, err, 'POST /api/formatos/:id/versiones');
+  }
+});
+
+// Flujo de un cambio: revisar | aprobar (body { decision: 'aprobar' | 'devolver', observacion }) | anular ({ motivo })
+router.post('/api/formatos/cambios/:idCambio/:accion', async (req, res) => {
+  try {
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
+    const id = Number(req.params.idCambio);
+    const cuerpo = req.body || {};
+    let r;
+    if (req.params.accion === 'revisar') r = await formatosControl.revisarCambio(acc, id, cuerpo);
+    else if (req.params.accion === 'aprobar') r = await formatosControl.aprobarCambio(acc, id, cuerpo);
+    else if (req.params.accion === 'anular') r = await formatosControl.anularCambio(acc, id, cuerpo);
+    else return res.status(404).json({ error: 'Acción no válida' });
+    responderConCorreoFormato(res, acc, r);
+  } catch (err) {
+    responderErrorFormatos(res, err, `POST /api/formatos/cambios/:id/${req.params.accion}`);
+  }
+});
+
+// Documento de una versión: ?cual=documento (propuesto o aprobado) | anterior
+router.get('/api/formatos/cambios/:idCambio/documento', async (req, res) => {
+  try {
+    const acc = await accesoFormatosReq(req, res);
+    if (!acc) return;
+    res.json(await formatosControl.documentoDeCambio(acc, Number(req.params.idCambio), req.query.cual));
+  } catch (err) {
+    responderErrorFormatos(res, err, 'GET /api/formatos/cambios/:id/documento');
   }
 });
 
