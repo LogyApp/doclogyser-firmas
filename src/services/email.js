@@ -91,6 +91,23 @@ const FOOTER = `
     Sistema de Gestión Documental — LOG&amp;SER S.A.S.
   </div>`;
 
+const BASE_URL_CORREO = (process.env.BASE_URL || 'https://digital.logyser.com').replace(/\/+$/, '');
+
+function botonEnlaceApp(ruta, texto = 'Abrir en LogyApp', baseUrl = null) {
+  const base = (baseUrl || BASE_URL_CORREO).replace(/\/+$/, '');
+  const url = `${base}${String(ruta || '/home').startsWith('/') ? ruta : '/' + ruta}`;
+  return `
+        <div style="text-align:center;margin:20px 0 6px;">
+          <a href="${url}" target="_blank" rel="noopener"
+             style="display:inline-block;background:${COLOR_ENCABEZADO_AZUL};color:#ffffff;text-decoration:none;padding:11px 24px;border-radius:8px;font-weight:700;font-size:13.5px;font-family:Arial,sans-serif;">
+            ${texto} &rarr;
+          </a>
+        </div>
+        <p style="text-align:center;font-size:11.5px;color:#64748b;margin:4px 0 0;">
+          Si no tienes sesión iniciada, LogyApp te pedirá autenticarte y te llevará directo a esta vista.
+        </p>`;
+}
+
 function formatFecha(val) {
   if (!val) return '';
   if (val instanceof Date) {
@@ -185,6 +202,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <div style="margin-top:24px;padding:12px 16px;background:#fffbea;border-left:4px solid #f0d060;color:#7a6000;font-size:.88rem">
           Estado: <strong>Pendiente de revisión</strong>
         </div>
+        ${botonEnlaceApp('/nomina?tab=traslados', 'Ver traslados en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -609,6 +627,7 @@ ${encabezadoLogo('#c0392b')}
         <p style="color:#555;margin:16px 0 0;font-size:.88rem;line-height:1.5">
           Se debe proceder con la <strong>legalización del retiro</strong> (generación y firma de documentos) lo más pronto posible.
         </p>
+        ${botonEnlaceApp('/nomina?tab=retiros', 'Gestionar retiros en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -681,6 +700,7 @@ ${encabezadoLogo('#d97706')}
                     border-radius:0 4px 4px 0;color:#a15c00;font-size:.88rem">
           Ingrese a la pestaña <strong>Activos</strong> de Nómina en LogyApp y confirme el Estado Retirado de este trabajador.
         </div>
+        ${botonEnlaceApp('/nomina?tab=activos', 'Ir a Nómina · Activos en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -835,7 +855,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           Si corresponde según el cargo y área, recuerde programar la capacitación de inducción
           para este nuevo colaborador a la brevedad posible.
         </div>
-
+        ${botonEnlaceApp('/talenthub?tab=Sociodemografica', 'Ver vinculación en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -1199,7 +1219,8 @@ ${encabezadoLogo('#1B2A5E')}
         <div style="background:#f8f9fb;border-left:4px solid #1B2A5E;padding:12px 16px;font-size:.85rem;color:#555;margin-bottom:20px">
           La solicitud ya se encuentra disponible en la pestaña <strong>Cesantías</strong> del módulo de Nómina, junto con la carta informativa (Tipo 60) y la cédula (Tipo 11).
         </div>
-        <p style="color:#888;font-size:.82rem;margin:0;line-height:1.5">
+        ${botonEnlaceApp('/nomina?tab=cesantias', 'Ir a Nómina · Cesantías')}
+        <p style="color:#888;font-size:.82rem;margin:12px 0 0;line-height:1.5">
           Este correo es generado automáticamente por el Sistema de Gestión Documental de LOG&amp;SER S.A.S.
         </p>
       </div>
@@ -1351,6 +1372,7 @@ ${encabezadoLogo('#8e44ad')}
                     border-radius:0 4px 4px 0;font-size:.88rem;color:${est.color}">
           Estado actual: <strong>${est.etiqueta}</strong>
         </div>
+        ${botonEnlaceApp('/inventario?tab=solicitudes', 'Ver solicitudes en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -1989,6 +2011,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             ${cambioFilaHtml('Botas', antes.Botas, despues.Botas)}
           </tbody>
         </table>
+        ${botonEnlaceApp('/talenthub?tab=Sociodemografica', 'Ver datos del colaborador en LogyApp')}
       </div>
       ${FOOTER}
     </div>
@@ -2027,6 +2050,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             ${cambioFilaHtml('Teléfono de Emergencia', antes.telefonoEmergencia, despues.telefonoEmergencia)}
           </tbody>
         </table>
+        ${botonEnlaceApp('/talenthub?tab=Sociodemografica', 'Ver datos del colaborador en LogyApp')}
       </div>
       ${FOOTER}
     </div>
@@ -2068,6 +2092,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <a href="${urlDoc}" target="_blank" style="background:#10b981;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none;font-weight:bold;display:inline-block">Ver Certificación Bancaria</a>
         </div>
         ` : ''}
+        ${botonEnlaceApp('/talenthub?tab=Sociodemografica', 'Ver datos bancarios en LogyApp')}
       </div>
       ${FOOTER}
     </div>
@@ -2109,6 +2134,7 @@ ${encabezadoLogo('#c0392b')}
           <strong>Acción requerida:</strong> Se sugirió al aspirante volver a comenzar a diligenciar su hoja de vida en <strong>curriculum.logyser.com</strong>.
           Por favor, proceda a eliminar el registro errado de la base de datos.
         </p>
+        ${botonEnlaceApp('/talenthub?tab=Aspirantes', 'Ir a TalentHub · Aspirantes')}
       </div>
       ${FOOTER}
     </div>
@@ -2433,6 +2459,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
               ${tableRows}
             </tbody>
           </table>
+          ${botonEnlaceApp('/contabilidad?tab=formaspago', 'Ver formas de pago en LogyApp')}
         </div>
         ${FOOTER}
       </div>`;
@@ -2499,6 +2526,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             ${tableRows}
           </tbody>
         </table>
+        ${botonEnlaceApp('/contabilidad?tab=formaspago', 'Gestionar formas de pago en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -2588,6 +2616,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           Los responsables de cada operación atrasada recibieron un aviso informativo. El detalle está en
           Contabilidad › Consignaciones.
         </p>
+        ${botonEnlaceApp('/contabilidad?tab=consignaciones', 'Ver consignaciones en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -2657,6 +2686,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <p style="color:#888;font-size:.8rem;margin-top:16px">
           Incluye los días hasta el ${fechaLegibleConsig(fechaLimite)}. Lo de ayer todavía se puede consignar hoy.
         </p>
+        ${botonEnlaceApp('/contabilidad?tab=consignaciones', 'Ir a Contabilidad · Consignaciones')}
       </div>
       ${FOOTER}
     </div>`;
@@ -2712,6 +2742,7 @@ ${encabezadoLogo('#e67e22')}
           </thead>
           <tbody>${tableRows}</tbody>
         </table>
+        ${botonEnlaceApp('/nomina?tab=activos', 'Confirmar toma de cargo en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -2824,6 +2855,7 @@ ${encabezadoLogo('#27ae60')}
         <div style="padding:12px 16px;background:#eafaf1;border-left:4px solid #27ae60;border-radius:0 4px 4px 0;color:#1e6f3e;font-size:.88rem;line-height:1.5">
           Este registro confirma el inicio de actividades para efectos de contratación, nómina y seguimiento operativo.
         </div>
+        ${botonEnlaceApp('/nomina?tab=activos', 'Ver nómina en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -2883,6 +2915,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <div style="padding:12px 16px;background:#fffbea;border-left:4px solid #f0d060;border-radius:0 4px 4px 0;color:#7a6000;font-size:.88rem;line-height:1.5">
           Estado: <strong>Pendiente de recepción en destino</strong> — ingrese a LogyApp para confirmar la recepción cuando llegue.
         </div>
+        ${botonEnlaceApp('/inventario?tab=pendienterecibir', 'Recibir transferencia en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -3249,7 +3282,9 @@ ${encabezadoLogo('#4f46e5')}
             </div>
             ` : ''}
 
-            <p style="margin-top:24px;font-size:12px;color:#94a3b8;line-height:1.5;text-align:center">
+            ${botonEnlaceApp('/talenthub?tab=Requisiciones', 'Ir a TalentHub · Requisiciones')}
+
+            <p style="margin-top:16px;font-size:12px;color:#94a3b8;line-height:1.5;text-align:center">
               Para gestionar los aspirantes vinculados o actualizar el estado de esta solicitud, ingrese al módulo <strong>TalentHub</strong> en la sección <strong>Requisiciones</strong>.
             </p>
           </div>
@@ -3694,6 +3729,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             </tr>` : ''}
           </table>
           ${seccionDocumentosHtml}
+          ${botonEnlaceApp(evento === 'tramitado' || evento === 'devuelto' || evento === 'rechazado' ? '/empleado?tab=cesantias' : '/nomina?tab=cesantias', evento === 'tramitado' || evento === 'devuelto' || evento === 'rechazado' ? 'Ver mi solicitud en Mi Portal' : 'Gestionar en LogyApp · Cesantías')}
           <p style="font-size:0.8rem;color:#94a3b8;margin-top:16px;">
             Este es un mensaje generado automáticamente por el sistema corporativo de gestión de cesantías de LOG&amp;SER S.A.S.
           </p>
@@ -3929,7 +3965,6 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 
 // Nómina › Informes Disciplinarios: aviso de un informe nuevo (Para / Copia por rol en Config_Parametros
 // nomina / Informes Disciplinarios, ver services/informesDisciplinarios.js). Interno: no va al trabajador.
-// Sin enlace a LogyApp hasta que el proyecto tenga la revisión de seguridad (rutas con ?usuario=).
 async function notificarInformeDisciplinario({ para, copia, radicado, trabajador, identificacion, cargo, operacion, tipoFalta, fechaHechos, reporta, cargoReporta, descripcion, urlDoc }) {
   if (!para.length && !copia.length) { console.warn('[notificarInformeDisciplinario] Sin destinatarios configurados.'); return false; }
   const e = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -3957,6 +3992,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <div style="margin-top:22px;padding:12px 16px;background:#fffbea;border-left:4px solid #f0d060;color:#7a6000;font-size:.88rem">
           Estado: <strong>Recibido</strong>. Este informe es confidencial y no se envía al trabajador.
         </div>
+        ${botonEnlaceApp('/nomina?tab=disciplinarios', 'Abrir Informes Disciplinarios en LogyApp')}
       </div>
       ${FOOTER}
     </div>`;
@@ -4028,6 +4064,7 @@ module.exports = {
   transporter,
   HEADER,
   FOOTER,
+  botonEnlaceApp,
   EMAIL_FROM,
   encabezadoLogo,
   LOGO_HEADER_ATTACHMENT,

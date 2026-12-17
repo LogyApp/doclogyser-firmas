@@ -859,7 +859,7 @@ router.get('/:idVinculacion', async (req, res) => {
     const idVin      = vin['Id Vinculación'];
     const baseUrl    = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const urlGenerarDocs = (yaRetirado && puedeGenerarDocs)
-      ? `${baseUrl}/gestionar-retiro/${encodeURIComponent(idVin)}?usuario=${encodeURIComponent(usuario)}`
+      ? `${baseUrl}/gestionar-retiro/${encodeURIComponent(idVin)}`
       : null;
 
     const template = fs.readFileSync(FORM_HTML, 'utf8');
@@ -1111,7 +1111,7 @@ router.post('/:idVinculacion', async (req, res) => {
 
     const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
     const urlGenerarDocs = puedeGenerarDocs
-      ? `${baseUrl}/gestionar-retiro/${encodeURIComponent(idVin)}?usuario=${encodeURIComponent(usuario)}`
+      ? `${baseUrl}/gestionar-retiro/${encodeURIComponent(idVin)}`
       : null;
 
     res.json({

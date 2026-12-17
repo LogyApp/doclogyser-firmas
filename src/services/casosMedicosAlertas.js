@@ -1,6 +1,6 @@
 const pool = require('./db');
 const { reclamarTareaDiaria, terminarTareaDiaria } = require('./tareaProgramadaUnica');
-const { transporter, EMAIL_FROM, FOOTER, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL } = require('./email');
+const { transporter, EMAIL_FROM, FOOTER, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL, botonEnlaceApp } = require('./email');
 const { normalizar } = require('./maestroMenu');
 
 // ── Alertas de Casos Médicos ─────────────────────────────────────────────────────
@@ -143,6 +143,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tbody>${filas}</tbody>
         </table>
         <p style="font-size:0.8rem;color:#777;margin-top:16px">Revísalos en SST &gt; Casos Médicos. Este resumen se envía una vez al día mientras haya casos en alerta.</p>
+        ${botonEnlaceApp('/sst?tab=gestionmedica&subtab=casosmedicos', 'Ir a SST · Casos Médicos')}
       </div>
       ${FOOTER}
     </div>`;

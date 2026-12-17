@@ -2,7 +2,7 @@ const pool = require('./db');
 const { resolverResponsablesRetiro } = require('./configRetiro');
 const { obtenerAvisoFotoTransferencia, normalizarTexto } = require('./configFacturacion');
 const {
-  transporter, EMAIL_FROM, FOOTER, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL,
+  transporter, EMAIL_FROM, FOOTER, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL, botonEnlaceApp,
 } = require('./email');
 
 // ── Aviso de Foto de Transferencia pendiente (Facturación > Servicios) ──────────
@@ -114,6 +114,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             Para adjuntarla, busque el servicio en <strong>Facturación &gt; Servicios</strong> por su consecutivo o Id y
             use <strong>✏️ Editar</strong>.
           </p>
+          ${botonEnlaceApp('/facturacion?tab=servicios', 'Ir a Facturación · Servicios')}
         </div>
         ${FOOTER}
       </div>`;
