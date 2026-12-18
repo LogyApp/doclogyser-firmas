@@ -28,6 +28,12 @@
       .ave-b-registrado { background:rgba(22,163,74,.12); color:#16a34a; }
       .ave-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
       .ave-sub { display:block; font-size:.74rem; color:var(--text-muted); }
+      .ave-acc { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+      .ave-acc-btn { font-size:.72rem; padding:3px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); cursor:pointer; }
+      .ave-acc-btn:hover { border-color:#1B2A5E; }
+      .ave-acc-btn:disabled { opacity:.5; cursor:wait; }
+      .ave-aviso { margin-top:8px; font-size:.82rem; padding:8px 12px; border-radius:8px; background:rgba(234,179,8,.12); color:var(--text); }
+      .ave-aviso.ok { background:rgba(22,163,74,.12); }
       .ave-iframe { width:100%; flex:1; border:0; min-height:70vh; background:#f0f0f0; }
       .ave-det { display:flex; flex-direction:column; gap:14px; }
       .ave-sec h4 { font-size:.72rem; text-transform:uppercase; letter-spacing:.8px; color:var(--text-muted); margin:0 0 6px; border-bottom:1px solid var(--border); padding-bottom:4px; }
@@ -180,7 +186,7 @@
   }
 
   // ── Detalle ──────────────────────────────────────────────────────────────
-  async function abrir(id) {
+  async function abrir(id, recarga) {
     const fila = st.averias.find(a => a.id === id);
     if (fila && fila.estado === 'Borrador' && fila.propio) { abrirForm(id); return; }
     const ov = $('aveDetOverlay');
@@ -188,7 +194,7 @@
     $('aveDetBody').innerHTML = '<div style="color:var(--text-muted)">Cargando…</div>';
     $('aveDetPie').innerHTML = '';
     ov.classList.add('active');
-    if (typeof registrarModalBack === 'function') ov._backEntry = registrarModalBack(() => cerrarDetalle());
+    if (!recarga && typeof registrarModalBack === 'function') ov._backEntry = registrarModalBack(() => cerrarDetalle());
     try {
       const d = await api(`/api/averia/${encodeURIComponent(id)}`);
       $('aveDetTitulo').textContent = `Informe de averías ${d.radicado}`;
@@ -223,15 +229,84 @@
             <td>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
             <td class="num">${t.valor != null ? pesos(t.valor) : '—'}</td>
             <td class="num">${t.cuotas || '—'}</td>
-            <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">${t.anticipada ? 'Con autorización anticipada' : 'Específica'}</span>` : '<span class="ave-sub">Sin descuento</span>'}</td>
+            <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">${t.anticipada ? 'Con autorización anticipada' : 'Específica'}</span>${accionesDescuento(d, t)}` : '<span class="ave-sub">Sin descuento</span>'}</td>
           </tr>`).join('')}
-          <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="2"></td></tr></tbody></table>`
+          <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="2"></td></tr></tbody></table>
+          ${estadoAviso(d)}`
           : `<div class="ave-grid">${d.trabajadores.map(t => `<div>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></div>`).join('')}</div>`}</div>` : ''}`;
       $('aveDetPie').innerHTML = `${d.urlDoc ? `<a class="btn-action primary" href="${esc(d.urlDoc)}" target="_blank" rel="noopener">Ver PDF</a>` : ''}<button type="button" class="btn-action secondary" onclick="aveCerrarDetalle()">Cerrar</button>`;
     } catch (e) {
       $('aveDetBody').innerHTML = `<div style="color:#dc2626">${esc(e.message)}</div>`;
     }
   }
+  // Estado del aviso final por correo (sale cuando todas las autorizaciones están firmadas o con soporte por correo)
+  function estadoAviso(d) {
+    if (d.estado !== 'Registrado') return '';
+    if (d.avisoEnviado) return `<div class="ave-aviso ok">✉️ Aviso del informe enviado el ${fechaHora(d.avisoEnviado)}, con el PDF del informe y de las autorizaciones.</div>`;
+    const pendientes = d.trabajadores.filter(t => t.estadoDescuento === 'Pendiente de firma').length;
+    return `<div class="ave-aviso">⏳ El aviso por correo del informe se enviará cuando ${pendientes === 1 ? 'la autorización pendiente quede firmada' : `las ${pendientes} autorizaciones pendientes queden firmadas`} o con soporte por correo electrónico.</div>`;
+  }
+
+  function accionesDescuento(d, t) {
+    if (!d.puedeGestionar || !t.idDescuento || t.estadoDescuento !== 'Pendiente de firma') return '';
+    const args = `'${esc(d.id)}','${esc(t.idDescuento)}'`;
+    return `<div class="ave-acc">
+      <button type="button" class="ave-acc-btn" onclick="aveDescWhatsapp(${args}, this)" title="Enviar el enlace de firma por WhatsApp">WhatsApp</button>
+      <button type="button" class="ave-acc-btn" onclick="aveDescReenviar(${args}, this)" title="Reenviar el correo con el enlace de firma">Reenviar correo</button>
+      <button type="button" class="ave-acc-btn" onclick="aveDescNoFirma(${args}, this)" title="Generar el documento sin firma, soportado por correo electrónico">Soporte por correo</button>
+    </div>`;
+  }
+
+  async function accionDescuento(btn, fn) {
+    const botones = btn.closest('.ave-acc').querySelectorAll('button');
+    botones.forEach(b => { b.disabled = true; });
+    try { await fn(); }
+    catch (e) { alert(e.message); }
+    finally { botones.forEach(b => { b.disabled = false; }); }
+  }
+
+  window.aveDescWhatsapp = function (id, idDesc, btn) {
+    // La ventana se abre antes de la consulta para que el navegador no la bloquee
+    const w = window.open('', '_blank');
+    accionDescuento(btn, async () => {
+      try {
+        const r = await api(`/api/averia/${encodeURIComponent(id)}/descuento/${encodeURIComponent(idDesc)}/whatsapp`, { method: 'POST', body: '{}' });
+        if (r.sinCelular) {
+          if (w) w.close();
+          prompt('El trabajador no tiene un celular válido en Segmentación. Copie el enlace de firma y envíelo por otro medio:', r.urlFirma);
+          return;
+        }
+        if (w) w.location.href = r.whatsapp; else location.href = r.whatsapp;
+      } catch (e) { if (w) w.close(); throw e; }
+    });
+  };
+
+  window.aveDescReenviar = function (id, idDesc, btn) {
+    accionDescuento(btn, async () => {
+      const r = await api(`/api/averia/${encodeURIComponent(id)}/descuento/${encodeURIComponent(idDesc)}/reenviar`, { method: 'POST', body: '{}' });
+      alert(r.alTrabajador ? 'Correo reenviado al trabajador (con copia a los responsables).' : 'El trabajador no tiene correo en Segmentación: se envió solo a la copia (responsables).');
+    });
+  };
+
+  window.aveDescNoFirma = function (id, idDesc, btn) {
+    const anotacion = prompt('Se generará la autorización SIN firma del trabajador, soportada por correo electrónico. Esto cierra la autorización y, si no quedan otras pendientes, envía el aviso del informe.\n\nAnotación del documento:', 'El trabajador no firma,\nse soporta por correo electrónico');
+    if (anotacion === null) return;
+    if (!anotacion.trim()) { alert('La anotación es obligatoria.'); return; }
+    accionDescuento(btn, async () => {
+      await api(`/api/averia/${encodeURIComponent(id)}/descuento/${encodeURIComponent(idDesc)}/no-firma`, { method: 'POST', body: JSON.stringify({ anotacion }) });
+      await abrirRecargar(id);
+    });
+  };
+
+  // Recarga el detalle abierto (sin volver a registrar el botón atrás)
+  async function abrirRecargar(id) {
+    const ov = $('aveDetOverlay');
+    const entrada = ov._backEntry;
+    ov._backEntry = null;
+    await abrir(id, true);
+    if (!ov._backEntry) ov._backEntry = entrada;
+  }
+
   function cerrarDetalle() {
     const ov = $('aveDetOverlay');
     ov.classList.remove('active');

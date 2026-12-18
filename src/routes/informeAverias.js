@@ -10,7 +10,7 @@ const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
 const { subirFirma, subirEvidenciaInformeAverias, subirFacturaInformeAverias, descargarFirmaBase64PorUrl } = require('../services/storage');
-const { notificarInformeAverias } = require('../services/email');
+const { notificarDescuentoAveria } = require('../services/email');
 const { claveFirmaUsuario, urlFirmaRegistrada } = require('../services/firmaUsuario');
 const ave = require('../services/informeAverias');
 const auditoria = require('../services/auditoria');
@@ -429,25 +429,113 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
       console.error('[informeAverias] No se pudieron crear los descuentos del informe', av.id_averia, errDesc);
     }
 
-    let correoEnviado = false;
-    try {
-      const dest = await ave.destinatariosAviso(enviado.operacion, a.email);
-      if (dest.habilitado) {
-        correoEnviado = await notificarInformeAverias({
-          para: dest.para, copia: dest.copia, radicado: rad, operacion: enviado.operacion, coordinador: enviado.coordinador,
-          fechaEvento: ave.fechaHoraTexto(enviado.fecha_hora_evento), lugar: enviado.lugar_evento,
-          productos: productos.map(p => ({ producto: p.producto, cantidad: p.cantidad.toLocaleString('es-CO'), valorUnitario: ave.pesos(p.valorUnitario), total: ave.pesos(p.total) })),
-          costoTotal: ave.pesos(costo), descripcion: enviado.descripcion, registra: a.usuarioNombre, cargoRegistra: a.cargo, urlDoc,
-          urlFactura: enviado.url_factura || null,
-        });
-      }
-    } catch (errCorreo) {
-      console.error('[informeAverias] No se pudo enviar el correo del informe', av.id_averia, errCorreo.message);
-    }
-    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado, descuentos });
+    // Aviso final (Calidad, auxiliar, coordinador…): sale ya si no hay descuentos; si los hay, cuando todos
+    // estén firmados o cerrados con soporte por correo (ver revisarAvisoAveria)
+    let aviso = 'error';
+    try { aviso = await ave.revisarAvisoAveria(av.id_averia); }
+    catch (errCorreo) { console.error('[informeAverias] No se pudo enviar el aviso del informe', av.id_averia, errCorreo.message); }
+    const correoEnviado = aviso === 'enviado';
+    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado, aviso, descuentos });
   } catch (err) {
     console.error('[informeAverias] POST enviar:', err);
     res.status(500).json({ error: 'No se pudo enviar el informe' });
+  }
+});
+
+// ── Autorizaciones de descuento pendientes de firma (desde el detalle del informe) ──
+// Las gestionan quien registró el informe y, de la operación del informe, Auxiliar, AuxiliarR, Coordinador y
+// CoordinadorR (también los roles que pueden eliminar informes, para soporte).
+const ROLES_GESTION_DESCUENTO = ['auxiliar', 'auxiliarr', 'coordinador', 'coordinadorr'];
+function puedeGestionarDescuentos(a, av) {
+  if (av.usuario === a.usuarioId || a.puedeEliminar) return true;
+  return ROLES_GESTION_DESCUENTO.includes(ave.normalizar(a.rol)) && !!ave.operacionPermitida(a, av.operacion);
+}
+
+async function descuentoGestionable(req, res) {
+  const a = await ave.accesoAverias(req.query.usuario);
+  if (!a) { res.status(403).json({ error: 'No autorizado' }); return null; }
+  const av = await obtenerAveria(req.params.id);
+  if (!av || av.estado !== 'Registrado') { res.status(404).json({ error: 'Informe no encontrado' }); return null; }
+  if (!puedeGestionarDescuentos(a, av)) { res.status(403).json({ error: 'Su rol no puede gestionar las autorizaciones de este informe.' }); return null; }
+  const [[d]] = await pool.execute('SELECT * FROM Dynamic_descuentonomina WHERE id_descuento = ? AND id_averia = ? LIMIT 1', [req.params.idDescuento, av.id_averia]);
+  if (!d) { res.status(404).json({ error: 'Autorización no encontrada' }); return null; }
+  if (d.url_doc) { res.status(409).json({ error: 'Esta autorización ya está firmada o cerrada.' }); return null; }
+  return { a, av, d };
+}
+
+// Enlace de firma vigente (si venció, se genera uno nuevo con la vigencia de Config_Parametros)
+async function enlaceVigente(req, d) {
+  let token = d.token_firma;
+  if (!token || !d.token_expira || new Date(d.token_expira) < new Date()) {
+    token = require('crypto').randomBytes(32).toString('hex');
+    const { vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
+    await pool.execute('UPDATE Dynamic_descuentonomina SET token_firma = ?, token_expira = ? WHERE id_descuento = ? AND url_doc IS NULL',
+      [token, new Date(Date.now() + await vigenciaEnlaceMs()), d.id_descuento]);
+  }
+  return `${req.secure ? 'https' : 'http'}://${req.get('host')}/descuentonomina/firmar?item=${d.id_descuento}&token=${token}`;
+}
+
+// Celular del trabajador en formato internacional para WhatsApp (Colombia: 57 + 10 dígitos)
+function celularWhatsapp(celular) {
+  let n = String(celular || '').replace(/\D/g, '');
+  if (n.length === 10 && n.startsWith('3')) n = `57${n}`;
+  return n.length >= 11 ? n : '';
+}
+
+// WhatsApp: devuelve el enlace wa.me con el mensaje y el enlace de firma
+router.post('/api/averia/:id/descuento/:idDescuento/whatsapp', async (req, res) => {
+  try {
+    const g = await descuentoGestionable(req, res);
+    if (!g) return;
+    const urlFirma = await enlaceVigente(req, g.d);
+    const [[seg]] = await pool.execute('SELECT Celular FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [g.d.identificacion]);
+    const numero = celularWhatsapp(seg && seg.Celular);
+    const mensaje = `Hola ${g.d.nombre_trabajador}, tiene pendiente firmar la autorización de descuento por nómina del informe de averías ${ave.radicado(g.av.consecutivo)} (${g.d.valor} en ${g.d.cuotas} cuota(s)). Puede revisarla y firmarla aquí: ${urlFirma}`;
+    res.json({ ok: true, numero, urlFirma, whatsapp: `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`, sinCelular: !numero });
+  } catch (err) {
+    console.error('[informeAverias] POST descuento/whatsapp:', err);
+    res.status(500).json({ error: 'No se pudo preparar el mensaje de WhatsApp' });
+  }
+});
+
+// Reenviar el correo de firma al trabajador (con copia a auxiliar, coordinador y quien registró)
+router.post('/api/averia/:id/descuento/:idDescuento/reenviar', async (req, res) => {
+  try {
+    const g = await descuentoGestionable(req, res);
+    if (!g) return;
+    const urlFirma = await enlaceVigente(req, g.d);
+    const [[seg]] = await pool.execute('SELECT Email FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [g.d.identificacion]);
+    const email = seg && seg.Email ? String(seg.Email).trim() : '';
+    const copia = await ave.copiaDescuento(g.av, g.a.email);
+    const ant = g.d.id_descuento_anticipada ? await ave.anticipadasFirmadas([g.d.identificacion]) : {};
+    const datosAnt = ant[String(g.d.identificacion)];
+    const { vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
+    const ok = await notificarDescuentoAveria({
+      email, copia, nombreTrabajador: g.d.nombre_trabajador, cargo: g.d.cargo, operacion: g.av.operacion,
+      radicado: ave.radicado(g.av.consecutivo), valor: g.d.valor, cuotas: g.d.cuotas, motivo: g.d.motivo,
+      conAnticipada: !!g.d.id_descuento_anticipada, fechaAnticipada: datosAnt ? ave.fechaLargaIso(datosAnt.fechaIso) : '',
+      urlFirma, horasEnlace: Math.round((await vigenciaEnlaceMs()) / 3600000),
+    });
+    if (!ok) return res.status(400).json({ error: 'No hay correos para enviar (ni del trabajador ni de la copia).' });
+    res.json({ ok: true, alTrabajador: !!email });
+  } catch (err) {
+    console.error('[informeAverias] POST descuento/reenviar:', err);
+    res.status(500).json({ error: 'No se pudo reenviar el correo' });
+  }
+});
+
+// Generar el documento con soporte por correo electrónico (el trabajador no firma en línea)
+router.post('/api/averia/:id/descuento/:idDescuento/no-firma', async (req, res) => {
+  try {
+    const g = await descuentoGestionable(req, res);
+    if (!g) return;
+    const { cerrarDescuentoNoFirma } = require('./descuentonomina');
+    const r = await cerrarDescuentoNoFirma(g.d, req.body && req.body.anotacion);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    res.json({ ok: true, urlDoc: r.urlDoc });
+  } catch (err) {
+    console.error('[informeAverias] POST descuento/no-firma:', err);
+    res.status(500).json({ error: 'No se pudo generar el documento con soporte por correo' });
   }
 });
 
@@ -499,7 +587,7 @@ router.get('/api/averia/:id', async (req, res) => {
     // Descuentos y disciplinarios de los implicados: solo para quien tiene acceso a la operación del informe
     const verDetalle = !!ave.operacionPermitida(a, av.operacion);
     const [trab] = await pool.execute(
-      `SELECT t.identificacion, t.nombre, t.cargo, t.valor_descuento, t.cuotas, t.tenia_anticipada,
+      `SELECT t.identificacion, t.nombre, t.cargo, t.valor_descuento, t.cuotas, t.tenia_anticipada, t.id_descuento,
               d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS desc_no_firma
          FROM Dynamic_Averias_Trabajadores t
          LEFT JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
@@ -517,11 +605,13 @@ router.get('/api/averia/:id', async (req, res) => {
       motivoAnulacion: av.motivo_anulacion || '',
       productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
       verDetalle,
+      puedeGestionar: verDetalle && puedeGestionarDescuentos(a, av),
+      avisoEnviado: av.fecha_aviso ? ave.fechaHoraIso(av.fecha_aviso) : '',
       trabajadores: trab.map(t => {
         const base = { identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '' };
         if (!verDetalle) return base;
         const estado = t.valor_descuento == null ? '' : (t.desc_url ? (Number(t.desc_no_firma) ? 'No firmó' : 'Firmado') : (av.estado === 'Borrador' ? '' : 'Pendiente de firma'));
-        return { ...base, valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
+        return { ...base, idDescuento: t.id_descuento || '', valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
           anticipada: !!Number(t.tenia_anticipada), estadoDescuento: estado, urlDescuento: t.desc_url || '' };
       }),
     });

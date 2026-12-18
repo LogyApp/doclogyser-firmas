@@ -4054,7 +4054,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 }
 
 // Contabilidad › Informe de averías registrado (src/routes/informeAverias.js)
-async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, descripcion, registra, cargoRegistra, urlDoc, urlFactura }) {
+async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, valorRecuperado, descripcion, registra, cargoRegistra, urlDoc, urlFactura, descuentos = [], adjuntos = [] }) {
   if (!para.length && !copia.length) { console.warn('[notificarInformeAverias] Sin destinatarios configurados.'); return false; }
   const e = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const resumen = String(descripcion || '').trim();
@@ -4078,7 +4078,14 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         ${filasProd ? `<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:.86rem;border:1px solid #eee">
           <tr style="background:#1B2A5E;color:#fff"><th style="padding:6px 10px;text-align:left">Producto</th><th style="padding:6px 10px;text-align:right">Cant.</th><th style="padding:6px 10px;text-align:right">Valor unit.</th><th style="padding:6px 10px;text-align:right">Total</th></tr>${filasProd}
         </table>` : ''}
+        ${descuentos.length ? `<h3 style="color:#1a1a2e;font-size:.95rem;margin:20px 0 6px">Autorizaciones de descuento</h3>
+        <table style="width:100%;border-collapse:collapse;font-size:.86rem;border:1px solid #eee">
+          <tr style="background:#1B2A5E;color:#fff"><th style="padding:6px 10px;text-align:left">Trabajador</th><th style="padding:6px 10px;text-align:right">Valor</th><th style="padding:6px 10px;text-align:right">Cuotas</th><th style="padding:6px 10px;text-align:left">Autorización</th></tr>
+          ${descuentos.map((d, i) => `<tr style="${i % 2 ? '' : 'background:#f8f9fb'}"><td style="padding:6px 10px">${e(d.trabajador)}</td><td style="padding:6px 10px;text-align:right;font-weight:bold">${e(d.valor)}</td><td style="padding:6px 10px;text-align:right">${e(d.cuotas)}</td><td style="padding:6px 10px">${d.urlDoc ? `<a href="${e(d.urlDoc)}">${e(d.estado)}</a>` : e(d.estado)}</td></tr>`).join('')}
+          <tr><td style="padding:6px 10px;font-weight:bold">Valor recuperado</td><td style="padding:6px 10px;text-align:right;font-weight:bold;color:#166534">${e(valorRecuperado)}</td><td colspan="2"></td></tr>
+        </table>` : ''}
         ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #1B2A5E;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
+        ${adjuntos.length ? `<p style="color:#555;font-size:.85rem;margin-top:16px">Se adjuntan el PDF del informe${descuentos.length ? ' y los PDF de las autorizaciones de descuento' : ''}.</p>` : ''}
         <div style="margin-top:22px;text-align:center">
           ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
           ${urlFactura ? `<a href="${e(urlFactura)}" style="display:inline-block;background:#fff;color:#1B2A5E;border:2px solid #1B2A5E;text-decoration:none;padding:8px 18px;border-radius:6px;font-weight:bold;margin:4px">Ver factura del cliente</a>` : ''}
@@ -4093,7 +4100,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
     cc:      para.length && copia.length ? copia.join(', ') : undefined,
     subject: `Nuevo informe de averías ${radicado} — ${operacion}`,
     html:    cuerpo,
-    attachments: [LOGO_HEADER_ATTACHMENT],
+    attachments: [LOGO_HEADER_ATTACHMENT, ...adjuntos],
   });
   return true;
 }
