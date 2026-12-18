@@ -89,6 +89,7 @@
       <div class="table-container">
         <table class="retiros-table" id="idisTabla">
           <thead><tr>
+            <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
             <th style="width:100px" data-col="radicado">Radicado<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fecha">Registro<span class="sort-indicator"></span></th>
             <th style="width:230px" data-col="trabajador">Trabajador<span class="sort-indicator"></span></th>
@@ -96,7 +97,6 @@
             <th style="width:220px" data-col="tipoFalta">Tipo de falta<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fechaHechos">Hechos<span class="sort-indicator"></span></th>
             <th style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
-            <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
           </tr></thead>
           <tbody id="idisBody"><tr><td colspan="8" class="empty-state">Cargando informes...</td></tr></tbody>
         </table>
@@ -169,6 +169,7 @@
     const verReporta = st.permisos.verTodos;
     $('idisBody').innerHTML = lista.length ? lista.map(i => `
       <tr onclick="idisAbrir('${esc(i.id)}')">
+        <td><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>${i.resultado ? `<div class="celda-fecha-hora" title="${esc(i.resultado)}">${esc(i.resultado)}</div>` : ''}</td>
         <td style="font-family:monospace;font-weight:700">${esc(i.radicado)}</td>
         <td>${i.fechaRegistro ? fecha(i.fechaRegistro) : `<span style="color:var(--text-muted)">${fecha(i.fechaCreacion)}</span>`}</td>
         <td title="${esc(i.trabajador)}"><strong>${esc(i.trabajador) || '<span style="color:var(--text-muted)">Sin trabajador</span>'}</strong><div class="celda-fecha-hora">${esc(i.identificacion)}</div></td>
@@ -176,7 +177,6 @@
         <td title="${esc(i.tipoFalta)}">${esc(i.tipoFalta) || '—'}</td>
         <td>${fecha(i.fechaHechos)}</td>
         <td style="${verReporta ? '' : 'display:none'}" title="${esc(i.reporta)}">${esc(i.reporta)}<div class="celda-fecha-hora">${esc(i.cargoReporta)}</div></td>
-        <td><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>${i.resultado ? `<div class="celda-fecha-hora" title="${esc(i.resultado)}">${esc(i.resultado)}</div>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="8" class="empty-state">${st.informes.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes disciplinarios. Use «+ Nuevo informe» para registrar uno.'}</td></tr>`;
   }
 
