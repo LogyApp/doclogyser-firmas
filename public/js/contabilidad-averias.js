@@ -91,6 +91,7 @@
       </section>
       <div class="caja-acciones">
         <span id="aveContador" style="margin-right:auto; font-size:.82rem; color:var(--text-muted);"></span>
+        <button type="button" class="btn-action secondary" id="aveBtnExcel" onclick="aveExcel()" title="Descargar los informes del periodo, operación y estado escogidos">⬇ Excel</button>
         <button type="button" class="btn-action primary" id="aveBtnNuevo" onclick="aveNuevo()" style="display:none;">＋ Nuevo informe</button>
       </div>
       <section class="table-card">
@@ -141,12 +142,18 @@
     });
   }
 
-  async function cargar() {
-    // Periodo por fecha de registro: el año escogido y, si hay, el mes
+  function periodo() {
     const año = Number($('aveAnio').value), mes = Number($('aveMes').value);
     const dos = (n) => String(n).padStart(2, '0');
-    const desde = mes ? `${año}-${dos(mes)}-01` : `${año}-01-01`;
-    const hasta = mes ? `${año}-${dos(mes)}-${dos(new Date(año, mes, 0).getDate())}` : `${año}-12-31`;
+    return {
+      desde: mes ? `${año}-${dos(mes)}-01` : `${año}-01-01`,
+      hasta: mes ? `${año}-${dos(mes)}-${dos(new Date(año, mes, 0).getDate())}` : `${año}-12-31`,
+    };
+  }
+
+  async function cargar() {
+    // Periodo por fecha de registro: el año escogido y, si hay, el mes
+    const { desde, hasta } = periodo();
     try {
       const d = await api(`/api/averias?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`);
       st.averias = d.averias || [];
@@ -237,7 +244,7 @@
           <div><label>Lugar</label>${esc(d.lugar) || '—'}</div>
           <div><label>Registró</label>${esc(d.registra)} <span class="ave-sub">${esc(d.cargoRegistra)} · ${fechaHora(d.fechaRegistro)}</span></div>
         </div></div>
-        ${d.motivoAnulacion ? `<div class="ave-sec"><h4>Anulación</h4><div class="ave-texto">${esc(d.motivoAnulacion)}</div></div>` : ''}
+        ${d.motivoAnulacion ? `<div class="ave-sec"><h4>Anulación</h4><div class="ave-texto" style="border-left:4px solid #dc2626">${esc(d.motivoAnulacion)}<span class="ave-sub" style="margin-top:4px">${esc(d.anuladoPor)}${d.fechaAnulacion ? ' · ' + fechaHora(d.fechaAnulacion) : ''}</span></div></div>` : ''}
         <div class="ave-sec"><h4>Productos</h4>
           <table class="ave-prod"><thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Valor unitario</th><th class="num">Total</th></tr></thead>
           <tbody>${d.productos.map(p => `<tr><td>${esc(p.producto)}</td><td class="num">${(p.cantidad || 0).toLocaleString('es-CO')}</td><td class="num">${pesos(p.valorUnitario)}</td><td class="num">${pesos(p.total)}</td></tr>`).join('')}
@@ -265,7 +272,7 @@
           <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="3"></td></tr></tbody></table>
           ${estadoAviso(d)}`
           : `<div class="ave-grid">${d.trabajadores.map(t => `<div>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></div>`).join('')}</div>`}</div>` : ''}`;
-      $('aveDetPie').innerHTML = `${d.urlDoc ? `<a class="btn-action primary" href="${esc(d.urlDoc)}" target="_blank" rel="noopener">Ver PDF</a>` : ''}<button type="button" class="btn-action secondary" onclick="aveCerrarDetalle()">Cerrar</button>`;
+      $('aveDetPie').innerHTML = `${d.puedeEliminar ? `<button type="button" class="btn-action secondary" style="color:#dc2626;margin-right:auto" onclick="aveEliminar('${esc(d.id)}', '${esc(d.estado === 'Borrador' ? 'BORRADOR' : d.radicado)}', this)">🗑 Eliminar</button>` : ''}${d.puedeAnular ? `<button type="button" class="btn-action secondary" style="color:#b45309" onclick="aveAnular('${esc(d.id)}', '${esc(d.radicado)}', this)">⊘ Anular</button>` : ''}${d.urlDoc ? `<a class="btn-action primary" href="${esc(d.urlDoc)}" target="_blank" rel="noopener">Ver PDF</a>` : ''}<button type="button" class="btn-action secondary" onclick="aveCerrarDetalle()">Cerrar</button>`;
     } catch (e) {
       $('aveDetBody').innerHTML = `<div style="color:#dc2626">${esc(e.message)}</div>`;
     }
@@ -352,6 +359,41 @@
     await abrir(id, true);
     if (!ov._backEntry) ov._backEntry = entrada;
   }
+
+  // ── Anular (Calidad) y eliminar (Sistema) ──────────────────────────────────
+  window.aveAnular = async function (id, rad, btn) {
+    const motivo = prompt(`Anular el informe ${rad}.\n\nQueda visible como Anulado; sus autorizaciones de descuento quedan con validación ERROR (las pendientes ya no se pueden firmar) y sus informes disciplinarios quedan anulados.\n\nMotivo de la anulación:`);
+    if (motivo === null) return;
+    if (motivo.trim().length < 5) { alert('Escriba un motivo de al menos 5 caracteres.'); return; }
+    btn.disabled = true;
+    try {
+      const r = await api(`/api/averia/${encodeURIComponent(id)}/anular`, { method: 'POST', body: JSON.stringify({ motivo: motivo.trim() }) });
+      alert(`Informe ${rad} anulado.${r.descuentos ? ` ${r.descuentos} autorización(es) de descuento marcadas.` : ''}${r.disciplinarios ? ` ${r.disciplinarios} disciplinario(s) anulados.` : ''}`);
+      await cargar();
+      await abrirRecargar(id);
+    } catch (e) { alert(e.message); btn.disabled = false; }
+  };
+
+  window.aveEliminar = async function (id, rad, btn) {
+    const conf = prompt(`ELIMINAR DEFINITIVAMENTE el informe ${rad}: se borran sus productos, evidencias, trabajadores, autorizaciones de descuento, informes disciplinarios, documentos en Cloud Docs y archivos. No se puede deshacer (queda en la Auditoría de cambios).\n\nPara confirmar escriba ${rad}:`);
+    if (conf === null) return;
+    if (conf.trim().toUpperCase() !== rad.toUpperCase()) { alert('El texto no coincide. No se eliminó nada.'); return; }
+    const motivo = prompt('Motivo de la eliminación (queda en la auditoría):') || '';
+    btn.disabled = true;
+    try {
+      const r = await api(`/api/averia/${encodeURIComponent(id)}/eliminar`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
+      alert(`Informe ${rad} eliminado (${r.descuentos} autorización(es), ${r.disciplinarios} disciplinario(s), ${r.archivos} archivo(s)).`);
+      cerrarDetalle();
+      cargar();
+    } catch (e) { alert(e.message); btn.disabled = false; }
+  };
+
+  // ── Exportar a Excel con el periodo, la operación y el estado escogidos ──
+  window.aveExcel = function () {
+    const { desde, hasta } = periodo();
+    const qs = new URLSearchParams({ desde, hasta, operacion: $('aveOperacion').value, estado: $('aveEstado').value, usuario: usuarioActual() });
+    window.open(`${API}/api/averias/excel?${qs.toString()}`, '_blank');
+  };
 
   function cerrarDetalle() {
     const ov = $('aveDetOverlay');

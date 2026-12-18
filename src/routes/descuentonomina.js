@@ -939,6 +939,9 @@ router.post('/api/firmar-asistente', async (req, res) => {
     if (c.url_doc) {
       return res.status(400).json({ error: 'Este documento ya se encuentra firmado' });
     }
+    if (await averiaAnulada(c)) {
+      return res.status(409).json({ error: 'Esta autorización fue anulada junto con su informe de averías.' });
+    }
 
     // Subir la firma en GCS
     const buffer = Buffer.from(firma_base64.replace(/^data:image\/\w+;base64,/, ''), 'base64');
@@ -990,6 +993,7 @@ router.post('/api/firmar-asistente', async (req, res) => {
 // También la usa Contabilidad › Informe de averías (src/routes/informeAverias.js).
 async function cerrarDescuentoNoFirma(discount, anotacionTexto) {
   if (discount.url_doc) return { status: 409, error: 'Esta autorización ya tiene un documento generado.' };
+  if (await averiaAnulada(discount)) return { status: 409, error: 'Esta autorización pertenece a un informe de averías anulado.' };
   const anotacion = String(anotacionTexto || 'El trabajador no firma,\nse soporta por correo electrónico').trim();
   if (!anotacion || anotacion.length > 700) return { status: 400, error: 'La anotación es obligatoria y no puede superar 700 caracteres.' };
 
@@ -1011,6 +1015,13 @@ async function cerrarDescuentoNoFirma(discount, anotacionTexto) {
   await registrarDocumentoTrabajador(discount.identificacion, urlDoc, discount.usuario, 21, 'DCTO', notaDocumento);
   avisarAveria(discount);
   return { urlDoc, fechaSoporte: soporte.fecha };
+}
+
+// Una autorización de un informe de averías anulado ya no se puede firmar ni cerrar
+async function averiaAnulada(discount) {
+  if (!discount || !discount.id_averia) return false;
+  const [[av]] = await pool.execute('SELECT estado FROM Dynamic_Averias WHERE id_averia = ? LIMIT 1', [discount.id_averia]);
+  return !!av && av.estado === 'Anulado';
 }
 
 // Si la autorización viene de un informe de averías, intenta enviar su aviso final (cuando ya no quedan
@@ -1127,7 +1138,7 @@ router.post('/api/prueba/:id/regenerar-token', async (req, res) => {
     const { id } = req.params;
 
     const [[c]] = await pool.execute(
-      'SELECT url_doc FROM Dynamic_descuentonomina WHERE id_descuento = ?',
+      'SELECT url_doc, id_averia FROM Dynamic_descuentonomina WHERE id_descuento = ?',
       [id]
     );
     if (!c) {
@@ -1135,6 +1146,9 @@ router.post('/api/prueba/:id/regenerar-token', async (req, res) => {
     }
     if (c.url_doc) {
       return res.status(400).json({ error: 'Este documento ya se encuentra firmado' });
+    }
+    if (await averiaAnulada(c)) {
+      return res.status(409).json({ error: 'Esta autorización pertenece a un informe de averías anulado.' });
     }
 
     const token_firma = crypto.randomBytes(32).toString('hex');

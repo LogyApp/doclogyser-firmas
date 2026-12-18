@@ -545,6 +545,138 @@ router.post('/api/averia/:id/descuento/:idDescuento/no-firma', async (req, res) 
   }
 });
 
+// ── Anular y eliminar (fase 4) ───────────────────────────────────────────────
+router.post('/api/averia/:id/anular', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    if (!a.puedeAnular) return res.status(403).json({ error: 'Su rol no puede anular informes de averías.' });
+    const motivo = String((req.body && req.body.motivo) || '').trim();
+    if (motivo.length < 5 || motivo.length > 400) return res.status(400).json({ error: 'Escriba el motivo de la anulación (5 a 400 caracteres).' });
+    const av = await obtenerAveria(req.params.id);
+    if (!av) return res.status(404).json({ error: 'Informe no encontrado' });
+    if (av.estado !== 'Registrado') return res.status(409).json({ error: 'Solo se pueden anular informes registrados.' });
+    const r = await ave.anularAveria(av, motivo, a, auditoria.contexto(req, a));
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('[informeAverias] POST anular:', err);
+    res.status(500).json({ error: 'No se pudo anular el informe' });
+  }
+});
+
+router.post('/api/averia/:id/eliminar', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    if (!a.puedeEliminar) return res.status(403).json({ error: 'Su rol no puede eliminar informes de averías.' });
+    const av = await obtenerAveria(req.params.id);
+    if (!av) return res.status(404).json({ error: 'Informe no encontrado' });
+    const rad = av.estado === 'Borrador' ? 'BORRADOR' : ave.radicado(av.consecutivo);
+    const confirmacion = String((req.body && req.body.confirmacion) || '').trim().toUpperCase();
+    if (confirmacion !== rad) return res.status(400).json({ error: `Para confirmar escriba exactamente ${rad}.` });
+    const motivo = String((req.body && req.body.motivo) || '').trim().slice(0, 200) || 'Sin motivo';
+    const r = await ave.eliminarAveria(av, motivo, auditoria.contexto(req, a));
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    console.error('[informeAverias] POST eliminar:', err);
+    res.status(500).json({ error: 'No se pudo eliminar el informe' });
+  }
+});
+
+// ── Exportar a Excel (periodo, operación y estado de la pestaña) ─────────────
+// Hoja Informes para todos; hoja Trabajadores solo con los de las operaciones del usuario (como el detalle).
+router.get('/api/averias/excel', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).send('No autorizado');
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.desde || '')) ? req.query.desde : '2000-01-01';
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.hasta || '')) ? req.query.hasta : '2999-12-31';
+    const filtros = ["a.estado <> 'Borrador'", 'a.fecha_registro >= ?', 'a.fecha_registro <= ?'];
+    const params = [`${desde} 00:00:00`, `${hasta} 23:59:59`];
+    if (req.query.operacion) { filtros.push('a.operacion = ?'); params.push(String(req.query.operacion)); }
+    const proceso = String(req.query.estado || '');
+    if (proceso === 'Pendiente') filtros.push("a.estado = 'Registrado' AND a.fecha_aviso IS NULL");
+    else if (proceso === 'Completado') filtros.push("a.estado = 'Registrado' AND a.fecha_aviso IS NOT NULL");
+    else if (proceso === 'Anulado') filtros.push("a.estado = 'Anulado'");
+    else if (proceso === 'Borrador') filtros.push('1 = 0');
+    const [rows] = await pool.execute(
+      `SELECT a.*, (SELECT GROUP_CONCAT(CONCAT(p.producto, ' (', p.cantidad + 0, ')') ORDER BY p.id SEPARATOR ', ')
+                      FROM Dynamic_Averias_Productos p WHERE p.id_averia = a.id_averia) AS productos
+         FROM Dynamic_Averias a WHERE ${filtros.join(' AND ')} ORDER BY a.fecha_registro`,
+      params
+    );
+    const ExcelJS = require('exceljs');
+    const wb = new ExcelJS.Workbook();
+    const hoja = wb.addWorksheet('Informes');
+    hoja.columns = [
+      { header: 'Estado', key: 'estado', width: 13 }, { header: 'Radicado', key: 'radicado', width: 12 },
+      { header: 'Fecha de registro', key: 'registro', width: 18 }, { header: 'Fecha del evento', key: 'evento', width: 18 },
+      { header: 'Regional', key: 'regional', width: 16 }, { header: 'Operación', key: 'operacion', width: 24 },
+      { header: 'Coordinador', key: 'coordinador', width: 28 }, { header: 'Lugar', key: 'lugar', width: 24 },
+      { header: 'Productos', key: 'productos', width: 44 }, { header: 'Costo total', key: 'costo', width: 15 },
+      { header: 'Valor recuperado', key: 'recuperado', width: 16 }, { header: 'Registró', key: 'registra', width: 28 },
+      { header: 'Cargo', key: 'cargo', width: 22 }, { header: 'Aviso enviado', key: 'aviso', width: 18 },
+      { header: 'Motivo de anulación', key: 'anulacion', width: 36 }, { header: 'PDF', key: 'pdf', width: 20 },
+    ];
+    const fh = (v) => ave.fechaHoraIso(v).replace('T', ' ');
+    rows.forEach(r => hoja.addRow({
+      estado: r.estado === 'Registrado' ? (r.fecha_aviso ? 'Completado' : 'Pendiente') : r.estado, radicado: ave.radicado(r.consecutivo),
+      registro: fh(r.fecha_registro), evento: fh(r.fecha_hora_evento), regional: r.regional, operacion: r.operacion, coordinador: r.coordinador,
+      lugar: r.lugar_evento, productos: r.productos, costo: Number(r.costo_total) || 0, recuperado: Number(r.valor_recuperado) || 0,
+      registra: r.nombre_registra, cargo: r.cargo_registra, aviso: fh(r.fecha_aviso), anulacion: r.motivo_anulacion || '',
+      pdf: r.url_doc ? { text: 'Ver PDF', hyperlink: r.url_doc } : '',
+    }));
+
+    const propias = rows.filter(r => ave.operacionPermitida(a, r.operacion));
+    const hojaT = wb.addWorksheet('Trabajadores');
+    hojaT.columns = [
+      { header: 'Radicado', key: 'radicado', width: 12 }, { header: 'Operación', key: 'operacion', width: 24 },
+      { header: 'Trabajador', key: 'nombre', width: 34 }, { header: 'Identificación', key: 'identificacion', width: 16 },
+      { header: 'Cargo', key: 'cargo', width: 24 }, { header: 'Valor a descontar', key: 'valor', width: 17 },
+      { header: 'Cuotas', key: 'cuotas', width: 8 }, { header: 'Autorización', key: 'autorizacion', width: 22 },
+      { header: 'Disciplinario', key: 'disciplinario', width: 16 }, { header: 'Estado disciplinario', key: 'estadoDis', width: 18 },
+    ];
+    if (propias.length) {
+      const ids = propias.map(r => r.id_averia);
+      const [trab] = await pool.query(
+        `SELECT t.*, d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS no_firma,
+                i.estado AS dis_estado, i.anulado AS dis_anulado
+           FROM Dynamic_Averias_Trabajadores t
+           LEFT JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+           LEFT JOIN Dynamic_Informe_Disciplinario i ON i.id_informe = t.id_informe_disciplinario
+          WHERE t.id_averia IN (?) ORDER BY t.id_averia, t.id`, [ids]
+      );
+      const porId = new Map(propias.map(r => [r.id_averia, r]));
+      trab.sort((x, y) => porId.get(x.id_averia).consecutivo - porId.get(y.id_averia).consecutivo).forEach(t => {
+        const av = porId.get(t.id_averia);
+        hojaT.addRow({
+          radicado: ave.radicado(av.consecutivo), operacion: av.operacion, nombre: t.nombre, identificacion: String(t.identificacion), cargo: t.cargo,
+          valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
+          autorizacion: t.valor_descuento == null ? 'Sin descuento' : (t.desc_url ? (Number(t.no_firma) ? 'Soporte por correo' : 'Firmada') : (av.estado === 'Anulado' ? 'Anulada' : 'Pendiente de firma')),
+          disciplinario: t.id_informe_disciplinario ? String(t.id_informe_disciplinario).replace(/-/g, '').slice(0, 8).toUpperCase() : (t.aplica_disciplinario ? 'No se creó' : 'No'),
+          estadoDis: t.id_informe_disciplinario ? (Number(t.dis_anulado) ? 'Anulado' : t.dis_estado) : '',
+        });
+      });
+    }
+    [hoja, hojaT].forEach(h => {
+      h.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      h.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1B2A5E' } };
+      h.views = [{ state: 'frozen', ySplit: 1 }];
+      h.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: h.columns.length } };
+    });
+    ['costo', 'recuperado'].forEach(k => { hoja.getColumn(k).numFmt = '"$"#,##0'; });
+    hojaT.getColumn('valor').numFmt = '"$"#,##0';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Informe_averias_${desde}_a_${hasta}.xlsx"`);
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error('[informeAverias] GET excel:', err);
+    if (!res.headersSent) res.status(500).send('No se pudo generar el Excel');
+  }
+});
+
 // ── Pestaña: listado y detalle ───────────────────────────────────────────────
 router.get('/api/averias', async (req, res) => {
   try {
@@ -603,7 +735,7 @@ router.get('/api/averia/:id', async (req, res) => {
     const [trab] = await pool.execute(
       `SELECT t.identificacion, t.nombre, t.cargo, t.valor_descuento, t.cuotas, t.tenia_anticipada, t.id_descuento,
               d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS desc_no_firma,
-              t.aplica_disciplinario, t.id_informe_disciplinario, i.estado AS dis_estado, i.url_doc AS dis_url
+              t.aplica_disciplinario, t.id_informe_disciplinario, i.estado AS dis_estado, i.url_doc AS dis_url, i.anulado AS dis_anulado
          FROM Dynamic_Averias_Trabajadores t
          LEFT JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
          LEFT JOIN Dynamic_Informe_Disciplinario i ON i.id_informe = t.id_informe_disciplinario
@@ -618,7 +750,8 @@ router.get('/api/averia/:id', async (req, res) => {
       descripcion: av.descripcion || '', analisisCausas: av.analisis_causas || '', planAccion: av.plan_accion || '',
       comentariosFotos: av.comentarios_fotos || '', factura: av.url_factura ? { url: av.url_factura, nombre: av.nombre_factura || 'Factura' } : null, registra: av.nombre_registra || '', cargoRegistra: av.cargo_registra || '',
       fechaRegistro: ave.fechaHoraIso(av.fecha_registro), urlDoc: av.url_doc || '', propio: av.usuario === a.usuarioId,
-      motivoAnulacion: av.motivo_anulacion || '',
+      motivoAnulacion: av.motivo_anulacion || '', anuladoPor: av.anulado_por || '', fechaAnulacion: ave.fechaHoraIso(av.fecha_anulacion),
+      puedeAnular: a.puedeAnular && av.estado === 'Registrado', puedeEliminar: a.puedeEliminar,
       productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
       verDetalle,
       puedeGestionar: verDetalle && puedeGestionarDescuentos(a, av),
@@ -626,12 +759,12 @@ router.get('/api/averia/:id', async (req, res) => {
       trabajadores: trab.map(t => {
         const base = { identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '' };
         if (!verDetalle) return base;
-        const estado = t.valor_descuento == null ? '' : (t.desc_url ? (Number(t.desc_no_firma) ? 'No firmó' : 'Firmado') : (av.estado === 'Borrador' ? '' : 'Pendiente de firma'));
+        const estado = t.valor_descuento == null ? '' : (t.desc_url ? (Number(t.desc_no_firma) ? 'No firmó' : 'Firmado') : (av.estado === 'Borrador' ? '' : av.estado === 'Anulado' ? 'Anulada' : 'Pendiente de firma'));
         return { ...base, idDescuento: t.id_descuento || '', valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
           anticipada: !!Number(t.tenia_anticipada), estadoDescuento: estado, urlDescuento: t.desc_url || '',
           disciplinario: Number(t.aplica_disciplinario) ? {
             radicado: t.id_informe_disciplinario ? String(t.id_informe_disciplinario).replace(/-/g, '').slice(0, 8).toUpperCase() : '',
-            estado: t.id_informe_disciplinario ? (t.dis_estado || '') : (av.estado === 'Borrador' ? 'Al enviar' : 'No se creó'),
+            estado: t.id_informe_disciplinario ? (Number(t.dis_anulado) ? 'Anulado' : (t.dis_estado || '')) : (av.estado === 'Borrador' ? 'Al enviar' : 'No se creó'),
             url: t.dis_url || '',
           } : null };
       }),
