@@ -268,7 +268,8 @@
         ${seguimiento.map(s => `<div class="idis-linea ${s.tipo === 'Cierre' ? 'cierre' : ''}">${s.tipo === 'Cierre' ? '<strong>Cerrado:</strong> ' : ''}${esc(s.nota)}<small>${fechaHora(s.fecha)} · ${esc(s.usuario)}</small></div>`).join('')}
       </div>
       ${documentos && documentos.length ? `<div class="idis-sec"><h4>Documentos del proceso disciplinario</h4>${documentos.map(d => `<div class="idis-linea"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.observaciones || 'Documento')}</a><small>${fechaHora(d.fecha)}${d.usuario ? ' · ' + esc(d.usuario) : ''}</small></div>`).join('')}</div>` : ''}
-      ${acciones}`;
+      ${acciones}
+      ${permisos.puedeEliminar && i.estado !== 'Borrador' ? `<div class="idis-sec" style="text-align:right"><button type="button" class="idis-btn" style="color:#dc2626;border-color:#dc2626" onclick="idisEliminar(this)">&#128465; Eliminar informe</button></div>` : ''}`;
   }
 
   async function accionDetalle(ruta, cuerpo, boton) {
@@ -311,6 +312,20 @@
     if (!resultado) return alert('Escoja el resultado del cierre.');
     if (!confirm(`¿Cerrar el informe con resultado «${resultado}»?`)) return;
     accionDetalle('cerrar', { resultado, nota: $('idisNotaCierre').value.trim() });
+  };
+  window.idisEliminar = async (btn) => {
+    const i = st.detalle.informe;
+    const conf = prompt(`ELIMINAR DEFINITIVAMENTE el informe disciplinario ${i.radicado} de ${i.trabajador}: se borran el informe, sus evidencias, su historial, su documento en Cloud Docs y su PDF. No se puede deshacer (queda en la Auditoría de cambios).\n\nPara confirmar escriba ${i.radicado}:`);
+    if (conf === null) return;
+    if (conf.trim().toUpperCase() !== i.radicado.toUpperCase()) { alert('El texto no coincide. No se eliminó nada.'); return; }
+    const motivo = prompt('Motivo de la eliminación (queda en la auditoría):') || '';
+    btn.disabled = true;
+    try {
+      await api(`/api/informe/${encodeURIComponent(i.id)}/eliminar`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
+      alert(`Informe ${i.radicado} eliminado.`);
+      cerrarDetalle();
+      cargar();
+    } catch (e) { alert(e.message); btn.disabled = false; }
   };
   window.idisRegenerar = (btn) => { if (confirm('¿Regenerar el PDF con la plantilla vigente?')) accionDetalle('regenerar', {}, btn); };
   window.recargarInformesDisciplinarios = () => (st.iniciado ? cargar() : null);

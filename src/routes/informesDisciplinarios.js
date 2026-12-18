@@ -433,11 +433,61 @@ router.get('/api/informe/:id', async (req, res) => {
       seguimiento,
       documentos,
       antecedentes: a.verTodos && inf.identificacion ? await antecedentes(inf.identificacion, inf.id_informe) : null,
-      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre },
+      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre, puedeEliminar: a.puedeEliminar },
     });
   } catch (err) {
     console.error('[informesDisciplinarios] GET /api/informe/:id:', err);
     res.status(500).json({ error: 'No se pudo cargar el informe' });
+  }
+});
+
+// Eliminar un informe registrado (roles de 'Roles que pueden eliminar informes disciplinarios', hoy Sistema).
+// Se confirma escribiendo el radicado. Borra el informe, sus evidencias, su seguimiento, su documento PDIS en
+// Maestro_docTrabajador y su PDF del bucket; cada fila queda completa en la Auditoría de cambios. Los documentos
+// que Jurídica cargó al trabajador no se tocan. Si viene de un informe de averías, ese trabajador queda sin
+// disciplinario en la avería (las fotos son de la avería y no se borran).
+router.post('/api/informe/:id/eliminar', async (req, res) => {
+  try {
+    const a = await accesoInformes(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    if (!a.puedeEliminar) return res.status(403).json({ error: 'Su rol no puede eliminar informes disciplinarios.' });
+    const inf = await obtenerInforme(req.params.id);
+    if (!inf) return res.status(404).json({ error: 'No se encontró el informe.' });
+    const rad = idis.radicado(inf.id_informe);
+    if (String((req.body && req.body.confirmacion) || '').trim().toUpperCase() !== rad) {
+      return res.status(400).json({ error: `Para confirmar escriba exactamente ${rad}.` });
+    }
+    const motivo = String((req.body && req.body.motivo) || '').trim().slice(0, 200) || 'Sin motivo';
+    const auditoria = require('../services/auditoria');
+    const ctx = auditoria.contexto(req, a);
+    const meta = { modulo: 'nomina', seccion: SECCION_MENU, referencia: rad, motivo: `Eliminación del informe disciplinario ${rad}: ${motivo}`.slice(0, 255) };
+    const [evid] = await pool.execute('SELECT url FROM Dynamic_Informe_Disciplinario_Evidencias WHERE id_informe = ?', [inf.id_informe]);
+
+    await auditoria.conTransaccion(async (conn) => {
+      const borrar = async (tabla, llave, where, params) => {
+        const [rows] = await conn.query(`SELECT * FROM \`${tabla}\` WHERE ${where} FOR UPDATE`, params);
+        if (!rows.length) return;
+        await conn.query(`DELETE FROM \`${tabla}\` WHERE ${where}`, params);
+        for (const r of rows) {
+          await auditoria.registrar(conn, ctx, { ...meta, tabla, registroId: String(r[llave]), accion: 'ELIMINAR', cambios: auditoria.filaComoCambios(r, 'antes') });
+        }
+      };
+      if (inf.url_doc) await borrar('Maestro_docTrabajador', 'id', '`Identificación` = ? AND Prefijo = ? AND Doc = ?', [inf.identificacion, idis.PREFIJO_DOC, inf.url_doc]);
+      await borrar('Dynamic_Informe_Disciplinario_Evidencias', 'id_evidencia', 'id_informe = ?', [inf.id_informe]);
+      await borrar('Dynamic_Informe_Disciplinario_Seguimiento', 'id_seguimiento', 'id_informe = ?', [inf.id_informe]);
+      if (inf.id_averia) {
+        await conn.execute('UPDATE Dynamic_Averias_Trabajadores SET id_informe_disciplinario = NULL, aplica_disciplinario = 0 WHERE id_informe_disciplinario = ?', [inf.id_informe]);
+      }
+      await borrar('Dynamic_Informe_Disciplinario', 'id_informe', 'id_informe = ?', [inf.id_informe]);
+    });
+
+    const { eliminarArchivoBucket } = require('../services/storage');
+    const archivos = [inf.url_doc, ...(inf.id_averia ? [] : evid.map(e => e.url))].filter(Boolean);
+    for (const url of archivos) await eliminarArchivoBucket(url);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informesDisciplinarios] POST /api/informe/:id/eliminar:', err);
+    res.status(500).json({ error: 'No se pudo eliminar el informe' });
   }
 });
 
