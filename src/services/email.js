@@ -4007,6 +4007,52 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
   return true;
 }
 
+// Contabilidad › Informe de averías: firma de la autorización de descuento Específica del trabajador implicado.
+// conAnticipada: el texto recuerda la autorización anticipada firmada al contratar. Sin correo del trabajador,
+// el mensaje va a la copia (auxiliar, coordinador y quien registra) para que le compartan el enlace.
+async function notificarDescuentoAveria({ email, copia, nombreTrabajador, cargo, operacion, radicado, valor, cuotas, motivo, conAnticipada, fechaAnticipada, urlFirma, horasEnlace }) {
+  const e = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const destino = email ? [email] : [];
+  const cc = (copia || []).filter(c => !email || c.toLowerCase() !== email.toLowerCase());
+  if (!destino.length && !cc.length) return false;
+  const intro = conAnticipada
+    ? `Como lo autorizó al momento de ser contratado${fechaAnticipada ? ` (autorización anticipada del ${e(fechaAnticipada)})` : ''}, con ocasión del informe de averías <strong>${e(radicado)}</strong> se aplicará el descuento de la siguiente manera. Por favor revíselo y fírmelo.`
+    : `Con ocasión del informe de averías <strong>${e(radicado)}</strong>, se solicita su autorización para el siguiente descuento por nómina. Por favor revíselo y, si está de acuerdo, fírmelo.`;
+  const cuerpo = `
+    <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;background:#f4f4f4;padding:24px">
+${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
+      <div style="background:#fff;padding:32px 28px;border-radius:0 0 8px 8px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
+        ${email ? '' : `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:10px 14px;margin-bottom:18px;color:#991b1b;font-size:.85rem">El trabajador no tiene correo registrado: compártale este enlace para que firme.</div>`}
+        <h2 style="color:#1a1a2e;margin:0 0 8px;font-size:1.2rem">Hola, ${e(nombreTrabajador)}</h2>
+        <p style="color:#555;margin:0 0 18px;font-size:.95rem;line-height:1.6">${intro}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:.92rem;margin-bottom:22px">
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888;width:40%">Informe de averías</td><td style="padding:8px 12px;font-weight:bold">${e(radicado)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#888">Cargo · Operación</td><td style="padding:8px 12px">${e(cargo) || '—'} · ${e(operacion) || '—'}</td></tr>
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Valor a descontar</td><td style="padding:8px 12px;font-weight:bold;color:#b45309">${e(valor)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#888">Número de cuotas</td><td style="padding:8px 12px;font-weight:bold">${e(cuotas)}</td></tr>
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Concepto</td><td style="padding:8px 12px">${e(motivo)}</td></tr>
+        </table>
+        <div style="text-align:center;margin-bottom:24px">
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Revisar y firmar la autorización</a>
+        </div>
+        <div style="background:#fffbea;border-left:4px solid #f0d060;padding:12px 16px;font-size:.83rem;color:#7a6000;margin-bottom:18px">
+          El enlace es válido por <strong>${e(horasEnlace)} horas</strong>. El descuento solo se aplica si usted firma la autorización.
+        </div>
+        <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">Si el botón no funciona, copie este enlace en su navegador:<br><span style="color:#1a5fa8;word-break:break-all">${e(urlFirma)}</span></p>
+      </div>
+      ${FOOTER}
+    </div>`;
+  await transporter.sendMail({
+    from:    `"LOG&SER Contabilidad" <${EMAIL_FROM}>`,
+    to:      (destino.length ? destino : cc).join(', '),
+    cc:      destino.length && cc.length ? cc.join(', ') : undefined,
+    subject: `Autorización de descuento por avería ${radicado} — ${nombreTrabajador}`,
+    html:    cuerpo,
+    attachments: [LOGO_HEADER_ATTACHMENT],
+  });
+  return true;
+}
+
 // Contabilidad › Informe de averías registrado (src/routes/informeAverias.js)
 async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, descripcion, registra, cargoRegistra, urlDoc }) {
   if (!para.length && !copia.length) { console.warn('[notificarInformeAverias] Sin destinatarios configurados.'); return false; }
@@ -4053,6 +4099,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 
 module.exports = {
   notificarInformeAverias,
+  notificarDescuentoAveria,
   notificarFirmaARO,
   notificarFirmaPESV,
   notificarFirmaEVIN,

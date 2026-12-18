@@ -39,6 +39,11 @@ async function productosDe(id) {
   return rows.map(r => ({ id: r.id, producto: r.producto, cantidad: Number(r.cantidad), valorUnitario: Number(r.valor_unitario), total: Number(r.total) }));
 }
 
+async function trabajadoresDe(id) {
+  const [rows] = await pool.execute('SELECT * FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [id]);
+  return rows;
+}
+
 async function evidenciasDe(id) {
   const [rows] = await pool.execute('SELECT id, url FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [id]);
   return rows.map(r => ({ idEvidencia: r.id, url: r.url }));
@@ -74,6 +79,10 @@ router.get('/form', async (req, res) => {
         id: av.id_averia, operacion: av.operacion || '', coordinador: av.coordinador || '',
         fechaHoraEvento: ave.fechaHoraIso(av.fecha_hora_evento), lugarEvento: av.lugar_evento || '',
         productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
+        trabajadores: (await trabajadoresDe(av.id_averia)).map(t => ({
+          identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '',
+          valor: t.valor_descuento == null ? '' : Number(t.valor_descuento), cuotas: t.cuotas || '',
+        })),
         ...Object.fromEntries(CAMPOS_TEXTO.map(c => [c, av[c] || ''])),
       };
     }
@@ -86,6 +95,7 @@ router.get('/form', async (req, res) => {
       operaciones: a.operaciones,
       maxFotos: a.maxFotos,
       maxProductos: MAX_PRODUCTOS,
+      maxCuotas: a.maxCuotas,
       borrador,
     }).replace(/<\/script>/gi, '<\\/script>');
     res.send(fs.readFileSync(FORM_HTML, 'utf8').replace('__CONFIG__', config));
@@ -105,6 +115,20 @@ router.get('/api/coordinador', async (req, res) => {
   } catch (err) {
     console.error('[informeAverias] GET /api/coordinador:', err);
     res.status(500).json({ error: 'No se pudo buscar el coordinador' });
+  }
+});
+
+// Trabajadores activos de la operación escogida (para relacionarlos como implicados)
+router.get('/api/trabajadores', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const op = ave.operacionPermitida(a, req.query.operacion);
+    if (!op) return res.json({ trabajadores: [] });
+    res.json({ trabajadores: await ave.trabajadoresOperacion(op.operacion) });
+  } catch (err) {
+    console.error('[informeAverias] GET /api/trabajadores:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los trabajadores' });
   }
 });
 
@@ -145,30 +169,60 @@ router.post('/api/averia', async (req, res) => {
       return res.status(400).json({ error: 'Cada producto debe tener nombre, cantidad mayor que 0 y valor unitario.' });
     }
     const textos = CAMPOS_TEXTO.map(c => String(b[c] || '').trim().slice(0, 8000) || null);
+
+    // Trabajadores implicados: solo activos de la operación; valor y cuotas van juntos (o ninguno)
+    const entrada = Array.isArray(b.trabajadores) ? b.trabajadores : [];
+    let trabajadores = [];
+    if (entrada.length) {
+      if (!op) return res.status(400).json({ error: 'Escoja la operación antes de relacionar trabajadores.' });
+      const activos = new Map((await ave.trabajadoresOperacion(op.operacion)).map(t => [t.identificacion, t]));
+      const vistos = new Set();
+      for (const t of entrada) {
+        const id = String(t.identificacion || '').trim();
+        if (!id || vistos.has(id)) continue;
+        vistos.add(id);
+        const act = activos.get(id);
+        if (!act) return res.status(400).json({ error: `El trabajador ${id} no está activo en ${op.operacion}.` });
+        const valor = t.valor === '' || t.valor == null ? null : Number(t.valor);
+        const cuotas = t.cuotas === '' || t.cuotas == null ? null : Number(t.cuotas);
+        if (valor != null && !(valor > 0 && valor <= 1e12)) return res.status(400).json({ error: `Revise el valor a descontar de ${act.nombre}.` });
+        if (cuotas != null && !(Number.isInteger(cuotas) && cuotas >= 1 && cuotas <= a.maxCuotas)) return res.status(400).json({ error: `Las cuotas de ${act.nombre} deben ser de 1 a ${a.maxCuotas}.` });
+        if ((valor == null) !== (cuotas == null)) return res.status(400).json({ error: `Para ${act.nombre} indique el valor y las cuotas, o deje los dos vacíos.` });
+        trabajadores.push({ identificacion: id, nombre: act.nombre, cargo: act.cargo, valor, cuotas });
+      }
+    }
+    const recuperado = trabajadores.reduce((s2, t) => s2 + (t.valor || 0), 0);
     const costo = productos.reduce((s, p) => s + Math.round(p.cantidad * p.valor * 100) / 100, 0);
 
     await conn.beginTransaction();
     const valores = [op ? op.operacion : null, op ? op.regional : null, String(b.coordinador || '').trim().slice(0, 200) || null,
-      fechaEvento, String(b.lugar_evento || '').trim().slice(0, 255) || null, costo, ...textos, a.usuarioNombre, a.cargo || null];
+      fechaEvento, String(b.lugar_evento || '').trim().slice(0, 255) || null, costo, recuperado, ...textos, a.usuarioNombre, a.cargo || null];
     if (id) {
       await conn.execute(
         `UPDATE Dynamic_Averias SET operacion = ?, regional = ?, coordinador = ?, fecha_hora_evento = ?, lugar_evento = ?, costo_total = ?,
-           descripcion = ?, analisis_causas = ?, plan_accion = ?, comentarios_fotos = ?, nombre_registra = ?, cargo_registra = ?
+           valor_recuperado = ?, descripcion = ?, analisis_causas = ?, plan_accion = ?, comentarios_fotos = ?, nombre_registra = ?, cargo_registra = ?
          WHERE id_averia = ? AND estado = 'Borrador'`,
         [...valores, id]
       );
       await conn.execute('DELETE FROM Dynamic_Averias_Productos WHERE id_averia = ?', [id]);
+      await conn.execute('DELETE FROM Dynamic_Averias_Trabajadores WHERE id_averia = ?', [id]);
     } else {
       id = uuidv4();
       await conn.execute(
-        `INSERT INTO Dynamic_Averias (operacion, regional, coordinador, fecha_hora_evento, lugar_evento, costo_total,
+        `INSERT INTO Dynamic_Averias (operacion, regional, coordinador, fecha_hora_evento, lugar_evento, costo_total, valor_recuperado,
            descripcion, analisis_causas, plan_accion, comentarios_fotos, nombre_registra, cargo_registra, id_averia, usuario, estado)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Borrador')`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Borrador')`,
         [...valores, id, a.usuarioId]
       );
     }
     for (const p of productos) {
       await conn.execute('INSERT INTO Dynamic_Averias_Productos (id_averia, producto, cantidad, valor_unitario) VALUES (?, ?, ?, ?)', [id, p.producto, p.cantidad, p.valor]);
+    }
+    for (const t of trabajadores) {
+      await conn.execute(
+        'INSERT INTO Dynamic_Averias_Trabajadores (id_averia, identificacion, nombre, cargo, valor_descuento, cuotas) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, t.identificacion, t.nombre, t.cargo || null, t.valor, t.cuotas]
+      );
     }
     await conn.commit();
     res.json({ ok: true, id });
@@ -226,6 +280,7 @@ router.delete('/api/averia/:id', async (req, res) => {
     if (error) return res.status(error[0]).json({ error: error[1] });
     await pool.execute('DELETE FROM Dynamic_Averias_Productos WHERE id_averia = ?', [av.id_averia]);
     await pool.execute('DELETE FROM Dynamic_Averias_Evidencias WHERE id_averia = ?', [av.id_averia]);
+    await pool.execute('DELETE FROM Dynamic_Averias_Trabajadores WHERE id_averia = ?', [av.id_averia]);
     await pool.execute("DELETE FROM Dynamic_Averias WHERE id_averia = ? AND estado = 'Borrador'", [av.id_averia]);
     res.json({ ok: true });
   } catch (err) {
@@ -255,6 +310,12 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
     if (!evidencias.length) faltan.push('Al menos una foto de evidencia');
     if (faltan.length) return res.status(400).json({ error: `Falta diligenciar: ${faltan.join(', ')}.` });
     if (!ave.operacionPermitida(a, av.operacion)) return res.status(400).json({ error: 'No tiene acceso a la operación del informe.' });
+    const implicados = await trabajadoresDe(av.id_averia);
+    if (implicados.length) {
+      const activos = new Set((await ave.trabajadoresOperacion(av.operacion)).map(t => t.identificacion));
+      const inactivos = implicados.filter(t => !activos.has(String(t.identificacion))).map(t => t.nombre || t.identificacion);
+      if (inactivos.length) return res.status(400).json({ error: `Ya no están activos en ${av.operacion}: ${inactivos.join(', ')}. Quítelos del informe.` });
+    }
     const ahora = ahoraBogota();
     if (ave.fechaHoraIso(av.fecha_hora_evento).replace('T', ' ') > ahora.slice(0, 16)) {
       return res.status(400).json({ error: 'La fecha y hora del evento no puede ser posterior a ahora.' });
@@ -272,11 +333,12 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
     }
 
     const costo = productos.reduce((s, p) => s + p.total, 0);
+    const recuperado = implicados.reduce((s, t) => s + (Number(t.valor_descuento) || 0), 0);
     const [upd] = await pool.execute(
       `UPDATE Dynamic_Averias SET estado = 'Registrado', url_firma = ?, fecha_firma = ?, fecha_registro = ?, costo_total = ?,
-         nombre_registra = ?, cargo_registra = ?
+         valor_recuperado = ?, nombre_registra = ?, cargo_registra = ?
        WHERE id_averia = ? AND estado = 'Borrador'`,
-      [urlFirma, ahora, ahora, costo, a.usuarioNombre, a.cargo || null, av.id_averia]
+      [urlFirma, ahora, ahora, costo, recuperado, a.usuarioNombre, a.cargo || null, av.id_averia]
     );
     if (!upd.affectedRows) return res.status(409).json({ error: 'Este informe ya fue enviado.' });
 
@@ -299,6 +361,15 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
       console.warn('[informeAverias] No se pudo registrar la auditoría:', errAud.message);
     }
 
+    // Autorizaciones de descuento Específicas de los implicados con valor (y su correo de firma)
+    let descuentos = { creados: 0, correos: 0 };
+    try {
+      const baseUrl = `${req.secure ? 'https' : 'http'}://${req.get('host')}`;
+      descuentos = await ave.crearDescuentosAveria(enviado, a, baseUrl, await ave.correosHabilitados());
+    } catch (errDesc) {
+      console.error('[informeAverias] No se pudieron crear los descuentos del informe', av.id_averia, errDesc);
+    }
+
     let correoEnviado = false;
     try {
       const dest = await ave.destinatariosAviso(enviado.operacion, a.email);
@@ -313,7 +384,7 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
     } catch (errCorreo) {
       console.error('[informeAverias] No se pudo enviar el correo del informe', av.id_averia, errCorreo.message);
     }
-    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado });
+    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado, descuentos });
   } catch (err) {
     console.error('[informeAverias] POST enviar:', err);
     res.status(500).json({ error: 'No se pudo enviar el informe' });
@@ -365,7 +436,16 @@ router.get('/api/averia/:id', async (req, res) => {
     if (!a) return res.status(403).json({ error: 'No autorizado' });
     const av = await obtenerAveria(req.params.id);
     if (!av || (av.estado === 'Borrador' && av.usuario !== a.usuarioId)) return res.status(404).json({ error: 'Informe no encontrado' });
-    const [trab] = await pool.execute('SELECT identificacion, nombre, cargo FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+    // Descuentos y disciplinarios de los implicados: solo para quien tiene acceso a la operación del informe
+    const verDetalle = !!ave.operacionPermitida(a, av.operacion);
+    const [trab] = await pool.execute(
+      `SELECT t.identificacion, t.nombre, t.cargo, t.valor_descuento, t.cuotas, t.tenia_anticipada,
+              d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS desc_no_firma
+         FROM Dynamic_Averias_Trabajadores t
+         LEFT JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+        WHERE t.id_averia = ? ORDER BY t.id`,
+      [av.id_averia]
+    );
     res.json({
       id: av.id_averia, radicado: av.estado === 'Borrador' ? 'Borrador' : ave.radicado(av.consecutivo), estado: av.estado,
       operacion: av.operacion || '', regional: av.regional || '', coordinador: av.coordinador || '',
@@ -376,7 +456,14 @@ router.get('/api/averia/:id', async (req, res) => {
       fechaRegistro: ave.fechaHoraIso(av.fecha_registro), urlDoc: av.url_doc || '', propio: av.usuario === a.usuarioId,
       motivoAnulacion: av.motivo_anulacion || '',
       productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
-      trabajadores: trab.map(t => ({ identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '' })),
+      verDetalle,
+      trabajadores: trab.map(t => {
+        const base = { identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '' };
+        if (!verDetalle) return base;
+        const estado = t.valor_descuento == null ? '' : (t.desc_url ? (Number(t.desc_no_firma) ? 'No firmó' : 'Firmado') : (av.estado === 'Borrador' ? '' : 'Pendiente de firma'));
+        return { ...base, valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
+          anticipada: !!Number(t.tenia_anticipada), estadoDescuento: estado, urlDescuento: t.desc_url || '' };
+      }),
     });
   } catch (err) {
     console.error('[informeAverias] GET /api/averia/:id:', err);
