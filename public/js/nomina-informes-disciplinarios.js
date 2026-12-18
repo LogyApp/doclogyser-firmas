@@ -23,7 +23,7 @@
     const d = new Date(v);
     return isNaN(d) ? String(v) : d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
-  const ESTADOS = { Borrador: 'idis-b-borrador', Recibido: 'idis-b-recibido', Cerrado: 'idis-b-cerrado' };
+  const ESTADOS = { Borrador: 'idis-b-borrador', Recibido: 'idis-b-recibido', Cerrado: 'idis-b-cerrado', Anulado: 'idis-b-anulado' };
 
   function estilos() {
     if ($('idis-estilos')) return;
@@ -36,6 +36,7 @@
       .idis-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.72rem; font-weight:700; }
       .idis-b-borrador { background:var(--bg-elevated); color:var(--text-muted); border:1px dashed var(--border-strong, #94a3b8); }
       .idis-b-recibido { background:var(--warning-soft, #fef3c7); color:var(--warning-dark, #92400e); }
+      .idis-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
       .idis-b-cerrado { background:var(--success-soft, #dcfce7); color:var(--success-dark, #166534); }
       .idis-det { padding:18px 20px; overflow-y:auto; flex:1; color:var(--text); }
       .idis-sec { margin-bottom:18px; }
@@ -78,7 +79,7 @@
         </div>
         <div class="filtros-body" id="idisFiltrosBody" style="display:none">
           <div class="filtros-grid">
-            <div class="filtro-field"><label>Estado</label><select id="idisEstado" onchange="idisFiltro()"><option value="">Todos</option><option>Borrador</option><option>Recibido</option><option>Cerrado</option></select></div>
+            <div class="filtro-field"><label>Estado</label><select id="idisEstado" onchange="idisFiltro()"><option value="">Todos</option><option>Borrador</option><option>Recibido</option><option>Cerrado</option><option>Anulado</option></select></div>
             <div class="filtro-field"><label>Tipo de falta</label><select id="idisFalta" onchange="idisFiltro()"><option value="">Todos</option></select></div>
           </div>
           <button type="button" class="btn-reset" onclick="idisLimpiar()">&#8635; Limpiar filtros</button>
@@ -88,6 +89,7 @@
       <div class="table-container">
         <table class="retiros-table" id="idisTabla">
           <thead><tr>
+            <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
             <th style="width:100px" data-col="radicado">Radicado<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fecha">Registro<span class="sort-indicator"></span></th>
             <th style="width:230px" data-col="trabajador">Trabajador<span class="sort-indicator"></span></th>
@@ -95,7 +97,6 @@
             <th style="width:220px" data-col="tipoFalta">Tipo de falta<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fechaHechos">Hechos<span class="sort-indicator"></span></th>
             <th style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
-            <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
           </tr></thead>
           <tbody id="idisBody"><tr><td colspan="8" class="empty-state">Cargando informes...</td></tr></tbody>
         </table>
@@ -168,6 +169,7 @@
     const verReporta = st.permisos.verTodos;
     $('idisBody').innerHTML = lista.length ? lista.map(i => `
       <tr onclick="idisAbrir('${esc(i.id)}')">
+        <td><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>${i.resultado ? `<div class="celda-fecha-hora" title="${esc(i.resultado)}">${esc(i.resultado)}</div>` : ''}</td>
         <td style="font-family:monospace;font-weight:700">${esc(i.radicado)}</td>
         <td>${i.fechaRegistro ? fecha(i.fechaRegistro) : `<span style="color:var(--text-muted)">${fecha(i.fechaCreacion)}</span>`}</td>
         <td title="${esc(i.trabajador)}"><strong>${esc(i.trabajador) || '<span style="color:var(--text-muted)">Sin trabajador</span>'}</strong><div class="celda-fecha-hora">${esc(i.identificacion)}</div></td>
@@ -175,7 +177,6 @@
         <td title="${esc(i.tipoFalta)}">${esc(i.tipoFalta) || '—'}</td>
         <td>${fecha(i.fechaHechos)}</td>
         <td style="${verReporta ? '' : 'display:none'}" title="${esc(i.reporta)}">${esc(i.reporta)}<div class="celda-fecha-hora">${esc(i.cargoReporta)}</div></td>
-        <td><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>${i.resultado ? `<div class="celda-fecha-hora" title="${esc(i.resultado)}">${esc(i.resultado)}</div>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="8" class="empty-state">${st.informes.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes disciplinarios. Use «+ Nuevo informe» para registrar uno.'}</td></tr>`;
   }
 
@@ -230,7 +231,7 @@
     const { informe: i, evidencias, seguimiento, documentos, antecedentes, permisos } = st.detalle;
     $('idisDetTitulo').textContent = `Informe disciplinario ${i.radicado}`;
     const texto = (t) => `<div class="idis-texto">${esc(t) || '—'}</div>`;
-    const acciones = permisos.puedeCerrar ? `
+    const acciones = permisos.puedeCerrar && i.estado !== 'Anulado' ? `
       <div class="idis-sec"><h4>Seguimiento de Jurídica</h4>
         <div class="idis-acc"><textarea id="idisNota" rows="2" placeholder="Anotación: citación a descargos, novedades, decisiones…"></textarea>
           <button type="button" class="idis-btn" onclick="idisAnotar()">Agregar anotación</button>
@@ -241,6 +242,7 @@
           <button type="button" class="idis-btn lleno" onclick="idisCerrarInforme()">Cerrar informe</button></div>` : ''}
       </div>` : '';
     $('idisDetBody').innerHTML = `
+      ${i.motivoAnulacion ? `<div class="idis-sec" style="background:rgba(220,38,38,.08);border-radius:8px;padding:10px 12px;color:#b91c1c"><strong>Anulado.</strong> ${esc(i.motivoAnulacion)}</div>` : ''}
       <div class="idis-sec idis-hd">
         <div><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>
           ${i.resultado ? `<strong style="margin-left:8px">${esc(i.resultado)}</strong>` : ''}
@@ -266,7 +268,8 @@
         ${seguimiento.map(s => `<div class="idis-linea ${s.tipo === 'Cierre' ? 'cierre' : ''}">${s.tipo === 'Cierre' ? '<strong>Cerrado:</strong> ' : ''}${esc(s.nota)}<small>${fechaHora(s.fecha)} · ${esc(s.usuario)}</small></div>`).join('')}
       </div>
       ${documentos && documentos.length ? `<div class="idis-sec"><h4>Documentos del proceso disciplinario</h4>${documentos.map(d => `<div class="idis-linea"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.observaciones || 'Documento')}</a><small>${fechaHora(d.fecha)}${d.usuario ? ' · ' + esc(d.usuario) : ''}</small></div>`).join('')}</div>` : ''}
-      ${acciones}`;
+      ${acciones}
+      ${permisos.puedeEliminar && i.estado !== 'Borrador' ? `<div class="idis-sec" style="text-align:right"><button type="button" class="idis-btn" style="color:#dc2626;border-color:#dc2626" onclick="idisEliminar(this)">&#128465; Eliminar informe</button></div>` : ''}`;
   }
 
   async function accionDetalle(ruta, cuerpo, boton) {
@@ -309,6 +312,20 @@
     if (!resultado) return alert('Escoja el resultado del cierre.');
     if (!confirm(`¿Cerrar el informe con resultado «${resultado}»?`)) return;
     accionDetalle('cerrar', { resultado, nota: $('idisNotaCierre').value.trim() });
+  };
+  window.idisEliminar = async (btn) => {
+    const i = st.detalle.informe;
+    const conf = prompt(`ELIMINAR DEFINITIVAMENTE el informe disciplinario ${i.radicado} de ${i.trabajador}: se borran el informe, sus evidencias, su historial, su documento en Cloud Docs y su PDF. No se puede deshacer (queda en la Auditoría de cambios).\n\nPara confirmar escriba ${i.radicado}:`);
+    if (conf === null) return;
+    if (conf.trim().toUpperCase() !== i.radicado.toUpperCase()) { alert('El texto no coincide. No se eliminó nada.'); return; }
+    const motivo = prompt('Motivo de la eliminación (queda en la auditoría):') || '';
+    btn.disabled = true;
+    try {
+      await api(`/api/informe/${encodeURIComponent(i.id)}/eliminar`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
+      alert(`Informe ${i.radicado} eliminado.`);
+      cerrarDetalle();
+      cargar();
+    } catch (e) { alert(e.message); btn.disabled = false; }
   };
   window.idisRegenerar = (btn) => { if (confirm('¿Regenerar el PDF con la plantilla vigente?')) accionDetalle('regenerar', {}, btn); };
   window.recargarInformesDisciplinarios = () => (st.iniciado ? cargar() : null);

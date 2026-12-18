@@ -361,7 +361,7 @@ router.get('/api/informes', async (req, res) => {
     const [rows] = await pool.execute(
       `SELECT i.id_informe, i.estado, i.usuario, i.nombre_reporta, i.cargo_reporta, i.fecha_informe, i.fecha_registro, i.identificacion,
               i.nombre_trabajador, i.cargo_trabajador, i.operacion, i.regional, i.fecha_hechos, i.tipo_falta, i.tipo_falta_otro,
-              i.url_doc, i.resultado_cierre, i.fecha_cierre, i.fecha_creacion
+              i.url_doc, i.resultado_cierre, i.fecha_cierre, i.fecha_creacion, i.anulado
          FROM Dynamic_Informe_Disciplinario i
         WHERE ${where}
         ORDER BY COALESCE(i.fecha_registro, i.fecha_creacion) DESC`,
@@ -369,7 +369,7 @@ router.get('/api/informes', async (req, res) => {
     );
     res.json({
       informes: rows.map(r => ({
-        id: r.id_informe, radicado: idis.radicado(r.id_informe), estado: r.estado, propio: r.usuario === a.usuarioId,
+        id: r.id_informe, radicado: idis.radicado(r.id_informe), estado: Number(r.anulado) ? 'Anulado' : r.estado, propio: r.usuario === a.usuarioId,
         reporta: r.nombre_reporta || r.usuario, cargoReporta: r.cargo_reporta || '',
         fechaRegistro: r.fecha_registro ? idis.fechaIso(r.fecha_registro) : '', fechaCreacion: idis.fechaIso(r.fecha_creacion),
         identificacion: r.identificacion ? String(r.identificacion) : '', trabajador: r.nombre_trabajador || '',
@@ -419,7 +419,8 @@ router.get('/api/informe/:id', async (req, res) => {
     res.json({
       averia,
       informe: {
-        id: inf.id_informe, radicado: idis.radicado(inf.id_informe), estado: inf.estado, propio: inf.usuario === a.usuarioId,
+        id: inf.id_informe, radicado: idis.radicado(inf.id_informe), estado: Number(inf.anulado) ? 'Anulado' : inf.estado, propio: inf.usuario === a.usuarioId,
+        motivoAnulacion: inf.motivo_anulacion || '', fechaAnulacion: inf.fecha_anulacion || null,
         reporta: inf.nombre_reporta, cargoReporta: inf.cargo_reporta, fechaRegistro: inf.fecha_registro,
         trabajador: inf.nombre_trabajador, identificacion: inf.identificacion ? String(inf.identificacion) : '', cargo: inf.cargo_trabajador,
         operacion: inf.operacion, regional: inf.regional, fechaIngreso: idis.fechaIso(inf.fecha_ingreso),
@@ -432,11 +433,61 @@ router.get('/api/informe/:id', async (req, res) => {
       seguimiento,
       documentos,
       antecedentes: a.verTodos && inf.identificacion ? await antecedentes(inf.identificacion, inf.id_informe) : null,
-      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre },
+      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre, puedeEliminar: a.puedeEliminar },
     });
   } catch (err) {
     console.error('[informesDisciplinarios] GET /api/informe/:id:', err);
     res.status(500).json({ error: 'No se pudo cargar el informe' });
+  }
+});
+
+// Eliminar un informe registrado (roles de 'Roles que pueden eliminar informes disciplinarios', hoy Sistema).
+// Se confirma escribiendo el radicado. Borra el informe, sus evidencias, su seguimiento, su documento PDIS en
+// Maestro_docTrabajador y su PDF del bucket; cada fila queda completa en la Auditoría de cambios. Los documentos
+// que Jurídica cargó al trabajador no se tocan. Si viene de un informe de averías, ese trabajador queda sin
+// disciplinario en la avería (las fotos son de la avería y no se borran).
+router.post('/api/informe/:id/eliminar', async (req, res) => {
+  try {
+    const a = await accesoInformes(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    if (!a.puedeEliminar) return res.status(403).json({ error: 'Su rol no puede eliminar informes disciplinarios.' });
+    const inf = await obtenerInforme(req.params.id);
+    if (!inf) return res.status(404).json({ error: 'No se encontró el informe.' });
+    const rad = idis.radicado(inf.id_informe);
+    if (String((req.body && req.body.confirmacion) || '').trim().toUpperCase() !== rad) {
+      return res.status(400).json({ error: `Para confirmar escriba exactamente ${rad}.` });
+    }
+    const motivo = String((req.body && req.body.motivo) || '').trim().slice(0, 200) || 'Sin motivo';
+    const auditoria = require('../services/auditoria');
+    const ctx = auditoria.contexto(req, a);
+    const meta = { modulo: 'nomina', seccion: SECCION_MENU, referencia: rad, motivo: `Eliminación del informe disciplinario ${rad}: ${motivo}`.slice(0, 255) };
+    const [evid] = await pool.execute('SELECT url FROM Dynamic_Informe_Disciplinario_Evidencias WHERE id_informe = ?', [inf.id_informe]);
+
+    await auditoria.conTransaccion(async (conn) => {
+      const borrar = async (tabla, llave, where, params) => {
+        const [rows] = await conn.query(`SELECT * FROM \`${tabla}\` WHERE ${where} FOR UPDATE`, params);
+        if (!rows.length) return;
+        await conn.query(`DELETE FROM \`${tabla}\` WHERE ${where}`, params);
+        for (const r of rows) {
+          await auditoria.registrar(conn, ctx, { ...meta, tabla, registroId: String(r[llave]), accion: 'ELIMINAR', cambios: auditoria.filaComoCambios(r, 'antes') });
+        }
+      };
+      if (inf.url_doc) await borrar('Maestro_docTrabajador', 'id', '`Identificación` = ? AND Prefijo = ? AND Doc = ?', [inf.identificacion, idis.PREFIJO_DOC, inf.url_doc]);
+      await borrar('Dynamic_Informe_Disciplinario_Evidencias', 'id_evidencia', 'id_informe = ?', [inf.id_informe]);
+      await borrar('Dynamic_Informe_Disciplinario_Seguimiento', 'id_seguimiento', 'id_informe = ?', [inf.id_informe]);
+      if (inf.id_averia) {
+        await conn.execute('UPDATE Dynamic_Averias_Trabajadores SET id_informe_disciplinario = NULL, aplica_disciplinario = 0 WHERE id_informe_disciplinario = ?', [inf.id_informe]);
+      }
+      await borrar('Dynamic_Informe_Disciplinario', 'id_informe', 'id_informe = ?', [inf.id_informe]);
+    });
+
+    const { eliminarArchivoBucket } = require('../services/storage');
+    const archivos = [inf.url_doc, ...(inf.id_averia ? [] : evid.map(e => e.url))].filter(Boolean);
+    for (const url of archivos) await eliminarArchivoBucket(url);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informesDisciplinarios] POST /api/informe/:id/eliminar:', err);
+    res.status(500).json({ error: 'No se pudo eliminar el informe' });
   }
 });
 
@@ -465,6 +516,7 @@ router.post('/api/informe/:id/seguimiento', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede anotar el seguimiento.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
     const nota = String((req.body && req.body.nota) || '').trim().slice(0, 4000);
     if (!nota) return res.status(400).json({ error: 'Escriba la anotación.' });
     await pool.execute('INSERT INTO Dynamic_Informe_Disciplinario_Seguimiento (id_informe, usuario, tipo, nota, fecha) VALUES (?, ?, ?, ?, ?)',
@@ -484,13 +536,14 @@ router.post('/api/informe/:id/cerrar', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede cerrar informes.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
     if (inf.estado === 'Cerrado') return res.status(409).json({ error: 'El informe ya está cerrado.' });
     const resultado = String((req.body && req.body.resultado) || '').trim().slice(0, 150);
     const nota = String((req.body && req.body.nota) || '').trim().slice(0, 4000) || null;
     if (!resultado) return res.status(400).json({ error: 'Escoja el resultado del cierre.' });
     const ahora = ahoraBogota();
     await pool.execute(
-      "UPDATE Dynamic_Informe_Disciplinario SET estado = 'Cerrado', resultado_cierre = ?, nota_cierre = ?, usuario_cierre = ?, fecha_cierre = ? WHERE id_informe = ? AND estado = 'Recibido'",
+      "UPDATE Dynamic_Informe_Disciplinario SET estado = 'Cerrado', resultado_cierre = ?, nota_cierre = ?, usuario_cierre = ?, fecha_cierre = ? WHERE id_informe = ? AND estado = 'Recibido' AND anulado = 0",
       [resultado, nota, a.usuarioId, ahora, inf.id_informe]
     );
     await pool.execute('INSERT INTO Dynamic_Informe_Disciplinario_Seguimiento (id_informe, usuario, tipo, nota, fecha) VALUES (?, ?, ?, ?, ?)',
@@ -510,6 +563,7 @@ router.post('/api/informe/:id/regenerar', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede regenerar el documento.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
     const urlDoc = await idis.generarPdfInforme(inf);
     await pool.execute('UPDATE Dynamic_Informe_Disciplinario SET url_doc = ? WHERE id_informe = ?', [urlDoc, inf.id_informe]);
     await idis.registrarDocumentoTrabajador(inf, urlDoc, inf.url_doc);
