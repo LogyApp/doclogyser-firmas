@@ -49,6 +49,24 @@
     .costo-total { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding: 12px 14px; background: #fff7ed; border: 1px solid #fdba74; border-radius: 6px; font-weight: 700; color: #9a3412; }
     .costo-total strong { font-size: 1.15rem; }
 
+    .autocomplete-wrap { position: relative; }
+    .ac-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1.5px solid #1a1a2e; border-radius: 6px; max-height: 260px; overflow-y: auto; z-index: 200; display: none; box-shadow: 0 6px 20px rgba(26,26,46,.15); }
+    .ac-list.open { display: block; }
+    .ac-item { padding: 9px 14px; cursor: pointer; font-size: .86rem; border-bottom: 1px solid #f5f5f5; }
+    .ac-item small { display: block; color: #888; font-size: .75rem; }
+    .ac-item:hover, .ac-item.active { background: #eef1ff; }
+    .ac-empty { padding: 12px 14px; font-size: .85rem; color: #aaa; }
+    .trab-tabla { width: 100%; border-collapse: collapse; font-size: .86rem; margin-top: 12px; }
+    .trab-tabla th { text-align: left; font-size: .72rem; color: #666; text-transform: uppercase; letter-spacing: .4px; padding: 0 6px 6px; }
+    .trab-tabla td { padding: 6px; vertical-align: middle; border-top: 1px solid #f1f1f1; }
+    .trab-tabla input, .trab-tabla select { padding: 8px 10px; font-size: .88rem; }
+    .trab-nombre { font-weight: 700; color: #1a1a2e; }
+    .trab-sub { display: block; font-size: .74rem; color: #888; font-weight: normal; }
+    .chip { display: inline-block; font-size: .68rem; font-weight: 700; border-radius: 10px; padding: 1px 8px; margin-top: 3px; }
+    .chip-si { background: #dcfce7; color: #166534; }
+    .chip-no { background: #f1f5f9; color: #64748b; }
+    .recuperado { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding: 12px 14px; background: #ecfdf5; border: 1px solid #86efac; border-radius: 6px; font-weight: 700; color: #166534; }
+    .recuperado strong { font-size: 1.1rem; }
     .fotos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 10px; }
     .foto { position: relative; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; background: #f8fafc; aspect-ratio: 1; }
     .foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -98,6 +116,10 @@
       .prod-tabla td { padding: 0; }
       .prod-tabla td.c-prod { grid-column: 1 / -1; }
       .prod-tabla td.c-total { grid-column: 1 / 3; text-align: left; }
+      .trab-tabla thead { display: none; }
+      .trab-tabla tr { display: grid; grid-template-columns: 1fr 90px auto; gap: 6px; padding: 8px 0; border-top: 1px solid #eee; }
+      .trab-tabla td { border: none; padding: 0; }
+      .trab-tabla td.c-trab { grid-column: 1 / -1; }
     }
   </style>
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -207,6 +229,21 @@
     </div>
 
     <div class="card">
+      <div class="section-title">Trabajadores implicados <span style="text-transform:none; letter-spacing:0; font-weight:normal; color:#999">(opcional)</span></div>
+      <div class="field-hint" style="margin:-8px 0 12px">Relacione a los trabajadores que estuvieron en la avería. El valor y las cuotas son opcionales: si los indica, al enviar se le pide al trabajador firmar la autorización de descuento.</div>
+      <div class="autocomplete-wrap">
+        <input type="search" id="inputTrabajador" placeholder="&#128269; Escriba el nombre o la cédula (trabajadores activos de la operación)" autocomplete="off" disabled>
+        <div class="ac-list" id="acList"></div>
+      </div>
+      <table class="trab-tabla" id="trabTabla" style="display:none">
+        <thead><tr><th style="width:52%">Trabajador</th><th style="width:24%">Valor a descontar</th><th style="width:16%">Cuotas</th><th></th></tr></thead>
+        <tbody id="trabBody"></tbody>
+      </table>
+      <div class="err" id="errTrabajadores">Para cada trabajador indique el valor y las cuotas, o deje los dos vacíos.</div>
+      <div class="recuperado" id="boxRecuperado" style="display:none"><span>Valor recuperado</span><strong id="valorRecuperado">$ 0</strong></div>
+    </div>
+
+    <div class="card">
       <div class="section-title">Registrado por</div>
       <div class="two-col">
         <div class="field"><label>Nombre</label><input type="text" id="regNombre" readonly></div>
@@ -263,6 +300,8 @@
     id: CONFIG.borrador ? CONFIG.borrador.id : null,
     operacion: '',
     productos: [],
+    trabajadores: [],          // { identificacion, nombre, cargo, anticipada, valor (texto), cuotas }
+    listaOperacion: [],        // trabajadores activos de la operación escogida
     guardadas: CONFIG.borrador ? CONFIG.borrador.evidencias.slice() : [],
     pendientes: [],            // { blob, nombre, tipo, preview }
     factura: CONFIG.borrador && CONFIG.borrador.factura ? CONFIG.borrador.factura : null,   // { url, nombre } guardada
@@ -327,7 +366,14 @@
   async function escogerOperacion(i, conservarCoordinador) {
     const o = OPS[i];
     if (!o) return;
+    if (st.operacion && st.operacion !== o.operacion && st.trabajadores.length) {
+      if (!confirm('Al cambiar la operación se quitan los trabajadores relacionados. ¿Continuar?')) { pintarOperaciones(); return; }
+      st.trabajadores = [];
+      pintarTrabajadores();
+    }
+    const cambio = st.operacion !== o.operacion;
     st.operacion = o.operacion;
+    if (cambio || !st.listaOperacion.length) cargarTrabajadoresOperacion();
     $('errOperacion').classList.remove('visible');
     pintarOperaciones();
     if (conservarCoordinador) return;
@@ -370,6 +416,90 @@
   function productosValidos() {
     return st.productos.filter(p => p.producto.trim() || p.cantidad || p.valorUnitario)
       .map(p => ({ producto: p.producto.trim(), cantidad: numero(p.cantidad), valorUnitario: numero(p.valorUnitario) }));
+  }
+
+  // ── Trabajadores implicados ──────────────────────────────────────────────
+  async function cargarTrabajadoresOperacion() {
+    const op = st.operacion;
+    $('inputTrabajador').disabled = true;
+    $('inputTrabajador').placeholder = 'Cargando trabajadores de la operación…';
+    try {
+      const d = await api(`/api/trabajadores?operacion=${encodeURIComponent(op)}`);
+      if (op !== st.operacion) return;
+      st.listaOperacion = d.trabajadores || [];
+      // Completa el estado de la Anticipada de los trabajadores que venían del borrador
+      st.trabajadores.forEach(t => { const x = st.listaOperacion.find(l => l.identificacion === t.identificacion); if (x) t.anticipada = x.anticipada; });
+      pintarTrabajadores();
+      $('inputTrabajador').disabled = false;
+      $('inputTrabajador').placeholder = st.listaOperacion.length
+        ? '🔍 Escriba el nombre o la cédula (trabajadores activos de la operación)'
+        : 'La operación no tiene trabajadores activos';
+    } catch (e) {
+      $('inputTrabajador').placeholder = 'No se pudieron cargar los trabajadores: ' + e.message;
+    }
+  }
+  let acResultados = [], acActivo = -1;
+  $('inputTrabajador').addEventListener('input', () => {
+    const q = $('inputTrabajador').value.trim().toLowerCase();
+    if (q.length < 2) { $('acList').classList.remove('open'); return; }
+    const ya = new Set(st.trabajadores.map(t => t.identificacion));
+    acResultados = st.listaOperacion.filter(t => !ya.has(t.identificacion) && `${t.nombre} ${t.identificacion}`.toLowerCase().includes(q)).slice(0, 25);
+    acActivo = -1;
+    $('acList').innerHTML = acResultados.length
+      ? acResultados.map((t, i) => `<div class="ac-item" data-i="${i}">${esc(t.nombre)}<small>${esc(t.identificacion)} · ${esc(t.cargo)}</small></div>`).join('')
+      : '<div class="ac-empty">No hay trabajadores activos de la operación con ese nombre o cédula.</div>';
+    $('acList').classList.add('open');
+  });
+  $('inputTrabajador').addEventListener('keydown', (e) => {
+    const items = [...$('acList').querySelectorAll('.ac-item')];
+    if (!items.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      acActivo = (acActivo + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items.forEach((it, i) => it.classList.toggle('active', i === acActivo));
+    } else if (e.key === 'Enter' && acActivo >= 0) { e.preventDefault(); agregarTrabajador(acResultados[acActivo]); }
+  });
+  $('acList').addEventListener('mousedown', (e) => {
+    const it = e.target.closest('.ac-item');
+    if (it) { e.preventDefault(); agregarTrabajador(acResultados[Number(it.dataset.i)]); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.autocomplete-wrap')) $('acList').classList.remove('open'); });
+
+  function agregarTrabajador(t, valor, cuotas) {
+    if (!t || st.trabajadores.some(x => x.identificacion === t.identificacion)) return;
+    st.trabajadores.push({ identificacion: t.identificacion, nombre: t.nombre, cargo: t.cargo || '', anticipada: t.anticipada || '',
+      valor: valor === '' || valor == null ? '' : Number(valor).toLocaleString('es-CO', { maximumFractionDigits: 2 }), cuotas: cuotas ? String(cuotas) : '' });
+    $('inputTrabajador').value = '';
+    $('acList').classList.remove('open');
+    pintarTrabajadores();
+  }
+  function quitarTrabajador(i) { st.trabajadores.splice(i, 1); pintarTrabajadores(); }
+  function fechaCorta(iso) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; }
+  function pintarTrabajadores() {
+    $('trabTabla').style.display = st.trabajadores.length ? '' : 'none';
+    const opciones = (sel) => ['<option value="">—</option>'].concat(Array.from({ length: CONFIG.maxCuotas }, (_, k) => `<option value="${k + 1}" ${String(k + 1) === sel ? 'selected' : ''}>${k + 1}</option>`)).join('');
+    $('trabBody').innerHTML = st.trabajadores.map((t, i) => `
+      <tr>
+        <td class="c-trab"><span class="trab-nombre">${esc(t.nombre)}</span><span class="trab-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span>
+          ${t.anticipada ? `<span class="chip chip-si">Autorización anticipada ${fechaCorta(t.anticipada)}</span>` : '<span class="chip chip-no">Sin autorización anticipada</span>'}</td>
+        <td><input type="text" inputmode="decimal" placeholder="$ 0" value="${esc(t.valor)}" oninput="st.trabajadores[${i}].valor=this.value; pintarRecuperado()" onblur="formatearValorTrab(${i}, this)"></td>
+        <td><select onchange="st.trabajadores[${i}].cuotas=this.value">${opciones(t.cuotas)}</select></td>
+        <td><button type="button" class="btn-quitar" title="Quitar trabajador" onclick="quitarTrabajador(${i})">&times;</button></td>
+      </tr>`).join('');
+    pintarRecuperado();
+  }
+  function formatearValorTrab(i, input) {
+    const v = numero(input.value);
+    if (!isNaN(v)) { input.value = v.toLocaleString('es-CO', { maximumFractionDigits: 2 }); st.trabajadores[i].valor = input.value; }
+  }
+  function recuperadoTotal() { return st.trabajadores.reduce((s, t) => { const v = numero(t.valor); return s + (v > 0 ? v : 0); }, 0); }
+  function pintarRecuperado() {
+    const total = recuperadoTotal();
+    $('boxRecuperado').style.display = st.trabajadores.length ? '' : 'none';
+    $('valorRecuperado').textContent = pesos(total);
+  }
+  function trabajadoresValidos() {
+    return st.trabajadores.map(t => ({ identificacion: t.identificacion, valor: String(t.valor).trim() === '' ? '' : numero(t.valor), cuotas: t.cuotas ? Number(t.cuotas) : '' }));
   }
 
   // ── Evidencias ───────────────────────────────────────────────────────────
@@ -479,6 +609,8 @@
 
   function abrirFirma() {
     if (st.ocupado || !validar()) return;
+    const costo = st.productos.reduce((s, p) => s + totalFila(p), 0);
+    if (recuperadoTotal() > costo && !confirm(`El valor recuperado (${pesos(recuperadoTotal())}) supera el costo total de la avería (${pesos(costo)}). ¿Continuar de todas formas?`)) return;
     modoFirma(st.tieneFirma ? 'registrada' : 'nueva');
     $('modalFirma').classList.add('abierto');
   }
@@ -493,6 +625,7 @@
       fecha_hora_evento: $('fechaHoraEvento').value,
       lugar_evento: $('lugarEvento').value.trim(),
       productos: productosValidos(),
+      trabajadores: trabajadoresValidos(),
     };
     TEXTOS.forEach(c => { d[c] = $(c).value.trim(); });
     return d;
@@ -509,6 +642,7 @@
     marcar('errProductos', !d.productos.length || d.productos.some(p => !p.producto || !(p.cantidad > 0) || !(p.valorUnitario >= 0)));
     ['descripcion', 'analisis_causas'].forEach(c => marcar('err' + c, !d[c]));
     marcar('errFotos', !(st.guardadas.length + st.pendientes.length));
+    marcar('errTrabajadores', d.trabajadores.some(t => (t.valor === '') !== (t.cuotas === '') || (t.valor !== '' && !(t.valor > 0))));
     ['comentarios_fotos', 'plan_accion'].forEach(c => marcar('err' + c, !d[c]));
     if (errores.length) $(errores[0]).closest('.field, .card').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return !errores.length;
@@ -570,7 +704,8 @@
       cerrarFirma();
       $('formulario').style.display = 'none';
       $('exito').style.display = 'block';
-      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}`;
+      const desc = r.descuentos && r.descuentos.creados ? `<br>Se ${r.descuentos.creados === 1 ? 'creó 1 autorización' : `crearon ${r.descuentos.creados} autorizaciones`} de descuento para firma${r.descuentos.correos ? ` (${r.descuentos.correos} correo${r.descuentos.correos === 1 ? '' : 's'} enviado${r.descuentos.correos === 1 ? '' : 's'})` : ''}.` : '';
+      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}${desc}`;
       if (r.urlDoc) { $('exitoPdf').href = r.urlDoc; $('exitoPdf').style.display = 'inline-block'; }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       avisarPadre('registrado');
@@ -592,6 +727,7 @@
       $('lugarEvento').value = b.lugarEvento || '';
       TEXTOS.forEach(c => { $(c).value = b[c] || ''; });
       (b.productos || []).forEach(p => agregarProducto(p));
+      (b.trabajadores || []).forEach(t => agregarTrabajador(t, t.valor, t.cuotas));
       pintarFotos();
       pintarFactura();
       const i = OPS.findIndex(o => o.operacion === b.operacion);

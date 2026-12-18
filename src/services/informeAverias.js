@@ -10,6 +10,8 @@ const { generarPDF } = require('./renderer');
 const { LOGO_BASE64 } = require('./assets');
 const { subirPDFInformeAverias } = require('./storage');
 const { resolverResponsablesRetiro } = require('./configRetiro');
+const { vigenciaEnlaceMs } = require('./configClouddocsDescuentos');
+const crypto = require('crypto');
 
 const MODULO = 'contabilidad';
 const SECCION = 'Informe de Averías';
@@ -25,6 +27,7 @@ const P = {
   MAX_CUOTAS:      'Máximo de cuotas por descuento de avería',
   ROLES_ANULAR:    'Roles que pueden anular informes de averías',
   ROLES_ELIMINAR:  'Roles que pueden eliminar informes de averías',
+  COPIA_DESCUENTO: 'Notificación descuento por avería - Copia:',
 };
 
 // Valores cuando la fila no existe en Config_Parametros
@@ -37,6 +40,7 @@ const DEFAULTS = {
   [P.MAX_CUOTAS]:     '3',
   [P.ROLES_ANULAR]:   'Calidad',
   [P.ROLES_ELIMINAR]: 'Sistema',
+  [P.COPIA_DESCUENTO]: 'Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
 };
 
 // Roles que, si registran, aparecen como coordinador de la operación
@@ -259,13 +263,28 @@ async function generarPdfAveria(av) {
     analisis_causas: esc(av.analisis_causas) || '—',
     plan_accion: esc(av.plan_accion) || '—',
     seccion_evidencias: seccionEvidencias,
-    seccion_trabajadores: '', // fase 2
+    seccion_trabajadores: await seccionTrabajadoresPdf(av.id_averia),
     nombre_registra: esc(av.nombre_registra) || '—',
     cargo_registra: esc(av.cargo_registra) || '',
     firma_registra_html: firma,
   };
   const pdf = await generarPDF(reemplazarVariables(plantilla.contenido_html, datos));
   return subirPDFInformeAverias(radicado(av.consecutivo), pdf);
+}
+
+// Trabajadores implicados en el PDF: solo nombre, cédula y cargo. El PDF es abierto (Cloud Docs, permiso Todos),
+// así que no lleva valores de descuento ni disciplinarios.
+async function seccionTrabajadoresPdf(idAveria) {
+  const [rows] = await pool.execute('SELECT identificacion, nombre, cargo FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [idAveria]);
+  if (!rows.length) return '';
+  return `
+  <section class="section-block">
+    <div class="section-title">Trabajadores implicados</div>
+    <table class="tabla">
+      <thead><tr><th>Trabajador</th><th>Identificación</th><th>Cargo</th></tr></thead>
+      <tbody>${rows.map(t => `<tr><td>${esc(t.nombre)}</td><td>${esc(t.identificacion)}</td><td>${esc(t.cargo) || '—'}</td></tr>`).join('')}</tbody>
+    </table>
+  </section>`;
 }
 
 // Documento general AVERIA en Maestro_docEmpresa (lo muestra Cloud Docs). Si ya estaba, actualiza la URL.
@@ -287,6 +306,123 @@ async function registrarDocumentoEmpresa(av, urlDoc) {
     [uuidv4(), av.regional || null, av.operacion || null, String(cfg.Id), PREFIJO_DOC, obs,
       MESES[Number(p.month) - 1], p.year, String(av.nombre_registra || av.usuario || '').slice(0, 50), urlDoc]
   );
+}
+
+// ── Trabajadores implicados y descuentos (fase 2) ───────────────────────────
+
+// Trabajadores activos de la operación (Maestro_Vinculación), con su Anticipada firmada si la tienen
+async function trabajadoresOperacion(operacion) {
+  if (!operacion) return [];
+  const [rows] = await pool.execute(
+    `SELECT \`Identificación\` AS identificacion, Trabajador, Cargo
+       FROM \`Maestro_Vinculación\`
+      WHERE Estado = 'Activo' AND \`Operación\` = ?
+      ORDER BY Trabajador`,
+    [operacion]
+  );
+  const vistos = new Set();
+  const lista = [];
+  rows.forEach(r => {
+    const id = String(r.identificacion);
+    if (vistos.has(id)) return;
+    vistos.add(id);
+    lista.push({ identificacion: id, nombre: nombreSinCedula(r.Trabajador), cargo: r.Cargo || '' });
+  });
+  const ant = await anticipadasFirmadas(lista.map(t => t.identificacion));
+  lista.forEach(t => { t.anticipada = ant[t.identificacion] ? ant[t.identificacion].fechaIso : ''; });
+  return lista;
+}
+
+// { identificacion: { idDescuento, fecha, fechaIso } } de la Anticipada firmada más reciente de cada uno
+async function anticipadasFirmadas(identificaciones) {
+  const ids = [...new Set((identificaciones || []).map(String).filter(Boolean))];
+  if (!ids.length) return {};
+  const mapa = {};
+  for (let i = 0; i < ids.length; i += 500) {
+    const lote = ids.slice(i, i + 500);
+    const [rows] = await pool.execute(
+      `SELECT id_descuento, identificacion, fecha FROM Dynamic_descuentonomina
+        WHERE tipo_descuento = 'Anticipada' AND url_doc IS NOT NULL AND url_doc <> ''
+          AND firma_trabajador IS NOT NULL AND firma_trabajador <> ''
+          AND identificacion IN (${lote.map(() => '?').join(',')})
+        ORDER BY fecha DESC`,
+      lote
+    );
+    rows.forEach(r => {
+      const id = String(r.identificacion);
+      if (mapa[id]) return;
+      const f = r.fecha instanceof Date ? r.fecha : new Date(r.fecha);
+      const iso = isNaN(f) ? '' : `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
+      mapa[id] = { idDescuento: r.id_descuento, fecha: r.fecha, fechaIso: iso };
+    });
+  }
+  return mapa;
+}
+
+function fechaLargaIso(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m ? `${Number(m[3])} de ${MESES[Number(m[2]) - 1].toLowerCase()} de ${m[1]}` : '';
+}
+
+// Al enviar el informe: una autorización Específica por cada trabajador con valor a descontar, enlazada a la
+// avería (y a su Anticipada firmada si la tiene), y el correo de firma con copia a auxiliar, coordinador y quien registra.
+async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
+  const [trab] = await pool.execute(
+    'SELECT * FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? AND valor_descuento > 0 AND id_descuento IS NULL ORDER BY id',
+    [av.id_averia]
+  );
+  if (!trab.length) return { creados: 0, correos: 0 };
+  const rad = radicado(av.consecutivo);
+  const [productos] = await pool.execute('SELECT producto FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  const p = partesFecha(av.fecha_hora_evento);
+  const motivo = `Avería ${rad}: ${productos.map(x => x.producto).join(', ')}${p ? `, ${p.day}/${p.month}/${p.year}` : ''}`.slice(0, 500);
+  const [[op]] = await pool.execute('SELECT `C.C.` AS ciudad FROM Maestro_Operaciones WHERE `OPERACIÓN` = ? LIMIT 1', [av.operacion]);
+  const ciudad = (op && op.ciudad) || '';
+  const ant = await anticipadasFirmadas(trab.map(t => t.identificacion));
+  const vigencia = await vigenciaEnlaceMs();
+  const params = await obtenerParametros();
+  let copia = [];
+  if (enviarCorreo) {
+    const entradas = lista(params, P.COPIA_DESCUENTO);
+    const correos = entradas.filter(x => x.includes('@'));
+    const roles = entradas.filter(x => !x.includes('@'));
+    if (roles.length) correos.push(...(await resolverResponsablesRetiro(av.operacion, roles)).map(r => r.Email));
+    if (acceso.email) correos.push(acceso.email);
+    copia = unicosCorreos(correos);
+  }
+  const { notificarDescuentoAveria } = require('./email');
+  const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+  let creados = 0, correos = 0;
+  for (const t of trab) {
+    const a = ant[String(t.identificacion)] || null;
+    const idDescuento = uuidv4();
+    const token = crypto.randomBytes(32).toString('hex');
+    const valor = pesos(t.valor_descuento);
+    const cuotas = String(t.cuotas || 1);
+    await pool.execute(
+      `INSERT INTO Dynamic_descuentonomina
+         (id_descuento, fecha, identificacion, nombre_trabajador, cargo, ciudad, tipo_descuento, cuotas, valor, motivo, observaciones,
+          token_firma, token_expira, usuario, id_averia, id_descuento_anticipada)
+       VALUES (?, ?, ?, ?, ?, ?, 'Específica', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [idDescuento, hoy, String(t.identificacion), t.nombre || '', t.cargo || '', ciudad, cuotas, valor, motivo,
+        `Informe de averías ${rad}`, token, new Date(Date.now() + vigencia), acceso.usuarioId, av.id_averia, a ? a.idDescuento : null]
+    );
+    await pool.execute('UPDATE Dynamic_Averias_Trabajadores SET id_descuento = ?, tenia_anticipada = ? WHERE id = ?', [idDescuento, a ? 1 : 0, t.id]);
+    creados += 1;
+    if (!enviarCorreo) continue;
+    try {
+      const [[seg]] = await pool.execute('SELECT Email FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [t.identificacion]);
+      const ok = await notificarDescuentoAveria({
+        email: seg && seg.Email ? String(seg.Email).trim() : '', copia, nombreTrabajador: t.nombre, cargo: t.cargo, operacion: av.operacion,
+        radicado: rad, valor, cuotas, motivo, conAnticipada: !!a, fechaAnticipada: a ? fechaLargaIso(a.fechaIso) : '',
+        urlFirma: `${baseUrl}/descuentonomina/firmar?item=${idDescuento}&token=${token}`, horasEnlace: Math.round(vigencia / 3600000),
+      });
+      if (ok) correos += 1;
+    } catch (errCorreo) {
+      console.error('[informeAverias] No se pudo enviar el correo del descuento', idDescuento, errCorreo.message);
+    }
+  }
+  return { creados, correos };
 }
 
 function unicosCorreos(arr) {
@@ -340,4 +476,8 @@ module.exports = {
   generarPdfAveria,
   registrarDocumentoEmpresa,
   destinatariosAviso,
+  trabajadoresOperacion,
+  anticipadasFirmadas,
+  crearDescuentosAveria,
+  correosHabilitados: async () => ['1', 'true', 'si', 'yes'].includes(normalizar(valor(await obtenerParametros(), P.HABILITAR))),
 };

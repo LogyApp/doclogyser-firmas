@@ -113,9 +113,29 @@ function construirSoporteNoFirmaDescuento(anotacion) {
 // formato de la fila de Maestro_Plantillas (obtenerPlantilla). firmaHtml va en el recuadro de firma.
 const MESES_DESCUENTO = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
+// Específica creada desde un informe de averías que cita la Anticipada firmada: fecha de esa Anticipada y
+// radicado de la avería (plantilla 'descuento_especifico_anticipada'). null si no aplica.
+async function datosAnticipadaCitada(c) {
+  if (!c.id_descuento_anticipada) return null;
+  const [[ant]] = await pool.execute('SELECT fecha FROM Dynamic_descuentonomina WHERE id_descuento = ? LIMIT 1', [c.id_descuento_anticipada]);
+  let radicado = '';
+  if (c.id_averia) {
+    const [[av]] = await pool.execute('SELECT consecutivo FROM Dynamic_Averias WHERE id_averia = ? LIMIT 1', [c.id_averia]).catch(() => [[null]]);
+    if (av) radicado = `AV-${String(av.consecutivo).padStart(6, '0')}`;
+  }
+  let fechaAnt = '';
+  if (ant && ant.fecha) {
+    const d = new Date(ant.fecha);
+    fechaAnt = `${d.getDate()} de ${MESES_DESCUENTO[d.getMonth()].toLowerCase()} de ${d.getFullYear()}`;
+  }
+  return { fechaAnticipada: fechaAnt, radicado };
+}
+
 async function htmlDocumentoDescuento(c, firmaHtml) {
-  const proceso = c.tipo_descuento === 'Anticipada' ? 'descuento_anticipado' : 'descuento_especifico';
-  const plantilla = await obtenerPlantilla(proceso);
+  const citada = c.tipo_descuento !== 'Anticipada' ? await datosAnticipadaCitada(c) : null;
+  let plantilla;
+  if (citada) plantilla = await obtenerPlantilla('descuento_especifico_anticipada').catch(() => null);
+  if (!plantilla) plantilla = await obtenerPlantilla(c.tipo_descuento === 'Anticipada' ? 'descuento_anticipado' : 'descuento_especifico');
 
   const dateObj = new Date(c.fecha);
   const diaVal = dateObj.getDate();
@@ -138,6 +158,8 @@ async function htmlDocumentoDescuento(c, firmaHtml) {
     cuotas:            escaparHtml(c.cuotas || '—'),
     valor:             escaparHtml(c.valor || '—'),
     motivo:            escaparHtml(c.motivo || '—'),
+    fecha_anticipada:  escaparHtml(citada ? citada.fechaAnticipada : ''),
+    radicado:          escaparHtml(citada ? citada.radicado : ''),
     firma_trabajador:  firmaHtml,
   });
 }
@@ -305,7 +327,10 @@ router.get('/firmar', async (req, res) => {
     }
 
     const tieneFirmaGcs = await obtenerFirmaBase64Reciente(discount.identificacion).catch(() => null);
+    const citada = discount.tipo_descuento !== 'Anticipada' ? await datosAnticipadaCitada(discount).catch(() => null) : null;
     const config = JSON.stringify({
+      fecha_anticipada: citada ? citada.fechaAnticipada : '',
+      radicado: citada ? citada.radicado : '',
       id_descuento: discount.id_descuento,
       fecha: discount.fecha,
       identificacion: discount.identificacion,

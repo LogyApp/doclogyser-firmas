@@ -217,7 +217,16 @@
           ${d.comentariosFotos ? `<div class="ave-texto" style="margin-top:8px">${esc(d.comentariosFotos)}</div>` : ''}
         </div>
         <div class="ave-sec"><h4>Plan de acción</h4><div class="ave-texto">${esc(d.planAccion) || '—'}</div></div>
-        ${d.trabajadores.length ? `<div class="ave-sec"><h4>Trabajadores implicados</h4><div class="ave-grid">${d.trabajadores.map(t => `<div>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></div>`).join('')}</div></div>` : ''}`;
+        ${d.trabajadores.length ? `<div class="ave-sec"><h4>Trabajadores implicados</h4>${d.verDetalle ? `
+          <table class="ave-prod"><thead><tr><th>Trabajador</th><th class="num">Valor a descontar</th><th class="num">Cuotas</th><th>Autorización</th></tr></thead>
+          <tbody>${d.trabajadores.map(t => `<tr>
+            <td>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
+            <td class="num">${t.valor != null ? pesos(t.valor) : '—'}</td>
+            <td class="num">${t.cuotas || '—'}</td>
+            <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">${t.anticipada ? 'Con autorización anticipada' : 'Específica'}</span>` : '<span class="ave-sub">Sin descuento</span>'}</td>
+          </tr>`).join('')}
+          <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="2"></td></tr></tbody></table>`
+          : `<div class="ave-grid">${d.trabajadores.map(t => `<div>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></div>`).join('')}</div>`}</div>` : ''}`;
       $('aveDetPie').innerHTML = `${d.urlDoc ? `<a class="btn-action primary" href="${esc(d.urlDoc)}" target="_blank" rel="noopener">Ver PDF</a>` : ''}<button type="button" class="btn-action secondary" onclick="aveCerrarDetalle()">Cerrar</button>`;
     } catch (e) {
       $('aveDetBody').innerHTML = `<div style="color:#dc2626">${esc(e.message)}</div>`;
