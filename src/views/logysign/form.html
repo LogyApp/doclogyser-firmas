@@ -807,14 +807,6 @@
           </label>
         </div>
 
-        <!-- Incluir Autorización de Descuento ('Documentos que se envían con la Autorización de Descuento', por defecto el Contrato) -->
-        <div class="form-group" id="grp-incluir-descuento" style="display: none;">
-          <label style="display: flex; align-items: center; cursor: pointer; gap: 8px; font-weight: 500; font-size: 0.9rem; color: var(--text);">
-            <input type="checkbox" id="chk-incluir-descuento" checked style="width: 16px; height: 16px; cursor: pointer; margin: 0;">
-            Incluir también Autorización de Descuento por Nómina
-          </label>
-        </div>
-
         <!-- Drag & Drop Upload PDF area -->
         <div class="upload-zone" id="upload-zone">
           <svg viewBox="0 0 24 24"><path fill="currentColor" d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,8H18A2,2 0 0,0 20,20V8L14,2M13,13V18H11V13H8L12,9L16,13H13M13,9V3.5L18.5,9H13Z"/></svg>
@@ -911,8 +903,7 @@
     const grpCausa = document.getElementById('grp-causa');
     const selectCausa = document.getElementById('select-causa');
     const inputCausaNueva = document.getElementById('input-causa-nueva');
-    const grpIncluirDescuento = document.getElementById('grp-incluir-descuento');
-    const chkIncluirDescuento = document.getElementById('chk-incluir-descuento');
+    // (Autorización de descuento anticipada desacoplada de LogySign por disposición de Jurídica)
     const uploadZone = document.getElementById('upload-zone');
     const fileInput = document.getElementById('file-input');
     const fileIndicator = document.getElementById('file-indicator');
@@ -996,7 +987,7 @@
       return String((opt && opt.dataset.prefijo) || '').toUpperCase();
     };
     const docPideCausa = () => (PARAMS_LS.docsCausa || []).includes(prefijoSeleccionado());
-    const docConDescuento = () => (PARAMS_LS.docsConDescuento || []).includes(prefijoSeleccionado());
+    // (Sin enlace automático con autorización de descuento anticipada)
 
     // ── Citación a descargos: fecha/hora y enlace de la reunión ──
     const grpCitacion = document.getElementById('grp-citacion');
@@ -1207,15 +1198,6 @@
       actualizarRetiro();
       actualizarCitacion();
       actualizarSancion();
-
-      // Por defecto el Contrato va agrupado con la Autorización de Descuento por
-      // Nómina, pero se puede desmarcar para enviar solo el documento.
-      if (val && docConDescuento()) {
-        grpIncluirDescuento.style.display = 'block';
-        chkIncluirDescuento.checked = true;
-      } else {
-        grpIncluirDescuento.style.display = 'none';
-      }
 
       checkFormValidity();
     });
@@ -1726,7 +1708,6 @@
         formData.append('firmasCoordenadas', JSON.stringify(boxesRelative));
         formData.append('fechaProgramada', chkProgramar.checked ? inputFechaProgramacion.value : '');
         formData.append('causa', causaVal);
-        formData.append('incluirDescuento', (docConDescuento() && chkIncluirDescuento.checked) ? 'true' : 'false');
         if (docPideRetiro()) {
           formData.append('idCondicionRetiro', idCondicionElegida());
           formData.append('fechaRetiro', inputFechaRetiro.value);

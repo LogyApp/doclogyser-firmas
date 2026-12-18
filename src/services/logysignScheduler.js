@@ -150,9 +150,10 @@ async function verificarEnviosProgramados() {
         );
         const nombreDocumento = cRows.length ? cRows[0].Documento : (doc.prefijo || 'Documento');
 
-        // Enlaces de firma (el contrato programado también lleva su Autorización de Descuento)
+        // Enlace de firma (el contrato ya no lleva Autorización de Descuento Anticipada)
         const linkFirma = `${doc.base_url}/logysign/sign/${doc.token}`;
-        const linkDescuento = await enlaceDescuentoPendiente(doc.base_url, doc.id_descuento_auto);
+        const esContrato = String(doc.prefijo || '').trim().toUpperCase() === 'CONT'
+          || /contrato/i.test(String(nombreDocumento || ''));
         const correo = correoSolicitudFirma({
           nombreTrabajador: doc.nombre_trabajador,
           identificacion: doc.identificacion,
@@ -160,7 +161,7 @@ async function verificarEnviosProgramados() {
           cargo: doc.cargo,
           operacion: doc.operacion,
           linkFirma,
-          linkDescuento,
+          esContrato,
           citacion: citacionDeRegistro(doc),
           sancion: sancionDeRegistro(doc),
         });
@@ -226,6 +227,8 @@ async function verificarRecordatorios() {
       if (!claim.affectedRows) continue;
       try {
         const [uRows] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [doc.usuario_creador]);
+        const esContratoRec = String(doc.prefijo || '').trim().toUpperCase() === 'CONT'
+          || /contrato/i.test(String(doc.nombre_documento || ''));
         const correo = correoSolicitudFirma({
           nombreTrabajador: doc.nombre_trabajador,
           identificacion: doc.identificacion,
@@ -233,7 +236,7 @@ async function verificarRecordatorios() {
           cargo: doc.cargo,
           operacion: doc.operacion,
           linkFirma: `${doc.base_url}/logysign/sign/${doc.token}`,
-          linkDescuento: await enlaceDescuentoPendiente(doc.base_url, doc.id_descuento_auto),
+          esContrato: esContratoRec,
           citacion: citacionDeRegistro(doc),
           sancion: sancionDeRegistro(doc),
           recordatorio: true,

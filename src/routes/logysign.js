@@ -482,50 +482,11 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
     const parsedFechaProgramada = fechaProgramada ? fechaProgramada.replace('T', ' ') + ':00' : null;
     const baseUrl = `${req.secure ? 'https' : 'http'}://${req.get('host')}`;
 
-    let idDescuentoAuto = null;
-    let tokenFirmaDescuento = null;
-
-    // Documentos de 'Documentos que se envían con la Autorización de Descuento' (por defecto el
-    // Contrato, CONT): se agrupan con la Autorización de Descuento por Nómina, pero puede
-    // desmarcarse desde el formulario para enviar solo el documento (incluirDescuento = 'false').
-    if (prefijoEn(cfg.docsConDescuento, prefijoDoc) && incluirDescuento !== 'false') {
-      let ciudad = '';
-      const [ccRows] = await pool.execute(
-        'SELECT `C.C.` FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1',
-        [operacion || '']
-      );
-      if (ccRows.length) {
-        ciudad = ccRows[0]['C.C.'] || '';
-      }
-
-      const crypto = require('crypto');
-      const idDescuento = uuidv4();
-      const tokenFirma = crypto.randomBytes(32).toString('hex');
-      const tokenExpiraDescuento = new Date(Date.now() + diasMs(cfg.diasDescuento));
-
-      const cleanTrabajador = String(trabajador || '').trim();
-      const fechaHoy = new Date().toISOString().slice(0, 10);
-
-      await pool.execute(
-        `INSERT INTO Dynamic_descuentonomina 
-         (id_descuento, fecha, identificacion, nombre_trabajador, cargo, ciudad, tipo_descuento, token_firma, token_expira, usuario)
-         VALUES (?, ?, ?, ?, ?, ?, 'Anticipada', ?, ?, ?)`,
-        [
-          idDescuento,
-          fechaHoy,
-          identificacion,
-          cleanTrabajador,
-          cargo || '',
-          ciudad,
-          tokenFirma,
-          tokenExpiraDescuento,
-          usuarioId
-        ]
-      );
-
-      idDescuentoAuto = idDescuento;
-      tokenFirmaDescuento = tokenFirma;
-    }
+    // Nota: por disposición de Jurídica, los contratos en LogySign ya NO crean ni vinculan
+    // una Autorización de Descuento Anticipada. id_descuento_auto queda en NULL.
+    const idDescuentoAuto = null;
+    const esContrato = String(prefijo || prefijoDoc || '').trim().toUpperCase() === 'CONT'
+      || /contrato/i.test(String(nombreDocumento || ''));
 
     // 4. Save metadata in Dynamic_Logysign (including id_descuento_auto link)
     await pool.execute(
@@ -580,9 +541,7 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
         cargo,
         operacion,
         linkFirma: `${baseUrl}/logysign/sign/${token}`,
-        linkDescuento: idDescuentoAuto
-          ? `${baseUrl}/descuentonomina/firmar?item=${idDescuentoAuto}&token=${tokenFirmaDescuento}`
-          : null,
+        esContrato,
         citacion,
         sancion,
       });

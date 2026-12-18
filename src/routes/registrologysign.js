@@ -160,8 +160,10 @@ router.get('/api/registros', async (req, res) => {
       r.puede_no_firma = puedeNoFirma(cfg, rol, usuario, r.usuario_creador);
       r.soporte_existe = !!r.soporte_id;
       r.causa_editable = prefijoEn(cfg.docsCausaEditable, r.prefijo);
-      // El mensaje de WhatsApp lleva los dos enlaces si la Autorización de Descuento sigue sin firmar
-      r.con_descuento = !!(r.auto_id_descuento && !r.auto_url_doc);
+      // Autorización de Descuento Anticipada desacoplada de LogySign por Jurídica
+      r.con_descuento = false;
+      r.es_contrato = String(r.prefijo || '').trim().toUpperCase() === 'CONT'
+        || /contrato/i.test(String(r.nombre_documento || ''));
     });
     res.json(rows);
   } catch (err) {
@@ -291,12 +293,6 @@ router.post('/api/reenviar', async (req, res) => {
     const nuevaExpira = new Date(Date.now() + diasMs(cfg.diasEnlace));
     // ultimo_recordatorio: el recordatorio automático vuelve a contar los días desde este reenvío
     await pool.execute('UPDATE Dynamic_Logysign SET token_expira = ?, ultimo_recordatorio = NOW() WHERE id = ?', [nuevaExpira, id]);
-    if (logysign.id_descuento_auto) {
-      await pool.execute(
-        "UPDATE Dynamic_descuentonomina SET token_expira = ? WHERE id_descuento = ? AND (url_doc IS NULL OR url_doc = '')",
-        [new Date(Date.now() + diasMs(cfg.diasDescuento)), logysign.id_descuento_auto]
-      );
-    }
 
     if (!cfg.notificaciones) {
       return res.json({
@@ -314,6 +310,8 @@ router.post('/api/reenviar', async (req, res) => {
     );
 
     const baseUrl = `${req.secure ? 'https' : 'http'}://${req.get('host')}`;
+    const esContratoReenvio = String(logysign.prefijo || '').trim().toUpperCase() === 'CONT'
+      || /contrato/i.test(String(logysign.nombre_documento || ''));
     const correo = correoSolicitudFirma({
       nombreTrabajador: logysign.nombre_trabajador,
       identificacion: logysign.identificacion,
@@ -321,7 +319,7 @@ router.post('/api/reenviar', async (req, res) => {
       cargo: logysign.cargo,
       operacion: logysign.operacion,
       linkFirma: `${baseUrl}/logysign/sign/${logysign.token}`,
-      linkDescuento: await enlaceDescuentoPendiente(baseUrl, logysign.id_descuento_auto),
+      esContrato: esContratoReenvio,
       citacion: citacionDeRegistro(logysign),
       sancion: sancionDeRegistro(logysign),
       recordatorio: true,

@@ -115,24 +115,24 @@ function bloqueSancion(sancion) {
               </div>`;
 }
 
-function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, linkDescuento, citacion = null, sancion = null, recordatorio = false }) {
+function correoSolicitudFirma({ nombreTrabajador, identificacion, nombreDocumento, cargo, operacion, linkFirma, esContrato = false, citacion = null, sancion = null, recordatorio = false }) {
   const pie = `
             <div style="background:#f7fafc;padding:16px;border-bottom-left-radius:8px;border-bottom-right-radius:8px;text-align:center;border-top:1px solid #edf2f7">
               <p style="font-size:0.8rem;color:#a0aec0;margin:0">Este es un correo automático. Por favor no responda directamente a este mensaje.</p>
             </div>`;
 
-  if (linkDescuento) {
+  if (esContrato) {
     const subject = recordatorio
-      ? `LOG&SER: RECORDATORIO — Documentos pendientes de ingreso (Contrato y Autorización Descuento) — ${nombreTrabajador}`
-      : `LOG&SER: Documentos pendientes de ingreso (Contrato y Autorización Descuento) — ${nombreTrabajador}`;
+      ? `LOG&SER: RECORDATORIO — Contrato de Trabajo pendiente de firma — ${nombreTrabajador}`
+      : `LOG&SER: Contrato de Trabajo pendiente de firma — ${nombreTrabajador}`;
     const saludo = recordatorio
       ? `<h2 style="color:#000b59;margin:0 0 12px;font-size:1.3rem">Recordatorio de Ingreso</h2>
               <p style="font-size:1.05rem;color:#2d3748">¡Hola <strong>${nombreTrabajador}</strong>!</p>
-              <p style="color:#4a5568;line-height:1.6">Le recordamos que tiene documentos obligatorios pendientes de firma para completar su proceso de ingreso a Logyser. Por favor acceda a los siguientes enlaces para firmarlos de forma segura:</p>`
+              <p style="color:#4a5568;line-height:1.6">Le recordamos que tiene pendiente la firma de su Contrato de Trabajo para completar su proceso de ingreso a Logyser. Por favor acceda al siguiente enlace para firmarlo de forma segura:</p>`
       : `<h2 style="color:#000b59;margin:0 0 12px;font-size:1.3rem">Proceso de Ingreso</h2>
               <p style="font-size:1.05rem;color:#2d3748">¡Hola <strong>${nombreTrabajador}</strong>!</p>
               <p style="color:#4a5568;line-height:1.6">Te saludamos desde el equipo de vinculación de Logyser. Nos da muchísimo gusto darte la bienvenida al equipo.</p>
-              <p style="color:#4a5568;line-height:1.6">Para completar tu proceso de ingreso de forma rápida, por favor ingresa a los siguientes enlaces para revisar y firmar digitalmente tus documentos de ingreso obligatorios:</p>`;
+              <p style="color:#4a5568;line-height:1.6">Para completar tu proceso de ingreso de forma rápida, por favor ingresa al siguiente enlace para revisar y firmar digitalmente tu Contrato de Trabajo:</p>`;
     const html = `
           <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #edf2f7;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,0.05)">
 ${encabezadoLogo('#000b59')}
@@ -140,18 +140,12 @@ ${encabezadoLogo('#000b59')}
               ${saludo}
 
               <div style="margin:24px 0;border-left:4px solid #000b59;padding-left:16px">
-                <p style="margin:0 0 8px 0;font-weight:bold;color:#2d3748">📄 1. Contrato de Trabajo:</p>
+                <p style="margin:0 0 8px 0;font-weight:bold;color:#2d3748">📄 Contrato de Trabajo:</p>
                 <p style="margin:0 0 12px 0;font-size:0.9rem;color:#4a5568">(Por favor verifica que tus datos personales estén correctos y lee las condiciones antes de firmar).</p>
-                <a href="${linkFirma}" target="_blank" style="background:#000b59;color:#ffffff;padding:8px 16px;text-decoration:none;font-weight:bold;border-radius:4px;display:inline-block;font-size:0.85rem">Firmar Contrato de Trabajo</a>
+                <a href="${linkFirma}" target="_blank" style="background:#000b59;color:#ffffff;padding:10px 20px;text-decoration:none;font-weight:bold;border-radius:4px;display:inline-block;font-size:0.88rem">Firmar Contrato de Trabajo</a>
               </div>
 
-              <div style="margin:24px 0;border-left:4px solid #000b59;padding-left:16px">
-                <p style="margin:0 0 8px 0;font-weight:bold;color:#2d3748">📝 2. Autorización de Descuento por Nómina:</p>
-                <p style="margin:0 0 12px 0;font-size:0.9rem;color:#4a5568">(Este formato es un requisito estándar de la compañía que se firma de manera preventiva para respaldar los activos y herramientas de trabajo frente a daños o pérdidas).</p>
-                <a href="${linkDescuento}" target="_blank" style="background:#000b59;color:#ffffff;padding:8px 16px;text-decoration:none;font-weight:bold;border-radius:4px;display:inline-block;font-size:0.85rem">Firmar Autorización de Descuento</a>
-              </div>
-
-              <p style="color:#4a5568;line-height:1.6;font-size:0.95rem">Una vez firmes ambos documentos, el sistema enviará los respaldos directamente a nuestro soporte legal.</p>
+              <p style="color:#4a5568;line-height:1.6;font-size:0.95rem">Una vez firmes el contrato, el sistema enviará el respaldo directamente a nuestro soporte legal.</p>
               <p style="color:#4a5568;line-height:1.6;font-size:0.95rem">Por último, si deseas afiliar beneficiarios a la caja de compensación, dime qué beneficiario deseas afiliar y te indicaré los documentos que me debes enviar para su respectiva afiliación.</p>
               ${recordatorio ? '' : '<p style="color:#4a5568;line-height:1.6;font-weight:bold">¡Muchos éxitos en esta nueva etapa con nosotros!</p>'}
             </div>${pie}
