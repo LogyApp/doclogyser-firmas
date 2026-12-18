@@ -106,7 +106,7 @@ router.get('/form', async (req, res) => {
         productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
         trabajadores: (await trabajadoresDe(av.id_averia)).map(t => ({
           identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '',
-          valor: t.valor_descuento == null ? '' : Number(t.valor_descuento), cuotas: t.cuotas || '',
+          valor: t.valor_descuento == null ? '' : Number(t.valor_descuento), cuotas: t.cuotas || '', disciplinario: !!t.aplica_disciplinario,
         })),
         factura: av.url_factura ? { url: av.url_factura, nombre: av.nombre_factura || 'Factura' } : null,
         ...Object.fromEntries(CAMPOS_TEXTO.map(c => [c, av[c] || ''])),
@@ -215,7 +215,7 @@ router.post('/api/averia', async (req, res) => {
         if (valor != null && !(valor > 0 && valor <= 1e12)) return res.status(400).json({ error: `Revise el valor a descontar de ${act.nombre}.` });
         if (cuotas != null && !(Number.isInteger(cuotas) && cuotas >= 1 && cuotas <= a.maxCuotas)) return res.status(400).json({ error: `Las cuotas de ${act.nombre} deben ser de 1 a ${a.maxCuotas}.` });
         if ((valor == null) !== (cuotas == null)) return res.status(400).json({ error: `Para ${act.nombre} indique el valor y las cuotas, o deje los dos vacíos.` });
-        trabajadores.push({ identificacion: id, nombre: act.nombre, cargo: act.cargo, valor, cuotas });
+        trabajadores.push({ identificacion: id, nombre: act.nombre, cargo: act.cargo, valor, cuotas, disciplinario: t.disciplinario === true || t.disciplinario === 1 || t.disciplinario === '1' });
       }
     }
     const recuperado = trabajadores.reduce((s2, t) => s2 + (t.valor || 0), 0);
@@ -247,8 +247,8 @@ router.post('/api/averia', async (req, res) => {
     }
     for (const t of trabajadores) {
       await conn.execute(
-        'INSERT INTO Dynamic_Averias_Trabajadores (id_averia, identificacion, nombre, cargo, valor_descuento, cuotas) VALUES (?, ?, ?, ?, ?, ?)',
-        [id, t.identificacion, t.nombre, t.cargo || null, t.valor, t.cuotas]
+        'INSERT INTO Dynamic_Averias_Trabajadores (id_averia, identificacion, nombre, cargo, valor_descuento, cuotas, aplica_disciplinario) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [id, t.identificacion, t.nombre, t.cargo || null, t.valor, t.cuotas, t.disciplinario ? 1 : 0]
       );
     }
     await conn.commit();
@@ -429,13 +429,21 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
       console.error('[informeAverias] No se pudieron crear los descuentos del informe', av.id_averia, errDesc);
     }
 
+    // Informes disciplinarios de los implicados marcados (Nómina › Informes Disciplinarios, correo a Jurídica)
+    let disciplinarios = { creados: 0, errores: 0 };
+    try {
+      disciplinarios = await ave.crearDisciplinariosAveria(enviado, a);
+    } catch (errDis) {
+      console.error('[informeAverias] No se pudieron crear los disciplinarios del informe', av.id_averia, errDis);
+    }
+
     // Aviso final (Calidad, auxiliar, coordinador…): sale ya si no hay descuentos; si los hay, cuando todos
     // estén firmados o cerrados con soporte por correo (ver revisarAvisoAveria)
     let aviso = 'error';
     try { aviso = await ave.revisarAvisoAveria(av.id_averia); }
     catch (errCorreo) { console.error('[informeAverias] No se pudo enviar el aviso del informe', av.id_averia, errCorreo.message); }
     const correoEnviado = aviso === 'enviado';
-    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado, aviso, descuentos });
+    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado, aviso, descuentos, disciplinarios });
   } catch (err) {
     console.error('[informeAverias] POST enviar:', err);
     res.status(500).json({ error: 'No se pudo enviar el informe' });
@@ -588,9 +596,11 @@ router.get('/api/averia/:id', async (req, res) => {
     const verDetalle = !!ave.operacionPermitida(a, av.operacion);
     const [trab] = await pool.execute(
       `SELECT t.identificacion, t.nombre, t.cargo, t.valor_descuento, t.cuotas, t.tenia_anticipada, t.id_descuento,
-              d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS desc_no_firma
+              d.url_doc AS desc_url, d.firma_trabajador LIKE 'NO_FIRMA_SOPORTE_EMAIL:%' AS desc_no_firma,
+              t.aplica_disciplinario, t.id_informe_disciplinario, i.estado AS dis_estado, i.url_doc AS dis_url
          FROM Dynamic_Averias_Trabajadores t
          LEFT JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+         LEFT JOIN Dynamic_Informe_Disciplinario i ON i.id_informe = t.id_informe_disciplinario
         WHERE t.id_averia = ? ORDER BY t.id`,
       [av.id_averia]
     );
@@ -612,7 +622,12 @@ router.get('/api/averia/:id', async (req, res) => {
         if (!verDetalle) return base;
         const estado = t.valor_descuento == null ? '' : (t.desc_url ? (Number(t.desc_no_firma) ? 'No firmó' : 'Firmado') : (av.estado === 'Borrador' ? '' : 'Pendiente de firma'));
         return { ...base, idDescuento: t.id_descuento || '', valor: t.valor_descuento == null ? null : Number(t.valor_descuento), cuotas: t.cuotas || null,
-          anticipada: !!Number(t.tenia_anticipada), estadoDescuento: estado, urlDescuento: t.desc_url || '' };
+          anticipada: !!Number(t.tenia_anticipada), estadoDescuento: estado, urlDescuento: t.desc_url || '',
+          disciplinario: Number(t.aplica_disciplinario) ? {
+            radicado: t.id_informe_disciplinario ? String(t.id_informe_disciplinario).replace(/-/g, '').slice(0, 8).toUpperCase() : '',
+            estado: t.id_informe_disciplinario ? (t.dis_estado || '') : (av.estado === 'Borrador' ? 'Al enviar' : 'No se creó'),
+            url: t.dis_url || '',
+          } : null };
       }),
     });
   } catch (err) {

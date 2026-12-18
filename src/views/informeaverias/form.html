@@ -62,6 +62,8 @@
     .trab-tabla input, .trab-tabla select { padding: 8px 10px; font-size: .88rem; }
     .trab-nombre { font-weight: 700; color: #1a1a2e; }
     .trab-sub { display: block; font-size: .74rem; color: #888; font-weight: normal; }
+    .chk-disc { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: #444; cursor: pointer; white-space: nowrap; }
+    .chk-disc input { width: 16px; height: 16px; padding: 0; margin: 0; }
     .chip { display: inline-block; font-size: .68rem; font-weight: 700; border-radius: 10px; padding: 1px 8px; margin-top: 3px; }
     .chip-si { background: #dcfce7; color: #166534; }
     .chip-no { background: #f1f5f9; color: #64748b; }
@@ -117,7 +119,7 @@
       .prod-tabla td.c-prod { grid-column: 1 / -1; }
       .prod-tabla td.c-total { grid-column: 1 / 3; text-align: left; }
       .trab-tabla thead { display: none; }
-      .trab-tabla tr { display: grid; grid-template-columns: 1fr 90px auto; gap: 6px; padding: 8px 0; border-top: 1px solid #eee; }
+      .trab-tabla tr { display: grid; grid-template-columns: 1fr 64px auto auto; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid #eee; }
       .trab-tabla td { border: none; padding: 0; }
       .trab-tabla td.c-trab { grid-column: 1 / -1; }
     }
@@ -236,9 +238,10 @@
         <div class="ac-list" id="acList"></div>
       </div>
       <table class="trab-tabla" id="trabTabla" style="display:none">
-        <thead><tr><th style="width:52%">Trabajador</th><th style="width:24%">Valor a descontar</th><th style="width:16%">Cuotas</th><th></th></tr></thead>
+        <thead><tr><th style="width:44%">Trabajador</th><th style="width:22%">Valor a descontar</th><th style="width:12%">Cuotas</th><th style="width:16%">Disciplinario</th><th></th></tr></thead>
         <tbody id="trabBody"></tbody>
       </table>
+      <div class="field-hint" id="hintDisciplinario" style="display:none;margin-top:8px">⚖️ Con <strong>Disciplinario</strong> marcado, al enviar se crea el informe disciplinario del trabajador en Nómina (registrado y firmado con su misma firma) y se avisa a Jurídica.</div>
       <div class="err" id="errTrabajadores">Para cada trabajador indique el valor y las cuotas, o deje los dos vacíos.</div>
       <div class="recuperado" id="boxRecuperado" style="display:none"><span>Valor recuperado</span><strong id="valorRecuperado">$ 0</strong></div>
     </div>
@@ -465,10 +468,11 @@
   });
   document.addEventListener('click', (e) => { if (!e.target.closest('.autocomplete-wrap')) $('acList').classList.remove('open'); });
 
-  function agregarTrabajador(t, valor, cuotas) {
+  function agregarTrabajador(t, valor, cuotas, disciplinario) {
     if (!t || st.trabajadores.some(x => x.identificacion === t.identificacion)) return;
     st.trabajadores.push({ identificacion: t.identificacion, nombre: t.nombre, cargo: t.cargo || '', anticipada: t.anticipada || '',
-      valor: valor === '' || valor == null ? '' : Number(valor).toLocaleString('es-CO', { maximumFractionDigits: 2 }), cuotas: cuotas ? String(cuotas) : '' });
+      valor: valor === '' || valor == null ? '' : Number(valor).toLocaleString('es-CO', { maximumFractionDigits: 2 }), cuotas: cuotas ? String(cuotas) : '',
+      disciplinario: !!disciplinario });
     $('inputTrabajador').value = '';
     $('acList').classList.remove('open');
     pintarTrabajadores();
@@ -484,10 +488,13 @@
           ${t.anticipada ? `<span class="chip chip-si">Autorización anticipada ${fechaCorta(t.anticipada)}</span>` : '<span class="chip chip-no">Sin autorización anticipada</span>'}</td>
         <td><input type="text" inputmode="decimal" placeholder="$ 0" value="${esc(t.valor)}" oninput="st.trabajadores[${i}].valor=this.value; pintarRecuperado()" onblur="formatearValorTrab(${i}, this)"></td>
         <td><select onchange="st.trabajadores[${i}].cuotas=this.value">${opciones(t.cuotas)}</select></td>
+        <td><label class="chk-disc" title="Crear informe disciplinario al enviar"><input type="checkbox" ${t.disciplinario ? 'checked' : ''} onchange="st.trabajadores[${i}].disciplinario=this.checked; pintarHintDisc()"> Disciplinario</label></td>
         <td><button type="button" class="btn-quitar" title="Quitar trabajador" onclick="quitarTrabajador(${i})">&times;</button></td>
       </tr>`).join('');
     pintarRecuperado();
+    pintarHintDisc();
   }
+  function pintarHintDisc() { $('hintDisciplinario').style.display = st.trabajadores.some(t => t.disciplinario) ? '' : 'none'; }
   function formatearValorTrab(i, input) {
     const v = numero(input.value);
     if (!isNaN(v)) { input.value = v.toLocaleString('es-CO', { maximumFractionDigits: 2 }); st.trabajadores[i].valor = input.value; }
@@ -499,7 +506,7 @@
     $('valorRecuperado').textContent = pesos(total);
   }
   function trabajadoresValidos() {
-    return st.trabajadores.map(t => ({ identificacion: t.identificacion, valor: String(t.valor).trim() === '' ? '' : numero(t.valor), cuotas: t.cuotas ? Number(t.cuotas) : '' }));
+    return st.trabajadores.map(t => ({ identificacion: t.identificacion, valor: String(t.valor).trim() === '' ? '' : numero(t.valor), cuotas: t.cuotas ? Number(t.cuotas) : '', disciplinario: !!t.disciplinario }));
   }
 
   // ── Evidencias ───────────────────────────────────────────────────────────
@@ -705,7 +712,8 @@
       $('formulario').style.display = 'none';
       $('exito').style.display = 'block';
       const desc = r.descuentos && r.descuentos.creados ? `<br>Se ${r.descuentos.creados === 1 ? 'creó 1 autorización' : `crearon ${r.descuentos.creados} autorizaciones`} de descuento para firma${r.descuentos.correos ? ` (${r.descuentos.correos} correo${r.descuentos.correos === 1 ? '' : 's'} enviado${r.descuentos.correos === 1 ? '' : 's'})` : ''}.` : '';
-      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.aviso === 'pendiente' ? 'El aviso por correo del informe se enviará cuando las autorizaciones de descuento queden firmadas (o con soporte por correo).' : r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}${desc}`;
+      const dis = r.disciplinarios && r.disciplinarios.creados ? `<br>Se ${r.disciplinarios.creados === 1 ? 'creó 1 informe disciplinario' : `crearon ${r.disciplinarios.creados} informes disciplinarios`} en Nómina y se avisó a Jurídica.` : '';
+      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.aviso === 'pendiente' ? 'El aviso por correo del informe se enviará cuando las autorizaciones de descuento queden firmadas (o con soporte por correo).' : r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}${desc}${dis}`;
       if (r.urlDoc) { $('exitoPdf').href = r.urlDoc; $('exitoPdf').style.display = 'inline-block'; }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       avisarPadre('registrado');
@@ -727,7 +735,7 @@
       $('lugarEvento').value = b.lugarEvento || '';
       TEXTOS.forEach(c => { $(c).value = b[c] || ''; });
       (b.productos || []).forEach(p => agregarProducto(p));
-      (b.trabajadores || []).forEach(t => agregarTrabajador(t, t.valor, t.cuotas));
+      (b.trabajadores || []).forEach(t => agregarTrabajador(t, t.valor, t.cuotas, t.disciplinario));
       pintarFotos();
       pintarFactura();
       const i = OPS.findIndex(o => o.operacion === b.operacion);

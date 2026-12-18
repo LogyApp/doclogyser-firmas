@@ -3696,7 +3696,10 @@
         btnNuevoTipoDoc.style.display = 'none';
         const iframe = document.getElementById('descuento-nomina-frame');
         if (iframe && !iframe.dataset.loaded) {
-          iframe.src = `/cloud-docs/descuento-nomina?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+          // ?tab=descuentonomina&trabajador=<cédula>&item=<id_descuento> llega filtrado y con la autorización abierta
+          const pEntrada = new URLSearchParams(window.location.search);
+          const extra = ['trabajador', 'item'].filter(k => pEntrada.get(k)).map(k => `&${k}=${encodeURIComponent(pEntrada.get(k))}`).join('');
+          iframe.src = `/cloud-docs/descuento-nomina?usuario=${encodeURIComponent(CONFIG.usuarioId)}${extra}`;
           iframe.dataset.loaded = 'true';
         }
       } else if (tab === 'permisos') {

@@ -29,7 +29,7 @@
       .ave-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
       .ave-sub { display:block; font-size:.74rem; color:var(--text-muted); }
       .ave-acc { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
-      .ave-acc-btn { font-size:.72rem; padding:3px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); cursor:pointer; }
+      .ave-acc-btn { text-decoration:none; display:inline-block; font-size:.72rem; padding:3px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); cursor:pointer; }
       .ave-acc-btn:hover { border-color:#1B2A5E; }
       .ave-acc-btn:disabled { opacity:.5; cursor:wait; }
       .ave-aviso { margin-top:8px; font-size:.82rem; padding:8px 12px; border-radius:8px; background:rgba(234,179,8,.12); color:var(--text); }
@@ -224,14 +224,15 @@
         </div>
         <div class="ave-sec"><h4>Plan de acción</h4><div class="ave-texto">${esc(d.planAccion) || '—'}</div></div>
         ${d.trabajadores.length ? `<div class="ave-sec"><h4>Trabajadores implicados</h4>${d.verDetalle ? `
-          <table class="ave-prod"><thead><tr><th>Trabajador</th><th class="num">Valor a descontar</th><th class="num">Cuotas</th><th>Autorización</th></tr></thead>
+          <table class="ave-prod"><thead><tr><th>Trabajador</th><th class="num">Valor a descontar</th><th class="num">Cuotas</th><th>Autorización</th><th>Disciplinario</th></tr></thead>
           <tbody>${d.trabajadores.map(t => `<tr>
             <td>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
             <td class="num">${t.valor != null ? pesos(t.valor) : '—'}</td>
             <td class="num">${t.cuotas || '—'}</td>
             <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">${t.anticipada ? 'Con autorización anticipada' : 'Específica'}</span>${accionesDescuento(d, t)}` : '<span class="ave-sub">Sin descuento</span>'}</td>
+            <td>${celdaDisciplinario(t)}</td>
           </tr>`).join('')}
-          <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="2"></td></tr></tbody></table>
+          <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="3"></td></tr></tbody></table>
           ${estadoAviso(d)}`
           : `<div class="ave-grid">${d.trabajadores.map(t => `<div>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></div>`).join('')}</div>`}</div>` : ''}`;
       $('aveDetPie').innerHTML = `${d.urlDoc ? `<a class="btn-action primary" href="${esc(d.urlDoc)}" target="_blank" rel="noopener">Ver PDF</a>` : ''}<button type="button" class="btn-action secondary" onclick="aveCerrarDetalle()">Cerrar</button>`;
@@ -247,10 +248,25 @@
     return `<div class="ave-aviso">⏳ El aviso por correo del informe se enviará cuando ${pendientes === 1 ? 'la autorización pendiente quede firmada' : `las ${pendientes} autorizaciones pendientes queden firmadas`} o con soporte por correo electrónico.</div>`;
   }
 
+  // Informe disciplinario creado desde la avería (se gestiona en Nómina › Informes Disciplinarios)
+  function celdaDisciplinario(t) {
+    const dis = t.disciplinario;
+    if (!dis) return '<span class="ave-sub">No</span>';
+    if (!dis.radicado) return `<span class="ave-sub">${esc(dis.estado)}</span>`;
+    const txt = `N.° ${esc(dis.radicado)}`;
+    return `${dis.url ? `<a href="${esc(dis.url)}" target="_blank" rel="noopener">${txt}</a>` : txt}<span class="ave-sub">${esc(dis.estado)} · Nómina</span>`;
+  }
+
+  // Enlace a Cloud Docs › Autorizaciones de Descuento, filtrado por el trabajador y con su autorización abierta
+  const urlGestionDescuento = (t) => `/cloud-docs?tab=descuentonomina&trabajador=${encodeURIComponent(t.identificacion)}&item=${encodeURIComponent(t.idDescuento)}`;
+
   function accionesDescuento(d, t) {
-    if (!d.puedeGestionar || !t.idDescuento || t.estadoDescuento !== 'Pendiente de firma') return '';
+    if (!t.idDescuento) return '';
+    const irErp = `<a class="ave-acc-btn" href="${esc(urlGestionDescuento(t))}" target="_blank" rel="noopener" title="Abrir la autorización en Cloud Docs › Autorizaciones de Descuento">Abrir en Autorizaciones ↗</a>`;
+    if (!d.puedeGestionar || t.estadoDescuento !== 'Pendiente de firma') return `<div class="ave-acc">${irErp}</div>`;
     const args = `'${esc(d.id)}','${esc(t.idDescuento)}'`;
     return `<div class="ave-acc">
+      ${irErp}
       <button type="button" class="ave-acc-btn" onclick="aveDescWhatsapp(${args}, this)" title="Enviar el enlace de firma por WhatsApp">WhatsApp</button>
       <button type="button" class="ave-acc-btn" onclick="aveDescReenviar(${args}, this)" title="Reenviar el correo con el enlace de firma">Reenviar correo</button>
       <button type="button" class="ave-acc-btn" onclick="aveDescNoFirma(${args}, this)" title="Generar el documento sin firma, soportado por correo electrónico">Soporte por correo</button>

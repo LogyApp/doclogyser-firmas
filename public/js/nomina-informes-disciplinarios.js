@@ -257,7 +257,7 @@
       <div class="idis-sec"><h4>Descripción de los hechos</h4>${texto(i.descripcion)}</div>
       <div class="idis-sec"><h4>Acción inmediata</h4>${texto(i.accion)}</div>
       <div class="idis-sec"><h4>Consecuencias</h4>${texto(i.consecuencias)}</div>
-      <div class="idis-sec"><h4>Forma de conocimiento</h4>${texto(i.formaConocimiento)}</div>
+      <div class="idis-sec"><h4>Forma de conocimiento</h4>${texto(i.formaConocimiento)}${st.detalle.averia ? `<div class="idis-linea" style="margin-top:6px">Generado desde el informe de averías ${st.detalle.averia.urlDoc ? `<a href="${esc(st.detalle.averia.urlDoc)}" target="_blank" rel="noopener">${esc(st.detalle.averia.radicado)}</a>` : esc(st.detalle.averia.radicado)}</div>` : ''}</div>
       ${evidencias.length || i.comentariosFotos ? `<div class="idis-sec"><h4>Evidencias</h4>
         ${evidencias.length ? `<div class="idis-fotos">${evidencias.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Evidencia" loading="lazy"></a>`).join('')}</div>` : ''}
         ${i.comentariosFotos ? `<div style="margin-top:8px">${texto(i.comentariosFotos)}</div>` : ''}</div>` : ''}
