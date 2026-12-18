@@ -1165,8 +1165,13 @@
     fDesde.addEventListener('change', loadRecords);
     fHasta.addEventListener('change', loadRecords);
 
-    // Initial load
-    loadRecords();
+    // Initial load. Enlace directo (p. ej. desde Contabilidad › Informe de averías):
+    // ?trabajador=<cédula o nombre> filtra el listado e ?item=<id_descuento> abre esa autorización.
+    const paramsEntrada = new URLSearchParams(window.location.search);
+    const trabajadorEntrada = (paramsEntrada.get('trabajador') || '').trim();
+    const itemEntrada = (paramsEntrada.get('item') || '').trim();
+    if (trabajadorEntrada) fTrabajador.value = trabajadorEntrada;
+    loadRecords().then(() => { if (itemEntrada) verDetalle(itemEntrada); });
   </script>
 </body>
 </html>

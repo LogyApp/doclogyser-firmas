@@ -28,6 +28,8 @@ const P = {
   ROLES_ANULAR:    'Roles que pueden anular informes de averías',
   ROLES_ELIMINAR:  'Roles que pueden eliminar informes de averías',
   COPIA_DESCUENTO: 'Notificación descuento por avería - Copia:',
+  TIPO_FALTA:      'Tipo de falta del disciplinario por avería',
+  FORMA_CONOCIMIENTO: 'Forma de conocimiento del disciplinario por avería',
 };
 
 // Valores cuando la fila no existe en Config_Parametros
@@ -41,6 +43,8 @@ const DEFAULTS = {
   [P.ROLES_ANULAR]:   'Calidad',
   [P.ROLES_ELIMINAR]: 'Sistema',
   [P.COPIA_DESCUENTO]: 'Auxiliar, AuxiliarR, Coordinador, CoordinadorR',
+  [P.TIPO_FALTA]:     'AVERÍAS GENERADAS',
+  [P.FORMA_CONOCIMIENTO]: 'Mediante informe de averías - Correo de notificación del sistema',
 };
 
 // Roles que, si registran, aparecen como coordinador de la operación
@@ -429,6 +433,98 @@ async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
   return { creados, correos };
 }
 
+// Fecha y hora actuales de Bogotá como 'AAAA-MM-DD HH:MM:SS'
+function ahoraBogotaTexto() {
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+// Al enviar el informe: por cada implicado con "Disciplinario" marcado se crea su informe en
+// Nómina › Informes Disciplinarios ya registrado (estado Recibido), firmado con la firma del informe de averías,
+// con los textos y las fotos del informe (los PDF y la factura van como enlaces en los comentarios),
+// su PDF y documento 43 (PDIS) en Maestro_docTrabajador, y el correo a Jurídica de ese módulo.
+async function crearDisciplinariosAveria(av, acceso) {
+  const idis = require('./informesDisciplinarios');
+  const { notificarInformeDisciplinario } = require('./email');
+  const [trab] = await pool.execute(
+    'SELECT * FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? AND aplica_disciplinario = 1 AND id_informe_disciplinario IS NULL ORDER BY id',
+    [av.id_averia]
+  );
+  if (!trab.length) return { creados: 0, errores: 0 };
+  const params = await obtenerParametros();
+  const rad = radicado(av.consecutivo);
+  const [evid] = await pool.execute('SELECT url, tipo, nombre FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  const fotos = evid.filter(e => !esPdf(e));
+  const documentos = evid.filter(e => esPdf(e)).map(e => `- ${e.nombre || 'Documento PDF'}: ${e.url}`);
+  if (av.url_factura) documentos.push(`- Factura del cliente (${av.nombre_factura || 'PDF'}): ${av.url_factura}`);
+  if (av.url_doc) documentos.push(`- Informe de averías ${rad} (PDF): ${av.url_doc}`);
+  const comentarios = [
+    String(av.comentarios_fotos || '').trim(),
+    documentos.length ? `Documentos del informe de averías ${rad}:\n${documentos.join('\n')}` : '',
+  ].filter(Boolean).join('\n\n') || null;
+  const fechaHechos = fechaHoraIso(av.fecha_hora_evento).slice(0, 10) || null;
+  const ahora = ahoraBogotaTexto();
+  const dest = await idis.destinatariosNuevoInforme(acceso.email);
+  let creados = 0, errores = 0;
+
+  for (const t of trab) {
+    try {
+      const [[v]] = await pool.execute(
+        `SELECT \`Id Vinculación\` AS idVinculacion, Cargo, \`Operación\` AS operacion, Regional, \`Fecha de Ingreso\` AS fechaIngreso
+           FROM \`Maestro_Vinculación\` WHERE \`Identificación\` = ? AND Estado = 'Activo' ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1`,
+        [t.identificacion]
+      );
+      const cargo = (v && v.Cargo) || t.cargo || null;
+      const idInforme = uuidv4();
+      await pool.execute(
+        `INSERT INTO Dynamic_Informe_Disciplinario
+           (id_informe, estado, usuario, nombre_reporta, cargo_reporta, fecha_informe, identificacion, id_vinculacion, nombre_trabajador,
+            cargo_trabajador, operacion, regional, fecha_ingreso, funciones, fecha_hechos, tipo_falta, descripcion_hechos, accion_inmediata,
+            consecuencias, comentarios_fotos, forma_conocimiento, url_firma, fecha_firma, fecha_registro, id_averia)
+         VALUES (?, 'Recibido', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [idInforme, av.usuario, av.nombre_registra || acceso.usuarioNombre, av.cargo_registra || acceso.cargo || null, ahora.slice(0, 10),
+          t.identificacion, v ? v.idVinculacion : null, t.nombre || null, cargo, (v && v.operacion) || av.operacion, (v && v.Regional) || av.regional,
+          v ? v.fechaIngreso : null, JSON.stringify(await idis.funcionesDelCargo(cargo)), fechaHechos, valor(params, P.TIPO_FALTA) || 'AVERÍAS GENERADAS',
+          `Informe de averías ${rad}.\n${av.descripcion || ''}`.trim(), av.plan_accion || null, av.analisis_causas || null, comentarios,
+          valor(params, P.FORMA_CONOCIMIENTO) || null, av.url_firma, av.fecha_firma || ahora, ahora, av.id_averia]
+      );
+      await pool.execute('UPDATE Dynamic_Averias_Trabajadores SET id_informe_disciplinario = ? WHERE id = ?', [idInforme, t.id]);
+      for (const f of fotos) {
+        await pool.execute('INSERT INTO Dynamic_Informe_Disciplinario_Evidencias (id_informe, url, fecha) VALUES (?, ?, ?)', [idInforme, f.url, ahora]);
+      }
+      creados += 1;
+
+      const [[inf]] = await pool.execute('SELECT * FROM Dynamic_Informe_Disciplinario WHERE id_informe = ? LIMIT 1', [idInforme]);
+      let urlDoc = null;
+      try {
+        urlDoc = await idis.generarPdfInforme(inf);
+        await pool.execute('UPDATE Dynamic_Informe_Disciplinario SET url_doc = ? WHERE id_informe = ?', [urlDoc, idInforme]);
+        await idis.registrarDocumentoTrabajador(inf, urlDoc, null);
+      } catch (errPdf) {
+        console.error('[informeAverias] No se pudo generar el PDF del disciplinario', idInforme, errPdf.message);
+      }
+      if (dest.habilitado) {
+        try {
+          await notificarInformeDisciplinario({
+            para: dest.para, copia: dest.copia, radicado: idis.radicado(idInforme),
+            trabajador: inf.nombre_trabajador, identificacion: inf.identificacion, cargo: inf.cargo_trabajador,
+            operacion: inf.operacion, tipoFalta: idis.textoFalta(inf), fechaHechos: idis.fechaLarga(inf.fecha_hechos),
+            reporta: inf.nombre_reporta, cargoReporta: inf.cargo_reporta, descripcion: inf.descripcion_hechos, urlDoc,
+          });
+        } catch (errCorreo) {
+          console.error('[informeAverias] No se pudo enviar el correo del disciplinario', idInforme, errCorreo.message);
+        }
+      }
+    } catch (err) {
+      errores += 1;
+      console.error('[informeAverias] No se pudo crear el disciplinario de', t.identificacion, err.message);
+    }
+  }
+  return { creados, errores };
+}
+
 // Aviso final del informe: se envía cuando ya no quedan autorizaciones de descuento pendientes (firmadas o
 // cerradas con soporte por correo), con el PDF del informe y los PDF de las autorizaciones adjuntos.
 // Se llama al enviar el informe, cuando el trabajador firma y cuando se genera el soporte por correo.
@@ -540,6 +636,7 @@ module.exports = {
   anticipadasFirmadas,
   crearDescuentosAveria,
   revisarAvisoAveria,
+  crearDisciplinariosAveria,
   copiaDescuento,
   fechaLargaIso,
   correosHabilitados: async () => ['1', 'true', 'si', 'yes'].includes(normalizar(valor(await obtenerParametros(), P.HABILITAR))),

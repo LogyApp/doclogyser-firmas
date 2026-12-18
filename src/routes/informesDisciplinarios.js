@@ -410,7 +410,14 @@ router.get('/api/informe/:id', async (req, res) => {
       const { resolverUrlDocumento } = require('../services/storage');
       documentos = docs.map(d => ({ url: resolverUrlDocumento(d.Doc, null, String(inf.identificacion)), observaciones: d.Observaciones || '', fecha: d.FechaRegistro, usuario: d.Usuario || '' }));
     }
+    // Informe de averías que lo originó (Contabilidad › Informe de averías, fase 3)
+    let averia = null;
+    if (inf.id_averia) {
+      const [[av]] = await pool.execute('SELECT consecutivo, url_doc FROM Dynamic_Averias WHERE id_averia = ? LIMIT 1', [inf.id_averia]);
+      if (av) averia = { radicado: `AV-${String(av.consecutivo).padStart(6, '0')}`, urlDoc: av.url_doc || '' };
+    }
     res.json({
+      averia,
       informe: {
         id: inf.id_informe, radicado: idis.radicado(inf.id_informe), estado: inf.estado, propio: inf.usuario === a.usuarioId,
         reporta: inf.nombre_reporta, cargoReporta: inf.cargo_reporta, fechaRegistro: inf.fecha_registro,
