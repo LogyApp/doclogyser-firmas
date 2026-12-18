@@ -4,11 +4,12 @@
 // Fase 1: formulario (borrador, productos, fotos, firma), PDF OP-R-006, documento general AVERIA y aviso.
 // Servicio: src/services/informeAverias.js. Pestaña: public/js/contabilidad-averias.js.
 const express = require('express');
+const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const pool = require('../services/db');
-const { subirFirma, subirEvidenciaInformeAverias, descargarFirmaBase64PorUrl } = require('../services/storage');
+const { subirFirma, subirEvidenciaInformeAverias, subirFacturaInformeAverias, descargarFirmaBase64PorUrl } = require('../services/storage');
 const { notificarInformeAverias } = require('../services/email');
 const { claveFirmaUsuario, urlFirmaRegistrada } = require('../services/firmaUsuario');
 const ave = require('../services/informeAverias');
@@ -20,6 +21,30 @@ router.use(requerirSesion());
 
 const FORM_HTML = path.join(__dirname, '../views/informeaverias/form.html');
 const MAX_PRODUCTOS = 50;
+// Archivos (evidencias y factura): fotos o PDF. El tamaño máximo sale de Config_Parametros (tope duro 50 MB).
+const subida = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024, files: 1 } });
+const TIPOS_ARCHIVO = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+
+// Recibe un archivo (campo 'archivo') y responde 400 si no llega, es muy grande o no es foto/PDF
+function recibirArchivo(req, res, maxMB) {
+  return new Promise((resolve) => {
+    subida.single('archivo')(req, res, (err) => {
+      if (err) { res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `El archivo supera ${maxMB} MB.` : 'No se pudo recibir el archivo.' }); return resolve(null); }
+      const f = req.file;
+      if (!f || !f.buffer || !f.buffer.length) { res.status(400).json({ error: 'No llegó el archivo.' }); return resolve(null); }
+      if (!TIPOS_ARCHIVO[f.mimetype]) { res.status(400).json({ error: 'Solo se aceptan fotos (JPG, PNG, WEBP) o PDF.' }); return resolve(null); }
+      if (f.size > maxMB * 1024 * 1024) { res.status(400).json({ error: `El archivo supera ${maxMB} MB.` }); return resolve(null); }
+      resolve(f);
+    });
+  });
+}
+
+function nombreArchivo(original) {
+  // multer entrega el nombre en latin1: se pasa a UTF-8 para conservar tildes y eñes
+  let n = String(original || '');
+  try { n = Buffer.from(n, 'latin1').toString('utf8'); } catch (_) { /* se deja como llegó */ }
+  return n.normalize('NFC').replace(/[\\/:*?"<>|]+/g, '_').trim().slice(0, 200) || 'archivo';
+}
 const CAMPOS_TEXTO = ['descripcion', 'analisis_causas', 'plan_accion', 'comentarios_fotos'];
 
 function ahoraBogota() {
@@ -45,8 +70,8 @@ async function trabajadoresDe(id) {
 }
 
 async function evidenciasDe(id) {
-  const [rows] = await pool.execute('SELECT id, url FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [id]);
-  return rows.map(r => ({ idEvidencia: r.id, url: r.url }));
+  const [rows] = await pool.execute('SELECT id, url, tipo, nombre FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [id]);
+  return rows.map(r => ({ idEvidencia: r.id, url: r.url, esPdf: ave.esPdf(r), nombre: r.nombre || '' }));
 }
 
 function htmlError(msg) {
@@ -83,6 +108,7 @@ router.get('/form', async (req, res) => {
           identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '',
           valor: t.valor_descuento == null ? '' : Number(t.valor_descuento), cuotas: t.cuotas || '',
         })),
+        factura: av.url_factura ? { url: av.url_factura, nombre: av.nombre_factura || 'Factura' } : null,
         ...Object.fromEntries(CAMPOS_TEXTO.map(c => [c, av[c] || ''])),
       };
     }
@@ -94,6 +120,7 @@ router.get('/form', async (req, res) => {
       ahora: ahoraBogota().slice(0, 16).replace(' ', 'T'),
       operaciones: a.operaciones,
       maxFotos: a.maxFotos,
+      maxMB: a.maxMB,
       maxProductos: MAX_PRODUCTOS,
       maxCuotas: a.maxCuotas,
       borrador,
@@ -235,7 +262,7 @@ router.post('/api/averia', async (req, res) => {
   }
 });
 
-// Fotos de evidencia: una por petición (llega comprimida desde el formulario)
+// Evidencias: una foto (comprimida en el formulario) o un PDF por petición, como multipart (campo 'archivo')
 router.post('/api/averia/:id/evidencia', async (req, res) => {
   try {
     const a = await ave.accesoAverias(req.query.usuario);
@@ -243,17 +270,49 @@ router.post('/api/averia/:id/evidencia', async (req, res) => {
     const { av, error } = await borradorPropio(req.params.id, a);
     if (error) return res.status(error[0]).json({ error: error[1] });
     const [[{ n }]] = await pool.execute('SELECT COUNT(*) AS n FROM Dynamic_Averias_Evidencias WHERE id_averia = ?', [av.id_averia]);
-    if (n >= a.maxFotos) return res.status(400).json({ error: `Máximo ${a.maxFotos} fotos por informe.` });
-    const { base64, contentType } = req.body || {};
-    if (!base64 || !/^image\/(jpeg|png|webp)$/.test(String(contentType || ''))) return res.status(400).json({ error: 'La evidencia debe ser una imagen.' });
-    const buffer = Buffer.from(String(base64).replace(/^data:.*;base64,/, ''), 'base64');
-    const ext = contentType === 'image/png' ? 'png' : (contentType === 'image/webp' ? 'webp' : 'jpg');
-    const url = await subirEvidenciaInformeAverias(av.id_averia, `evidencia_${Date.now()}.${ext}`, buffer, contentType);
-    const [ins] = await pool.execute('INSERT INTO Dynamic_Averias_Evidencias (id_averia, url) VALUES (?, ?)', [av.id_averia, url]);
-    res.json({ ok: true, idEvidencia: ins.insertId, url });
+    if (n >= a.maxFotos) return res.status(400).json({ error: `Máximo ${a.maxFotos} evidencias por informe.` });
+    const f = await recibirArchivo(req, res, a.maxMB);
+    if (!f) return;
+    const nombre = nombreArchivo(f.originalname);
+    const url = await subirEvidenciaInformeAverias(av.id_averia, `evidencia_${Date.now()}.${TIPOS_ARCHIVO[f.mimetype]}`, f.buffer, f.mimetype);
+    const [ins] = await pool.execute('INSERT INTO Dynamic_Averias_Evidencias (id_averia, url, tipo, nombre) VALUES (?, ?, ?, ?)', [av.id_averia, url, f.mimetype, nombre]);
+    res.json({ ok: true, idEvidencia: ins.insertId, url, esPdf: f.mimetype === 'application/pdf', nombre });
   } catch (err) {
     console.error('[informeAverias] POST evidencia:', err);
-    res.status(500).json({ error: 'No se pudo subir la foto' });
+    res.status(500).json({ error: 'No se pudo subir la evidencia' });
+  }
+});
+
+// Factura del cliente (opcional): un PDF o una foto; reemplaza la anterior
+router.post('/api/averia/:id/factura', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    const f = await recibirArchivo(req, res, a.maxMB);
+    if (!f) return;
+    const nombre = nombreArchivo(f.originalname);
+    const url = await subirFacturaInformeAverias(av.id_averia, `factura_${Date.now()}.${TIPOS_ARCHIVO[f.mimetype]}`, f.buffer, f.mimetype);
+    await pool.execute("UPDATE Dynamic_Averias SET url_factura = ?, nombre_factura = ? WHERE id_averia = ? AND estado = 'Borrador'", [url, nombre, av.id_averia]);
+    res.json({ ok: true, url, nombre });
+  } catch (err) {
+    console.error('[informeAverias] POST factura:', err);
+    res.status(500).json({ error: 'No se pudo subir la factura' });
+  }
+});
+
+router.delete('/api/averia/:id/factura', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    await pool.execute("UPDATE Dynamic_Averias SET url_factura = NULL, nombre_factura = NULL WHERE id_averia = ? AND estado = 'Borrador'", [av.id_averia]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informeAverias] DELETE factura:', err);
+    res.status(500).json({ error: 'No se pudo quitar la factura' });
   }
 });
 
@@ -293,7 +352,7 @@ router.delete('/api/averia/:id', async (req, res) => {
 const OBLIGATORIOS = {
   operacion: 'Operación', coordinador: 'Coordinador de la operación', fecha_hora_evento: 'Fecha y hora del evento',
   lugar_evento: 'Lugar del evento', descripcion: 'Descripción del evento', analisis_causas: 'Análisis de causas',
-  comentarios_fotos: 'Comentarios de las fotos', plan_accion: 'Plan de acción',
+  comentarios_fotos: 'Comentarios de las evidencias', plan_accion: 'Plan de acción',
 };
 
 router.post('/api/averia/:id/enviar', async (req, res) => {
@@ -307,7 +366,7 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
     const productos = await productosDe(av.id_averia);
     if (!productos.length) faltan.push('Al menos un producto');
     const evidencias = await evidenciasDe(av.id_averia);
-    if (!evidencias.length) faltan.push('Al menos una foto de evidencia');
+    if (!evidencias.length) faltan.push('Al menos una evidencia (foto o PDF)');
     if (faltan.length) return res.status(400).json({ error: `Falta diligenciar: ${faltan.join(', ')}.` });
     if (!ave.operacionPermitida(a, av.operacion)) return res.status(400).json({ error: 'No tiene acceso a la operación del informe.' });
     const implicados = await trabajadoresDe(av.id_averia);
@@ -379,6 +438,7 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
           fechaEvento: ave.fechaHoraTexto(enviado.fecha_hora_evento), lugar: enviado.lugar_evento,
           productos: productos.map(p => ({ producto: p.producto, cantidad: p.cantidad.toLocaleString('es-CO'), valorUnitario: ave.pesos(p.valorUnitario), total: ave.pesos(p.total) })),
           costoTotal: ave.pesos(costo), descripcion: enviado.descripcion, registra: a.usuarioNombre, cargoRegistra: a.cargo, urlDoc,
+          urlFactura: enviado.url_factura || null,
         });
       }
     } catch (errCorreo) {
@@ -452,7 +512,7 @@ router.get('/api/averia/:id', async (req, res) => {
       fechaEvento: ave.fechaHoraIso(av.fecha_hora_evento), lugar: av.lugar_evento || '',
       costoTotal: Number(av.costo_total) || 0, valorRecuperado: Number(av.valor_recuperado) || 0,
       descripcion: av.descripcion || '', analisisCausas: av.analisis_causas || '', planAccion: av.plan_accion || '',
-      comentariosFotos: av.comentarios_fotos || '', registra: av.nombre_registra || '', cargoRegistra: av.cargo_registra || '',
+      comentariosFotos: av.comentarios_fotos || '', factura: av.url_factura ? { url: av.url_factura, nombre: av.nombre_factura || 'Factura' } : null, registra: av.nombre_registra || '', cargoRegistra: av.cargo_registra || '',
       fechaRegistro: ave.fechaHoraIso(av.fecha_registro), urlDoc: av.url_doc || '', propio: av.usuario === a.usuarioId,
       motivoAnulacion: av.motivo_anulacion || '',
       productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),

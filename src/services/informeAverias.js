@@ -23,6 +23,7 @@ const P = {
   PARA:            'Notificación informe de averías - Para:',
   COPIA:           'Notificación informe de averías - Copia:',
   MAX_FOTOS:       'Máximo de fotos por informe de averías',
+  MAX_MB:          'Tamaño máximo de archivo en informe de averías (MB)',
   MAX_CUOTAS:      'Máximo de cuotas por descuento de avería',
   ROLES_ANULAR:    'Roles que pueden anular informes de averías',
   ROLES_ELIMINAR:  'Roles que pueden eliminar informes de averías',
@@ -35,6 +36,7 @@ const DEFAULTS = {
   [P.PARA]:           'Calidad',
   [P.COPIA]:          'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, admin@logyser.com',
   [P.MAX_FOTOS]:      '12',
+  [P.MAX_MB]:         '15',
   [P.MAX_CUOTAS]:     '3',
   [P.ROLES_ANULAR]:   'Calidad',
   [P.ROLES_ELIMINAR]: 'Sistema',
@@ -106,6 +108,7 @@ async function accesoAverias(usuarioId) {
     colaborador: (u && u.Colaborador) || '',
     operaciones,
     maxFotos: numero(params, P.MAX_FOTOS, 12),
+    maxMB: Math.min(numero(params, P.MAX_MB, 15), 50),
     maxCuotas: numero(params, P.MAX_CUOTAS, 3),
     puedeAnular: enLista(params, P.ROLES_ANULAR, a.rol),
     puedeEliminar: enLista(params, P.ROLES_ELIMINAR, a.rol),
@@ -200,6 +203,10 @@ function fechaHoraIso(v) {
   return p ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : '';
 }
 
+function esPdf(ev) {
+  return /pdf/i.test(String(ev.tipo || '')) || /\.pdf($|\?)/i.test(String(ev.url || ''));
+}
+
 function tablaProductos(productos) {
   if (!productos.length) return '<div class="obs-box">Sin productos</div>';
   const total = productos.reduce((s, x) => s + (Number(x.total) || 0), 0);
@@ -214,21 +221,27 @@ function tablaProductos(productos) {
 async function generarPdfAveria(av) {
   const plantilla = await obtenerPlantilla('informe_averias');
   const [productos] = await pool.execute('SELECT producto, cantidad, valor_unitario, total FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [av.id_averia]);
-  const [evidencias] = await pool.execute('SELECT url FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  const [evidencias] = await pool.execute('SELECT url, tipo, nombre FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  // Las fotos van en la cuadrícula; los PDF de evidencia y la factura del cliente, como enlaces
+  const fotos = evidencias.filter(ev => !esPdf(ev));
+  const pdfs = evidencias.filter(esPdf);
 
   let seccionEvidencias = '';
-  if (evidencias.length || String(av.comentarios_fotos || '').trim()) {
+  if (evidencias.length || av.url_factura || String(av.comentarios_fotos || '').trim()) {
     const filas = [];
-    for (let i = 0; i < evidencias.length; i += 3) {
-      const celdas = evidencias.slice(i, i + 3).map(ev => `<td><div class="evidencia"><img src="${esc(ev.url)}" alt="Evidencia"></div></td>`);
+    for (let i = 0; i < fotos.length; i += 3) {
+      const celdas = fotos.slice(i, i + 3).map(ev => `<td><div class="evidencia"><img src="${esc(ev.url)}" alt="Evidencia"></div></td>`);
       while (celdas.length < 3) celdas.push('<td></td>');
       filas.push(`<tr>${celdas.join('')}</tr>`);
     }
+    const enlaces = pdfs.map(ev => `<li>Evidencia en PDF: <a href="${esc(ev.url)}">${esc(ev.nombre || 'archivo PDF')}</a></li>`);
+    if (av.url_factura) enlaces.push(`<li>Factura del cliente: <a href="${esc(av.url_factura)}">${esc(av.nombre_factura || 'ver factura')}</a></li>`);
     seccionEvidencias = `
   <section class="section-block">
     <div class="section-title">Evidencias</div>
     ${filas.length ? `<table class="evidencias-grid">${filas.join('')}</table>` : ''}
-    ${String(av.comentarios_fotos || '').trim() ? `<div class="obs-box" style="margin-top:10px"><strong>Comentarios de las fotos:</strong>\n${esc(av.comentarios_fotos)}</div>` : ''}
+    ${enlaces.length ? `<ul style="margin:8px 0 0 16px; font-size:8.8pt">${enlaces.join('')}</ul>` : ''}
+    ${String(av.comentarios_fotos || '').trim() ? `<div class="obs-box" style="margin-top:10px"><strong>Comentarios de las evidencias:</strong>\n${esc(av.comentarios_fotos)}</div>` : ''}
   </section>`;
   }
 
@@ -459,6 +472,7 @@ module.exports = {
   fechaHoraIso,
   nombreSinCedula,
   normalizar,
+  esPdf,
   generarPdfAveria,
   registrarDocumentoEmpresa,
   destinatariosAviso,
