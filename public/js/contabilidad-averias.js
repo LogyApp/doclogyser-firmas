@@ -210,7 +210,10 @@
         <div class="ave-sec"><h4>Descripción del evento</h4><div class="ave-texto">${esc(d.descripcion) || '—'}</div></div>
         <div class="ave-sec"><h4>Análisis de causas</h4><div class="ave-texto">${esc(d.analisisCausas) || '—'}</div></div>
         <div class="ave-sec"><h4>Evidencias</h4>
-          <div class="ave-fotos">${d.evidencias.map(f => `<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="Evidencia" loading="lazy"></a>`).join('') || '<span class="ave-sub">Sin fotos</span>'}</div>
+          <div class="ave-fotos">${d.evidencias.map(f => f.esPdf
+            ? `<a href="${esc(f.url)}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none;color:var(--text);font-size:.72rem;padding:6px;text-align:center;word-break:break-all"><span style="font-size:1.8rem">📄</span>${esc(f.nombre || 'PDF')}</a>`
+            : `<a href="${esc(f.url)}" target="_blank" rel="noopener"><img src="${esc(f.url)}" alt="Evidencia" loading="lazy"></a>`).join('') || '<span class="ave-sub">Sin evidencias</span>'}</div>
+          ${d.factura ? `<div style="margin-top:8px">📄 Factura del cliente: <a href="${esc(d.factura.url)}" target="_blank" rel="noopener">${esc(d.factura.nombre)}</a></div>` : ''}
           ${d.comentariosFotos ? `<div class="ave-texto" style="margin-top:8px">${esc(d.comentariosFotos)}</div>` : ''}
         </div>
         <div class="ave-sec"><h4>Plan de acción</h4><div class="ave-texto">${esc(d.planAccion) || '—'}</div></div>

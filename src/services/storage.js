@@ -229,6 +229,13 @@ async function subirPDFInformeAverias(radicado, bufferPdf) {
   return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
 }
 
+async function subirFacturaInformeAverias(idAveria, filename, buffer, contentType) {
+  const nombre = `averias/${idAveria}/factura/${filename}`;
+  const file = storage.bucket(BUCKET_PDFS).file(nombre);
+  await file.save(buffer, { contentType: contentType || 'application/pdf' });
+  return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+}
+
 async function subirEvidenciaInformeAverias(idAveria, filename, buffer, contentType) {
   const nombre = `averias/${idAveria}/evidencias/${filename}`;
   const file = storage.bucket(BUCKET_PDFS).file(nombre);
@@ -515,6 +522,7 @@ module.exports = {
   subirEvidenciaInformeDisciplinario,
   subirPDFInformeAverias,
   subirEvidenciaInformeAverias,
+  subirFacturaInformeAverias,
   subirComprobanteConsignacion,
   obtenerFirmaBase64Reciente,
   obtenerUrlFirmaReciente,

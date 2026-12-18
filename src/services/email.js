@@ -4008,7 +4008,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 }
 
 // Contabilidad › Informe de averías registrado (src/routes/informeAverias.js)
-async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, descripcion, registra, cargoRegistra, urlDoc }) {
+async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, descripcion, registra, cargoRegistra, urlDoc, urlFactura }) {
   if (!para.length && !copia.length) { console.warn('[notificarInformeAverias] Sin destinatarios configurados.'); return false; }
   const e = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const resumen = String(descripcion || '').trim();
@@ -4035,6 +4035,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #1B2A5E;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
         <div style="margin-top:22px;text-align:center">
           ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
+          ${urlFactura ? `<a href="${e(urlFactura)}" style="display:inline-block;background:#fff;color:#1B2A5E;border:2px solid #1B2A5E;text-decoration:none;padding:8px 18px;border-radius:6px;font-weight:bold;margin:4px">Ver factura del cliente</a>` : ''}
         </div>
         ${botonEnlaceApp('/contabilidad?tab=averias', 'Abrir Informe de averías en LogyApp')}
       </div>
