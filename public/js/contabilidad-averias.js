@@ -38,6 +38,8 @@
       .ave-b-borrador { background:var(--bg-elevated); color:var(--text-muted); border:1px dashed var(--border); }
       .ave-b-registrado { background:rgba(22,163,74,.12); color:#16a34a; }
       .ave-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
+      .ave-btn-descarga { background:var(--success, #16a34a); color:#fff; border:1px solid var(--success, #16a34a); padding:7px 10px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; box-shadow:0 2px 6px rgba(0,0,0,.15); }
+      .ave-btn-descarga:hover { filter:brightness(1.08); }
       .ave-b-pendiente { background:rgba(234,179,8,.16); color:#b45309; }
       .ave-ico { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:0; cursor:pointer; text-decoration:none; transition:transform .1s, filter .1s; }
       .ave-ico:hover { transform:translateY(-1px); filter:brightness(.95); }
@@ -91,7 +93,9 @@
       </section>
       <div class="caja-acciones">
         <span id="aveContador" style="margin-right:auto; font-size:.82rem; color:var(--text-muted);"></span>
-        <button type="button" class="btn-action secondary" id="aveBtnExcel" onclick="aveExcel()" title="Descargar los informes del periodo, operación y estado escogidos">⬇ Excel</button>
+        <button type="button" class="ave-btn-descarga" id="aveBtnExcel" onclick="aveExcel()" title="Descargar en Excel los informes del periodo, operación y estado escogidos" aria-label="Descargar informes de averías en Excel">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        </button>
         <button type="button" class="btn-action primary" id="aveBtnNuevo" onclick="aveNuevo()" style="display:none;">＋ Nuevo informe</button>
       </div>
       <section class="table-card">
