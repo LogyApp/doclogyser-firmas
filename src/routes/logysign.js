@@ -503,7 +503,23 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
       const tokenFirma = crypto.randomBytes(32).toString('hex');
       const tokenExpiraDescuento = new Date(Date.now() + diasMs(cfg.diasDescuento));
 
-      const cleanTrabajador = String(trabajador || '').trim();
+      // El formulario envía el trabajador como "CÉDULA ** NOMBRE" (formato de Maestro_Vinculación):
+      // en la autorización de descuento va solo el nombre, porque se imprime en el PDF ("Yo, NOMBRE...").
+      let cleanTrabajador = String(trabajador || '').trim();
+      if (cleanTrabajador.includes('**')) {
+        cleanTrabajador = cleanTrabajador.slice(cleanTrabajador.indexOf('**') + 2).trim() || cleanTrabajador;
+      }
+      cleanTrabajador = cleanTrabajador.replace(/</g, ' ').replace(/\s+/g, ' ').trim();
+
+      // Si el formulario no trae el cargo, se toma el de la vinculación más reciente del trabajador.
+      let cargoDescuento = String(cargo || '').trim();
+      if (!cargoDescuento && identificacion) {
+        const [vRows] = await pool.execute(
+          'SELECT Cargo FROM `Maestro_Vinculación` WHERE `Identificación` = ? AND Cargo IS NOT NULL AND Cargo <> \'\' ORDER BY `Fecha de Ingreso` DESC LIMIT 1',
+          [identificacion]
+        );
+        if (vRows.length) cargoDescuento = vRows[0].Cargo;
+      }
       const fechaHoy = new Date().toISOString().slice(0, 10);
 
       await pool.execute(
@@ -515,7 +531,7 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
           fechaHoy,
           identificacion,
           cleanTrabajador,
-          cargo || '',
+          cargoDescuento,
           ciudad,
           tokenFirma,
           tokenExpiraDescuento,
