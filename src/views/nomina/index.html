@@ -102,14 +102,29 @@
   .module-launcher-grid i { width: 4px; height: 4px; background: currentColor; border-radius: 1px; }
   .module-launcher-caption { font-size: .57rem; line-height: 1; font-weight: 700; }
   .module-launcher-panel {
-    position: absolute; z-index: 160; top: calc(100% + 10px); right: -4px; width: 252px;
-    max-height: min(72vh, 620px); overflow-y: auto; padding: 9px;
+    position: absolute; z-index: 160; top: calc(100% + 10px); right: -4px; width: 272px;
+    max-height: min(74vh, 620px); overflow-y: auto; padding: 0 9px 9px;
     background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: 9px;
     box-shadow: 0 16px 38px rgba(0,0,0,.24); display: none;
   }
   .module-launcher-panel.open { display: block; animation: launcher-in .14s ease-out; }
   @keyframes launcher-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
-  .module-launcher-heading { padding: 8px 10px 9px; color: var(--text-muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; border-bottom: 1px solid var(--border); margin-bottom: 5px; }
+  .module-launcher-head { position: sticky; top: 0; z-index: 2; background: var(--card-bg); padding: 9px 0 7px; margin-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .module-launcher-heading { padding: 2px 6px 7px; color: var(--text-muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+  .module-launcher-search-wrap { position: relative; display: flex; align-items: center; }
+  .module-launcher-search { width: 100%; padding: 7px 26px 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-elevated); color: var(--text); font-size: .76rem; outline: none; transition: border-color .15s, background .15s; }
+  .module-launcher-search:focus { border-color: var(--accent); background: var(--card-bg); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .module-launcher-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+  .module-launcher-search-clear { position: absolute; right: 5px; border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: .9rem; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 4px; display: none; }
+  .module-launcher-search-clear.visible { display: inline-flex; align-items: center; justify-content: center; }
+  .module-launcher-search-clear:hover { color: var(--text); background: var(--border); }
+  .module-launcher-search-list { display: grid; gap: 2px; }
+  .module-launcher-search-item { display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 6px; text-decoration: none; color: var(--text); transition: background .12s, color .12s; }
+  .module-launcher-search-item:hover, .module-launcher-search-item:focus-visible, .module-launcher-search-item.active { background: var(--accent-soft); color: var(--accent-dark); outline: none; }
+  .module-launcher-search-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+  .module-launcher-search-label { font-size: .76rem; font-weight: 700; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .module-launcher-search-mod { font-size: .68rem; color: var(--text-muted); line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .module-launcher-empty { padding: 14px 8px; text-align: center; color: var(--text-muted); font-size: .75rem; }
   .module-launcher-group { border-bottom: 1px solid var(--border); }
   .module-launcher-group:last-child { border-bottom: 0; }
   .module-launcher-group summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 10px; border-radius: 6px; color: var(--text); font-size: .8rem; font-weight: 700; }
@@ -1257,7 +1272,13 @@
           <span class="module-launcher-caption" aria-hidden="true">OTROS</span>
         </button>
         <div class="module-launcher-panel" id="moduleLauncherPanel" aria-label="Otros módulos">
-          <div class="module-launcher-heading">Otros módulos</div>
+          <div class="module-launcher-head">
+            <div class="module-launcher-heading">Otros módulos</div>
+            <div class="module-launcher-search-wrap">
+              <input type="search" id="moduleLauncherSearch" class="module-launcher-search" placeholder="Buscar módulo o vista…" aria-label="Buscar módulo o vista" autocomplete="off" oninput="filtrarMenuOtrosNomina()" onkeydown="teclaMenuOtrosNomina(event)">
+              <button type="button" id="moduleLauncherClear" class="module-launcher-search-clear" aria-label="Limpiar búsqueda" title="Limpiar" onclick="limpiarBusquedaMenuOtrosNomina(event)">×</button>
+            </div>
+          </div>
           <div id="moduleLauncherContenido"></div>
         </div>
       </div>
@@ -4360,29 +4381,40 @@
     bd.classList.toggle('open', shouldOpen);
   }
 
-  function toggleModuleLauncher(event) {
-    event.stopPropagation();
-    const panel = document.getElementById('moduleLauncherPanel');
-    const trigger = document.getElementById('moduleLauncherTrigger');
-    const abierto = !panel.classList.contains('open');
-    panel.classList.toggle('open', abierto);
-    trigger.setAttribute('aria-expanded', String(abierto));
+  let _menuOtrosNomina = null;
+
+  function normMenuOtros(v) {
+    return String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   }
 
-  // Menú OTROS: módulos y pestañas que el rol puede ver (Maestro_Menu, /perfil/api/menu), sin Nómina.
-  async function cargarMenuOtrosNomina() {
+  function pintarMenuOtrosNomina(consulta = '') {
     const cont = document.getElementById('moduleLauncherContenido');
     if (!cont) return;
-    let modulos = null;
-    try {
-      const r = await fetch(`/perfil/api/menu?usuario=${encodeURIComponent(usuario)}`);
-      const data = await r.json();
-      if (r.ok && data.ok) modulos = data.modulos.filter(m => m.items.length && !m.items[0].url.startsWith('/nomina'));
-    } catch (e) {
-      console.warn('[nomina] No se pudo cargar el menú OTROS:', e);
-    }
+    const modulos = _menuOtrosNomina;
     if (!modulos) { cont.innerHTML = '<div class="module-launcher-link">No se pudo cargar el menú.</div>'; return; }
     if (!modulos.length) { cont.innerHTML = '<div class="module-launcher-link">No tienes otros módulos asignados.</div>'; return; }
+    const q = String(consulta || '').trim();
+    if (q) {
+      const palabras = normMenuOtros(q).split(' ').filter(Boolean);
+      const items = [];
+      modulos.forEach(m => m.items.forEach(i => {
+        const texto = normMenuOtros(`${m.nombre} ${i.etiqueta}`);
+        if (palabras.every(p => texto.includes(p))) items.push({ modulo: m.nombre, icono: m.icono, etiqueta: i.etiqueta, url: i.url });
+      }));
+      if (!items.length) {
+        cont.innerHTML = `<div class="module-launcher-empty">Sin coincidencias para "${esc(q)}".</div>`;
+        return;
+      }
+      cont.innerHTML = `<div class="module-launcher-search-list">${items.map((item, idx) => `
+        <a class="module-launcher-link module-launcher-search-item${idx === 0 ? ' active' : ''}" href="${esc(item.url)}">
+          <span class="module-launcher-symbol">${esc(item.icono)}</span>
+          <span class="module-launcher-search-meta">
+            <span class="module-launcher-search-label">${esc(item.etiqueta)}</span>
+            ${item.etiqueta !== item.modulo ? `<span class="module-launcher-search-mod">${esc(item.modulo)}</span>` : ''}
+          </span>
+        </a>`).join('')}</div>`;
+      return;
+    }
     cont.innerHTML = modulos.map(m => {
       // Un módulo de un solo enlace con su mismo nombre (p. ej. Directorio) va como enlace directo.
       if (m.items.length === 1 && m.items[0].etiqueta === m.nombre) {
@@ -4403,12 +4435,88 @@
     });
   }
 
+  function filtrarMenuOtrosNomina() {
+    const input = document.getElementById('moduleLauncherSearch');
+    const clearBtn = document.getElementById('moduleLauncherClear');
+    const q = input ? input.value : '';
+    if (clearBtn) clearBtn.classList.toggle('visible', q.length > 0);
+    if (_menuOtrosNomina !== null) pintarMenuOtrosNomina(q);
+  }
+
+  function limpiarBusquedaMenuOtrosNomina(event) {
+    if (event) event.stopPropagation();
+    const input = document.getElementById('moduleLauncherSearch');
+    if (input) { input.value = ''; input.focus(); }
+    filtrarMenuOtrosNomina();
+  }
+
+  function teclaMenuOtrosNomina(event) {
+    const input = document.getElementById('moduleLauncherSearch');
+    const cont = document.getElementById('moduleLauncherContenido');
+    if (!input || !cont) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const items = [...cont.querySelectorAll('.module-launcher-search-item')];
+      if (!items.length) return;
+      event.preventDefault();
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      const actual = items.findIndex(el => el.classList.contains('active'));
+      const sig = actual < 0 ? (delta > 0 ? 0 : items.length - 1) : (actual + delta + items.length) % items.length;
+      items.forEach((el, idx) => el.classList.toggle('active', idx === sig));
+      items[sig].scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && input.value.trim()) {
+      const activo = cont.querySelector('.module-launcher-search-item.active') || cont.querySelector('.module-launcher-search-item');
+      if (activo) { event.preventDefault(); cerrarModuleLauncher(); window.location.assign(activo.href); }
+    } else if (event.key === 'Escape' && input.value) {
+      event.preventDefault();
+      event.stopPropagation();
+      input.value = '';
+      filtrarMenuOtrosNomina();
+    }
+  }
+
+  function toggleModuleLauncher(event) {
+    event.stopPropagation();
+    const panel = document.getElementById('moduleLauncherPanel');
+    const trigger = document.getElementById('moduleLauncherTrigger');
+    const input = document.getElementById('moduleLauncherSearch');
+    const abierto = !panel.classList.contains('open');
+    panel.classList.toggle('open', abierto);
+    trigger.setAttribute('aria-expanded', String(abierto));
+    if (abierto) {
+      if (input && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+        setTimeout(() => input.focus(), 20);
+      }
+    } else if (input && input.value) {
+      input.value = '';
+      filtrarMenuOtrosNomina();
+    }
+  }
+
+  // Menú OTROS: módulos y pestañas que el rol puede ver (Maestro_Menu, /perfil/api/menu), sin Nómina.
+  async function cargarMenuOtrosNomina() {
+    const cont = document.getElementById('moduleLauncherContenido');
+    if (!cont) return;
+    let modulos = null;
+    try {
+      const r = await fetch(`/perfil/api/menu?usuario=${encodeURIComponent(usuario)}`);
+      const data = await r.json();
+      if (r.ok && data.ok) modulos = data.modulos.filter(m => m.items.length && !m.items[0].url.startsWith('/nomina'));
+    } catch (e) {
+      console.warn('[nomina] No se pudo cargar el menú OTROS:', e);
+    }
+    _menuOtrosNomina = modulos;
+    const input = document.getElementById('moduleLauncherSearch');
+    pintarMenuOtrosNomina(input ? input.value : '');
+  }
+
   function cerrarModuleLauncher() {
     const panel = document.getElementById('moduleLauncherPanel');
     const trigger = document.getElementById('moduleLauncherTrigger');
+    const input = document.getElementById('moduleLauncherSearch');
     if (!panel || !trigger) return;
     panel.classList.remove('open');
     trigger.setAttribute('aria-expanded', 'false');
+    if (input && input.value) { input.value = ''; filtrarMenuOtrosNomina(); }
   }
 
   // ── Helpers compartidos ──────────────────────────────────────────────────
@@ -10915,7 +11023,7 @@
 </script>
 <script src="/js/theme.js" defer></script>
 <script src="/js/firma-correo.js?v=20261120b" defer></script>
-<script src="/js/app-launcher-profile.js?v=20261120e" defer></script>
+<script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
 <script src="/js/ticket-boton.js?v=20261201a" defer></script>
 <script src="/js/boton-sync.js" defer></script>
 <script src="/js/nomina-asistencia.js?v=20261124b"></script>

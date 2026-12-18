@@ -7,6 +7,7 @@
   const NOMBRE_MODULO = { home: 'Home', nomina: 'Nómina', facturacion: 'Facturación', contabilidad: 'Contabilidad', sst: 'SST', talenthub: 'TalentHub', 'cloud-docs': 'Cloud Docs', inventario: 'Inventario', cajaoperativa: 'Caja Operativa', configuracion: 'Configuración', auditoria: 'Auditoría de cambios' };
   const defaultPhoto = 'https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png';
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const norm = value => String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   let profile = null;
   let preferenciasUI = { tema: 'sistema', colorAcento: '#F55400' };
   let recentSignature = null;
@@ -95,11 +96,42 @@
     }
   }
 
-  function pintarMenuOtros(panel, modulos) {
-    const titulo = '<div class="alp-panel-title">Otros módulos</div>';
-    if (!modulos) { panel.innerHTML = `${titulo}<div class="alp-link">No se pudo cargar el menú.</div>`; return; }
-    if (!modulos.length) { panel.innerHTML = `${titulo}<div class="alp-link">No tienes otros módulos asignados.</div>`; return; }
-    panel.innerHTML = titulo + modulos.map(m => {
+  function filtrarItemsMenu(modulos, consulta) {
+    const palabras = norm(consulta).split(' ').filter(Boolean);
+    if (!palabras.length) return [];
+    const resultados = [];
+    modulos.forEach(m => {
+      m.items.forEach(i => {
+        const texto = norm(`${m.nombre} ${i.etiqueta}`);
+        if (palabras.every(p => texto.includes(p))) {
+          resultados.push({ modulo: m.nombre, icono: m.icono, etiqueta: i.etiqueta, url: i.url });
+        }
+      });
+    });
+    return resultados;
+  }
+
+  function pintarMenuOtros(body, modulos, consulta = '') {
+    if (!modulos) { body.innerHTML = '<div class="alp-link">No se pudo cargar el menú.</div>'; return; }
+    if (!modulos.length) { body.innerHTML = '<div class="alp-link">No tienes otros módulos asignados.</div>'; return; }
+    const q = String(consulta || '').trim();
+    if (q) {
+      const items = filtrarItemsMenu(modulos, q);
+      if (!items.length) {
+        body.innerHTML = `<div class="alp-empty">Sin coincidencias para "${esc(q)}".</div>`;
+        return;
+      }
+      body.innerHTML = `<div class="alp-search-list">${items.map((item, idx) => `
+        <a class="alp-search-item${idx === 0 ? ' alp-active' : ''}" href="${esc(item.url)}">
+          <span class="alp-symbol">${esc(item.icono)}</span>
+          <span class="alp-search-meta">
+            <span class="alp-search-label">${esc(item.etiqueta)}</span>
+            ${item.etiqueta !== item.modulo ? `<span class="alp-search-mod">${esc(item.modulo)}</span>` : ''}
+          </span>
+        </a>`).join('')}</div>`;
+      return;
+    }
+    body.innerHTML = modulos.map(m => {
       // Un módulo de un solo enlace con su mismo nombre (p. ej. Directorio) va como enlace directo.
       if (m.items.length === 1 && m.items[0].etiqueta === m.nombre) {
         return `<a class="alp-link alp-directorio-link" href="${esc(m.items[0].url)}"><span class="alp-symbol">${esc(m.icono)}</span>${esc(m.nombre)}</a>`;
@@ -110,8 +142,8 @@
             <div class="alp-links">${m.items.map(i => `<a class="alp-link" href="${esc(i.url)}">${esc(i.etiqueta)}</a>`).join('')}</div>
           </details>`;
     }).join('');
-    panel.querySelectorAll('.alp-group').forEach(group => group.addEventListener('toggle', () => {
-      if (group.open) panel.querySelectorAll('.alp-group').forEach(other => { if (other !== group) other.open = false; });
+    body.querySelectorAll('.alp-group').forEach(group => group.addEventListener('toggle', () => {
+      if (group.open) body.querySelectorAll('.alp-group').forEach(other => { if (other !== group) other.open = false; });
     }));
   }
 
@@ -124,21 +156,84 @@
         <span class="alp-caption" aria-hidden="true">OTROS</span>
       </button>
       <div class="alp-panel" id="alp-module-panel" aria-label="Otros módulos">
-        <div class="alp-panel-title">Otros módulos</div>
+        <div class="alp-panel-head">
+          <div class="alp-panel-title">Otros módulos</div>
+          <div class="alp-search-wrap">
+            <input type="search" class="alp-search" placeholder="Buscar módulo o vista…" aria-label="Buscar módulo o vista" autocomplete="off">
+            <button type="button" class="alp-search-clear" aria-label="Limpiar búsqueda" title="Limpiar">×</button>
+          </div>
+        </div>
+        <div class="alp-panel-body"></div>
       </div>`;
     const button = launcher.querySelector('.alp-trigger');
     const panel = launcher.querySelector('.alp-panel');
+    const searchInput = launcher.querySelector('.alp-search');
+    const clearBtn = launcher.querySelector('.alp-search-clear');
+    const body = launcher.querySelector('.alp-panel-body');
+    let modulosCargados = null;
+
+    function actualizarBusqueda() {
+      const q = searchInput.value;
+      clearBtn.classList.toggle('alp-visible', q.length > 0);
+      if (modulosCargados !== null) pintarMenuOtros(body, modulosCargados, q);
+    }
+
+    function moverSeleccion(delta) {
+      const items = [...body.querySelectorAll('.alp-search-item')];
+      if (!items.length) return;
+      const actual = items.findIndex(el => el.classList.contains('alp-active'));
+      const siguiente = actual < 0 ? (delta > 0 ? 0 : items.length - 1) : (actual + delta + items.length) % items.length;
+      items.forEach((el, idx) => el.classList.toggle('alp-active', idx === siguiente));
+      items[siguiente].scrollIntoView({ block: 'nearest' });
+    }
+
+    searchInput.addEventListener('input', actualizarBusqueda);
+    searchInput.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); moverSeleccion(1); }
+      else if (event.key === 'ArrowUp') { event.preventDefault(); moverSeleccion(-1); }
+      else if (event.key === 'Enter' && searchInput.value.trim()) {
+        const activo = body.querySelector('.alp-search-item.alp-active') || body.querySelector('.alp-search-item');
+        if (activo) { event.preventDefault(); closeLauncher(); window.location.assign(activo.href); }
+      } else if (event.key === 'Escape' && searchInput.value) {
+        event.preventDefault();
+        event.stopPropagation();
+        searchInput.value = '';
+        actualizarBusqueda();
+      }
+    });
+    clearBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      searchInput.value = '';
+      actualizarBusqueda();
+      searchInput.focus();
+    });
+
     button.addEventListener('click', event => {
       event.stopPropagation();
       const open = !panel.classList.contains('alp-open');
       panel.classList.toggle('alp-open', open);
       button.setAttribute('aria-expanded', String(open));
+      if (open) {
+        if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+          setTimeout(() => searchInput.focus(), 20);
+        }
+      } else if (searchInput.value) {
+        searchInput.value = '';
+        actualizarBusqueda();
+      }
     });
-    cargarMenuOtros().then(modulos => pintarMenuOtros(panel, modulos));
+    cargarMenuOtros().then(modulos => {
+      modulosCargados = modulos;
+      pintarMenuOtros(body, modulos, searchInput.value);
+    });
     panel.addEventListener('click', event => { if (event.target.closest('a')) closeLauncher(); });
     document.addEventListener('click', event => { if (!launcher.contains(event.target)) closeLauncher(); });
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLauncher(); });
-    function closeLauncher() { panel.classList.remove('alp-open'); button.setAttribute('aria-expanded', 'false'); }
+    function closeLauncher() {
+      panel.classList.remove('alp-open');
+      button.setAttribute('aria-expanded', 'false');
+      if (searchInput.value) { searchInput.value = ''; actualizarBusqueda(); }
+    }
 
     brand.classList.add('alp-brand');
     brand.style.justifyContent = 'space-between';
@@ -475,7 +570,7 @@
     if (!document.querySelector('link[data-app-launcher-profile-style]')) {
       const style = document.createElement('link');
       style.rel = 'stylesheet';
-      style.href = '/css/app-launcher-profile.css?v=20261011b';
+      style.href = '/css/app-launcher-profile.css?v=20261218a';
       style.dataset.appLauncherProfileStyle = 'true';
       document.head.appendChild(style);
     }
