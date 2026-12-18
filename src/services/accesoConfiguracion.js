@@ -63,6 +63,9 @@ async function permisosDelRol(rol, secciones) {
   const verTickets = ve('Tickets');
   const resolver = verTickets && rolEnLista(valor('Tickets', 'Roles que pueden resolver tickets'), rol);
   resultado.tickets = { ver: verTickets && resolver, editar: resolver, eliminar: false };
+  // Accesos y Claves: se muestra según Maestro_Menu (configuracion / Accesos), exclusivo del rol Sistema
+  const verAccesos = ve('Accesos') && normalizar(rol) === normalizar(ROL_PROTEGIDO);
+  resultado.accesos = { ver: verAccesos, editar: verAccesos, eliminar: verAccesos };
   return resultado;
 }
 

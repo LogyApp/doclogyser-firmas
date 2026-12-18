@@ -141,6 +141,13 @@
   .modal-body { padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
   .modal-footer { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
   .modal-footer .espacio { flex: 1; }
+  .usr-resultados { border: 1px solid var(--border); border-radius: 7px; margin-top: 4px; max-height: 220px; overflow-y: auto; display: none; }
+  .usr-resultados button { display: block; width: 100%; text-align: left; background: none; border: none; border-bottom: 1px solid var(--border); padding: 8px 10px; cursor: pointer; color: var(--text); font-size: .83rem; }
+  .usr-resultados button:hover { background: var(--bg-elevated); }
+  .usr-resultados small { color: var(--text-muted); }
+  .usr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .usr-chips label { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: .8rem; font-weight: 500; color: var(--text); margin: 0; cursor: pointer; }
+  .usr-chips input { width: auto; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
   .nota { background: var(--warning-soft); color: var(--warning-dark); border-radius: 7px; padding: 9px 12px; font-size: .8rem; }
@@ -254,9 +261,12 @@
       <div class="page-hd">
         <div>
           <div class="page-title">Configuración · Accesos y Claves</div>
-          <div class="page-sub">Administra contraseñas y estado de acceso de los usuarios del ERP. Reiniciar clave vuelve la contraseña a su identificación y obliga a cambiarla al ingresar.</div>
+          <div class="page-sub">Crea, edita o elimina usuarios del ERP y administra su clave. Al crear un usuario su primera clave es su cédula. Reiniciar clave vuelve la contraseña a su identificación y obliga a cambiarla al ingresar.</div>
         </div>
-        <button type="button" class="btn btn-secundario" onclick="cargarAccesos()">↻ Actualizar</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn btn-secundario" onclick="cargarAccesos()">↻ Actualizar</button>
+          <button type="button" class="btn btn-primario" onclick="abrirUsuario(null)">+ Nuevo usuario</button>
+        </div>
       </div>
       <div class="card">
         <div class="filtros-grid">
@@ -447,6 +457,48 @@
     </div>
   </div>
 
+  <!-- ══════════════ Ventana: crear / editar usuario (Accesos y Claves) ══════════════ -->
+  <div class="modal-overlay" id="modalUsuario">
+    <div class="modal" style="max-width:760px">
+      <div class="modal-header"><span id="usrTitulo">Nuevo usuario</span><button type="button" onclick="cerrarModal('modalUsuario')">&#10005; Cerrar</button></div>
+      <form class="modal-body" id="formUsuario" onsubmit="event.preventDefault(); guardarUsuario();">
+        <div class="campo" id="usrBuscarBox">
+          <label>Buscar trabajador *</label>
+          <input type="search" id="usrBuscar" placeholder="Cédula o nombre (mínimo 3 caracteres)" autocomplete="off" oninput="buscarTrabajadorUsuario()">
+          <div id="usrResultados" class="usr-resultados"></div>
+          <small>Al elegirlo se llenan el colaborador, nombre, operación, cargo, área, teléfono y correo. Puedes ajustarlos antes de guardar.</small>
+        </div>
+        <div class="campo"><label>Colaborador *</label><input id="usrColaborador" readonly placeholder="Elige un trabajador en el buscador"><small>La cédula es el usuario de ingreso y la primera clave.</small></div>
+        <div class="grid-2">
+          <div class="campo"><label>Nombre *</label><input id="usrNombre" maxlength="50" required oninput="sugerirIdUsuario()"></div>
+          <div class="campo"><label>ID de usuario *</label><input id="usrId" maxlength="50" oninput="_usr.idManual = true"><small id="usrIdAyuda">Se arma con el nombre y el código SIESA de la operación.</small></div>
+        </div>
+        <div class="grid-2">
+          <div class="campo"><label>Operación *</label><select id="usrOperacion" required onchange="cambioOperacionUsuario()"></select></div>
+          <div class="campo"><label>Regional</label><input id="usrRegional" readonly><small>Sale de la operación.</small></div>
+        </div>
+        <div class="grid-2">
+          <div class="campo"><label>Rol *</label><select id="usrRol" required></select></div>
+          <div class="campo"><label>Cargo</label><select id="usrCargo"></select></div>
+        </div>
+        <div class="grid-2">
+          <div class="campo"><label>Área</label><select id="usrArea"></select><small>Áreas de la operación elegida (Config_Area).</small></div>
+          <div class="campo"><label>Teléfono</label><input id="usrTelefono" inputmode="numeric" maxlength="15"></div>
+        </div>
+        <div class="campo"><label>Correo</label><input id="usrEmail" type="email" maxlength="100"></div>
+        <div class="campo"><label>Dispositivo</label><div id="usrDispositivo" class="usr-chips"></div><small>Opcional. Sedes del biométrico que puede ver (Maestro_Operaciones · SOCIODEMOGRAFICA).</small></div>
+        <div class="error-form" id="usrError"></div>
+        <button type="submit" style="display:none"></button>
+      </form>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-peligro" id="btnEliminarUsuario" style="display:none" onclick="confirmarEliminarUsuario()">Eliminar</button>
+        <span class="espacio"></span>
+        <button type="button" class="btn btn-secundario" onclick="cerrarModal('modalUsuario')">Cancelar</button>
+        <button type="button" class="btn btn-primario" id="btnGuardarUsuario" onclick="guardarUsuario()">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ══════════════ Ventana: confirmar eliminación ══════════════ -->
   <div class="modal-overlay" id="modalConfirmar">
     <div class="modal" style="max-width: 480px;">
@@ -572,7 +624,9 @@
           : '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--success-soft);color:var(--success)">Clave personal</span>';
       const ingreso = u.ultimoIngreso ? String(u.ultimoIngreso).replace('T', ' ').slice(0, 16) : 'Sin ingreso';
       const btnEstado = u.usuarioId === CONFIG.usuarioId ? '' :
-        `<button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem" onclick="toggleEstadoAcceso(${esc(JSON.stringify(u.usuarioId))}, ${inactivo ? 1 : 0})">${inactivo ? 'Activar' : 'Desactivar'}</button>`;
+        `<button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="toggleEstadoAcceso(${esc(JSON.stringify(u.usuarioId))}, ${inactivo ? 1 : 0})">${inactivo ? 'Activar' : 'Desactivar'}</button>`;
+      const btnEliminar = (u.usuarioId === CONFIG.usuarioId || u.usuarioId === 'Sistema') ? '' :
+        `<button type="button" class="btn btn-peligro" style="padding:5px 10px;font-size:.76rem" onclick="confirmarEliminarUsuarioPorId(${esc(JSON.stringify(u.usuarioId))})">Eliminar</button>`;
       return `<tr style="border-bottom:1px solid var(--border)">
         <td style="padding:10px 14px"><div style="font-weight:700">${esc(u.nombre || u.usuarioId)}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(u.usuarioId)}${u.identificacion ? ' · ID ' + esc(u.identificacion) : ''}</div></td>
         <td style="padding:10px 12px"><div>${esc(u.rol || '—')}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(u.operacion || '')}</div></td>
@@ -580,8 +634,9 @@
         <td style="padding:10px 12px">${badge}</td>
         <td style="padding:10px 12px;font-size:.78rem;color:var(--text-muted)">${esc(ingreso)}</td>
         <td style="padding:10px 14px;text-align:right;white-space:nowrap">
+          <button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="abrirUsuario(${esc(JSON.stringify(u.usuarioId))})">Editar</button>
           <button type="button" class="btn btn-primario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="reiniciarClaveUsuario(${esc(JSON.stringify(u.usuarioId))}, ${esc(JSON.stringify(u.nombre || u.usuarioId))})">Reiniciar clave</button>
-          ${btnEstado}
+          ${btnEstado}${btnEliminar}
         </td>
       </tr>`;
     }).join('');
@@ -606,12 +661,200 @@
     } catch (err) { toast(err.message, 5000); }
   }
 
-  function switchTab(tab) {
-    if (tab === 'accesos') {
-      if (!ES_SISTEMA) return;
-    } else if (!PERM[tab] || !PERM[tab].ver) {
-      return;
+  // ── Crear / editar / eliminar usuario ─────────────────────────────────────
+  const _usr = { opciones: null, editando: null, idManual: false, timer: null, actual: null };
+
+  async function opcionesUsuario() {
+    if (!_usr.opciones) _usr.opciones = await api('GET', '/configuracion/api/accesos/opciones');
+    return _usr.opciones;
+  }
+
+  // Lista con el valor actual aunque ya no esté en la tabla de opciones (para no borrarlo sin querer)
+  function llenarSelectUsr(id, items, valor, vacio) {
+    const el = document.getElementById(id);
+    const lista = items.slice();
+    if (valor && !lista.some(i => i.value === valor)) lista.unshift({ value: valor, label: valor + ' (no está en la lista)' });
+    el.innerHTML = (vacio !== undefined ? `<option value="">${esc(vacio)}</option>` : '') +
+      lista.map(i => `<option value="${esc(i.value)}">${esc(i.label)}</option>`).join('');
+    el.value = valor || '';
+  }
+
+  function pintarOperaciones(valor) {
+    const el = document.getElementById('usrOperacion');
+    const ops = _usr.opciones.operaciones;
+    const porRegional = {};
+    ops.forEach(o => { (porRegional[o.regional || 'Sin regional'] = porRegional[o.regional || 'Sin regional'] || []).push(o); });
+    el.innerHTML = '<option value="">Elige la operación…</option>' + Object.keys(porRegional).map(r =>
+      `<optgroup label="${esc(r)}">${porRegional[r].map(o => `<option value="${esc(o.operacion)}">${esc(o.operacion)}${o.codigo ? ' · ' + esc(o.codigo) : ''}</option>`).join('')}</optgroup>`).join('');
+    el.value = valor || '';
+  }
+
+  function pintarAreas(valor) {
+    const op = document.getElementById('usrOperacion').value;
+    const areas = _usr.opciones.areas.filter(a => a.operacion === op).map(a => ({ value: a.id, label: a.area }));
+    llenarSelectUsr('usrArea', areas, valor, 'Sin área');
+  }
+
+  function pintarDispositivos(valor) {
+    const sel = String(valor || '').split(',').map(x => x.trim()).filter(Boolean);
+    const todos = [...new Set([..._usr.opciones.dispositivos, ...sel])];
+    document.getElementById('usrDispositivo').innerHTML = todos.map(d =>
+      `<label><input type="checkbox" value="${esc(d)}" ${sel.includes(d) ? 'checked' : ''}> ${esc(d)}</label>`).join('');
+  }
+
+  function cambioOperacionUsuario() {
+    const op = _usr.opciones.operaciones.find(o => o.operacion === document.getElementById('usrOperacion').value);
+    document.getElementById('usrRegional').value = op ? op.regional : '';
+    pintarAreas(document.getElementById('usrArea').value);
+    sugerirIdUsuario();
+  }
+
+  function sugerirIdUsuario() {
+    if (_usr.editando || _usr.idManual) return;
+    const nombre = document.getElementById('usrNombre').value.replace(/\s+/g, ' ').trim();
+    const op = _usr.opciones.operaciones.find(o => o.operacion === document.getElementById('usrOperacion').value);
+    document.getElementById('usrId').value = nombre && op && op.codigo ? `${nombre} - ${op.codigo}`.slice(0, 50) : nombre;
+  }
+
+  async function abrirUsuario(usuarioId) {
+    try { await opcionesUsuario(); } catch (e) { toast(e.message, 'error', 5000); return; }
+    _usr.editando = usuarioId; _usr.idManual = false; _usr.actual = null;
+    let u = { id: '', nombre: '', colaborador: '', operacion: '', regional: '', rol: '', cargo: '', area: '', dispositivo: '', telefono: '', email: '' };
+    if (usuarioId) {
+      try { u = (await api('GET', `/configuracion/api/accesos/usuarios/${encodeURIComponent(usuarioId)}`)).usuario; }
+      catch (e) { toast(e.message, 'error', 5000); return; }
+      _usr.actual = u;
     }
+    document.getElementById('usrTitulo').textContent = usuarioId ? `Editar usuario · ${u.nombre || u.id}` : 'Nuevo usuario';
+    document.getElementById('usrBuscar').value = '';
+    document.getElementById('usrResultados').style.display = 'none';
+    document.getElementById('usrBuscarBox').querySelector('label').textContent = usuarioId ? 'Cambiar trabajador (opcional)' : 'Buscar trabajador *';
+    document.getElementById('usrColaborador').value = u.colaborador || '';
+    document.getElementById('usrNombre').value = u.nombre || '';
+    const idEl = document.getElementById('usrId');
+    idEl.value = u.id || '';
+    idEl.readOnly = !!usuarioId;
+    document.getElementById('usrIdAyuda').textContent = usuarioId
+      ? 'El ID no se puede cambiar: otras tablas lo guardan como quién registró o firmó.'
+      : 'Se arma con el nombre y el código SIESA de la operación.';
+    pintarOperaciones(u.operacion);
+    document.getElementById('usrRegional').value = u.regional || '';
+    llenarSelectUsr('usrRol', _usr.opciones.roles.map(r => ({ value: r, label: r })), u.rol, 'Elige el rol…');
+    llenarSelectUsr('usrCargo', _usr.opciones.cargos.map(c => ({ value: c, label: c })), u.cargo, 'Sin cargo');
+    pintarAreas(u.area);
+    pintarDispositivos(u.dispositivo);
+    document.getElementById('usrTelefono').value = u.telefono || '';
+    document.getElementById('usrEmail').value = u.email || '';
+    document.getElementById('btnEliminarUsuario').style.display = usuarioId && usuarioId !== CONFIG.usuarioId && usuarioId !== 'Sistema' ? 'inline-flex' : 'none';
+    mostrarError('usrError', '');
+    abrirModal('modalUsuario');
+    setTimeout(() => document.getElementById(usuarioId ? 'usrNombre' : 'usrBuscar').focus(), 50);
+  }
+
+  function buscarTrabajadorUsuario() {
+    clearTimeout(_usr.timer);
+    const q = document.getElementById('usrBuscar').value.trim();
+    const box = document.getElementById('usrResultados');
+    if (q.length < 3) { box.style.display = 'none'; return; }
+    _usr.timer = setTimeout(async () => {
+      try {
+        const r = await api('GET', `/configuracion/api/accesos/trabajadores?q=${encodeURIComponent(q)}`);
+        const lista = r.trabajadores || [];
+        box.innerHTML = lista.length ? lista.map(t =>
+          `<button type="button" onclick="elegirTrabajadorUsuario(${esc(JSON.stringify(t.cedula))})"><strong>${esc(t.trabajador)}</strong><br><small>${esc(t.cedula)} · ${esc(t.operacion || '')} · ${esc(t.cargo || '')} · ${esc(t.estado || '')}</small></button>`).join('')
+          : '<div style="padding:10px;font-size:.82rem;color:var(--text-muted)">Sin resultados.</div>';
+        box.style.display = 'block';
+      } catch (e) { box.innerHTML = `<div style="padding:10px;color:var(--danger)">${esc(e.message)}</div>`; box.style.display = 'block'; }
+    }, 300);
+  }
+
+  async function elegirTrabajadorUsuario(cedula) {
+    document.getElementById('usrResultados').style.display = 'none';
+    try {
+      const t = (await api('GET', `/configuracion/api/accesos/trabajadores/${encodeURIComponent(cedula)}`)).trabajador;
+      if (t.usuarioExistente && t.usuarioExistente !== _usr.editando) {
+        mostrarError('usrError', `Esta cédula ya pertenece al usuario "${t.usuarioExistente}".`);
+        return;
+      }
+      mostrarError('usrError', '');
+      document.getElementById('usrColaborador').value = t.colaborador;
+      document.getElementById('usrBuscar').value = '';
+      const set = (id, v) => { if (v) document.getElementById(id).value = v; };
+      if (!_usr.editando) {
+        set('usrNombre', t.nombre);
+        if (t.operacion && _usr.opciones.operaciones.some(o => o.operacion === t.operacion)) document.getElementById('usrOperacion').value = t.operacion;
+        cambioOperacionUsuario();
+        if (t.cargo) llenarSelectUsr('usrCargo', _usr.opciones.cargos.map(c => ({ value: c, label: c })), t.cargo, 'Sin cargo');
+        if (t.area) pintarAreas(t.area);
+        set('usrTelefono', t.telefono);
+        set('usrEmail', t.email);
+      }
+    } catch (e) { mostrarError('usrError', e.message); }
+  }
+
+  async function guardarUsuario() {
+    const datos = {
+      id: document.getElementById('usrId').value.trim(),
+      colaborador: document.getElementById('usrColaborador').value.trim(),
+      nombre: document.getElementById('usrNombre').value.trim(),
+      operacion: document.getElementById('usrOperacion').value,
+      rol: document.getElementById('usrRol').value,
+      cargo: document.getElementById('usrCargo').value,
+      area: document.getElementById('usrArea').value,
+      telefono: document.getElementById('usrTelefono').value.trim(),
+      email: document.getElementById('usrEmail').value.trim(),
+      dispositivo: [...document.querySelectorAll('#usrDispositivo input:checked')].map(i => i.value),
+    };
+    if (!datos.colaborador && _usr.editando !== 'Sistema') return mostrarError('usrError', 'Elige el trabajador en el buscador.');
+    if (!datos.nombre || !datos.operacion || !datos.rol) return mostrarError('usrError', 'Nombre, operación y rol son obligatorios.');
+    if (!_usr.editando && !datos.id) return mostrarError('usrError', 'El ID es obligatorio.');
+    const btn = document.getElementById('btnGuardarUsuario');
+    btn.disabled = true; btn.textContent = 'Guardando…';
+    try {
+      if (_usr.editando) {
+        await api('PUT', `/configuracion/api/accesos/usuarios/${encodeURIComponent(_usr.editando)}`, datos);
+        toast('Usuario actualizado.');
+      } else {
+        const r = await api('POST', '/configuracion/api/accesos/usuarios', datos);
+        toast(`Usuario ${r.id} creado. Su primera clave es su cédula.`, 'ok', 6000);
+      }
+      cerrarModal('modalUsuario');
+      cargarAccesos();
+    } catch (e) {
+      mostrarError('usrError', e.message);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Guardar';
+    }
+  }
+
+  function confirmarEliminarUsuarioPorId(usuarioId) {
+    const fila = _accesos.find(x => x.usuarioId === usuarioId);
+    const u = fila
+      ? { id: fila.usuarioId, nombre: fila.nombre, rol: fila.rol, operacion: fila.operacion }
+      : { id: usuarioId, nombre: usuarioId, rol: '', operacion: '' };
+    confirmarEliminarUsuario(u);
+  }
+
+  function confirmarEliminarUsuario(objetivo) {
+    const u = objetivo || _usr.actual;
+    if (!u) return;
+    pedirConfirmacion({
+      titulo: '¿Eliminar usuario?',
+      mensaje: 'Si el usuario nunca ha usado el sistema se borra. Si ya ingresó o tiene registros (quién registró, firmó, etc.), no se borra: se desactiva su cuenta para conservar su historia. La revisión puede tardar unos segundos.',
+      detalle: `<div><strong>${esc(u.nombre || u.id)}</strong> · ${esc(u.id)}</div><div>${esc(u.rol || '')} · ${esc(u.operacion || '')}</div>`,
+      accion: async () => {
+        const r = await api('DELETE', `/configuracion/api/accesos/usuarios/${encodeURIComponent(u.id)}`);
+        cerrarModal('modalUsuario');
+        toast(r.accion === 'eliminado'
+          ? 'Usuario eliminado.'
+          : `No se borró porque tiene registros (${r.tabla}). Se desactivó su cuenta.`, 'ok', 7000);
+        cargarAccesos();
+      },
+    });
+  }
+
+  function switchTab(tab) {
+    if (!PERM[tab] || !PERM[tab].ver) return;
     _st.tab = tab;
     document.getElementById('navParametros').classList.toggle('active', tab === 'parametros');
     document.getElementById('navVisual').classList.toggle('active', tab === 'visual');
@@ -1143,7 +1386,7 @@
     if (PERM.parametros.ver) document.getElementById('navParametros').style.display = 'flex';
     if (PERM.visual.ver) document.getElementById('navVisual').style.display = 'flex';
     if (PERM.tickets && PERM.tickets.ver) document.getElementById('navTickets').style.display = 'flex';
-    if (ES_SISTEMA) document.getElementById('navAccesos').style.display = 'flex';
+    if (PERM.accesos && PERM.accesos.ver) document.getElementById('navAccesos').style.display = 'flex';
     if (PERM.parametros.editar) document.getElementById('btnAgregarParametro').style.display = 'inline-flex';
     if (PERM.visual.editar) document.getElementById('btnAgregarMenu').style.display = 'inline-flex';
     // Al cambiar el módulo en la ventana, Sistema queda fijo si es el propio módulo Configuración
@@ -1151,9 +1394,10 @@
     document.getElementById('parModulo').addEventListener('change', () => { if (esCondicionRol(document.getElementById('parCondicion').value)) pintarEditorParametro(); });
     await cargarRoles();
     const pedida = norm(new URLSearchParams(location.search).get('tab'));
-    const destino = (pedida === 'accesos' && ES_SISTEMA) ? 'accesos'
-      : ((PERM[pedida] && PERM[pedida].ver) ? pedida
-      : (PERM.parametros.ver ? 'parametros' : (PERM.visual.ver ? 'visual' : 'tickets')));
+    const destino = (PERM[pedida] && PERM[pedida].ver) ? pedida
+      : (PERM.parametros.ver ? 'parametros'
+      : (PERM.visual.ver ? 'visual'
+      : (PERM.tickets && PERM.tickets.ver ? 'tickets' : 'accesos')));
     switchTab(destino);
   })();
 </script>

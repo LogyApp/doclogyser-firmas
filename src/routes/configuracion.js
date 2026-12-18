@@ -7,6 +7,7 @@ const auditoria = require('../services/auditoria');
 const { normalizar } = require('../services/maestroMenu');
 const { computarAccesoConfiguracion, listaRoles, rolEnLista, MODULO, ROL_PROTEGIDO } = require('../services/accesoConfiguracion');
 const { requerirSesion, requerirRol } = require('../middleware/sesion');
+const usuariosAdmin = require('../services/usuariosAdmin');
 
 // Módulo Configuración: Parámetros (Config_Parametros), Visual (Maestro_Menu) y Accesos (Auth_Usuarios).
 // Ver cada pestaña: Maestro_Menu (configuracion). Crear, editar y eliminar: Config_Parametros
@@ -466,6 +467,70 @@ router.post('/api/accesos/estado', requerirRol('Sistema'), async (req, res) => {
     res.json({ ok: true, usuarioId, activo: Boolean(activo) });
   } catch (err) {
     responderError(res, err, 'POST /api/accesos/estado');
+  }
+});
+
+// ── Crear, editar y eliminar usuarios (Maestro_Usuarios + Auth_Usuarios) — exclusivo Sistema ──
+function ctxSesion(req) {
+  return {
+    usuarioId: req.sesion.id, usuarioNombre: req.sesion.nombre, rol: req.sesion.rol,
+    ip: req.ip || null, requestId: crypto.randomUUID(), origen: 'APP',
+  };
+}
+
+router.get('/api/accesos/opciones', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await usuariosAdmin.opciones()) });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos/opciones');
+  }
+});
+
+router.get('/api/accesos/trabajadores', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, trabajadores: await usuariosAdmin.buscarTrabajadores(req.query.q) });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos/trabajadores');
+  }
+});
+
+router.get('/api/accesos/trabajadores/:cedula', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, trabajador: await usuariosAdmin.datosTrabajador(req.params.cedula) });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos/trabajadores/:cedula');
+  }
+});
+
+router.get('/api/accesos/usuarios/:id', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, usuario: await usuariosAdmin.obtener(req.params.id) });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos/usuarios/:id');
+  }
+});
+
+router.post('/api/accesos/usuarios', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await usuariosAdmin.crear(req.body || {}, ctxSesion(req))) });
+  } catch (err) {
+    responderError(res, err, 'POST /api/accesos/usuarios');
+  }
+});
+
+router.put('/api/accesos/usuarios/:id', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await usuariosAdmin.editar(req.params.id, req.body || {}, ctxSesion(req))) });
+  } catch (err) {
+    responderError(res, err, 'PUT /api/accesos/usuarios/:id');
+  }
+});
+
+router.delete('/api/accesos/usuarios/:id', requerirRol('Sistema'), async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await usuariosAdmin.eliminar(req.params.id, ctxSesion(req))) });
+  } catch (err) {
+    responderError(res, err, 'DELETE /api/accesos/usuarios/:id');
   }
 });
 
