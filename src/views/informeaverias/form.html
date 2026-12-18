@@ -206,11 +206,9 @@
       <input type="file" id="inputFotos" accept="image/jpeg,image/png,image/webp,application/pdf" multiple style="display:none">
       <div class="field-hint" id="hintFotos"></div>
       <div class="fotos-grid" id="fotosGrid"></div>
-      <div class="err" id="errFotos">Agregue al menos una evidencia (foto o PDF).</div>
       <div class="field" style="margin-top:16px">
-        <label for="comentarios_fotos">Comentarios de las evidencias <span class="req">*</span></label>
+        <label for="comentarios_fotos">Comentarios de las evidencias</label>
         <textarea id="comentarios_fotos" rows="3" placeholder="Qué muestran las fotos o el PDF"></textarea>
-        <div class="err" id="errcomentarios_fotos">Escriba los comentarios de las evidencias.</div>
       </div>
     </div>
 
@@ -552,7 +550,6 @@
       + st.pendientes.map((f, i) => f.tipo === 'application/pdf'
         ? tile(null, true, f.nombre, '<span class="pend">Sin guardar</span>', `quitarPendiente(${i})`)
         : `<div class="foto"><img src="${f.preview}" alt="Evidencia"><span class="pend">Sin guardar</span><button type="button" title="Quitar" onclick="quitarPendiente(${i})">&times;</button></div>`).join('');
-    if (st.guardadas.length + st.pendientes.length) $('errFotos').classList.remove('visible');
   }
   function quitarPendiente(i) { st.pendientes.splice(i, 1); pintarFotos(); }
   async function quitarGuardada(i) {
@@ -648,9 +645,8 @@
     marcar('errLugarEvento', !d.lugar_evento);
     marcar('errProductos', !d.productos.length || d.productos.some(p => !p.producto || !(p.cantidad > 0) || !(p.valorUnitario >= 0)));
     ['descripcion', 'analisis_causas'].forEach(c => marcar('err' + c, !d[c]));
-    marcar('errFotos', !(st.guardadas.length + st.pendientes.length));
     marcar('errTrabajadores', d.trabajadores.some(t => (t.valor === '') !== (t.cuotas === '') || (t.valor !== '' && !(t.valor > 0))));
-    ['comentarios_fotos', 'plan_accion'].forEach(c => marcar('err' + c, !d[c]));
+    marcar('errplan_accion', !d.plan_accion);
     if (errores.length) $(errores[0]).closest('.field, .card').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return !errores.length;
   }
