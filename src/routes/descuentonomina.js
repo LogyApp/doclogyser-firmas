@@ -961,6 +961,7 @@ router.post('/api/firmar-asistente', async (req, res) => {
 
     // Registrar en Maestro_docTrabajador (TipoDocumento: 21, Prefijo: DCTO)
     await registrarDocumentoTrabajador(c.identificacion, urlDoc, c.usuario, 21, 'DCTO');
+    avisarAveria(c);
 
     // Notificar al creador por correo
     const [usuRows] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [c.usuario]);
@@ -984,6 +985,42 @@ router.post('/api/firmar-asistente', async (req, res) => {
   }
 });
 
+// Cierra una autorización sin firma del trabajador: PDF con el soporte "se soporta por correo electrónico",
+// documento DCTO en Maestro_docTrabajador y, si viene de un informe de averías, revisa su aviso final.
+// También la usa Contabilidad › Informe de averías (src/routes/informeAverias.js).
+async function cerrarDescuentoNoFirma(discount, anotacionTexto) {
+  if (discount.url_doc) return { status: 409, error: 'Esta autorización ya tiene un documento generado.' };
+  const anotacion = String(anotacionTexto || 'El trabajador no firma,\nse soporta por correo electrónico').trim();
+  if (!anotacion || anotacion.length > 700) return { status: 400, error: 'La anotación es obligatoria y no puede superar 700 caracteres.' };
+
+  const soporte = construirSoporteNoFirmaDescuento(anotacion);
+  const htmlFinal = await htmlDocumentoDescuento(discount, soporte.html);
+  const pdfBuffer = await generarPDF(htmlFinal);
+  const timestamp = formatTimestamp();
+  const urlDoc = await subirPDFDescuentoNomina(discount.identificacion, timestamp, pdfBuffer);
+
+  const notaDocumento = `No firma (soporte por correo): ${anotacion.replace(/\s+/g, ' ')}`.slice(0, 1000);
+  const [actualizado] = await pool.execute(
+    `UPDATE Dynamic_descuentonomina
+     SET firma_trabajador = ?, url_firma = NULL, url_doc = ?, token_firma = NULL, token_expira = NULL
+     WHERE id_descuento = ? AND url_doc IS NULL`,
+    [soporte.marcador, urlDoc, discount.id_descuento]
+  );
+  if (actualizado.affectedRows !== 1) return { status: 409, error: 'La autorización cambió durante la generación del PDF.' };
+
+  await registrarDocumentoTrabajador(discount.identificacion, urlDoc, discount.usuario, 21, 'DCTO', notaDocumento);
+  avisarAveria(discount);
+  return { urlDoc, fechaSoporte: soporte.fecha };
+}
+
+// Si la autorización viene de un informe de averías, intenta enviar su aviso final (cuando ya no quedan
+// autorizaciones pendientes). Sin await: no retrasa la respuesta al trabajador.
+function avisarAveria(discount) {
+  if (!discount || !discount.id_averia) return;
+  require('../services/informeAverias').revisarAvisoAveria(discount.id_averia)
+    .catch(e => console.error('[descuentonomina] No se pudo revisar el aviso del informe de averías:', e.message));
+}
+
 router.post('/api/prueba/:id/no-firma', async (req, res) => {
   try {
     const acceso = req.descuentoNominaAccess;
@@ -1002,28 +1039,9 @@ router.post('/api/prueba/:id/no-firma', async (req, res) => {
     if (!discount) return res.status(404).json({ error: 'Autorización no encontrada.' });
     if (discount.url_doc) return res.status(409).json({ error: 'Esta autorización ya tiene un documento generado.' });
 
-    const anotacion = String(req.body.anotacion || 'El trabajador no firma,\nse soporta por correo electrónico').trim();
-    if (!anotacion || anotacion.length > 700) {
-      return res.status(400).json({ error: 'La anotación es obligatoria y no puede superar 700 caracteres.' });
-    }
-
-    const soporte = construirSoporteNoFirmaDescuento(anotacion);
-    const htmlFinal = await htmlDocumentoDescuento(discount, soporte.html);
-    const pdfBuffer = await generarPDF(htmlFinal);
-    const timestamp = formatTimestamp();
-    const urlDoc = await subirPDFDescuentoNomina(discount.identificacion, timestamp, pdfBuffer);
-
-    const notaDocumento = `No firma (soporte por correo): ${anotacion.replace(/\s+/g, ' ')}`.slice(0, 1000);
-    const [actualizado] = await pool.execute(
-      `UPDATE Dynamic_descuentonomina
-       SET firma_trabajador = ?, url_firma = NULL, url_doc = ?, token_firma = NULL, token_expira = NULL
-       WHERE id_descuento = ? AND url_doc IS NULL`,
-      [soporte.marcador, urlDoc, id]
-    );
-    if (actualizado.affectedRows !== 1) return res.status(409).json({ error: 'La autorización cambió durante la generación del PDF.' });
-
-    await registrarDocumentoTrabajador(discount.identificacion, urlDoc, discount.usuario, 21, 'DCTO', notaDocumento);
-    return res.json({ ok: true, no_firma: true, urlDoc, fechaSoporte: soporte.fecha });
+    const r = await cerrarDescuentoNoFirma(discount, req.body.anotacion);
+    if (r.error) return res.status(r.status).json({ error: r.error });
+    return res.json({ ok: true, no_firma: true, urlDoc: r.urlDoc, fechaSoporte: r.fechaSoporte });
   } catch (err) {
     console.error('[descuentonomina] POST /api/prueba/:id/no-firma:', err);
     return res.status(500).json({ error: err.message || 'No fue posible generar el soporte de No firma.' });
@@ -1231,3 +1249,4 @@ router.delete('/api/prueba/:id', async (req, res) => {
 });
 
 module.exports = router;
+module.exports.cerrarDescuentoNoFirma = cerrarDescuentoNoFirma;

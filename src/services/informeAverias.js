@@ -8,7 +8,7 @@ const { computarAccesoContabilidad } = require('./accesoContabilidad');
 const { obtenerPlantilla, reemplazarVariables, firmaConFecha } = require('./plantilla');
 const { generarPDF } = require('./renderer');
 const { LOGO_BASE64 } = require('./assets');
-const { subirPDFInformeAverias } = require('./storage');
+const { subirPDFInformeAverias, descargarArchivoDocumentosPorUrl } = require('./storage');
 const { resolverResponsablesRetiro } = require('./configRetiro');
 const { vigenciaEnlaceMs } = require('./configClouddocsDescuentos');
 const crypto = require('crypto');
@@ -272,18 +272,20 @@ async function generarPdfAveria(av) {
   return subirPDFInformeAverias(radicado(av.consecutivo), pdf);
 }
 
-// Trabajadores implicados en el PDF: solo nombre, cédula y cargo. El PDF es abierto (Cloud Docs, permiso Todos),
-// así que no lleva valores de descuento ni disciplinarios.
+// Trabajadores implicados en el PDF, con el valor a descontar, las cuotas y el valor recuperado
 async function seccionTrabajadoresPdf(idAveria) {
-  const [rows] = await pool.execute('SELECT identificacion, nombre, cargo FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [idAveria]);
+  const [rows] = await pool.execute('SELECT identificacion, nombre, cargo, valor_descuento, cuotas FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [idAveria]);
   if (!rows.length) return '';
+  const total = rows.reduce((s, t) => s + (Number(t.valor_descuento) || 0), 0);
   return `
   <section class="section-block">
     <div class="section-title">Trabajadores implicados</div>
     <table class="tabla">
-      <thead><tr><th>Trabajador</th><th>Identificación</th><th>Cargo</th></tr></thead>
-      <tbody>${rows.map(t => `<tr><td>${esc(t.nombre)}</td><td>${esc(t.identificacion)}</td><td>${esc(t.cargo) || '—'}</td></tr>`).join('')}</tbody>
+      <thead><tr><th>Trabajador</th><th>Identificación</th><th>Cargo</th><th class="num">Valor a descontar</th><th class="num">Cuotas</th></tr></thead>
+      <tbody>${rows.map(t => `<tr><td>${esc(t.nombre)}</td><td>${esc(t.identificacion)}</td><td>${esc(t.cargo) || '—'}</td><td class="num">${t.valor_descuento == null ? '—' : pesos(t.valor_descuento)}</td><td class="num">${t.cuotas || '—'}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="3">Valor recuperado</td><td class="num">${pesos(total)}</td><td></td></tr></tfoot>
     </table>
+    <p class="nota-legal" style="margin-top:6px">Cada descuento se aplica solo con la autorización firmada por el trabajador (o con su soporte por correo electrónico).</p>
   </section>`;
 }
 
@@ -364,6 +366,17 @@ function fechaLargaIso(iso) {
   return m ? `${Number(m[3])} de ${MESES[Number(m[2]) - 1].toLowerCase()} de ${m[1]}` : '';
 }
 
+// Copia del correo de firma del descuento: roles de 'Notificación descuento por avería - Copia:' resueltos por la
+// operación del informe (Auxiliar/Coordinador) o su regional (AuxiliarR/CoordinadorR), correos sueltos y quien registra.
+async function copiaDescuento(av, emailRegistrador) {
+  const entradas = lista(await obtenerParametros(), P.COPIA_DESCUENTO);
+  const correos = entradas.filter(x => x.includes('@'));
+  const roles = entradas.filter(x => !x.includes('@'));
+  if (roles.length && av.operacion) correos.push(...(await resolverResponsablesRetiro(av.operacion, roles)).map(r => r.Email));
+  if (emailRegistrador) correos.push(emailRegistrador);
+  return unicosCorreos(correos);
+}
+
 // Al enviar el informe: una autorización Específica por cada trabajador con valor a descontar, enlazada a la
 // avería (y a su Anticipada firmada si la tiene), y el correo de firma con copia a auxiliar, coordinador y quien registra.
 async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
@@ -380,16 +393,7 @@ async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
   const ciudad = (op && op.ciudad) || '';
   const ant = await anticipadasFirmadas(trab.map(t => t.identificacion));
   const vigencia = await vigenciaEnlaceMs();
-  const params = await obtenerParametros();
-  let copia = [];
-  if (enviarCorreo) {
-    const entradas = lista(params, P.COPIA_DESCUENTO);
-    const correos = entradas.filter(x => x.includes('@'));
-    const roles = entradas.filter(x => !x.includes('@'));
-    if (roles.length) correos.push(...(await resolverResponsablesRetiro(av.operacion, roles)).map(r => r.Email));
-    if (acceso.email) correos.push(acceso.email);
-    copia = unicosCorreos(correos);
-  }
+  const copia = enviarCorreo ? await copiaDescuento(av, acceso.email) : [];
   const { notificarDescuentoAveria } = require('./email');
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
   let creados = 0, correos = 0;
@@ -423,6 +427,62 @@ async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
     }
   }
   return { creados, correos };
+}
+
+// Aviso final del informe: se envía cuando ya no quedan autorizaciones de descuento pendientes (firmadas o
+// cerradas con soporte por correo), con el PDF del informe y los PDF de las autorizaciones adjuntos.
+// Se llama al enviar el informe, cuando el trabajador firma y cuando se genera el soporte por correo.
+// Devuelve 'enviado', 'pendiente' (faltan firmas), 'ya-enviado', 'sin-destinatarios' o 'desactivado'.
+async function revisarAvisoAveria(idAveria) {
+  const [[av]] = await pool.execute('SELECT * FROM Dynamic_Averias WHERE id_averia = ? LIMIT 1', [idAveria]);
+  if (!av || av.estado !== 'Registrado') return 'no-aplica';
+  if (av.fecha_aviso) return 'ya-enviado';
+  const [desc] = await pool.execute(
+    `SELECT t.nombre, t.identificacion, t.valor_descuento, t.cuotas, d.url_doc, d.firma_trabajador
+       FROM Dynamic_Averias_Trabajadores t
+       JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+      WHERE t.id_averia = ? ORDER BY t.id`,
+    [idAveria]
+  );
+  if (desc.some(d => !d.url_doc)) return 'pendiente';
+
+  // Se reserva el envío para que dos firmas casi simultáneas no manden el aviso dos veces
+  const [reserva] = await pool.execute('UPDATE Dynamic_Averias SET fecha_aviso = NOW() WHERE id_averia = ? AND fecha_aviso IS NULL', [idAveria]);
+  if (!reserva.affectedRows) return 'ya-enviado';
+  try {
+    const [[u]] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [av.usuario]);
+    const dest = await destinatariosAviso(av.operacion, u && u.Email);
+    if (!dest.habilitado) return 'desactivado';
+    if (!dest.para.length && !dest.copia.length) return 'sin-destinatarios';
+    const rad = radicado(av.consecutivo);
+    const adjuntos = [];
+    const adjuntar = async (url, filename) => {
+      if (!url) return;
+      try { adjuntos.push({ filename, content: await descargarArchivoDocumentosPorUrl(url), contentType: 'application/pdf' }); }
+      catch (e) { console.warn('[informeAverias] No se pudo adjuntar', filename, e.message); }
+    };
+    await adjuntar(av.url_doc, `Informe de averias ${rad}.pdf`);
+    for (const d of desc) await adjuntar(d.url_doc, `Autorizacion descuento ${d.identificacion}.pdf`);
+    const [productos] = await pool.execute('SELECT producto, cantidad, valor_unitario, total FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [idAveria]);
+    const { notificarInformeAverias } = require('./email');
+    await notificarInformeAverias({
+      para: dest.para, copia: dest.copia, radicado: rad, operacion: av.operacion, coordinador: av.coordinador,
+      fechaEvento: fechaHoraTexto(av.fecha_hora_evento), lugar: av.lugar_evento,
+      productos: productos.map(p => ({ producto: p.producto, cantidad: Number(p.cantidad).toLocaleString('es-CO'), valorUnitario: pesos(p.valor_unitario), total: pesos(p.total) })),
+      costoTotal: pesos(av.costo_total), valorRecuperado: pesos(av.valor_recuperado), descripcion: av.descripcion,
+      registra: av.nombre_registra, cargoRegistra: av.cargo_registra, urlDoc: av.url_doc, urlFactura: av.url_factura || null,
+      descuentos: desc.map(d => ({
+        trabajador: d.nombre, valor: pesos(d.valor_descuento), cuotas: d.cuotas,
+        estado: String(d.firma_trabajador || '').startsWith('NO_FIRMA_SOPORTE_EMAIL:') ? 'Soporte por correo electrónico' : 'Firmada por el trabajador',
+        urlDoc: d.url_doc,
+      })),
+      adjuntos,
+    });
+    return 'enviado';
+  } catch (err) {
+    await pool.execute('UPDATE Dynamic_Averias SET fecha_aviso = NULL WHERE id_averia = ?', [idAveria]).catch(() => {});
+    throw err;
+  }
 }
 
 function unicosCorreos(arr) {
@@ -479,5 +539,8 @@ module.exports = {
   trabajadoresOperacion,
   anticipadasFirmadas,
   crearDescuentosAveria,
+  revisarAvisoAveria,
+  copiaDescuento,
+  fechaLargaIso,
   correosHabilitados: async () => ['1', 'true', 'si', 'yes'].includes(normalizar(valor(await obtenerParametros(), P.HABILITAR))),
 };

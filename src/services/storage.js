@@ -259,6 +259,18 @@ async function subirPDFGeneralAsistencia(idAsistencia, formattedDate, bufferPdf)
 
 // Firma guardada en el bucket de firmas, a partir de su URL pública → data URL (base64).
 // Solo acepta objetos del bucket de firmas.
+// Descarga un archivo del bucket de documentos (talenthub_central) a partir de su URL pública.
+// Lo usa el aviso del informe de averías para adjuntar los PDF.
+async function descargarArchivoDocumentosPorUrl(url) {
+  const parsed = new URL(String(url || ''));
+  const partes = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  if (parsed.hostname !== 'storage.googleapis.com' || partes[0] !== BUCKET_PDFS || partes.length < 2) {
+    throw new Error('El archivo no pertenece al bucket de documentos.');
+  }
+  const [buffer] = await storage.bucket(BUCKET_PDFS).file(partes.slice(1).join('/')).download();
+  return buffer;
+}
+
 async function descargarFirmaBase64PorUrl(url) {
   const parsed = new URL(String(url || ''));
   const partes = parsed.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -523,6 +535,7 @@ module.exports = {
   subirPDFInformeAverias,
   subirEvidenciaInformeAverias,
   subirFacturaInformeAverias,
+  descargarArchivoDocumentosPorUrl,
   subirComprobanteConsignacion,
   obtenerFirmaBase64Reciente,
   obtenerUrlFirmaReciente,

@@ -705,7 +705,7 @@
       $('formulario').style.display = 'none';
       $('exito').style.display = 'block';
       const desc = r.descuentos && r.descuentos.creados ? `<br>Se ${r.descuentos.creados === 1 ? 'creó 1 autorización' : `crearon ${r.descuentos.creados} autorizaciones`} de descuento para firma${r.descuentos.correos ? ` (${r.descuentos.correos} correo${r.descuentos.correos === 1 ? '' : 's'} enviado${r.descuentos.correos === 1 ? '' : 's'})` : ''}.` : '';
-      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}${desc}`;
+      $('exitoTexto').innerHTML = `Radicado <strong>${esc(r.radicado)}</strong>. ${r.urlDoc ? 'El documento quedó en Cloud Docs.' : 'El documento se generará más tarde.'}<br>${r.aviso === 'pendiente' ? 'El aviso por correo del informe se enviará cuando las autorizaciones de descuento queden firmadas (o con soporte por correo).' : r.correoEnviado ? 'Se envió el aviso por correo.' : 'No se envió el correo de aviso (desactivado o sin destinatarios).'}${desc}`;
       if (r.urlDoc) { $('exitoPdf').href = r.urlDoc; $('exitoPdf').style.display = 'inline-block'; }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       avisarPadre('registrado');
