@@ -1,0 +1,329 @@
+// Contabilidad › Informe de averías: parámetros (Config_Parametros contabilidad / Informe de Averías),
+// acceso (Maestro_Menu contabilidad / Informe_Averias), coordinador de la operación, PDF con la plantilla
+// 'informe_averias' (Maestro_Plantillas, OP-R-006), documento general AVERIA en Maestro_docEmpresa y aviso por correo.
+// Rutas: src/routes/informeAverias.js. Pestaña: public/js/contabilidad-averias.js. Plan: fases 1 a 4.
+const { v4: uuidv4 } = require('uuid');
+const pool = require('./db');
+const { computarAccesoContabilidad } = require('./accesoContabilidad');
+const { obtenerPlantilla, reemplazarVariables, firmaConFecha } = require('./plantilla');
+const { generarPDF } = require('./renderer');
+const { LOGO_BASE64 } = require('./assets');
+const { subirPDFInformeAverias } = require('./storage');
+const { resolverResponsablesRetiro } = require('./configRetiro');
+
+const MODULO = 'contabilidad';
+const SECCION = 'Informe de Averías';
+const SECCION_MENU = 'Informe_Averias';
+const PREFIJO_DOC = 'AVERIA';
+
+const P = {
+  HABILITAR:       'Habilitar notificaciones de correo en Informe de Averías',
+  PARA:            'Notificación informe de averías - Para:',
+  COPIA:           'Notificación informe de averías - Copia:',
+  MAX_FOTOS:       'Máximo de fotos por informe de averías',
+  MAX_CUOTAS:      'Máximo de cuotas por descuento de avería',
+  ROLES_ANULAR:    'Roles que pueden anular informes de averías',
+  ROLES_ELIMINAR:  'Roles que pueden eliminar informes de averías',
+};
+
+// Valores cuando la fila no existe en Config_Parametros
+const DEFAULTS = {
+  [P.HABILITAR]:      '1',
+  [P.PARA]:           'Calidad',
+  [P.COPIA]:          'Auxiliar, AuxiliarR, Coordinador, CoordinadorR, admin@logyser.com',
+  [P.MAX_FOTOS]:      '12',
+  [P.MAX_CUOTAS]:     '3',
+  [P.ROLES_ANULAR]:   'Calidad',
+  [P.ROLES_ELIMINAR]: 'Sistema',
+};
+
+// Roles que, si registran, aparecen como coordinador de la operación
+const ROLES_COORDINADOR_PROPIO = ['Coordinador', 'CoordinadorR', 'subgerente'];
+
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+function normalizar(v) {
+  return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+async function obtenerParametros() {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` = ? AND `Seccion` = ?',
+      [MODULO, SECCION]
+    );
+    const mapa = {};
+    rows.forEach(r => { mapa[String(r.Concepto || '').trim()] = r.Parametro == null ? '' : String(r.Parametro); });
+    return mapa;
+  } catch (err) {
+    console.error('[informeAverias] No se pudieron leer los parámetros, se usan los valores por defecto:', err.message);
+    return {};
+  }
+}
+
+function valor(params, concepto) {
+  return Object.prototype.hasOwnProperty.call(params || {}, concepto) ? params[concepto] : DEFAULTS[concepto];
+}
+
+function lista(params, concepto) {
+  return String(valor(params, concepto) || '').split(',').map(s => s.trim()).filter(Boolean);
+}
+
+function enLista(params, concepto, buscado) {
+  const b = normalizar(buscado);
+  return !!b && lista(params, concepto).some(x => normalizar(x) === b);
+}
+
+function numero(params, concepto, porDefecto) {
+  const n = parseInt(valor(params, concepto), 10);
+  return n > 0 ? n : porDefecto;
+}
+
+function nombreSinCedula(trabajador) {
+  const t = String(trabajador || '');
+  return (t.includes('**') ? t.slice(t.indexOf('**') + 2) : t).trim();
+}
+
+// Acceso a la pestaña con las operaciones del usuario, su cargo y sus permisos. null = sin acceso.
+async function accesoAverias(usuarioId) {
+  const a = await computarAccesoContabilidad(usuarioId, SECCION_MENU);
+  if (!a) return null;
+  const [[u]] = await pool.execute('SELECT Cargo, Email, Colaborador FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [a.usuarioId]);
+  const params = await obtenerParametros();
+  const operaciones = [];
+  Object.entries(a.opsPorRegional || {}).forEach(([regional, ops]) => {
+    (ops || []).forEach(op => operaciones.push({ operacion: op, regional }));
+  });
+  operaciones.sort((x, y) => x.operacion.localeCompare(y.operacion, 'es'));
+  return {
+    ...a,
+    cargo: (u && u.Cargo) || '',
+    email: (u && u.Email) || '',
+    colaborador: (u && u.Colaborador) || '',
+    operaciones,
+    maxFotos: numero(params, P.MAX_FOTOS, 12),
+    maxCuotas: numero(params, P.MAX_CUOTAS, 3),
+    puedeAnular: enLista(params, P.ROLES_ANULAR, a.rol),
+    puedeEliminar: enLista(params, P.ROLES_ELIMINAR, a.rol),
+  };
+}
+
+function operacionPermitida(acceso, operacion) {
+  return acceso.operaciones.find(o => normalizar(o.operacion) === normalizar(operacion)) || null;
+}
+
+// Nombre del colaborador de un usuario: Maestro_Segmentación.Trabajador buscando por Maestro_Usuarios.Colaborador
+async function nombreColaborador(colaborador, nombreUsuario) {
+  const c = String(colaborador || '').trim();
+  if (c) {
+    const [[s]] = await pool.execute('SELECT Trabajador FROM `Maestro_Segmentación` WHERE Trabajador = ? LIMIT 1', [c]);
+    if (s && s.Trabajador) return nombreSinCedula(s.Trabajador);
+    const cedula = c.split('**')[0].replace(/\D/g, '');
+    if (cedula) {
+      const [[s2]] = await pool.execute('SELECT Trabajador FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [cedula]);
+      if (s2 && s2.Trabajador) return nombreSinCedula(s2.Trabajador);
+    }
+    return nombreSinCedula(c);
+  }
+  return String(nombreUsuario || '').trim();
+}
+
+// Coordinador de la operación:
+// 1) quien registra si es Coordinador, CoordinadorR o subgerente;
+// 2) el Coordinador de la operación escogida (si hay varios, el primero);
+// 3) el CoordinadorR de la regional de esa operación; 4) vacío (se escribe a mano).
+async function resolverCoordinador(acceso, operacion) {
+  if (ROLES_COORDINADOR_PROPIO.some(r => normalizar(r) === normalizar(acceso.rol))) {
+    return { nombre: await nombreColaborador(acceso.colaborador, acceso.usuarioNombre), origen: 'propio' };
+  }
+  if (!operacion) return { nombre: '', origen: '' };
+  const [coord] = await pool.execute(
+    "SELECT Nombre, Colaborador FROM Maestro_Usuarios WHERE Rol = 'Coordinador' AND `Operación` = ? ORDER BY Nombre LIMIT 1",
+    [operacion]
+  );
+  if (coord.length) return { nombre: await nombreColaborador(coord[0].Colaborador, coord[0].Nombre), origen: 'operacion' };
+  const [[op]] = await pool.execute('SELECT REGIONAL FROM Maestro_Operaciones WHERE `OPERACIÓN` = ? LIMIT 1', [operacion]);
+  const regional = op && op.REGIONAL;
+  if (regional) {
+    const [coordR] = await pool.execute(
+      "SELECT Nombre, Colaborador FROM Maestro_Usuarios WHERE Rol = 'CoordinadorR' AND Regional = ? ORDER BY Nombre LIMIT 1",
+      [regional]
+    );
+    if (coordR.length) return { nombre: await nombreColaborador(coordR[0].Colaborador, coordR[0].Nombre), origen: 'regional' };
+  }
+  return { nombre: '', origen: '' };
+}
+
+function radicado(consecutivo) {
+  return `AV-${String(consecutivo || 0).padStart(6, '0')}`;
+}
+
+function esc(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function pesos(v) {
+  const n = Number(v) || 0;
+  return `$ ${n.toLocaleString('es-CO', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+function cantidadTexto(v) {
+  return (Number(v) || 0).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+}
+
+// 'AAAA-MM-DD HH:MM:SS' o Date → partes en hora de Bogotá
+function partesFecha(v) {
+  if (!v) return null;
+  let d = v;
+  if (!(v instanceof Date)) {
+    const s = String(v).replace(' ', 'T');
+    d = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(s) ? s : `${s}-05:00`);
+  }
+  if (isNaN(d)) return null;
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  return p;
+}
+
+function fechaHoraTexto(v) {
+  const p = partesFecha(v);
+  return p ? `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}` : '—';
+}
+
+function fechaHoraIso(v) {
+  const p = partesFecha(v);
+  return p ? `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` : '';
+}
+
+function tablaProductos(productos) {
+  if (!productos.length) return '<div class="obs-box">Sin productos</div>';
+  const total = productos.reduce((s, x) => s + (Number(x.total) || 0), 0);
+  return `<table class="tabla">
+      <thead><tr><th>Producto</th><th class="num">Cantidad</th><th class="num">Valor unitario</th><th class="num">Total</th></tr></thead>
+      <tbody>${productos.map(x => `<tr><td>${esc(x.producto)}</td><td class="num">${cantidadTexto(x.cantidad)}</td><td class="num">${pesos(x.valor_unitario)}</td><td class="num">${pesos(x.total)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="3">Costo total</td><td class="num">${pesos(total)}</td></tr></tfoot>
+    </table>`;
+}
+
+// Arma el PDF del informe y lo sube como documento general. av: fila de Dynamic_Averias.
+async function generarPdfAveria(av) {
+  const plantilla = await obtenerPlantilla('informe_averias');
+  const [productos] = await pool.execute('SELECT producto, cantidad, valor_unitario, total FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  const [evidencias] = await pool.execute('SELECT url FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+
+  let seccionEvidencias = '';
+  if (evidencias.length || String(av.comentarios_fotos || '').trim()) {
+    const filas = [];
+    for (let i = 0; i < evidencias.length; i += 3) {
+      const celdas = evidencias.slice(i, i + 3).map(ev => `<td><div class="evidencia"><img src="${esc(ev.url)}" alt="Evidencia"></div></td>`);
+      while (celdas.length < 3) celdas.push('<td></td>');
+      filas.push(`<tr>${celdas.join('')}</tr>`);
+    }
+    seccionEvidencias = `
+  <section class="section-block">
+    <div class="section-title">Evidencias</div>
+    ${filas.length ? `<table class="evidencias-grid">${filas.join('')}</table>` : ''}
+    ${String(av.comentarios_fotos || '').trim() ? `<div class="obs-box" style="margin-top:10px"><strong>Comentarios de las fotos:</strong>\n${esc(av.comentarios_fotos)}</div>` : ''}
+  </section>`;
+  }
+
+  const firma = av.url_firma
+    ? firmaConFecha(`<img src="${esc(av.url_firma)}" class="sig-img" alt="Firma">`, av.fecha_firma)
+    : '<span class="firma-nota">Sin firma</span>';
+
+  const datos = {
+    logo_src: LOGO_BASE64,
+    radicado: radicado(av.consecutivo),
+    fecha_registro: fechaHoraTexto(av.fecha_registro || av.fecha_firma),
+    operacion: esc([av.operacion, av.regional ? `(${av.regional})` : ''].filter(Boolean).join(' ')) || '—',
+    coordinador: esc(av.coordinador) || '—',
+    fecha_evento: fechaHoraTexto(av.fecha_hora_evento),
+    lugar_evento: esc(av.lugar_evento) || '—',
+    costo_total: pesos(av.costo_total),
+    tabla_productos: tablaProductos(productos),
+    descripcion: esc(av.descripcion) || '—',
+    analisis_causas: esc(av.analisis_causas) || '—',
+    plan_accion: esc(av.plan_accion) || '—',
+    seccion_evidencias: seccionEvidencias,
+    seccion_trabajadores: '', // fase 2
+    nombre_registra: esc(av.nombre_registra) || '—',
+    cargo_registra: esc(av.cargo_registra) || '',
+    firma_registra_html: firma,
+  };
+  const pdf = await generarPDF(reemplazarVariables(plantilla.contenido_html, datos));
+  return subirPDFInformeAverias(radicado(av.consecutivo), pdf);
+}
+
+// Documento general AVERIA en Maestro_docEmpresa (lo muestra Cloud Docs). Si ya estaba, actualiza la URL.
+async function registrarDocumentoEmpresa(av, urlDoc) {
+  const [[cfg]] = await pool.execute('SELECT Id FROM Config_Doc_Trabajador WHERE Prefijo = ? ORDER BY Id LIMIT 1', [PREFIJO_DOC]);
+  if (!cfg) { console.warn('[informeAverias] No existe Config_Doc_Trabajador AVERIA: ejecute la migración.'); return; }
+  const rad = radicado(av.consecutivo);
+  const [upd] = await pool.execute(
+    'UPDATE Maestro_docEmpresa SET Url = ? WHERE Prefijo = ? AND Observaciones LIKE ?',
+    [urlDoc, PREFIJO_DOC, `Informe de averías ${rad}%`]
+  );
+  if (upd.affectedRows) return;
+  const p = partesFecha(av.fecha_registro) || partesFecha(new Date());
+  const [productos] = await pool.execute('SELECT producto FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+  const obs = `Informe de averías ${rad} · ${productos.map(x => x.producto).join(', ')}`.slice(0, 512);
+  await pool.execute(
+    `INSERT INTO Maestro_docEmpresa (id, Validación, Regional, Operación, TipoDocumento, Prefijo, Observaciones, Mes, Año, Usuario, Url)
+     VALUES (?, 'PEND', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [uuidv4(), av.regional || null, av.operacion || null, String(cfg.Id), PREFIJO_DOC, obs,
+      MESES[Number(p.month) - 1], p.year, String(av.nombre_registra || av.usuario || '').slice(0, 50), urlDoc]
+  );
+}
+
+function unicosCorreos(arr) {
+  return [...new Map(arr.map(c => String(c || '').trim()).filter(Boolean).map(c => [c.toLowerCase(), c])).values()];
+}
+
+// Para / Copia del aviso: roles → Email de Maestro_Usuarios. Auxiliar/Coordinador por la operación del informe,
+// AuxiliarR/CoordinadorR por su regional (resolverResponsablesRetiro). Se aceptan correos. Quien registra va en copia.
+async function destinatariosAviso(operacion, emailRegistrador) {
+  const params = await obtenerParametros();
+  if (!['1', 'true', 'si', 'yes'].includes(normalizar(valor(params, P.HABILITAR)))) return { habilitado: false, para: [], copia: [] };
+  const resolver = async (entradas) => {
+    const correos = entradas.filter(x => x.includes('@'));
+    const roles = entradas.filter(x => !x.includes('@'));
+    const porOperacion = roles.filter(r => ['auxiliar', 'auxinv', 'coordinador', 'auxiliarr', 'auxiliarrsst', 'coordinadorr'].includes(normalizar(r)));
+    const generales = roles.filter(r => !porOperacion.includes(r));
+    if (porOperacion.length && operacion) {
+      const resp = await resolverResponsablesRetiro(operacion, porOperacion);
+      correos.push(...resp.map(r => r.Email));
+    }
+    if (generales.length) {
+      const [rows] = await pool.execute(
+        `SELECT Email FROM Maestro_Usuarios WHERE Rol IN (${generales.map(() => '?').join(',')}) AND Email IS NOT NULL AND Email <> ''`,
+        generales
+      );
+      correos.push(...rows.map(r => r.Email));
+    }
+    return unicosCorreos(correos);
+  };
+  const para = await resolver(lista(params, P.PARA));
+  const enPara = new Set(para.map(c => c.toLowerCase()));
+  const copia = unicosCorreos((await resolver(lista(params, P.COPIA))).concat(emailRegistrador ? [emailRegistrador] : []))
+    .filter(c => !enPara.has(c.toLowerCase()));
+  return { habilitado: true, para, copia };
+}
+
+module.exports = {
+  PARAMETROS_INFORME_AVERIAS: P,
+  SECCION_MENU,
+  PREFIJO_DOC,
+  accesoAverias,
+  operacionPermitida,
+  resolverCoordinador,
+  radicado,
+  pesos,
+  fechaHoraTexto,
+  fechaHoraIso,
+  nombreSinCedula,
+  normalizar,
+  generarPdfAveria,
+  registrarDocumentoEmpresa,
+  destinatariosAviso,
+};

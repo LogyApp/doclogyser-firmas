@@ -1,0 +1,387 @@
+// Contabilidad › Informe de averías (/informe-averias). Quién ve la pestaña: Maestro_Menu contabilidad /
+// Informe_Averias (mismos roles de Reportes de Nómina). Los informes son abiertos: todos los que tienen la
+// pestaña ven los de todas las operaciones; los borradores solo los ve quien los creó.
+// Fase 1: formulario (borrador, productos, fotos, firma), PDF OP-R-006, documento general AVERIA y aviso.
+// Servicio: src/services/informeAverias.js. Pestaña: public/js/contabilidad-averias.js.
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const { v4: uuidv4 } = require('uuid');
+const pool = require('../services/db');
+const { subirFirma, subirEvidenciaInformeAverias, descargarFirmaBase64PorUrl } = require('../services/storage');
+const { notificarInformeAverias } = require('../services/email');
+const { claveFirmaUsuario, urlFirmaRegistrada } = require('../services/firmaUsuario');
+const ave = require('../services/informeAverias');
+const auditoria = require('../services/auditoria');
+
+const router = express.Router();
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
+
+const FORM_HTML = path.join(__dirname, '../views/informeaverias/form.html');
+const MAX_PRODUCTOS = 50;
+const CAMPOS_TEXTO = ['descripcion', 'analisis_causas', 'plan_accion', 'comentarios_fotos'];
+
+function ahoraBogota() {
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
+}
+
+async function obtenerAveria(id) {
+  const [[av]] = await pool.execute('SELECT * FROM Dynamic_Averias WHERE id_averia = ? LIMIT 1', [id]);
+  return av || null;
+}
+
+async function productosDe(id) {
+  const [rows] = await pool.execute('SELECT id, producto, cantidad, valor_unitario, total FROM Dynamic_Averias_Productos WHERE id_averia = ? ORDER BY id', [id]);
+  return rows.map(r => ({ id: r.id, producto: r.producto, cantidad: Number(r.cantidad), valorUnitario: Number(r.valor_unitario), total: Number(r.total) }));
+}
+
+async function evidenciasDe(id) {
+  const [rows] = await pool.execute('SELECT id, url FROM Dynamic_Averias_Evidencias WHERE id_averia = ? ORDER BY id', [id]);
+  return rows.map(r => ({ idEvidencia: r.id, url: r.url }));
+}
+
+function htmlError(msg) {
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Informe de averías</title></head>
+<body style="font-family:Arial,sans-serif;background:#f0f0f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
+<div style="background:#fff;padding:32px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);max-width:420px;text-align:center">
+<h2 style="color:#1a1a2e;margin-top:0">Informe de averías</h2><p style="color:#666">${String(msg).replace(/</g, '&lt;')}</p></div></body></html>`;
+}
+
+// Borrador propio y editable, o un error para responder
+async function borradorPropio(id, a) {
+  const av = await obtenerAveria(id);
+  if (!av || av.usuario !== a.usuarioId) return { error: [404, 'No se encontró el borrador.'] };
+  if (av.estado !== 'Borrador') return { error: [409, 'Este informe ya fue enviado y no se puede editar.'] };
+  return { av };
+}
+
+// ── Formulario (iframe de la pestaña; ?id= continúa un borrador) ─────────────
+router.get('/form', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).send(htmlError('Usuario no autorizado para registrar informes de averías'));
+    if (!a.operaciones.length) return res.status(403).send(htmlError('No tiene operaciones asignadas para registrar informes de averías.'));
+
+    let borrador = null;
+    if (req.query.id) {
+      const { av, error } = await borradorPropio(req.query.id, a);
+      if (error) return res.status(error[0]).send(htmlError(error[1]));
+      borrador = {
+        id: av.id_averia, operacion: av.operacion || '', coordinador: av.coordinador || '',
+        fechaHoraEvento: ave.fechaHoraIso(av.fecha_hora_evento), lugarEvento: av.lugar_evento || '',
+        productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
+        ...Object.fromEntries(CAMPOS_TEXTO.map(c => [c, av[c] || ''])),
+      };
+    }
+
+    const config = JSON.stringify({
+      usuario: a.usuarioId,
+      usuarioNombre: a.usuarioNombre,
+      cargo: a.cargo,
+      ahora: ahoraBogota().slice(0, 16).replace(' ', 'T'),
+      operaciones: a.operaciones,
+      maxFotos: a.maxFotos,
+      maxProductos: MAX_PRODUCTOS,
+      borrador,
+    }).replace(/<\/script>/gi, '<\\/script>');
+    res.send(fs.readFileSync(FORM_HTML, 'utf8').replace('__CONFIG__', config));
+  } catch (err) {
+    console.error('[informeAverias] GET /form:', err);
+    res.status(500).send(htmlError('Error interno del servidor'));
+  }
+});
+
+// Coordinador sugerido para la operación escogida
+router.get('/api/coordinador', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const op = ave.operacionPermitida(a, req.query.operacion);
+    res.json(await ave.resolverCoordinador(a, op ? op.operacion : ''));
+  } catch (err) {
+    console.error('[informeAverias] GET /api/coordinador:', err);
+    res.status(500).json({ error: 'No se pudo buscar el coordinador' });
+  }
+});
+
+// Firma registrada de quien registra (vista previa)
+router.get('/api/firma', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const url = await urlFirmaRegistrada(a.usuarioId);
+    const base64 = url ? await descargarFirmaBase64PorUrl(url).catch(() => null) : null;
+    res.json({ tieneFirma: !!base64, firmaBase64: base64 });
+  } catch (err) {
+    console.error('[informeAverias] GET /api/firma:', err);
+    res.status(500).json({ error: 'No se pudo leer la firma' });
+  }
+});
+
+// ── Guardar como borrador (crea o actualiza) ─────────────────────────────────
+router.post('/api/averia', async (req, res) => {
+  const conn = await pool.getConnection();
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const b = req.body || {};
+    let id = b.id ? String(b.id) : null;
+    if (id) {
+      const { error } = await borradorPropio(id, a);
+      if (error) return res.status(error[0]).json({ error: error[1] });
+    }
+
+    const op = b.operacion ? ave.operacionPermitida(a, b.operacion) : null;
+    if (b.operacion && !op) return res.status(400).json({ error: 'No tiene acceso a esa operación.' });
+    const fechaEvento = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(b.fecha_hora_evento || '')) ? `${b.fecha_hora_evento.replace('T', ' ')}:00` : null;
+    const productos = (Array.isArray(b.productos) ? b.productos : []).slice(0, MAX_PRODUCTOS)
+      .map(p => ({ producto: String(p.producto || '').trim().slice(0, 255), cantidad: Number(p.cantidad), valor: Number(p.valorUnitario) }))
+      .filter(p => p.producto || p.cantidad || p.valor);
+    if (productos.some(p => !p.producto || !(p.cantidad > 0) || !(p.valor >= 0) || p.cantidad > 1e9 || p.valor > 1e13)) {
+      return res.status(400).json({ error: 'Cada producto debe tener nombre, cantidad mayor que 0 y valor unitario.' });
+    }
+    const textos = CAMPOS_TEXTO.map(c => String(b[c] || '').trim().slice(0, 8000) || null);
+    const costo = productos.reduce((s, p) => s + Math.round(p.cantidad * p.valor * 100) / 100, 0);
+
+    await conn.beginTransaction();
+    const valores = [op ? op.operacion : null, op ? op.regional : null, String(b.coordinador || '').trim().slice(0, 200) || null,
+      fechaEvento, String(b.lugar_evento || '').trim().slice(0, 255) || null, costo, ...textos, a.usuarioNombre, a.cargo || null];
+    if (id) {
+      await conn.execute(
+        `UPDATE Dynamic_Averias SET operacion = ?, regional = ?, coordinador = ?, fecha_hora_evento = ?, lugar_evento = ?, costo_total = ?,
+           descripcion = ?, analisis_causas = ?, plan_accion = ?, comentarios_fotos = ?, nombre_registra = ?, cargo_registra = ?
+         WHERE id_averia = ? AND estado = 'Borrador'`,
+        [...valores, id]
+      );
+      await conn.execute('DELETE FROM Dynamic_Averias_Productos WHERE id_averia = ?', [id]);
+    } else {
+      id = uuidv4();
+      await conn.execute(
+        `INSERT INTO Dynamic_Averias (operacion, regional, coordinador, fecha_hora_evento, lugar_evento, costo_total,
+           descripcion, analisis_causas, plan_accion, comentarios_fotos, nombre_registra, cargo_registra, id_averia, usuario, estado)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Borrador')`,
+        [...valores, id, a.usuarioId]
+      );
+    }
+    for (const p of productos) {
+      await conn.execute('INSERT INTO Dynamic_Averias_Productos (id_averia, producto, cantidad, valor_unitario) VALUES (?, ?, ?, ?)', [id, p.producto, p.cantidad, p.valor]);
+    }
+    await conn.commit();
+    res.json({ ok: true, id });
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    console.error('[informeAverias] POST /api/averia:', err);
+    res.status(500).json({ error: 'No se pudo guardar el informe' });
+  } finally {
+    conn.release();
+  }
+});
+
+// Fotos de evidencia: una por petición (llega comprimida desde el formulario)
+router.post('/api/averia/:id/evidencia', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    const [[{ n }]] = await pool.execute('SELECT COUNT(*) AS n FROM Dynamic_Averias_Evidencias WHERE id_averia = ?', [av.id_averia]);
+    if (n >= a.maxFotos) return res.status(400).json({ error: `Máximo ${a.maxFotos} fotos por informe.` });
+    const { base64, contentType } = req.body || {};
+    if (!base64 || !/^image\/(jpeg|png|webp)$/.test(String(contentType || ''))) return res.status(400).json({ error: 'La evidencia debe ser una imagen.' });
+    const buffer = Buffer.from(String(base64).replace(/^data:.*;base64,/, ''), 'base64');
+    const ext = contentType === 'image/png' ? 'png' : (contentType === 'image/webp' ? 'webp' : 'jpg');
+    const url = await subirEvidenciaInformeAverias(av.id_averia, `evidencia_${Date.now()}.${ext}`, buffer, contentType);
+    const [ins] = await pool.execute('INSERT INTO Dynamic_Averias_Evidencias (id_averia, url) VALUES (?, ?)', [av.id_averia, url]);
+    res.json({ ok: true, idEvidencia: ins.insertId, url });
+  } catch (err) {
+    console.error('[informeAverias] POST evidencia:', err);
+    res.status(500).json({ error: 'No se pudo subir la foto' });
+  }
+});
+
+router.delete('/api/averia/:id/evidencia/:idEvidencia', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    await pool.execute('DELETE FROM Dynamic_Averias_Evidencias WHERE id = ? AND id_averia = ?', [req.params.idEvidencia, av.id_averia]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informeAverias] DELETE evidencia:', err);
+    res.status(500).json({ error: 'No se pudo quitar la foto' });
+  }
+});
+
+// Descartar un borrador propio (nunca un informe enviado)
+router.delete('/api/averia/:id', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+    await pool.execute('DELETE FROM Dynamic_Averias_Productos WHERE id_averia = ?', [av.id_averia]);
+    await pool.execute('DELETE FROM Dynamic_Averias_Evidencias WHERE id_averia = ?', [av.id_averia]);
+    await pool.execute("DELETE FROM Dynamic_Averias WHERE id_averia = ? AND estado = 'Borrador'", [av.id_averia]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informeAverias] DELETE borrador:', err);
+    res.status(500).json({ error: 'No se pudo descartar el borrador' });
+  }
+});
+
+// ── Guardar y enviar: firma, PDF, documento general y aviso ──────────────────
+const OBLIGATORIOS = {
+  operacion: 'Operación', coordinador: 'Coordinador de la operación', fecha_hora_evento: 'Fecha y hora del evento',
+  lugar_evento: 'Lugar del evento', descripcion: 'Descripción del evento', analisis_causas: 'Análisis de causas',
+  comentarios_fotos: 'Comentarios de las fotos', plan_accion: 'Plan de acción',
+};
+
+router.post('/api/averia/:id/enviar', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const { av, error } = await borradorPropio(req.params.id, a);
+    if (error) return res.status(error[0]).json({ error: error[1] });
+
+    const faltan = Object.entries(OBLIGATORIOS).filter(([c]) => !String(av[c] == null ? '' : av[c]).trim()).map(([, l]) => l);
+    const productos = await productosDe(av.id_averia);
+    if (!productos.length) faltan.push('Al menos un producto');
+    const evidencias = await evidenciasDe(av.id_averia);
+    if (!evidencias.length) faltan.push('Al menos una foto de evidencia');
+    if (faltan.length) return res.status(400).json({ error: `Falta diligenciar: ${faltan.join(', ')}.` });
+    if (!ave.operacionPermitida(a, av.operacion)) return res.status(400).json({ error: 'No tiene acceso a la operación del informe.' });
+    const ahora = ahoraBogota();
+    if (ave.fechaHoraIso(av.fecha_hora_evento).replace('T', ' ') > ahora.slice(0, 16)) {
+      return res.status(400).json({ error: 'La fecha y hora del evento no puede ser posterior a ahora.' });
+    }
+
+    const { usarFirmaRegistrada, firmaBase64 } = req.body || {};
+    let urlFirma;
+    if (usarFirmaRegistrada) {
+      urlFirma = await urlFirmaRegistrada(a.usuarioId);
+      if (!urlFirma) return res.status(400).json({ error: 'No tiene una firma registrada; dibuje su firma.' });
+    } else {
+      if (!firmaBase64) return res.status(400).json({ error: 'Debe dibujar su firma.' });
+      const buffer = Buffer.from(String(firmaBase64).replace(/^data:.*;base64,/, ''), 'base64');
+      urlFirma = await subirFirma(await claveFirmaUsuario(a.usuarioId), buffer);
+    }
+
+    const costo = productos.reduce((s, p) => s + p.total, 0);
+    const [upd] = await pool.execute(
+      `UPDATE Dynamic_Averias SET estado = 'Registrado', url_firma = ?, fecha_firma = ?, fecha_registro = ?, costo_total = ?,
+         nombre_registra = ?, cargo_registra = ?
+       WHERE id_averia = ? AND estado = 'Borrador'`,
+      [urlFirma, ahora, ahora, costo, a.usuarioNombre, a.cargo || null, av.id_averia]
+    );
+    if (!upd.affectedRows) return res.status(409).json({ error: 'Este informe ya fue enviado.' });
+
+    const enviado = await obtenerAveria(av.id_averia);
+    const rad = ave.radicado(enviado.consecutivo);
+    let urlDoc = null;
+    try {
+      urlDoc = await ave.generarPdfAveria(enviado);
+      await pool.execute('UPDATE Dynamic_Averias SET url_doc = ? WHERE id_averia = ?', [urlDoc, av.id_averia]);
+      await ave.registrarDocumentoEmpresa(enviado, urlDoc);
+    } catch (errPdf) {
+      console.error('[informeAverias] No se pudo generar el PDF del informe', av.id_averia, errPdf);
+    }
+
+    try {
+      await auditoria.registrarCreacionEn(pool, auditoria.contexto(req, a), {
+        modulo: 'contabilidad', seccion: ave.SECCION_MENU, tabla: 'Dynamic_Averias', llave: 'id_averia', registroId: av.id_averia, referencia: rad,
+      });
+    } catch (errAud) {
+      console.warn('[informeAverias] No se pudo registrar la auditoría:', errAud.message);
+    }
+
+    let correoEnviado = false;
+    try {
+      const dest = await ave.destinatariosAviso(enviado.operacion, a.email);
+      if (dest.habilitado) {
+        correoEnviado = await notificarInformeAverias({
+          para: dest.para, copia: dest.copia, radicado: rad, operacion: enviado.operacion, coordinador: enviado.coordinador,
+          fechaEvento: ave.fechaHoraTexto(enviado.fecha_hora_evento), lugar: enviado.lugar_evento,
+          productos: productos.map(p => ({ producto: p.producto, cantidad: p.cantidad.toLocaleString('es-CO'), valorUnitario: ave.pesos(p.valorUnitario), total: ave.pesos(p.total) })),
+          costoTotal: ave.pesos(costo), descripcion: enviado.descripcion, registra: a.usuarioNombre, cargoRegistra: a.cargo, urlDoc,
+        });
+      }
+    } catch (errCorreo) {
+      console.error('[informeAverias] No se pudo enviar el correo del informe', av.id_averia, errCorreo.message);
+    }
+    res.json({ ok: true, id: av.id_averia, radicado: rad, urlDoc, correoEnviado });
+  } catch (err) {
+    console.error('[informeAverias] POST enviar:', err);
+    res.status(500).json({ error: 'No se pudo enviar el informe' });
+  }
+});
+
+// ── Pestaña: listado y detalle ───────────────────────────────────────────────
+router.get('/api/averias', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.desde || '')) ? req.query.desde : null;
+    const hasta = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.hasta || '')) ? req.query.hasta : null;
+    const filtros = ["(a.estado <> 'Borrador' OR a.usuario = ?)"];
+    const params = [a.usuarioId];
+    if (desde) { filtros.push('COALESCE(a.fecha_registro, a.fecha_creacion) >= ?'); params.push(`${desde} 00:00:00`); }
+    if (hasta) { filtros.push('COALESCE(a.fecha_registro, a.fecha_creacion) <= ?'); params.push(`${hasta} 23:59:59`); }
+    const [rows] = await pool.execute(
+      `SELECT a.id_averia, a.consecutivo, a.estado, a.operacion, a.regional, a.coordinador, a.fecha_hora_evento, a.lugar_evento,
+              a.costo_total, a.valor_recuperado, a.usuario, a.nombre_registra, a.cargo_registra, a.fecha_registro, a.fecha_creacion, a.url_doc,
+              (SELECT GROUP_CONCAT(p.producto ORDER BY p.id SEPARATOR ', ') FROM Dynamic_Averias_Productos p WHERE p.id_averia = a.id_averia) AS productos,
+              (SELECT COUNT(*) FROM Dynamic_Averias_Trabajadores t WHERE t.id_averia = a.id_averia) AS trabajadores
+         FROM Dynamic_Averias a
+        WHERE ${filtros.join(' AND ')}
+        ORDER BY COALESCE(a.fecha_registro, a.fecha_creacion) DESC
+        LIMIT 2000`,
+      params
+    );
+    res.json({
+      permisos: { puedeAnular: a.puedeAnular, puedeEliminar: a.puedeEliminar, puedeRegistrar: a.operaciones.length > 0 },
+      averias: rows.map(r => ({
+        id: r.id_averia, radicado: r.estado === 'Borrador' ? 'Borrador' : ave.radicado(r.consecutivo), estado: r.estado,
+        operacion: r.operacion || '', regional: r.regional || '', coordinador: r.coordinador || '',
+        fechaEvento: ave.fechaHoraIso(r.fecha_hora_evento), lugar: r.lugar_evento || '', productos: r.productos || '',
+        costoTotal: Number(r.costo_total) || 0, valorRecuperado: Number(r.valor_recuperado) || 0, trabajadores: Number(r.trabajadores) || 0,
+        registra: r.nombre_registra || '', cargoRegistra: r.cargo_registra || '', propio: r.usuario === a.usuarioId,
+        fechaRegistro: ave.fechaHoraIso(r.fecha_registro), fechaCreacion: ave.fechaHoraIso(r.fecha_creacion), urlDoc: r.url_doc || '',
+      })),
+    });
+  } catch (err) {
+    console.error('[informeAverias] GET /api/averias:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los informes' });
+  }
+});
+
+router.get('/api/averia/:id', async (req, res) => {
+  try {
+    const a = await ave.accesoAverias(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    const av = await obtenerAveria(req.params.id);
+    if (!av || (av.estado === 'Borrador' && av.usuario !== a.usuarioId)) return res.status(404).json({ error: 'Informe no encontrado' });
+    const [trab] = await pool.execute('SELECT identificacion, nombre, cargo FROM Dynamic_Averias_Trabajadores WHERE id_averia = ? ORDER BY id', [av.id_averia]);
+    res.json({
+      id: av.id_averia, radicado: av.estado === 'Borrador' ? 'Borrador' : ave.radicado(av.consecutivo), estado: av.estado,
+      operacion: av.operacion || '', regional: av.regional || '', coordinador: av.coordinador || '',
+      fechaEvento: ave.fechaHoraIso(av.fecha_hora_evento), lugar: av.lugar_evento || '',
+      costoTotal: Number(av.costo_total) || 0, valorRecuperado: Number(av.valor_recuperado) || 0,
+      descripcion: av.descripcion || '', analisisCausas: av.analisis_causas || '', planAccion: av.plan_accion || '',
+      comentariosFotos: av.comentarios_fotos || '', registra: av.nombre_registra || '', cargoRegistra: av.cargo_registra || '',
+      fechaRegistro: ave.fechaHoraIso(av.fecha_registro), urlDoc: av.url_doc || '', propio: av.usuario === a.usuarioId,
+      motivoAnulacion: av.motivo_anulacion || '',
+      productos: await productosDe(av.id_averia), evidencias: await evidenciasDe(av.id_averia),
+      trabajadores: trab.map(t => ({ identificacion: String(t.identificacion), nombre: t.nombre || '', cargo: t.cargo || '' })),
+    });
+  } catch (err) {
+    console.error('[informeAverias] GET /api/averia/:id:', err);
+    res.status(500).json({ error: 'No se pudo cargar el informe' });
+  }
+});
+
+module.exports = router;

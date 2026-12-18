@@ -1370,6 +1370,13 @@
           <span>Transferencias</span>
         </a>
       </li>
+      <!-- Informe de averías (Maestro_Menu contabilidad / Informe_Averias) -->
+      <li id="navLiAverias" style="display:none;">
+        <a class="nav-item" href="/contabilidad?tab=averias" id="navItemAverias" data-tab="averias" onclick="cambiarPestanaContabilidad(event, 'averias')">
+          <span class="nav-icon">🧯</span>
+          <span>Informe de averías</span>
+        </a>
+      </li>
       <!-- Caja Operativa: grupo con subpestañas (Maestro_Menu contabilidad / Caja_*) -->
       <li id="navLiCaja" class="nav-grupo" style="display:none;">
         <a class="nav-item nav-grupo-titulo" href="#" id="navGrupoCaja" onclick="event.preventDefault(); toggleGrupoCaja()">
@@ -1419,6 +1426,10 @@
       <div class="breadcrumb-title" id="headerTitleFormasPago">
         <h1><span>📊</span> Formas de Pago</h1>
         <p>Cómo van las operaciones en Transferencia, Efectivo y Crédito en la quincena. ¡Entre más transferencia, mejor!</p>
+      </div>
+      <div class="breadcrumb-title" id="headerTitleAverias" style="display:none;">
+        <h1><span>🧯</span> Informe de averías</h1>
+        <p>Averías de mercancía y bienes por operación: productos, costo, evidencias y trabajadores implicados (formato OP-R-006)</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaFlujo" style="display:none;">
         <h1><span>💵</span> Caja Operativa · Flujo de Caja</h1>
@@ -1538,6 +1549,9 @@
           <div class="fp-vacio">Cargando informe...</div>
         </section>
       </div>
+
+      <!-- ── INFORME DE AVERÍAS (public/js/contabilidad-averias.js) ── -->
+      <div id="vistaAverias" class="tab-pane" style="display:none;"></div>
 
       <!-- ── CAJA OPERATIVA › FLUJO DE CAJA ─────────────────────── -->
       <div id="vistaCajaFlujo" class="tab-pane" style="display:none;">
@@ -2709,6 +2723,7 @@
       formaspago:     { seccion: 'Formas_Pago',    vista: 'vistaFormasPago',     header: 'headerTitleFormasPago',     nav: 'navLiFormasPago',     titulo: 'Formas de Pago' },
       consignaciones: { seccion: 'Consignaciones', vista: 'vistaConsignaciones', header: 'headerTitleConsignaciones', nav: 'navLiConsignaciones', titulo: 'Consignaciones' },
       transferencias: { seccion: 'Transferencias', vista: 'vistaTransferencias', header: 'headerTitleTransferencias', nav: 'navLiTransferencias', titulo: 'Transferencias' },
+      averias:        { seccion: 'Informe_Averias', vista: 'vistaAverias',     header: 'headerTitleAverias',        nav: 'navLiAverias',        titulo: 'Informe de averías' },
       // Grupo Caja Operativa (subpestañas en la barra lateral)
       'caja-flujo':        { seccion: 'Caja_Flujo',        vista: 'vistaCajaFlujo',        header: 'headerTitleCajaFlujo',        nav: 'navLiCajaFlujo',        titulo: 'Flujo de Caja', grupo: 'caja' },
       'caja-reintegros':   { seccion: 'Caja_Reintegros',   vista: 'vistaCajaReintegros',   header: 'headerTitleCajaReintegros',   nav: 'navLiCajaReintegros',   titulo: 'Reintegros de Caja', grupo: 'caja' },
@@ -2771,6 +2786,7 @@
       if (t === 'transferencias' && typeof window.inicializarTransferenciasSiAplica === 'function') window.inicializarTransferenciasSiAplica();
       if (t === 'formaspago' && typeof window.inicializarFormasPagoSiAplica === 'function') window.inicializarFormasPagoSiAplica();
       if (t === 'consignaciones' && typeof window.cargarConsignacionesSiFalta === 'function') window.cargarConsignacionesSiFalta();
+      if (t === 'averias' && typeof window.inicializarAveriasSiAplica === 'function') window.inicializarAveriasSiAplica();
       if (t === 'caja-flujo' && typeof window.inicializarCajaFlujoSiAplica === 'function') window.inicializarCajaFlujoSiAplica();
       if (t === 'caja-responsables' && typeof window.inicializarCajaResponsablesSiAplica === 'function') window.inicializarCajaResponsablesSiAplica();
       if (t === 'caja-reintegros' && typeof window.inicializarCajaReintegrosSiAplica === 'function') window.inicializarCajaReintegrosSiAplica();
@@ -2785,6 +2801,8 @@
         if (typeof window.cargarTransferencias === 'function') window.cargarTransferencias(btn);
       } else if (tab === 'formaspago') {
         if (typeof window.cargarFormasPago === 'function') window.cargarFormasPago(btn);
+      } else if (tab === 'averias') {
+        if (typeof window.aveCargar === 'function') window.aveCargar();
       } else if (tab === 'caja-flujo') {
         if (typeof window.cargarCajaFlujo === 'function') window.cargarCajaFlujo();
       } else if (tab === 'caja-reembolsos') {
@@ -2849,5 +2867,6 @@
   <script src="/js/contabilidad-transferencias.js?v=20261112b"></script>
   <script src="/js/contabilidad-formaspago.js?v=20261111a"></script>
   <script src="/js/contabilidad-caja.js?v=20261112c"></script>
+  <script src="/js/contabilidad-averias.js?v=20261218a"></script>
 </body>
 </html>
