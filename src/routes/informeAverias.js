@@ -352,7 +352,7 @@ router.delete('/api/averia/:id', async (req, res) => {
 const OBLIGATORIOS = {
   operacion: 'Operación', coordinador: 'Coordinador de la operación', fecha_hora_evento: 'Fecha y hora del evento',
   lugar_evento: 'Lugar del evento', descripcion: 'Descripción del evento', analisis_causas: 'Análisis de causas',
-  comentarios_fotos: 'Comentarios de las evidencias', plan_accion: 'Plan de acción',
+  plan_accion: 'Plan de acción',
 };
 
 router.post('/api/averia/:id/enviar', async (req, res) => {
@@ -365,8 +365,6 @@ router.post('/api/averia/:id/enviar', async (req, res) => {
     const faltan = Object.entries(OBLIGATORIOS).filter(([c]) => !String(av[c] == null ? '' : av[c]).trim()).map(([, l]) => l);
     const productos = await productosDe(av.id_averia);
     if (!productos.length) faltan.push('Al menos un producto');
-    const evidencias = await evidenciasDe(av.id_averia);
-    if (!evidencias.length) faltan.push('Al menos una evidencia (foto o PDF)');
     if (faltan.length) return res.status(400).json({ error: `Falta diligenciar: ${faltan.join(', ')}.` });
     if (!ave.operacionPermitida(a, av.operacion)) return res.status(400).json({ error: 'No tiene acceso a la operación del informe.' });
     const implicados = await trabajadoresDe(av.id_averia);
@@ -560,7 +558,11 @@ router.get('/api/averias', async (req, res) => {
     if (hasta) { filtros.push('COALESCE(a.fecha_registro, a.fecha_creacion) <= ?'); params.push(`${hasta} 23:59:59`); }
     const [rows] = await pool.execute(
       `SELECT a.id_averia, a.consecutivo, a.estado, a.operacion, a.regional, a.coordinador, a.fecha_hora_evento, a.lugar_evento,
-              a.costo_total, a.valor_recuperado, a.usuario, a.nombre_registra, a.cargo_registra, a.fecha_registro, a.fecha_creacion, a.url_doc,
+              a.costo_total, a.valor_recuperado, a.usuario, a.nombre_registra, a.cargo_registra, a.fecha_registro, a.fecha_creacion, a.url_doc, a.fecha_aviso,
+              (SELECT COUNT(*) FROM Dynamic_Averias_Trabajadores t JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+                WHERE t.id_averia = a.id_averia) AS descuentos,
+              (SELECT COUNT(*) FROM Dynamic_Averias_Trabajadores t JOIN Dynamic_descuentonomina d ON d.id_descuento = t.id_descuento
+                WHERE t.id_averia = a.id_averia AND (d.url_doc IS NULL OR d.url_doc = '')) AS sin_firma,
               (SELECT GROUP_CONCAT(p.producto ORDER BY p.id SEPARATOR ', ') FROM Dynamic_Averias_Productos p WHERE p.id_averia = a.id_averia) AS productos,
               (SELECT COUNT(*) FROM Dynamic_Averias_Trabajadores t WHERE t.id_averia = a.id_averia) AS trabajadores
          FROM Dynamic_Averias a
@@ -578,6 +580,10 @@ router.get('/api/averias', async (req, res) => {
         costoTotal: Number(r.costo_total) || 0, valorRecuperado: Number(r.valor_recuperado) || 0, trabajadores: Number(r.trabajadores) || 0,
         registra: r.nombre_registra || '', cargoRegistra: r.cargo_registra || '', propio: r.usuario === a.usuarioId,
         fechaRegistro: ave.fechaHoraIso(r.fecha_registro), fechaCreacion: ave.fechaHoraIso(r.fecha_creacion), urlDoc: r.url_doc || '',
+        // Estado del proceso: Pendiente mientras falten firmas de descuento (el aviso final no ha salido); Completado cuando salió
+        proceso: r.estado === 'Registrado' ? (r.fecha_aviso ? 'Completado' : 'Pendiente') : r.estado,
+        descuentos: Number(r.descuentos) || 0, sinFirma: Number(r.sin_firma) || 0,
+        avisoEnviado: ave.fechaHoraIso(r.fecha_aviso),
       })),
     });
   } catch (err) {

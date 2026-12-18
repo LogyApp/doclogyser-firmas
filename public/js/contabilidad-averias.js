@@ -18,7 +18,18 @@
   }).then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'Error de conexión'); return d; });
   const pesos = (n) => '$ ' + (Number(n) || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 });
   const fechaHora = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || '')); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : '—'; };
-  const ESTADOS = { Borrador: 'ave-b-borrador', Registrado: 'ave-b-registrado', Anulado: 'ave-b-anulado' };
+  const ESTADOS = { Borrador: 'ave-b-borrador', Registrado: 'ave-b-registrado', Anulado: 'ave-b-anulado', Pendiente: 'ave-b-pendiente', Completado: 'ave-b-registrado' };
+  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const AÑO_INICIO = 2026; // primer año con informes de averías
+  // Íconos (SVG de trazo, toman el color del botón)
+  const svg = (d) => `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ICONOS = {
+    autorizacion: svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M9 15l2 2 4-4"/>'),
+    whatsapp: svg('<path d="M3 21l1.7-5A8.5 8.5 0 1 1 8 19.3z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.2-1.4-2-1-1 .8a4 4 0 0 1-2.1-2.1l.8-1-1-2z"/>'),
+    correo: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+    soporte: svg('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>'),
+    disciplinario: svg('<path d="M12 3v18M5 21h14"/><path d="M4 8h16"/><path d="M6 8l-3 6a3 3 0 0 0 6 0zM18 8l-3 6a3 3 0 0 0 6 0z"/>'),
+  };
 
   function estilos() {
     if ($('ave-estilos')) return;
@@ -27,8 +38,18 @@
       .ave-b-borrador { background:var(--bg-elevated); color:var(--text-muted); border:1px dashed var(--border); }
       .ave-b-registrado { background:rgba(22,163,74,.12); color:#16a34a; }
       .ave-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
+      .ave-b-pendiente { background:rgba(234,179,8,.16); color:#b45309; }
+      .ave-ico { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; border:0; cursor:pointer; text-decoration:none; transition:transform .1s, filter .1s; }
+      .ave-ico:hover { transform:translateY(-1px); filter:brightness(.95); }
+      .ave-ico:disabled { opacity:.45; cursor:wait; transform:none; }
+      .ave-ico.azul { background:rgba(27,42,94,.12); color:#1B2A5E; }
+      .ave-ico.verde { background:rgba(37,211,102,.16); color:#128C7E; }
+      .ave-ico.celeste { background:rgba(14,165,233,.14); color:#0369a1; }
+      .ave-ico.naranja { background:rgba(249,115,22,.14); color:#c2410c; }
+      .ave-ico.morado { background:rgba(124,58,237,.14); color:#6d28d9; }
+      [data-theme="oscuro"] .ave-ico.azul { color:#93c5fd; }
       .ave-sub { display:block; font-size:.74rem; color:var(--text-muted); }
-      .ave-acc { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+      .ave-acc { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
       .ave-acc-btn { text-decoration:none; display:inline-block; font-size:.72rem; padding:3px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); cursor:pointer; }
       .ave-acc-btn:hover { border-color:#1B2A5E; }
       .ave-acc-btn:disabled { opacity:.5; cursor:wait; }
@@ -63,9 +84,9 @@
         <div class="filter-row">
           <div class="filter-group" style="flex:2; min-width:200px;"><label for="aveBuscar">Buscar</label><input type="search" class="filter-control" id="aveBuscar" placeholder="🔍 Radicado, producto, lugar o quien registra..." oninput="aveRender()"></div>
           <div class="filter-group"><label for="aveOperacion">Operación</label><select class="filter-control" id="aveOperacion" onchange="aveRender()"><option value="">Todas</option></select></div>
-          <div class="filter-group sm"><label for="aveEstado">Estado</label><select class="filter-control" id="aveEstado" onchange="aveRender()"><option value="">Todos</option><option>Registrado</option><option>Borrador</option><option>Anulado</option></select></div>
-          <div class="filter-group sm"><label for="aveDesde">Desde</label><input type="date" class="filter-control" id="aveDesde" onchange="aveCargar()"></div>
-          <div class="filter-group sm"><label for="aveHasta">Hasta</label><input type="date" class="filter-control" id="aveHasta" onchange="aveCargar()"></div>
+          <div class="filter-group sm"><label for="aveEstado">Estado</label><select class="filter-control" id="aveEstado" onchange="aveRender()"><option value="">Todos</option><option>Pendiente</option><option>Completado</option><option>Borrador</option><option>Anulado</option></select></div>
+          <div class="filter-group sm"><label for="aveAnio">Año</label><select class="filter-control" id="aveAnio" onchange="aveCargar()"></select></div>
+          <div class="filter-group sm"><label for="aveMes">Mes</label><select class="filter-control" id="aveMes" onchange="aveCargar()"><option value="">Todos</option>${MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></div>
         </div>
       </section>
       <div class="caja-acciones">
@@ -76,6 +97,7 @@
         <div class="table-container">
           <table class="data-table" id="tablaAverias">
             <thead><tr>
+              <th data-col="proceso" style="width:130px;">Estado</th>
               <th data-col="radicado" style="width:110px;">Radicado</th>
               <th data-col="fecha" style="width:130px;">Registro</th>
               <th data-col="operacion" style="width:190px;">Operación</th>
@@ -84,7 +106,6 @@
               <th data-col="costoTotal" style="width:120px;">Costo total</th>
               <th data-col="trabajadores" style="width:100px;">Trabajadores</th>
               <th data-col="registra" style="width:190px;">Registró</th>
-              <th data-col="estado" style="width:110px;">Estado</th>
             </tr></thead>
             <tbody id="aveBody"><tr><td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">Cargando informes...</td></tr></tbody>
           </table>
@@ -104,6 +125,11 @@
           <div class="modal-footer" id="aveDetPie"></div>
         </div>
       </div>`;
+    // Año: del actual hacia atrás, por defecto el actual
+    const añoActual = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric' }).format(new Date()));
+    const años = [];
+    for (let y = añoActual; y >= Math.min(AÑO_INICIO, añoActual); y--) años.push(y);
+    $('aveAnio').innerHTML = años.map(y => `<option value="${y}">${y}</option>`).join('');
     document.querySelectorAll('#tablaAverias thead th[data-col]').forEach(th => th.addEventListener('click', () => {
       const col = th.dataset.col;
       st.orden = st.orden.col === col ? { col, dir: st.orden.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: ['fecha', 'fechaEvento', 'radicado', 'costoTotal', 'trabajadores'].includes(col) ? 'desc' : 'asc' };
@@ -116,7 +142,11 @@
   }
 
   async function cargar() {
-    const desde = $('aveDesde').value, hasta = $('aveHasta').value;
+    // Periodo por fecha de registro: el año escogido y, si hay, el mes
+    const año = Number($('aveAnio').value), mes = Number($('aveMes').value);
+    const dos = (n) => String(n).padStart(2, '0');
+    const desde = mes ? `${año}-${dos(mes)}-01` : `${año}-01-01`;
+    const hasta = mes ? `${año}-${dos(mes)}-${dos(new Date(año, mes, 0).getDate())}` : `${año}-12-31`;
     try {
       const d = await api(`/api/averias?desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`);
       st.averias = d.averias || [];
@@ -137,7 +167,7 @@
     const q = norm($('aveBuscar').value);
     const op = $('aveOperacion').value;
     const estado = $('aveEstado').value;
-    const lista = st.averias.filter(a => (!op || a.operacion === op) && (!estado || a.estado === estado)
+    const lista = st.averias.filter(a => (!op || a.operacion === op) && (!estado || a.proceso === estado)
       && (!q || norm(`${a.radicado} ${a.productos} ${a.lugar} ${a.registra} ${a.coordinador} ${a.operacion}`).includes(q)));
     const { col, dir } = st.orden;
     const valor = (a) => col === 'fecha' ? (a.fechaRegistro || a.fechaCreacion) : a[col];
@@ -157,6 +187,7 @@
     $('aveContador').textContent = `${lista.length} informe${lista.length === 1 ? '' : 's'}`;
     $('aveBody').innerHTML = lista.length ? lista.map(a => `
       <tr onclick="aveAbrir('${esc(a.id)}')">
+        <td><span class="ave-badge ${ESTADOS[a.proceso] || ''}">${esc(a.proceso)}</span>${a.proceso === 'Pendiente' && a.sinFirma ? `<span class="ave-sub">${a.sinFirma === 1 ? 'Falta 1 firma' : `Faltan ${a.sinFirma} firmas`}</span>` : a.proceso === 'Completado' && a.descuentos ? `<span class="ave-sub">${a.descuentos === 1 ? 'Descuento firmado' : 'Descuentos firmados'}</span>` : ''}</td>
         <td style="font-family:monospace; font-weight:700;">${esc(a.radicado)}</td>
         <td>${fechaHora(a.fechaRegistro || a.fechaCreacion)}</td>
         <td title="${esc(a.operacion)}">${esc(a.operacion) || '—'}<span class="ave-sub">${esc(a.regional)}</span></td>
@@ -165,7 +196,6 @@
         <td style="text-align:right; font-weight:700;">${pesos(a.costoTotal)}</td>
         <td style="text-align:center;">${a.trabajadores || '—'}</td>
         <td title="${esc(a.registra)}">${esc(a.registra)}<span class="ave-sub">${esc(a.cargoRegistra)}</span></td>
-        <td><span class="ave-badge ${ESTADOS[a.estado] || ''}">${esc(a.estado)}</span></td>
       </tr>`).join('') : `<tr><td colspan="9" style="text-align:center; padding:24px; color:var(--text-muted);">${st.averias.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes de averías.'}</td></tr>`;
   }
 
@@ -200,7 +230,7 @@
       $('aveDetTitulo').textContent = `Informe de averías ${d.radicado}`;
       $('aveDetBody').innerHTML = `
         <div class="ave-sec"><h4>Evento</h4><div class="ave-grid">
-          <div><label>Estado</label><span class="ave-badge ${ESTADOS[d.estado] || ''}">${esc(d.estado)}</span></div>
+          <div><label>Estado</label>${(() => { const pr = d.estado === 'Registrado' ? (d.avisoEnviado ? 'Completado' : 'Pendiente') : d.estado; return `<span class="ave-badge ${ESTADOS[pr] || ''}">${esc(pr)}</span>`; })()}</div>
           <div><label>Operación</label>${esc(d.operacion)} <span class="ave-sub">${esc(d.regional)}</span></div>
           <div><label>Coordinador</label>${esc(d.coordinador) || '—'}</div>
           <div><label>Fecha y hora del evento</label>${fechaHora(d.fechaEvento)}</div>
@@ -253,8 +283,8 @@
     const dis = t.disciplinario;
     if (!dis) return '<span class="ave-sub">No</span>';
     if (!dis.radicado) return `<span class="ave-sub">${esc(dis.estado)}</span>`;
-    const txt = `N.° ${esc(dis.radicado)}`;
-    return `${dis.url ? `<a href="${esc(dis.url)}" target="_blank" rel="noopener">${txt}</a>` : txt}<span class="ave-sub">${esc(dis.estado)} · Nómina</span>`;
+    const ico = dis.url ? `<a class="ave-ico morado" href="${esc(dis.url)}" target="_blank" rel="noopener" title="Ver informe disciplinario N.° ${esc(dis.radicado)}">${ICONOS.disciplinario}</a>` : '';
+    return `<div style="display:flex;align-items:center;gap:6px">${ico}<span style="font-size:.78rem">N.° ${esc(dis.radicado)}<span class="ave-sub">${esc(dis.estado)}</span></span></div>`;
   }
 
   // Enlace a Cloud Docs › Autorizaciones de Descuento, filtrado por el trabajador y con su autorización abierta
@@ -262,14 +292,14 @@
 
   function accionesDescuento(d, t) {
     if (!t.idDescuento) return '';
-    const irErp = `<a class="ave-acc-btn" href="${esc(urlGestionDescuento(t))}" target="_blank" rel="noopener" title="Abrir la autorización en Cloud Docs › Autorizaciones de Descuento">Abrir en Autorizaciones ↗</a>`;
+    const irErp = `<a class="ave-ico azul" href="${esc(urlGestionDescuento(t))}" target="_blank" rel="noopener" title="Gestionar en Cloud Docs › Autorizaciones de Descuento">${ICONOS.autorizacion}</a>`;
     if (!d.puedeGestionar || t.estadoDescuento !== 'Pendiente de firma') return `<div class="ave-acc">${irErp}</div>`;
     const args = `'${esc(d.id)}','${esc(t.idDescuento)}'`;
     return `<div class="ave-acc">
       ${irErp}
-      <button type="button" class="ave-acc-btn" onclick="aveDescWhatsapp(${args}, this)" title="Enviar el enlace de firma por WhatsApp">WhatsApp</button>
-      <button type="button" class="ave-acc-btn" onclick="aveDescReenviar(${args}, this)" title="Reenviar el correo con el enlace de firma">Reenviar correo</button>
-      <button type="button" class="ave-acc-btn" onclick="aveDescNoFirma(${args}, this)" title="Generar el documento sin firma, soportado por correo electrónico">Soporte por correo</button>
+      <button type="button" class="ave-ico verde" onclick="aveDescWhatsapp(${args}, this)" title="Enviar el enlace de firma por WhatsApp">${ICONOS.whatsapp}</button>
+      <button type="button" class="ave-ico celeste" onclick="aveDescReenviar(${args}, this)" title="Reenviar el correo con el enlace de firma">${ICONOS.correo}</button>
+      <button type="button" class="ave-ico naranja" onclick="aveDescNoFirma(${args}, this)" title="Generar la autorización con soporte por correo electrónico (sin firma)">${ICONOS.soporte}</button>
     </div>`;
   }
 
