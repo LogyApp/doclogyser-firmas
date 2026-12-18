@@ -525,6 +525,107 @@ async function crearDisciplinariosAveria(av, acceso) {
   return { creados, errores };
 }
 
+// ── Anular (roles de 'Roles que pueden anular informes de averías') ─────────
+// El informe queda Anulado y visible. Sus autorizaciones de descuento quedan con Validación = 'ERROR' en
+// Maestro_docTrabajador y la observación de la anulación; las que no estaban firmadas pierden el enlace de firma.
+// Sus informes disciplinarios quedan marcados como anulados (Nómina los muestra como Anulado).
+async function anularAveria(av, motivo, acceso, ctx) {
+  const auditoria = require('./auditoria');
+  const rad = radicado(av.consecutivo);
+  const ahora = ahoraBogotaTexto();
+  const nota = `Anulada: informe de averías ${rad} — ${motivo}`.slice(0, 500);
+  const [desc] = await pool.execute('SELECT id_descuento, identificacion, url_doc FROM Dynamic_descuentonomina WHERE id_averia = ?', [av.id_averia]);
+  const [dis] = await pool.execute('SELECT id_informe, url_doc FROM Dynamic_Informe_Disciplinario WHERE id_averia = ?', [av.id_averia]);
+  const meta = { modulo: 'contabilidad', seccion: SECCION_MENU, referencia: rad, motivo: motivo.slice(0, 255) };
+
+  await auditoria.conTransaccion(async (conn) => {
+    const [upd] = await auditoria.editarFilaEn(conn, ctx, { ...meta, tabla: 'Dynamic_Averias', llave: 'id_averia', registroId: av.id_averia }, (c) => c.execute(
+      `UPDATE Dynamic_Averias SET estado = 'Anulado', motivo_anulacion = ?, anulado_por = ?, fecha_anulacion = ?
+        WHERE id_averia = ? AND estado = 'Registrado'`,
+      [motivo.slice(0, 500), String(acceso.usuarioNombre || acceso.usuarioId).slice(0, 100), ahora, av.id_averia]
+    ));
+    if (!upd.affectedRows) throw Object.assign(new Error('El informe ya no está registrado.'), { status: 409 });
+
+    for (const d of desc) {
+      await auditoria.editarFilaEn(conn, ctx, { ...meta, tabla: 'Dynamic_descuentonomina', llave: 'id_descuento', registroId: d.id_descuento }, (c) => c.execute(
+        `UPDATE Dynamic_descuentonomina SET token_firma = NULL, token_expira = NULL,
+                observaciones = LEFT(CONCAT_WS(' | ', NULLIF(observaciones, ''), ?), 1000)
+          WHERE id_descuento = ?`,
+        [nota, d.id_descuento]
+      ));
+      if (d.url_doc) {
+        const [docs] = await conn.execute("SELECT id FROM Maestro_docTrabajador WHERE `Identificación` = ? AND Prefijo = 'DCTO' AND Doc = ?", [d.identificacion, d.url_doc]);
+        for (const doc of docs) {
+          await auditoria.editarFilaEn(conn, ctx, { ...meta, tabla: 'Maestro_docTrabajador', llave: 'id', registroId: doc.id }, (c) => c.execute(
+            "UPDATE Maestro_docTrabajador SET `Validación` = 'ERROR', Observaciones = LEFT(?, 512) WHERE id = ?", [nota, doc.id]
+          ));
+        }
+      }
+    }
+    for (const i of dis) {
+      await auditoria.editarFilaEn(conn, ctx, { ...meta, tabla: 'Dynamic_Informe_Disciplinario', llave: 'id_informe', registroId: i.id_informe }, (c) => c.execute(
+        'UPDATE Dynamic_Informe_Disciplinario SET anulado = 1, motivo_anulacion = ?, anulado_por = ?, fecha_anulacion = ? WHERE id_informe = ?',
+        [nota, String(acceso.usuarioId).slice(0, 50), ahora, i.id_informe]
+      ));
+      await conn.execute(
+        "INSERT INTO Dynamic_Informe_Disciplinario_Seguimiento (id_informe, fecha, usuario, tipo, nota) VALUES (?, ?, ?, 'Anulación', ?)",
+        [i.id_informe, ahora, String(acceso.usuarioId).slice(0, 50), nota]
+      );
+    }
+    // El documento general del informe en Cloud Docs queda marcado
+    await conn.execute("UPDATE Maestro_docEmpresa SET `Validación` = 'ERROR', Observaciones = LEFT(CONCAT(?, ' | ', COALESCE(Observaciones, '')), 512) WHERE Prefijo = ? AND Url = ?",
+      [`ANULADO: ${motivo}`, PREFIJO_DOC, av.url_doc || '-']);
+  });
+  return { descuentos: desc.length, disciplinarios: dis.length };
+}
+
+// ── Eliminar (roles de 'Roles que pueden eliminar informes de averías') ─────
+// Borra el informe con productos, evidencias, trabajadores, autorizaciones de descuento, informes disciplinarios
+// (con sus evidencias y seguimiento), sus filas en Maestro_docEmpresa y Maestro_docTrabajador y sus archivos del
+// bucket. Cada fila borrada queda completa en la Auditoría de cambios.
+async function eliminarAveria(av, motivo, ctx) {
+  const auditoria = require('./auditoria');
+  const { eliminarArchivoBucket } = require('./storage');
+  const rad = av.estado === 'Borrador' ? 'Borrador' : radicado(av.consecutivo);
+  const [evid] = await pool.execute('SELECT url FROM Dynamic_Averias_Evidencias WHERE id_averia = ?', [av.id_averia]);
+  const [desc] = await pool.execute('SELECT * FROM Dynamic_descuentonomina WHERE id_averia = ?', [av.id_averia]);
+  const [dis] = await pool.execute('SELECT * FROM Dynamic_Informe_Disciplinario WHERE id_averia = ?', [av.id_averia]);
+  const meta = { modulo: 'contabilidad', seccion: SECCION_MENU, referencia: rad, motivo: `Eliminación del informe de averías ${rad}: ${motivo}`.slice(0, 255) };
+  const borrarFilas = async (conn, tabla, llave, where, params) => {
+    const [rows] = await conn.query(`SELECT * FROM \`${tabla}\` WHERE ${where} FOR UPDATE`, params);
+    if (!rows.length) return;
+    await conn.query(`DELETE FROM \`${tabla}\` WHERE ${where}`, params);
+    for (const r of rows) {
+      await auditoria.registrar(conn, ctx, { ...meta, tabla, registroId: String(r[llave]), accion: 'ELIMINAR', cambios: auditoria.filaComoCambios(r, 'antes') });
+    }
+  };
+
+  await auditoria.conTransaccion(async (conn) => {
+    for (const d of desc) {
+      if (d.url_doc) await borrarFilas(conn, 'Maestro_docTrabajador', 'id', "`Identificación` = ? AND Prefijo = 'DCTO' AND Doc = ?", [d.identificacion, d.url_doc]);
+    }
+    await borrarFilas(conn, 'Dynamic_descuentonomina', 'id_descuento', 'id_averia = ?', [av.id_averia]);
+    for (const i of dis) {
+      if (i.url_doc) await borrarFilas(conn, 'Maestro_docTrabajador', 'id', "`Identificación` = ? AND Prefijo = 'PDIS' AND Doc = ?", [i.identificacion, i.url_doc]);
+      await borrarFilas(conn, 'Dynamic_Informe_Disciplinario_Evidencias', 'id_evidencia', 'id_informe = ?', [i.id_informe]);
+      await borrarFilas(conn, 'Dynamic_Informe_Disciplinario_Seguimiento', 'id_seguimiento', 'id_informe = ?', [i.id_informe]);
+    }
+    await borrarFilas(conn, 'Dynamic_Informe_Disciplinario', 'id_informe', 'id_averia = ?', [av.id_averia]);
+    if (av.url_doc) await borrarFilas(conn, 'Maestro_docEmpresa', 'id', 'Prefijo = ? AND Url = ?', [PREFIJO_DOC, av.url_doc]);
+    await borrarFilas(conn, 'Dynamic_Averias_Productos', 'id', 'id_averia = ?', [av.id_averia]);
+    await borrarFilas(conn, 'Dynamic_Averias_Evidencias', 'id', 'id_averia = ?', [av.id_averia]);
+    await borrarFilas(conn, 'Dynamic_Averias_Trabajadores', 'id', 'id_averia = ?', [av.id_averia]);
+    await borrarFilas(conn, 'Dynamic_Averias', 'id_averia', 'id_averia = ?', [av.id_averia]);
+  });
+
+  // Archivos del bucket (después de borrar las filas; si alguno falla queda en el log). Las firmas no se borran:
+  // son la firma registrada del usuario y se usan en otros documentos.
+  const archivos = [av.url_doc, av.url_factura, ...evid.map(e => e.url), ...desc.map(d => d.url_doc), ...dis.map(i => i.url_doc)].filter(Boolean);
+  let borrados = 0;
+  for (const url of [...new Set(archivos)]) { if (await eliminarArchivoBucket(url)) borrados += 1; }
+  return { descuentos: desc.length, disciplinarios: dis.length, archivos: borrados };
+}
+
 // Aviso final del informe: se envía cuando ya no quedan autorizaciones de descuento pendientes (firmadas o
 // cerradas con soporte por correo), con el PDF del informe y los PDF de las autorizaciones adjuntos.
 // Se llama al enviar el informe, cuando el trabajador firma y cuando se genera el soporte por correo.
@@ -637,6 +738,8 @@ module.exports = {
   crearDescuentosAveria,
   revisarAvisoAveria,
   crearDisciplinariosAveria,
+  anularAveria,
+  eliminarAveria,
   copiaDescuento,
   fechaLargaIso,
   correosHabilitados: async () => ['1', 'true', 'si', 'yes'].includes(normalizar(valor(await obtenerParametros(), P.HABILITAR))),

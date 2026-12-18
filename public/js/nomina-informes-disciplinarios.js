@@ -23,7 +23,7 @@
     const d = new Date(v);
     return isNaN(d) ? String(v) : d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
-  const ESTADOS = { Borrador: 'idis-b-borrador', Recibido: 'idis-b-recibido', Cerrado: 'idis-b-cerrado' };
+  const ESTADOS = { Borrador: 'idis-b-borrador', Recibido: 'idis-b-recibido', Cerrado: 'idis-b-cerrado', Anulado: 'idis-b-anulado' };
 
   function estilos() {
     if ($('idis-estilos')) return;
@@ -36,6 +36,7 @@
       .idis-badge { display:inline-block; padding:3px 10px; border-radius:999px; font-size:.72rem; font-weight:700; }
       .idis-b-borrador { background:var(--bg-elevated); color:var(--text-muted); border:1px dashed var(--border-strong, #94a3b8); }
       .idis-b-recibido { background:var(--warning-soft, #fef3c7); color:var(--warning-dark, #92400e); }
+      .idis-b-anulado { background:rgba(220,38,38,.12); color:#dc2626; }
       .idis-b-cerrado { background:var(--success-soft, #dcfce7); color:var(--success-dark, #166534); }
       .idis-det { padding:18px 20px; overflow-y:auto; flex:1; color:var(--text); }
       .idis-sec { margin-bottom:18px; }
@@ -78,7 +79,7 @@
         </div>
         <div class="filtros-body" id="idisFiltrosBody" style="display:none">
           <div class="filtros-grid">
-            <div class="filtro-field"><label>Estado</label><select id="idisEstado" onchange="idisFiltro()"><option value="">Todos</option><option>Borrador</option><option>Recibido</option><option>Cerrado</option></select></div>
+            <div class="filtro-field"><label>Estado</label><select id="idisEstado" onchange="idisFiltro()"><option value="">Todos</option><option>Borrador</option><option>Recibido</option><option>Cerrado</option><option>Anulado</option></select></div>
             <div class="filtro-field"><label>Tipo de falta</label><select id="idisFalta" onchange="idisFiltro()"><option value="">Todos</option></select></div>
           </div>
           <button type="button" class="btn-reset" onclick="idisLimpiar()">&#8635; Limpiar filtros</button>
@@ -230,7 +231,7 @@
     const { informe: i, evidencias, seguimiento, documentos, antecedentes, permisos } = st.detalle;
     $('idisDetTitulo').textContent = `Informe disciplinario ${i.radicado}`;
     const texto = (t) => `<div class="idis-texto">${esc(t) || '—'}</div>`;
-    const acciones = permisos.puedeCerrar ? `
+    const acciones = permisos.puedeCerrar && i.estado !== 'Anulado' ? `
       <div class="idis-sec"><h4>Seguimiento de Jurídica</h4>
         <div class="idis-acc"><textarea id="idisNota" rows="2" placeholder="Anotación: citación a descargos, novedades, decisiones…"></textarea>
           <button type="button" class="idis-btn" onclick="idisAnotar()">Agregar anotación</button>
@@ -241,6 +242,7 @@
           <button type="button" class="idis-btn lleno" onclick="idisCerrarInforme()">Cerrar informe</button></div>` : ''}
       </div>` : '';
     $('idisDetBody').innerHTML = `
+      ${i.motivoAnulacion ? `<div class="idis-sec" style="background:rgba(220,38,38,.08);border-radius:8px;padding:10px 12px;color:#b91c1c"><strong>Anulado.</strong> ${esc(i.motivoAnulacion)}</div>` : ''}
       <div class="idis-sec idis-hd">
         <div><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>
           ${i.resultado ? `<strong style="margin-left:8px">${esc(i.resultado)}</strong>` : ''}
