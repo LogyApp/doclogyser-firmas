@@ -220,6 +220,29 @@ async function subirEvidenciaInformeDisciplinario(idInforme, filename, buffer, c
   return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
 }
 
+// Informe de averías (Contabilidad): PDF como documento general (talenthub_central/general/AVERIA.<radicado>.pdf).
+// Regenerarlo lo reemplaza sin cambiar la URL.
+async function subirPDFInformeAverias(radicado, bufferPdf) {
+  const nombre = `general/AVERIA.${radicado}.pdf`;
+  const file = storage.bucket(BUCKET_PDFS).file(nombre);
+  await file.save(bufferPdf, { contentType: 'application/pdf', metadata: { cacheControl: CACHE_DOC_REGENERABLE } });
+  return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+}
+
+async function subirFacturaInformeAverias(idAveria, filename, buffer, contentType) {
+  const nombre = `averias/${idAveria}/factura/${filename}`;
+  const file = storage.bucket(BUCKET_PDFS).file(nombre);
+  await file.save(buffer, { contentType: contentType || 'application/pdf' });
+  return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+}
+
+async function subirEvidenciaInformeAverias(idAveria, filename, buffer, contentType) {
+  const nombre = `averias/${idAveria}/evidencias/${filename}`;
+  const file = storage.bucket(BUCKET_PDFS).file(nombre);
+  await file.save(buffer, { contentType: contentType || 'image/jpeg' });
+  return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+}
+
 async function subirPDFAstAsistencia(identificacion, formattedDate, bufferPdf) {
   const nombre = `${identificacion}/${identificacion}.ACTASI.${formattedDate}.pdf`;
   const file = storage.bucket(BUCKET_PDFS).file(nombre);
@@ -497,6 +520,9 @@ module.exports = {
   subirPDFINGE,
   subirPDFInformeDisciplinario,
   subirEvidenciaInformeDisciplinario,
+  subirPDFInformeAverias,
+  subirEvidenciaInformeAverias,
+  subirFacturaInformeAverias,
   subirComprobanteConsignacion,
   obtenerFirmaBase64Reciente,
   obtenerUrlFirmaReciente,

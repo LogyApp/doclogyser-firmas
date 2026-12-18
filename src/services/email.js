@@ -4007,7 +4007,53 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
   return true;
 }
 
+// Contabilidad › Informe de averías registrado (src/routes/informeAverias.js)
+async function notificarInformeAverias({ para, copia, radicado, operacion, coordinador, fechaEvento, lugar, productos, costoTotal, descripcion, registra, cargoRegistra, urlDoc, urlFactura }) {
+  if (!para.length && !copia.length) { console.warn('[notificarInformeAverias] Sin destinatarios configurados.'); return false; }
+  const e = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const resumen = String(descripcion || '').trim();
+  const filasProd = (productos || []).map((p, i) => `
+          <tr style="${i % 2 ? '' : 'background:#f8f9fb'}"><td style="padding:6px 10px">${e(p.producto)}</td><td style="padding:6px 10px;text-align:right">${e(p.cantidad)}</td><td style="padding:6px 10px;text-align:right">${e(p.valorUnitario)}</td><td style="padding:6px 10px;text-align:right;font-weight:bold">${e(p.total)}</td></tr>`).join('');
+  const cuerpo = `
+    <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
+      <div style="padding:24px;background:#fff;border:1px solid #eee">
+        <h2 style="color:#1a1a2e;margin-top:0">Nuevo informe de averías</h2>
+        <p style="color:#555">Se registró un informe de averías en la operación <strong>${e(operacion)}</strong>.</p>
+        <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:.93rem">
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888;width:40%">Radicado</td><td style="padding:8px 12px;font-weight:bold">${e(radicado)}</td></tr>
+          <tr><td style="padding:8px 12px;color:#888">Operación</td><td style="padding:8px 12px;font-weight:bold">${e(operacion)}</td></tr>
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Coordinador</td><td style="padding:8px 12px">${e(coordinador) || '—'}</td></tr>
+          <tr><td style="padding:8px 12px;color:#888">Fecha y hora del evento</td><td style="padding:8px 12px">${e(fechaEvento)}</td></tr>
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Lugar</td><td style="padding:8px 12px">${e(lugar) || '—'}</td></tr>
+          <tr><td style="padding:8px 12px;color:#888">Costo total</td><td style="padding:8px 12px;font-weight:bold;color:#b45309">${e(costoTotal)}</td></tr>
+          <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Registrado por</td><td style="padding:8px 12px">${e(registra)}${cargoRegistra ? `<br><span style="color:#888">${e(cargoRegistra)}</span>` : ''}</td></tr>
+        </table>
+        ${filasProd ? `<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:.86rem;border:1px solid #eee">
+          <tr style="background:#1B2A5E;color:#fff"><th style="padding:6px 10px;text-align:left">Producto</th><th style="padding:6px 10px;text-align:right">Cant.</th><th style="padding:6px 10px;text-align:right">Valor unit.</th><th style="padding:6px 10px;text-align:right">Total</th></tr>${filasProd}
+        </table>` : ''}
+        ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #1B2A5E;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
+        <div style="margin-top:22px;text-align:center">
+          ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
+          ${urlFactura ? `<a href="${e(urlFactura)}" style="display:inline-block;background:#fff;color:#1B2A5E;border:2px solid #1B2A5E;text-decoration:none;padding:8px 18px;border-radius:6px;font-weight:bold;margin:4px">Ver factura del cliente</a>` : ''}
+        </div>
+        ${botonEnlaceApp('/contabilidad?tab=averias', 'Abrir Informe de averías en LogyApp')}
+      </div>
+      ${FOOTER}
+    </div>`;
+  await transporter.sendMail({
+    from:    `"LOG&SER Contabilidad" <${EMAIL_FROM}>`,
+    to:      (para.length ? para : copia).join(', '),
+    cc:      para.length && copia.length ? copia.join(', ') : undefined,
+    subject: `Nuevo informe de averías ${radicado} — ${operacion}`,
+    html:    cuerpo,
+    attachments: [LOGO_HEADER_ATTACHMENT],
+  });
+  return true;
+}
+
 module.exports = {
+  notificarInformeAverias,
   notificarFirmaARO,
   notificarFirmaPESV,
   notificarFirmaEVIN,
