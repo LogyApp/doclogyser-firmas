@@ -148,6 +148,14 @@
   .usr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .usr-chips label { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 10px; font-size: .8rem; font-weight: 500; color: var(--text); margin: 0; cursor: pointer; }
   .usr-chips input { width: auto; }
+  .subtabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1.5px solid var(--border); padding-bottom: 10px; }
+  .subtab { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted); font-weight: 700; font-size: .84rem; cursor: pointer; transition: all .15s; }
+  .subtab:hover { border-color: var(--accent); color: var(--text); }
+  .subtab.active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); }
+  .emp-resumen { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .emp-pill { padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--card-bg); font-size: .78rem; color: var(--text-muted); }
+  .emp-pill strong { color: var(--text); }
+  .paginacion { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--border); font-size: .82rem; color: var(--text-muted); flex-wrap: wrap; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
   .nota { background: var(--warning-soft); color: var(--warning-dark); border-radius: 7px; padding: 9px 12px; font-size: .8rem; }
@@ -256,51 +264,124 @@
       <iframe id="frameTickets" title="Tickets" style="border:0; width:100%; height:100%; display:block; background: var(--bg, transparent);"></iframe>
     </div>
 
-    <!-- ══════════════ Pestaña: Accesos y Claves (Auth_Usuarios — exclusivo Sistema) ══════════════ -->
+    <!-- ══════════════ Pestaña: Accesos y Claves (Usuarios ERP + Portal Empleado) ══════════════ -->
     <div id="panelAccesos" style="display:none">
       <div class="page-hd">
         <div>
           <div class="page-title">Configuración · Accesos y Claves</div>
-          <div class="page-sub">Crea, edita o elimina usuarios del ERP y administra su clave. Al crear un usuario su primera clave es su cédula. Reiniciar clave vuelve la contraseña a su identificación y obliga a cambiarla al ingresar.</div>
+          <div class="page-sub" id="accSubtitulo">Administra accesos y contraseñas de usuarios del ERP y trabajadores del Portal Empleado (/empleado).</div>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="accAccionesErp">
           <button type="button" class="btn btn-secundario" onclick="cargarAccesos()">↻ Actualizar</button>
           <button type="button" class="btn btn-primario" onclick="abrirUsuario(null)">+ Nuevo usuario</button>
         </div>
-      </div>
-      <div class="card">
-        <div class="filtros-grid">
-          <div class="campo">
-            <label>Estado</label>
-            <select id="fAccEstado" onchange="renderAccesos()">
-              <option value="">Todos</option>
-              <option value="pendiente">Pendiente cambiar clave</option>
-              <option value="personal">Con clave personal</option>
-              <option value="sin_correo">Sin correo electrónico</option>
-              <option value="inactivo">Desactivados</option>
-            </select>
-          </div>
-          <div class="campo">
-            <label>Buscar</label>
-            <input type="search" id="fAccTexto" placeholder="Nombre, usuario, cédula, rol o correo" oninput="renderAccesos()">
-          </div>
+        <div style="display:none;gap:8px;flex-wrap:wrap" id="accAccionesEmp">
+          <button type="button" class="btn btn-secundario" onclick="cargarAccesosEmpleados()">↻ Actualizar</button>
         </div>
       </div>
-      <div class="barra"><span id="accContador">Cargando usuarios…</span></div>
-      <div class="card" style="padding:0; overflow-x:auto">
-        <table style="width:100%; border-collapse:collapse; font-size:.84rem">
-          <thead>
-            <tr style="border-bottom:1.5px solid var(--border); text-align:left; color:var(--text-muted); font-size:.76rem; text-transform:uppercase">
-              <th style="padding:11px 14px">Usuario / Identificación</th>
-              <th style="padding:11px 12px">Rol / Operación</th>
-              <th style="padding:11px 12px">Correo</th>
-              <th style="padding:11px 12px">Estado clave</th>
-              <th style="padding:11px 12px">Último ingreso</th>
-              <th style="padding:11px 14px; text-align:right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody id="accBody"></tbody>
-        </table>
+
+      <div class="subtabs" id="accSubtabs">
+        <button type="button" class="subtab active" id="subtabErp" style="display:none" onclick="cambiarSubtabAccesos('erp')">🔑 Usuarios ERP</button>
+        <button type="button" class="subtab" id="subtabEmp" style="display:none" onclick="cambiarSubtabAccesos('empleados')">🪪 Portal Empleado (/empleado)</button>
+      </div>
+
+      <!-- Sub-pestaña 1: Usuarios ERP -->
+      <div id="subpanelAccesosErp" style="display:none">
+        <div class="card">
+          <div class="filtros-grid">
+            <div class="campo">
+              <label>Estado</label>
+              <select id="fAccEstado" onchange="renderAccesos()">
+                <option value="">Todos</option>
+                <option value="pendiente">Pendiente cambiar clave</option>
+                <option value="personal">Con clave personal</option>
+                <option value="sin_correo">Sin correo electrónico</option>
+                <option value="inactivo">Desactivados</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Buscar</label>
+              <input type="search" id="fAccTexto" placeholder="Nombre, usuario, cédula, rol o correo" oninput="renderAccesos()">
+            </div>
+          </div>
+        </div>
+        <div class="barra"><span id="accContador">Cargando usuarios…</span></div>
+        <div class="card" style="padding:0; overflow-x:auto">
+          <table style="width:100%; border-collapse:collapse; font-size:.84rem">
+            <thead>
+              <tr style="border-bottom:1.5px solid var(--border); text-align:left; color:var(--text-muted); font-size:.76rem; text-transform:uppercase">
+                <th style="padding:11px 14px">Usuario / Identificación</th>
+                <th style="padding:11px 12px">Rol / Operación</th>
+                <th style="padding:11px 12px">Correo</th>
+                <th style="padding:11px 12px">Estado clave</th>
+                <th style="padding:11px 12px">Último ingreso</th>
+                <th style="padding:11px 14px; text-align:right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="accBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sub-pestaña 2: Portal Empleado (/empleado) -->
+      <div id="subpanelAccesosEmp" style="display:none">
+        <div class="emp-resumen" id="empResumen"></div>
+        <div class="card">
+          <div class="filtros-grid">
+            <div class="campo">
+              <label>Regional</label>
+              <select id="fEmpRegional" onchange="cambioFiltroEmp(true)">
+                <option value="">Todas las regionales</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Operación</label>
+              <select id="fEmpOperacion" onchange="cambioFiltroEmp()">
+                <option value="">Todas las operaciones</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Estado de acceso</label>
+              <select id="fEmpEstado" onchange="cambioFiltroEmp()">
+                <option value="">Todos</option>
+                <option value="personal">Con clave personal</option>
+                <option value="pendiente">Pendiente cambiar clave</option>
+                <option value="sin_ingreso">Nunca ha ingresado</option>
+                <option value="bloqueado">Bloqueados por intentos</option>
+                <option value="inactivo">Desactivados</option>
+                <option value="sin_correo">Sin correo electrónico</option>
+                <option value="erp">Comparten clave ERP</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Buscar</label>
+              <input type="search" id="fEmpTexto" placeholder="Cédula, nombre, cargo o correo" oninput="buscarEmpDebounced()">
+            </div>
+          </div>
+        </div>
+        <div class="barra"><span id="empContador">Cargando trabajadores activos…</span></div>
+        <div class="card" style="padding:0; overflow-x:auto">
+          <table style="width:100%; border-collapse:collapse; font-size:.84rem">
+            <thead>
+              <tr style="border-bottom:1.5px solid var(--border); text-align:left; color:var(--text-muted); font-size:.76rem; text-transform:uppercase">
+                <th style="padding:11px 14px">Trabajador / Cédula</th>
+                <th style="padding:11px 12px">Cargo / Operación</th>
+                <th style="padding:11px 12px">Correo (Segmentación)</th>
+                <th style="padding:11px 12px">Estado acceso</th>
+                <th style="padding:11px 12px">Último ingreso</th>
+                <th style="padding:11px 14px; text-align:right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="empBody"></tbody>
+          </table>
+          <div class="paginacion" id="empPaginacion" style="display:none">
+            <span id="empPagInfo"></span>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="btn btn-secundario" id="empBtnPrev" onclick="irPaginaEmp(-1)">← Anterior</button>
+              <button type="button" class="btn btn-secundario" id="empBtnNext" onclick="irPaginaEmp(1)">Siguiente →</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -580,6 +661,156 @@
   const ES_SISTEMA = norm(CONFIG.rol) === 'sistema';
   let _accesos = [];
   let _accesosCargado = false;
+  let _subtabAccesos = null;
+  const _empAcc = { page: 1, totalPages: 1, cargado: false, timer: null };
+
+  function cambiarSubtabAccesos(sub) {
+    const puedeErp = Boolean(PERM.accesos && PERM.accesos.erp);
+    const puedeEmp = Boolean(PERM.accesos && PERM.accesos.empleados);
+    if (sub === 'erp' && !puedeErp) sub = 'empleados';
+    if (sub === 'empleados' && !puedeEmp) sub = 'erp';
+    if (!sub) return;
+    _subtabAccesos = sub;
+    document.getElementById('subtabErp').classList.toggle('active', sub === 'erp');
+    document.getElementById('subtabEmp').classList.toggle('active', sub === 'empleados');
+    document.getElementById('subpanelAccesosErp').style.display = sub === 'erp' ? 'block' : 'none';
+    document.getElementById('subpanelAccesosEmp').style.display = sub === 'empleados' ? 'block' : 'none';
+    document.getElementById('accAccionesErp').style.display = sub === 'erp' ? 'flex' : 'none';
+    document.getElementById('accAccionesEmp').style.display = sub === 'empleados' ? 'flex' : 'none';
+    document.getElementById('accSubtitulo').textContent = sub === 'erp'
+      ? 'Crea, edita o elimina usuarios del ERP y administra su clave. Al crear un usuario su primera clave es su cédula.'
+      : 'Gestiona el acceso al Portal Empleado (/empleado) de los trabajadores activos: reinicia claves a la cédula, desbloquea intentos fallidos o desactiva el acceso.';
+    if (sub === 'erp' && !_accesosCargado) cargarAccesos();
+    if (sub === 'empleados' && !_empAcc.cargado) cargarAccesosEmpleados();
+  }
+
+  function cambioFiltroEmp(cambioRegional) {
+    if (cambioRegional) document.getElementById('fEmpOperacion').value = '';
+    _empAcc.page = 1;
+    cargarAccesosEmpleados();
+  }
+
+  function buscarEmpDebounced() {
+    clearTimeout(_empAcc.timer);
+    _empAcc.timer = setTimeout(() => { _empAcc.page = 1; cargarAccesosEmpleados(); }, 260);
+  }
+
+  function irPaginaEmp(delta) {
+    const next = _empAcc.page + delta;
+    if (next < 1 || next > _empAcc.totalPages) return;
+    _empAcc.page = next;
+    cargarAccesosEmpleados();
+  }
+
+  async function cargarAccesosEmpleados() {
+    document.getElementById('empContador').textContent = 'Cargando trabajadores activos…';
+    try {
+      const qs = new URLSearchParams({
+        q: document.getElementById('fEmpTexto').value.trim(),
+        regional: document.getElementById('fEmpRegional').value,
+        operacion: document.getElementById('fEmpOperacion').value,
+        estado: document.getElementById('fEmpEstado').value,
+        page: String(_empAcc.page),
+        pageSize: '50',
+      });
+      const data = await api('GET', `/configuracion/api/accesos/empleados?${qs.toString()}`);
+      _empAcc.cargado = true;
+      _empAcc.page = data.page || 1;
+      _empAcc.totalPages = data.totalPages || 1;
+      llenarSelect('fEmpRegional', data.regionales || [], 'Todas las regionales');
+      llenarSelect('fEmpOperacion', data.operaciones || [], 'Todas las operaciones');
+      const r = data.resumen || {};
+      document.getElementById('empResumen').innerHTML = `
+        <span class="emp-pill">Activos: <strong>${r.total ?? 0}</strong></span>
+        <span class="emp-pill">Ya ingresaron: <strong>${r.conIngreso ?? 0}</strong></span>
+        <span class="emp-pill">Clave personal: <strong>${r.clavePersonal ?? 0}</strong></span>
+        <span class="emp-pill">Bloqueados: <strong>${r.bloqueados ?? 0}</strong></span>
+        <span class="emp-pill">Desactivados: <strong>${r.inactivos ?? 0}</strong></span>
+        <span class="emp-pill">Sin correo: <strong>${r.sinCorreo ?? 0}</strong></span>`;
+      const lista = data.empleados || [];
+      document.getElementById('empContador').textContent =
+        `Mostrando ${lista.length} de ${data.filtrados ?? 0} coincidencias (${data.total ?? 0} trabajadores activos)`;
+      const body = document.getElementById('empBody');
+      if (!lista.length) {
+        body.innerHTML = '<tr><td colspan="6" style="padding:24px;text-align:center;color:var(--text-muted)">No hay trabajadores activos con estos filtros.</td></tr>';
+      } else {
+        body.innerHTML = lista.map(u => {
+          const inactivo = u.activo === 0;
+          let badge = '';
+          if (inactivo) {
+            badge = '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--danger-soft);color:var(--danger)">Desactivado</span>';
+          } else if (u.bloqueado) {
+            badge = `<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--danger-soft);color:var(--danger)" title="Bloqueado hasta ${esc(u.bloqueadoHasta || '')}">Bloqueado (${u.intentosFallidos} fallos)</span>`;
+          } else if (u.tieneClavePersonal && !u.debeCambiarClave) {
+            badge = '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--success-soft);color:var(--success)">Clave personal</span>';
+          } else if (u.tieneFilaAuth || u.comparteErp) {
+            badge = '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--warning-soft);color:var(--warning)">Pendiente cambiar</span>';
+          } else {
+            badge = '<span style="padding:2px 8px;border-radius:999px;font-size:.73rem;font-weight:700;background:var(--bg-elevated);color:var(--text-muted)">Sin ingreso previo</span>';
+          }
+          const badgeErp = u.comparteErp
+            ? ' <span style="padding:2px 7px;border-radius:999px;font-size:.7rem;font-weight:700;background:var(--accent-soft);color:var(--accent-dark)" title="Comparte contraseña con su usuario del ERP">Cuenta ERP</span>'
+            : '';
+          const ingreso = u.ultimoIngreso || 'Sin ingreso';
+          const bloqueadoNoSistema = u.comparteErp && !ES_SISTEMA;
+          const btnReiniciar = bloqueadoNoSistema
+            ? '<button type="button" class="btn btn-secundario" disabled title="Comparte clave con el ERP: solo Sistema puede reiniciarla" style="padding:5px 10px;font-size:.76rem;opacity:.55">Solo Sistema</button>'
+            : `<button type="button" class="btn btn-primario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="reiniciarClaveEmpleado(${esc(JSON.stringify(u.identificacion))}, ${esc(JSON.stringify(u.nombre || u.identificacion))}, ${u.comparteErp ? 'true' : 'false'})">Reiniciar clave</button>`;
+          const btnDesbloquear = u.bloqueado && !bloqueadoNoSistema
+            ? `<button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem;margin-right:4px" onclick="desbloquearEmpleado(${esc(JSON.stringify(u.identificacion))}, ${esc(JSON.stringify(u.nombre || u.identificacion))})">Desbloquear</button>`
+            : '';
+          const btnEstado = u.comparteErp ? '' :
+            `<button type="button" class="btn btn-secundario" style="padding:5px 10px;font-size:.76rem" onclick="toggleEstadoEmpleado(${esc(JSON.stringify(u.identificacion))}, ${esc(JSON.stringify(u.nombre || u.identificacion))}, ${inactivo ? 1 : 0})">${inactivo ? 'Activar' : 'Desactivar'}</button>`;
+          return `<tr style="border-bottom:1px solid var(--border)">
+            <td style="padding:10px 14px"><div style="font-weight:700">${esc(u.nombre || u.identificacion)}</div><div style="font-size:.75rem;color:var(--text-muted)">CC ${esc(u.identificacion)}${u.erpUsuarioId ? ' · ' + esc(u.erpUsuarioId) : ''}</div></td>
+            <td style="padding:10px 12px"><div>${esc(u.cargo || '—')}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(u.operacion || '')}${u.regional ? ' · ' + esc(u.regional) : ''}</div></td>
+            <td style="padding:10px 12px;font-size:.8rem;color:${u.email ? 'var(--text)' : 'var(--text-muted)'}">${esc(u.email || 'Sin correo')}</td>
+            <td style="padding:10px 12px">${badge}${badgeErp}</td>
+            <td style="padding:10px 12px;font-size:.78rem;color:var(--text-muted)">${esc(ingreso)}</td>
+            <td style="padding:10px 14px;text-align:right;white-space:nowrap">${btnDesbloquear}${btnReiniciar}${btnEstado}</td>
+          </tr>`;
+        }).join('');
+      }
+      const pagBox = document.getElementById('empPaginacion');
+      pagBox.style.display = _empAcc.totalPages > 1 ? 'flex' : 'none';
+      document.getElementById('empPagInfo').textContent = `Página ${_empAcc.page} de ${_empAcc.totalPages}`;
+      document.getElementById('empBtnPrev').disabled = _empAcc.page <= 1;
+      document.getElementById('empBtnNext').disabled = _empAcc.page >= _empAcc.totalPages;
+    } catch (err) {
+      document.getElementById('empContador').textContent = err.message;
+    }
+  }
+
+  async function reiniciarClaveEmpleado(identificacion, nombre, comparteErp) {
+    const aviso = comparteErp
+      ? `¿Reiniciar la contraseña de ${nombre} (${identificacion})?\n\nEsta persona también tiene cuenta en el ERP LogyApp (comparten clave). Su contraseña volverá a su cédula y se le pedirá cambiarla al ingresar.`
+      : `¿Reiniciar la contraseña del Portal Empleado para ${nombre} (${identificacion})?\n\nSu contraseña volverá a ser su cédula y se le pedirá cambiarla al ingresar.`;
+    if (!confirm(aviso)) return;
+    try {
+      await api('POST', '/configuracion/api/accesos/empleados/reiniciar-clave', { identificacion });
+      toast(`Clave reiniciada para ${nombre}. Ahora puede ingresar con su cédula.`, 'ok', 5000);
+      cargarAccesosEmpleados();
+    } catch (err) { toast(err.message, 'error', 5000); }
+  }
+
+  async function desbloquearEmpleado(identificacion, nombre) {
+    if (!confirm(`¿Desbloquear el acceso de ${nombre} (${identificacion})?`)) return;
+    try {
+      await api('POST', '/configuracion/api/accesos/empleados/desbloquear', { identificacion });
+      toast(`Acceso desbloqueado para ${nombre}.`);
+      cargarAccesosEmpleados();
+    } catch (err) { toast(err.message, 'error', 5000); }
+  }
+
+  async function toggleEstadoEmpleado(identificacion, nombre, activo) {
+    const verbo = activo ? 'activar' : 'desactivar';
+    if (!confirm(`¿Seguro que deseas ${verbo} el acceso al Portal Empleado de ${nombre} (${identificacion})?`)) return;
+    try {
+      await api('POST', '/configuracion/api/accesos/empleados/estado', { identificacion, activo: Boolean(activo) });
+      toast(`Acceso ${activo ? 'activado' : 'desactivado'} para ${nombre}.`);
+      cargarAccesosEmpleados();
+    } catch (err) { toast(err.message, 'error', 5000); }
+  }
 
   async function cargarAccesos() {
     document.getElementById('accContador').textContent = 'Cargando usuarios…';
@@ -873,7 +1104,9 @@
     history.replaceState(history.state, '', url);
     if (tab === 'parametros' && !_st.par.cargado) cargarParametros();
     if (tab === 'visual' && !_st.men.cargado) cargarMenu();
-    if (tab === 'accesos' && !_accesosCargado) cargarAccesos();
+    if (tab === 'accesos') {
+      cambiarSubtabAccesos(_subtabAccesos || (PERM.accesos && PERM.accesos.erp ? 'erp' : 'empleados'));
+    }
     toggleMobileSidebar(false);
   }
 
@@ -1386,7 +1619,11 @@
     if (PERM.parametros.ver) document.getElementById('navParametros').style.display = 'flex';
     if (PERM.visual.ver) document.getElementById('navVisual').style.display = 'flex';
     if (PERM.tickets && PERM.tickets.ver) document.getElementById('navTickets').style.display = 'flex';
-    if (PERM.accesos && PERM.accesos.ver) document.getElementById('navAccesos').style.display = 'flex';
+    if (PERM.accesos && PERM.accesos.ver) {
+      document.getElementById('navAccesos').style.display = 'flex';
+      if (PERM.accesos.erp) document.getElementById('subtabErp').style.display = 'inline-flex';
+      if (PERM.accesos.empleados) document.getElementById('subtabEmp').style.display = 'inline-flex';
+    }
     if (PERM.parametros.editar) document.getElementById('btnAgregarParametro').style.display = 'inline-flex';
     if (PERM.visual.editar) document.getElementById('btnAgregarMenu').style.display = 'inline-flex';
     // Al cambiar el módulo en la ventana, Sistema queda fijo si es el propio módulo Configuración

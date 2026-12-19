@@ -300,9 +300,8 @@
 
       <div class="field">
         <label for="edit-tipo-descuento">Tipo de Descuento <span style="color:red">*</span></label>
-        <select id="edit-tipo-descuento" required>
-          <option value="Anticipada">Anticipada</option>
-          <option value="Específica">Específica</option>
+        <select id="edit-tipo-descuento" required disabled>
+          <option value="Específica" selected>Específica</option>
         </select>
       </div>
 
@@ -375,7 +374,6 @@
             <label for="filtro-tipo-descuento">Tipo Descuento</label>
             <select id="filtro-tipo-descuento">
               <option value="">Todos</option>
-              <option value="Anticipada">Anticipada</option>
               <option value="Específica">Específica</option>
             </select>
           </div>
@@ -524,7 +522,7 @@
     userBadge.innerText = CONFIG.usuarioNombre;
     
     btnNuevaPrueba.addEventListener('click', () => {
-      window.location.href = `/cloud-docs/descuento-nomina/form?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+      window.location.href = `/nomina/descuento-nomina/form?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
     });
 
     let recordsList = [];
@@ -1018,7 +1016,7 @@
 
         document.getElementById('edit-ciudad').value = d.ciudad || '';
         document.getElementById('edit-fecha').value = d.fecha ? d.fecha.slice(0, 10) : '';
-        document.getElementById('edit-tipo-descuento').value = d.tipo_descuento || 'Anticipada';
+        document.getElementById('edit-tipo-descuento').value = 'Específica';
         document.getElementById('edit-cuotas').value = d.cuotas || '';
         document.getElementById('edit-valor').value = d.valor || '';
         document.getElementById('edit-motivo').value = d.motivo || '';

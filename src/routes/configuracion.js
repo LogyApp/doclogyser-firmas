@@ -5,9 +5,10 @@ const crypto = require('crypto');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
 const { normalizar } = require('../services/maestroMenu');
-const { computarAccesoConfiguracion, listaRoles, rolEnLista, MODULO, ROL_PROTEGIDO } = require('../services/accesoConfiguracion');
+const { computarAccesoConfiguracion, puedeGestionarPortalEmpleado, listaRoles, rolEnLista, MODULO, ROL_PROTEGIDO } = require('../services/accesoConfiguracion');
 const { requerirSesion, requerirRol } = require('../middleware/sesion');
 const usuariosAdmin = require('../services/usuariosAdmin');
+const empleadosAccesosAdmin = require('../services/empleadosAccesosAdmin');
 
 // Módulo Configuración: Parámetros (Config_Parametros), Visual (Maestro_Menu) y Accesos (Auth_Usuarios).
 // Ver cada pestaña: Maestro_Menu (configuracion). Crear, editar y eliminar: Config_Parametros
@@ -531,6 +532,66 @@ router.delete('/api/accesos/usuarios/:id', requerirRol('Sistema'), async (req, r
     res.json({ ok: true, ...(await usuariosAdmin.eliminar(req.params.id, ctxSesion(req))) });
   } catch (err) {
     responderError(res, err, 'DELETE /api/accesos/usuarios/:id');
+  }
+});
+
+// ── Gestión de accesos del Portal Empleado (/empleado) — roles en Config_Parametros (siempre incluye Sistema) ──
+async function requerirGestionPortalEmpleado(req, res, next) {
+  try {
+    if (!req.sesion || !req.sesion.rol) return res.status(401).json({ ok: false, error: 'Sesión requerida.' });
+    if (!(await puedeGestionarPortalEmpleado(req.sesion.rol))) {
+      return res.status(403).json({ ok: false, error: 'Tu rol no tiene permiso para gestionar accesos del Portal Empleado.' });
+    }
+    next();
+  } catch (err) {
+    responderError(res, err, 'requerirGestionPortalEmpleado');
+  }
+}
+
+router.get('/api/accesos/empleados', requerirGestionPortalEmpleado, async (req, res) => {
+  try {
+    const data = await empleadosAccesosAdmin.listar({
+      q: req.query.q || '',
+      regional: req.query.regional || '',
+      operacion: req.query.operacion || '',
+      estado: req.query.estado || '',
+      page: req.query.page || 1,
+      pageSize: req.query.pageSize || 50,
+    });
+    res.json({ ok: true, ...data });
+  } catch (err) {
+    responderError(res, err, 'GET /api/accesos/empleados');
+  }
+});
+
+router.post('/api/accesos/empleados/reiniciar-clave', requerirGestionPortalEmpleado, async (req, res) => {
+  try {
+    const identificacion = req.body && req.body.identificacion;
+    const r = await empleadosAccesosAdmin.reiniciarClave(identificacion, ctxSesion(req));
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    responderError(res, err, 'POST /api/accesos/empleados/reiniciar-clave');
+  }
+});
+
+router.post('/api/accesos/empleados/desbloquear', requerirGestionPortalEmpleado, async (req, res) => {
+  try {
+    const identificacion = req.body && req.body.identificacion;
+    const r = await empleadosAccesosAdmin.desbloquear(identificacion, ctxSesion(req));
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    responderError(res, err, 'POST /api/accesos/empleados/desbloquear');
+  }
+});
+
+router.post('/api/accesos/empleados/estado', requerirGestionPortalEmpleado, async (req, res) => {
+  try {
+    const identificacion = req.body && req.body.identificacion;
+    const activo = req.body && req.body.activo;
+    const r = await empleadosAccesosAdmin.cambiarEstado(identificacion, activo, ctxSesion(req));
+    res.json({ ok: true, ...r });
+  } catch (err) {
+    responderError(res, err, 'POST /api/accesos/empleados/estado');
   }
 });
 

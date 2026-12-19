@@ -18,7 +18,7 @@ const {
 const { obtenerPlantilla, reemplazarVariables, firmaConFecha } = require('../services/plantilla');
 const { LOGO_BASE64 } = require('../services/assets');
 const { generarPDF } = require('../services/renderer');
-const { computarAccesoCloudDocs } = require('../services/clouddocsAccess');
+const { computarAccesoNomina } = require('../services/accesoNomina');
 const { permisosDescuentos, vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
 
 const router = express.Router();
@@ -132,10 +132,8 @@ async function datosAnticipadaCitada(c) {
 }
 
 async function htmlDocumentoDescuento(c, firmaHtml) {
-  const citada = c.tipo_descuento !== 'Anticipada' ? await datosAnticipadaCitada(c) : null;
-  let plantilla;
-  if (citada) plantilla = await obtenerPlantilla('descuento_especifico_anticipada').catch(() => null);
-  if (!plantilla) plantilla = await obtenerPlantilla(c.tipo_descuento === 'Anticipada' ? 'descuento_anticipado' : 'descuento_especifico');
+  // Por disposición de Jurídica solo existe la autorización Específica ('descuento_especifico')
+  const plantilla = await obtenerPlantilla('descuento_especifico');
 
   const dateObj = new Date(c.fecha);
   const diaVal = dateObj.getDate();
@@ -170,24 +168,24 @@ function firmaTrabajadorDescuento(urlFirma) {
 
 async function computarAccesoDN(usuarioId) {
   if (!usuarioId) return null;
-  const accesoCloudDocs = await computarAccesoCloudDocs(pool, usuarioId);
-  if (!accesoCloudDocs || !accesoCloudDocs.secciones.includes(SECCION_MENU_DESCUENTO_NOMINA)) return null;
+  const accesoNomina = await computarAccesoNomina(usuarioId, SECCION_MENU_DESCUENTO_NOMINA);
+  if (!accesoNomina) return null;
 
   let ciudad = '';
-  if (accesoCloudDocs.operacion) {
+  if (accesoNomina.operacion) {
     const [ccRows] = await pool.execute(
       'SELECT `C.C.` FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1',
-      [accesoCloudDocs.operacion]
+      [accesoNomina.operacion]
     );
     if (ccRows.length) ciudad = ccRows[0]['C.C.'] || '';
   }
 
   return {
-    ...accesoCloudDocs,
-    filtroSQL: accesoCloudDocs.sinFiltro ? [] : accesoCloudDocs.operacionesFiltro,
+    ...accesoNomina,
+    filtroSQL: accesoNomina.sinFiltro ? [] : accesoNomina.operacionesFiltro,
     ciudad,
-    // Config_Parametros CloudDocs / DescuentoNomina: regenerar, eliminar, No firma y solo Anticipadas
-    permisos: await permisosDescuentos(accesoCloudDocs.rol),
+    // Config_Parametros nomina / DescuentoNomina: regenerar, eliminar y No firma
+    permisos: await permisosDescuentos(accesoNomina.rol),
   };
 }
 
@@ -231,9 +229,9 @@ function agruparOperacionesPorRegional(opRows) {
 
 // ═════ SERVIR INTERFAZ ═════
 function apiBaseDesdeMontaje(req) {
-  return (req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')
-    ? '/cloud-docs/descuento-nomina/api'
-    : '/descuentonomina/api';
+  if ((req.baseUrl || '').startsWith('/nomina/descuento-nomina')) return '/nomina/descuento-nomina/api';
+  if ((req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')) return '/cloud-docs/descuento-nomina/api';
+  return '/descuentonomina/api';
 }
 
 async function servirFormulario(req, res) {
@@ -255,7 +253,7 @@ async function servirFormulario(req, res) {
 router.get('/', async (req, res) => {
   try {
     if ((req.baseUrl || '').toLowerCase() === '/descuentonomina') {
-      return res.status(410).send('<h2>Este módulo ahora está disponible como pestaña autorizada en Cloud Docs.</h2>');
+      return res.status(410).send('<h2>Este módulo ahora está disponible como pestaña autorizada en Nómina.</h2>');
     }
     const { usuario } = req.query;
     if (!usuario) {
@@ -290,8 +288,8 @@ router.get('/', async (req, res) => {
 
 router.get('/form', async (req, res) => {
   try {
-    if (!(req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')) {
-      return res.status(410).send('<h2>El formulario ahora se abre desde Cloud Docs.</h2>');
+    if (!(req.baseUrl || '').startsWith('/nomina/descuento-nomina') && !(req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')) {
+      return res.status(410).send('<h2>El formulario ahora se abre desde Nómina.</h2>');
     }
     return await servirFormulario(req, res);
   } catch (err) {
@@ -781,14 +779,15 @@ router.post('/api/crear', async (req, res) => {
       return res.status(400).json({ error: 'Todos los campos obligatorios deben ser diligenciados' });
     }
 
-    if (tipo_descuento === 'Específica' && (!cuotas || !valor || !motivo)) {
-      return res.status(400).json({ error: 'Cuotas, Valor y Motivo son obligatorios para el tipo de descuento Específica' });
+    const tipoFinal = 'Específica';
+    if (tipo_descuento && tipo_descuento !== 'Específica') {
+      return res.status(400).json({ error: 'Solo se permiten autorizaciones de descuento Específicas.' });
+    }
+    if (!cuotas || !valor || !motivo) {
+      return res.status(400).json({ error: 'Cuotas, Valor y Motivo son obligatorios para la autorización de descuento.' });
     }
     if (!await identificacionDentroAlcance(req.descuentoNominaAccess, identificacion)) {
       return res.status(403).json({ error: 'No tiene acceso a la operación de este trabajador.' });
-    }
-    if (req.descuentoNominaAccess.permisos?.soloAnticipada && tipo_descuento !== 'Anticipada') {
-      return res.status(403).json({ error: 'Este rol solo puede crear autorizaciones anticipadas.' });
     }
 
     let cleanNombreTrabajador = nombre_trabajador || '';
@@ -812,10 +811,10 @@ router.post('/api/crear', async (req, res) => {
         cleanNombreTrabajador,
         cargo,
         ciudad,
-        tipo_descuento,
-        tipo_descuento === 'Específica' ? cuotas : null,
-        tipo_descuento === 'Específica' ? valor : null,
-        tipo_descuento === 'Específica' ? motivo : null,
+        tipoFinal,
+        cuotas,
+        valor,
+        motivo,
         observaciones || '',
         token_firma,
         token_expira,
@@ -865,14 +864,14 @@ router.post('/api/crear-masivo', async (req, res) => {
           throw new Error('Faltan campos obligatorios');
         }
 
-        if (item.tipo_descuento === 'Específica' && (!item.cuotas || !item.valor || !item.motivo)) {
-          throw new Error('Cuotas, Valor y Motivo son obligatorios para el tipo de descuento Específica');
+        if (item.tipo_descuento && item.tipo_descuento !== 'Específica') {
+          throw new Error('Solo se permiten autorizaciones de descuento Específicas.');
+        }
+        if (!item.cuotas || !item.valor || !item.motivo) {
+          throw new Error('Cuotas, Valor y Motivo son obligatorios para la autorización de descuento.');
         }
         if (!await identificacionDentroAlcance(acceso, item.identificacion)) {
           throw new Error('No tiene acceso a la operación de este trabajador.');
-        }
-        if (acceso.permisos?.soloAnticipada && item.tipo_descuento !== 'Anticipada') {
-          throw new Error('Este rol solo puede crear autorizaciones anticipadas.');
         }
 
         let cleanNombre = item.nombre_trabajador || '';
@@ -896,10 +895,10 @@ router.post('/api/crear-masivo', async (req, res) => {
             cleanNombre,
             item.cargo,
             item.ciudad,
-            item.tipo_descuento,
-            item.tipo_descuento === 'Específica' ? item.cuotas : null,
-            item.tipo_descuento === 'Específica' ? item.valor : null,
-            item.tipo_descuento === 'Específica' ? item.motivo : null,
+            'Específica',
+            item.cuotas,
+            item.valor,
+            item.motivo,
             item.observaciones || '',
             token_firma,
             token_expira,

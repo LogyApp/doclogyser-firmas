@@ -346,6 +346,7 @@ router.get('/', async (req, res) => {
     const paramsAsistencia = accesoAsistencia ? await obtenerParametrosAsistencia() : null;
     // Informes Disciplinarios (public/js/nomina-informes-disciplinarios.js, API en src/routes/informesDisciplinarios.js)
     const accesoInformes = await computarAccesoNomina(usuario, 'InformesDisciplinarios');
+    const accesoDescuentoNomina = await computarAccesoNomina(usuario, 'DescuentoNomina');
     // Reportes e Indicadores de Operaciones (Rotación, Oportunidad de aviso, Deserción temprana)
     const accesoReportes = await computarAccesoNomina(usuario, 'Reportes');
 
@@ -441,6 +442,7 @@ router.get('/', async (req, res) => {
         } : null,
         quincenaexcel: accesoQuincenaExcel ? { sinFiltro: accesoQuincenaExcel.sinFiltro } : null,
         informesdisciplinarios: accesoInformes ? { habilitado: true } : null,
+        descuentonomina: accesoDescuentoNomina ? { habilitado: true } : null,
         reportes: (accesoReportes || accesoRetiro || accesoActivo) ? { sinFiltro: !!(accesoReportes?.sinFiltro || accesoRetiro?.sinFiltro || accesoActivo?.sinFiltro) } : null,
         asistencia: accesoAsistencia ? {
           sinFiltro: accesoAsistencia.sinFiltro,

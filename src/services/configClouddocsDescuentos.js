@@ -1,16 +1,14 @@
 const pool = require('./db');
 
-// ── Parámetros de Cloud Docs › Autorizaciones de Descuento (Config_Parametros) ──
-// Modulo = 'CloudDocs', Seccion = 'DescuentoNomina'. Si una fila no existe en la tabla se usa
-// el valor por defecto de abajo, que es el mismo comportamiento que tenía el código.
-const MODULO = 'CloudDocs';
+// ── Parámetros de Nómina › Autorizaciones de Descuento (Config_Parametros) ──
+// Modulo = 'nomina' (con fallback a 'CloudDocs' por compatibilidad), Seccion = 'DescuentoNomina'.
+const MODULO = 'nomina';
 const SECCION = 'DescuentoNomina';
 
 const P = {
   ROLES_REGENERAR:      'Roles que pueden regenerar el PDF de autorizaciones',
   ROLES_ELIMINAR:       'Roles que pueden eliminar autorizaciones',
   ROLES_NO_FIRMA:       'Roles que pueden generar soporte de No firma',
-  ROLES_SOLO_ANTICIPADA: 'Roles que solo gestionan autorizaciones Anticipadas',
   HORAS_ENLACE:         'Horas de vigencia del enlace de firma',
 };
 
@@ -18,7 +16,6 @@ const DEFAULTS = {
   [P.ROLES_REGENERAR]:       'Sistema, Contratación',
   [P.ROLES_ELIMINAR]:        'Sistema, Contratación',
   [P.ROLES_NO_FIRMA]:        'Sistema, Contratación',
-  [P.ROLES_SOLO_ANTICIPADA]: 'Contratación, Archivo, Asistencial',
   [P.HORAS_ENLACE]:          '48',
 };
 
@@ -33,8 +30,8 @@ async function obtenerParametros() {
   if (cache.data && Date.now() - cache.t < TTL_MS) return cache.data;
   try {
     const [rows] = await pool.execute(
-      'SELECT `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` = ? AND `Seccion` = ?',
-      [MODULO, SECCION]
+      "SELECT `Modulo`, `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` IN (?, 'CloudDocs') AND `Seccion` = ? ORDER BY (`Modulo` = ?) ASC",
+      [MODULO, SECCION, MODULO]
     );
     const mapa = {};
     rows.forEach(r => { mapa[r.Concepto] = r.Parametro == null ? '' : String(r.Parametro); });
@@ -63,7 +60,7 @@ async function permisosDescuentos(rol) {
     puedeRegenerar:  rolEnLista(p, P.ROLES_REGENERAR, rol),
     puedeEliminar:   rolEnLista(p, P.ROLES_ELIMINAR, rol),
     puedeNoFirma:    rolEnLista(p, P.ROLES_NO_FIRMA, rol),
-    soloAnticipada:  rolEnLista(p, P.ROLES_SOLO_ANTICIPADA, rol),
+    soloAnticipada:  false,
   };
 }
 

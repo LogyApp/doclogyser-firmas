@@ -233,9 +233,8 @@
 
         <div class="field" style="margin-top: 15px;">
           <label for="select-tipo-descuento">Tipo de Descuento <span class="req">*</span></label>
-          <select id="select-tipo-descuento" required>
-            <option value="Anticipada">Anticipada (General)</option>
-            <option value="Específica">Específica (Por cuotas/concepto)</option>
+          <select id="select-tipo-descuento" required disabled>
+            <option value="Específica" selected>Específica (Por cuotas/concepto)</option>
           </select>
         </div>
 
@@ -337,22 +336,16 @@
 
     // Populate user and navigation
     userBadge.innerText = CONFIG.usuarioNombre;
-    btnVolver.href = '/cloud-docs?tab=descuentonomina';
-    document.getElementById('success-btn-volver').href = '/cloud-docs?tab=descuentonomina';
+    btnVolver.href = '/nomina?tab=descuentonomina';
+    document.getElementById('success-btn-volver').href = '/nomina?tab=descuentonomina';
 
     // Set default values
     document.getElementById('input-fecha').value = new Date().toISOString().slice(0, 10);
     document.getElementById('input-ciudad').value = CONFIG.ciudad || '';
 
-    // Configure Tipo de Descuento default value and lock based on Rol
-    // Roles que solo gestionan Anticipadas: Config_Parametros CloudDocs / DescuentoNomina
-    if (CONFIG.permisos && CONFIG.permisos.soloAnticipada) {
-      selectTipoDescuento.value = 'Anticipada';
-      selectTipoDescuento.disabled = true;
-    } else if (CONFIG.rol !== 'Sistema') {
-      selectTipoDescuento.value = 'Específica';
-      selectTipoDescuento.disabled = true;
-    }
+    // Solo se permiten autorizaciones Específicas (por disposición de Jurídica)
+    selectTipoDescuento.value = 'Específica';
+    selectTipoDescuento.disabled = true;
     selectTipoDescuento.dispatchEvent(new Event('change'));
 
     // Populate Regional dropdown

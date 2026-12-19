@@ -162,66 +162,24 @@
     // Inicializar detalles del documento
     const fechaFmt = CONFIG.fecha ? CONFIG.fecha.slice(0, 10).split('-').reverse().join('/') : '';
     
-    // Build preview text
+    // Build preview text (por disposición de Jurídica solo existe la autorización Específica)
     const previewContainer = document.getElementById('preview-container');
-    if (CONFIG.tipo_descuento === 'Específica' && CONFIG.fecha_anticipada) {
-      // Específica de un informe de averías que cita la Anticipada firmada al contratar
-      previewContainer.innerHTML = `
-        <p style="margin-bottom: 12px; font-weight: bold; text-align: center; text-transform: uppercase; color: #2980b9;">
-          FORMATO AUTORIZACIÓN DE DESCUENTO POR NÓMINA (ESPECÍFICA CON AUTORIZACIÓN ANTICIPADA)
-        </p>
-        <p style="margin-bottom: 12px; font-size: .85rem; color: #64748b;">
-          <strong>Ciudad:</strong> <span>${CONFIG.ciudad || '—'}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>Fecha:</strong> <span>${fechaFmt}</span>
-        </p>
-        <p style="margin-bottom: 12px; font-weight: bold;">SEÑORES: APOYO LOGÍSTICO Y OPERATIVO SAS<br>NIT: 900.318.733-1</p>
-        <p style="margin-bottom: 12px; font-weight: bold;">ASUNTO: AUTORIZACIÓN DE DESCUENTO POR NÓMINA.</p>
-        <p style="margin-bottom: 12px;">
-          Yo, <strong>${CONFIG.nombre_trabajador}</strong>, mayor de edad, identificado con documento de identidad No. <strong>${CONFIG.identificacion}</strong>, en mi calidad de trabajador con el cargo de <strong>${CONFIG.cargo || 'Colaborador'}</strong> de la empresa <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, reconozco que el <strong>${CONFIG.fecha_anticipada}</strong> firmé la autorización anticipada de descuento por nómina como garantía ante daños o pérdidas de bienes. Con ocasión del evento registrado en el informe de averías No. <strong>${CONFIG.radicado || '—'}</strong>, y en aplicación de dicha autorización, acepto que de mi salario, bonificaciones, prestaciones sociales, o de cualquier suma de dinero que se vaya generando a mi favor, se me descuente la suma de <strong>${CONFIG.valor || '—'}</strong> en <strong>${CONFIG.cuotas || '—'}</strong> cuota(s), por concepto de <strong>${CONFIG.motivo || '—'}</strong>, aun en el evento de encontrarme disfrutando de vacaciones o licencias.
-        </p>
-        <p>
-          Igualmente autorizo expresa e irrevocablemente a <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, a descontar de mi salario, sueldo, bonificaciones, prestaciones sociales e indemnizaciones a que tengo derecho, las cuotas que se estén adeudando si se llegare a terminar mi contrato de trabajo por cualquier causa.
-        </p>
-      `;
-    } else if (CONFIG.tipo_descuento === 'Específica') {
-      previewContainer.innerHTML = `
-        <p style="margin-bottom: 12px; font-weight: bold; text-align: center; text-transform: uppercase; color: #2980b9;">
-          FORMATO AUTORIZACIÓN DE DESCUENTO POR NÓMINA (ESPECÍFICA)
-        </p>
-        <p style="margin-bottom: 12px; font-size: .85rem; color: #64748b;">
-          <strong>Ciudad:</strong> <span>${CONFIG.ciudad || '—'}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>Fecha:</strong> <span>${fechaFmt}</span>
-        </p>
-        <p style="margin-bottom: 12px; font-weight: bold;">SEÑORES: APOYO LOGÍSTICO Y OPERATIVO SAS<br>NIT: 900.318.733-1</p>
-        <p style="margin-bottom: 12px; font-weight: bold;">ASUNTO: AUTORIZACIÓN DE DESCUENTO POR NÓMINA.</p>
-        <p style="margin-bottom: 12px;">
-          Yo, <strong>${CONFIG.nombre_trabajador}</strong>, mayor de edad, identificado con documento de identidad No. <strong>${CONFIG.identificacion}</strong>, en mi calidad de trabajador con el cargo de <strong>${CONFIG.cargo || 'Colaborador'}</strong> de la empresa <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, autorizo expresa e irrevocablemente para que, de mi salario, bonificaciones, prestaciones sociales, o de cualquier suma de dinero que se vaya generando a mi favor, me sean descontados en <strong>${CONFIG.cuotas || '—'}</strong> cuotas, por valor de <strong>${CONFIG.valor || '—'}</strong> para el pago de <strong>${CONFIG.motivo || '—'}</strong>, aun en el evento de encontrarme disfrutando de vacaciones o licencias.
-        </p>
-        <p>
-          Igualmente autorizo expresa e irrevocablemente a <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, a descontar de mi salario, sueldo, bonificaciones, prestaciones sociales e indemnizaciones a que tengo derecho, las cuotas que se estén adeudando si se llegare a terminar mi contrato de trabajo por cualquier causa.
-        </p>
-      `;
-    } else {
-      previewContainer.innerHTML = `
-        <p style="margin-bottom: 12px; font-weight: bold; text-align: center; text-transform: uppercase; color: #2980b9;">
-          AUTORIZACIÓN ANTICIPADA DE DESCUENTO POR NÓMINA
-        </p>
-        <p style="margin-bottom: 12px; font-size: .85rem; color: #64748b;">
-          <strong>Ciudad:</strong> <span>${CONFIG.ciudad || '—'}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>Fecha:</strong> <span>${fechaFmt}</span>
-        </p>
-        <p style="margin-bottom: 12px; font-weight: bold;">SEÑORES: APOYO LOGÍSTICO Y OPERATIVO SAS<br>NIT: 900.318.733-1</p>
-        <p style="margin-bottom: 12px;">
-          Yo, <strong>${CONFIG.nombre_trabajador}</strong>, mayor de edad, identificado con documento de identidad No. <strong>${CONFIG.identificacion}</strong>, en mi calidad de trabajador con el cargo de <strong>${CONFIG.cargo || 'Colaborador'}</strong> de la empresa <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, suscribo el presente documento de manera libre, voluntaria y expresa.
-        </p>
-        <p style="margin-bottom: 12px;">
-          Por medio del presente, <strong>AUTORIZO</strong> de manera expresa, anticipada e irrevocable a la empresa para que, en caso de que se presente cualquier daño, pérdida, deterioro o perjuicio causado por mi acción, omisión, negligencia o imprudencia en los equipos, herramientas, mercancía, vehículos, instalaciones o cualquier bien propiedad de la empresa o de terceros bajo responsabilidad de la misma, proceda a realizar el descuento correspondiente a dichos daños de mi salario, prestaciones sociales, indemnizaciones, bonificaciones o cualquier suma de dinero que se me deba por concepto de mi relación laboral.
-        </p>
-        <p style="margin-bottom: 12px;">
-          Esta autorización se firma simultáneamente con el contrato de trabajo como garantía ante eventuales siniestros futuros. El valor a descontar será equivalente al costo de reparación o reposición del bien afectado, previa comunicación escrita por parte de la empresa donde se evidencie la responsabilidad y el valor del perjuicio.
-        </p>
-        <p>
-          En caso de que el valor del daño supere el salario mensual, autorizo a que el descuento se realice en cuotas mensuales sucesivas hasta completar el valor total adeudado. Asimismo, autorizo que, si al momento de ocurrir el siniestro o posteriormente, se llegare a terminar mi contrato de trabajo por cualquier causa, el saldo pendiente de dicha obligación sea deducido de mi liquidación final de prestaciones sociales y salarios pendientes.
-        </p>
-      `;
-    }
+    previewContainer.innerHTML = `
+      <p style="margin-bottom: 12px; font-weight: bold; text-align: center; text-transform: uppercase; color: #2980b9;">
+        FORMATO AUTORIZACIÓN DE DESCUENTO POR NÓMINA (ESPECÍFICA)
+      </p>
+      <p style="margin-bottom: 12px; font-size: .85rem; color: #64748b;">
+        <strong>Ciudad:</strong> <span>${CONFIG.ciudad || '—'}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <strong>Fecha:</strong> <span>${fechaFmt}</span>
+      </p>
+      <p style="margin-bottom: 12px; font-weight: bold;">SEÑORES: APOYO LOGÍSTICO Y OPERATIVO SAS<br>NIT: 900.318.733-1</p>
+      <p style="margin-bottom: 12px; font-weight: bold;">ASUNTO: AUTORIZACIÓN DE DESCUENTO POR NÓMINA.</p>
+      <p style="margin-bottom: 12px;">
+        Yo, <strong>${CONFIG.nombre_trabajador}</strong>, mayor de edad, identificado con documento de identidad No. <strong>${CONFIG.identificacion}</strong>, en mi calidad de trabajador con el cargo de <strong>${CONFIG.cargo || 'Colaborador'}</strong> de la empresa <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, autorizo expresa e irrevocablemente para que, de mi salario, bonificaciones, prestaciones sociales, o de cualquier suma de dinero que se vaya generando a mi favor, me sean descontados en <strong>${CONFIG.cuotas || '—'}</strong> cuotas, por valor de <strong>${CONFIG.valor || '—'}</strong> para el pago de <strong>${CONFIG.motivo || '—'}</strong>, aun en el evento de encontrarme disfrutando de vacaciones o licencias.
+      </p>
+      <p>
+        Igualmente autorizo expresa e irrevocablemente a <strong>APOYO LOGÍSTICO Y OPERATIVO SAS</strong>, a descontar de mi salario, sueldo, bonificaciones, prestaciones sociales e indemnizaciones a que tengo derecho, las cuotas que se estén adeudando si se llegare a terminar mi contrato de trabajo por cualquier causa.
+      </p>
+    `;
 
     // Canvas drawing setup
     const panelPrefilled = document.getElementById('panel-prefilled');
