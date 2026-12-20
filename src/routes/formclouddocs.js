@@ -264,6 +264,14 @@ router.post('/api/subir', upload.single('documento'), async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
+    // Tamaño máximo: Config_Parametros CloudDocs / Trabajadores "Tamaño máximo del archivo al cargar (MB)"
+    // (vacío = sin límite, como antes)
+    const maxBytes = await configTrabajadores.tamanoMaximoArchivoBytes();
+    if (maxBytes && req.file.size > maxBytes) {
+      const mb = (n) => (n / (1024 * 1024)).toFixed(1).replace(/\.0$/, '');
+      return res.status(413).json({ error: `El archivo pesa ${mb(req.file.size)} MB y el máximo permitido es ${mb(maxBytes)} MB.` });
+    }
+
     const docConfig = await obtenerTipoDocumentoConfig(pool, tipo_documento_id);
     if (!docConfig) {
       return res.status(400).json({ error: 'Tipo de documento no válido' });

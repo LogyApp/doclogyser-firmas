@@ -2565,6 +2565,15 @@
       return opNorm === 'italcol la estrella' ? 7 : 6;
     }
 
+    // Marcar tipos de documento que aceptan duplicados y guardar permisos por rol
+    // (Config_Parametros CloudDocs / Duplicados y Permisos)
+    function puedeMarcarDuplicados() {
+      return permisoTrabajadores('puedeMarcarDuplicados', ['Archivo', 'Sistema']);
+    }
+    function puedeGuardarPermisos() {
+      return permisoTrabajadores('puedeGuardarPermisos', ['Archivo', 'Sistema']);
+    }
+
     // Doc. Retiros: roles que validan y clasificaciones (Config_Parametros CloudDocs / DocRetiros)
     function puedeValidarRetiros() {
       return permisoTrabajadores('puedeValidarRetiros', ['Archivo', 'Nomina', 'Sistema']);
@@ -4209,7 +4218,7 @@
           { key: 'select', label: 'Sel.', width: 45, align: 'center' },
           ...COLUMNS.docretiros
         ];
-      } else if (activeTab === 'documento' && ['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+      } else if (activeTab === 'documento' && puedeMarcarDuplicados()) {
         cols = [
           { key: 'Documento', label: 'Documento', width: 350 },
           { key: 'Prefijo', label: 'Prefijo', width: 120 },
@@ -4249,7 +4258,7 @@
           { key: 'select', label: 'Sel.', width: 45, align: 'center' },
           ...COLUMNS.docretiros
         ];
-      } else if (activeTab === 'documento' && ['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+      } else if (activeTab === 'documento' && puedeMarcarDuplicados()) {
         cols = [
           { key: 'Documento', label: 'Documento', width: 350 },
           { key: 'Prefijo', label: 'Prefijo', width: 120 },
@@ -4319,7 +4328,7 @@
           tr.onclick = () => openDocModal(row.Id, row.Documento, row.tipo_doc);
           
           let extraTds = '';
-          if (['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+          if (puedeMarcarDuplicados()) {
             const isChecked = row.duplicados === 'SI';
             extraTds = `
               <td style="text-align: center;">${row.Id}</td>
@@ -7082,6 +7091,7 @@
         renderColaboradores();
       } else {
         document.getElementById('btn-guardar-permisos').disabled = false;
+        document.getElementById('btn-guardar-permisos').style.display = puedeGuardarPermisos() ? '' : 'none';
         actualizarClasificacionDropdown();
         renderPermisosChecklist();
       }
@@ -7110,7 +7120,7 @@
       } else {
         if (clasFilterWrapper) clasFilterWrapper.style.display = 'flex';
         if (saveBtn) {
-          saveBtn.style.display = 'inline-flex';
+          saveBtn.style.display = puedeGuardarPermisos() ? 'inline-flex' : 'none';
           saveBtn.disabled = !selectedRolName;
         }
         if (shortcutsDiv) shortcutsDiv.style.display = 'flex';
