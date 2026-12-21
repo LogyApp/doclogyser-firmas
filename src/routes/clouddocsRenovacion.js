@@ -4,6 +4,7 @@ const express = require('express');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
 const renovacion = require('../services/renovacionDocs');
+const configGeneral = require('../services/configClouddocsGeneral');
 const { computarAccesoCloudDocs } = require('../services/clouddocsAccess');
 const { enviarCorreoPortalTrabajador } = require('../services/clouddocsFirmas');
 const { urlFirmaRegistrada } = require('../services/firmaUsuario');
@@ -31,7 +32,7 @@ router.get('/api/renovacion/opciones', async (req, res) => {
       documentos: await renovacion.documentosDisponibles(),
       opsPorRegional: acceso.opsPorRegional || {},
       tieneFirma: !!(await urlFirmaRegistrada(acceso.usuarioId).catch(() => null)),
-      maxTrabajadores: renovacion.MAX_TRABAJADORES,
+      maxTrabajadores: await configGeneral.maxTrabajadoresRenovacion(),
     });
   } catch (err) {
     console.error('[renovacion] GET opciones:', err);

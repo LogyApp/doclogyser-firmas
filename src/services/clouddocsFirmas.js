@@ -15,6 +15,11 @@ const BUCKET_EMPLEADOS = process.env.BUCKET_PDFS || 'talenthub_central';
 
 const ROLES_DEFAULT = ['Selección', 'Archivo', 'Selección Centro', 'AuxiliarR', 'AuxiliarRSst', 'Sistema'];
 
+// Config_Parametros CloudDocs / Firmas. Renombrados el 2026-12-19
+// (migraciones/2026-12-19_clouddocs_ordenar_parametros.sql); se acepta también el nombre anterior.
+const CONCEPTOS_ACTIVOS = ['Roles que gestionan el portal de firmas de trabajadores activos', 'Roles_Firmas_Trabajadores_Activos'];
+const CONCEPTOS_RETIRADOS = ['Roles que gestionan el portal de firmas de trabajadores retirados', 'Roles_Firmas_Trabajadores_Retirados'];
+
 /**
  * Normaliza cadenas de texto para comparaciones sin tildes ni mayúsculas
  */
@@ -45,9 +50,10 @@ async function obtenerRolesPermitidosFirmas() {
         .split(',')
         .map(x => x.trim())
         .filter(Boolean);
-      if (concepto === 'Roles_Firmas_Trabajadores_Activos' && items.length) {
+      // Nombre actual y nombre anterior (por si la fila aún no se ha renombrado en la tabla)
+      if (CONCEPTOS_ACTIVOS.includes(concepto) && items.length) {
         rolesActivos = items;
-      } else if (concepto === 'Roles_Firmas_Trabajadores_Retirados' && items.length) {
+      } else if (CONCEPTOS_RETIRADOS.includes(concepto) && items.length) {
         rolesRetirados = items;
       }
     });

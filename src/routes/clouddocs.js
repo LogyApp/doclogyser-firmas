@@ -27,6 +27,7 @@ const {
 } = require('../services/clouddocsFirmas');
 const configTrabajadores = require('../services/configClouddocsTrabajadores');
 const configDocRetiros = require('../services/configClouddocsDocRetiros');
+const configGeneral = require('../services/configClouddocsGeneral');
 const { faltantesPorTrabajador } = require('../services/docRetirosFaltantes');
 
 const router = express.Router();
@@ -84,9 +85,12 @@ router.get('/', async (req, res) => {
     // Doc. Retiros (Config_Parametros CloudDocs / DocRetiros)
     const puedeValidarRetiros = await configDocRetiros.puedeValidar(acceso.rol);
     const docRetirosClasificaciones = await configDocRetiros.clasificacionesRetiro();
+    // Duplicados y Permisos (Config_Parametros CloudDocs / Duplicados y Permisos)
+    const permisosGen = await configGeneral.permisosInterfaz(acceso.rol);
     const config = JSON.stringify({
       ...acceso,
       ...permisosTrab,
+      ...permisosGen,
       puedeValidarRetiros,
       docRetirosClasificaciones,
       regionalesFiltro: Object.keys(acceso.opsPorRegional),
@@ -1621,7 +1625,8 @@ router.get('/api/validarcap', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
-    if (acceso.rol !== 'Archivo' && acceso.rol !== 'Sistema' && acceso.rol !== 'Asistencial') {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / ValidarCap
+    if (!configGeneral.tieneSeccion(acceso, 'ValidarCap')) {
       return res.status(403).json({ error: 'Rol no autorizado para validar carpetas' });
     }
 
@@ -1679,7 +1684,7 @@ router.get('/api/validarcap', async (req, res) => {
       sql += ` WHERE ${conds.join(' AND ')}`;
     }
 
-    sql += ` ORDER BY c.Fecha DESC LIMIT 1000`;
+    sql += ` ORDER BY c.Fecha DESC LIMIT ${await configGeneral.maxListado()}`;
 
     const [rows] = await pool.execute(sql, params);
     res.json(rows);
@@ -1696,7 +1701,8 @@ router.get('/api/duplicados', async (req, res) => {
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Duplicados
+    if (!configGeneral.tieneSeccion(acceso, 'Duplicados')) {
       return res.status(403).json({ error: 'No autorizado para ver duplicados' });
     }
 
@@ -1763,7 +1769,7 @@ router.get('/api/duplicados', async (req, res) => {
       ) mv ON s.Identificación = mv.Identificación
       WHERE (c.duplicados IS NULL OR c.duplicados <> 'SI') ${whereClause}
       ORDER BY s.Trabajador ASC, c.Documento ASC
-      LIMIT 1000
+      LIMIT ${await configGeneral.maxListado()}
     `;
 
     const [rows] = await pool.execute(sql, params);
@@ -1783,7 +1789,8 @@ router.get('/api/solicitudes', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).json({ error: 'No unauthorized' });
 
-    if (acceso.rol !== 'Archivo' && acceso.rol !== 'Sistema' && acceso.rol !== 'Asistencial') {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Solicitudes
+    if (!configGeneral.tieneSeccion(acceso, 'Solicitudes')) {
       return res.status(403).json({ error: 'Rol no autorizado para ver solicitudes' });
     }
 
@@ -1881,7 +1888,7 @@ router.get('/api/solicitudes', async (req, res) => {
         ${whereGen}
       ) combined
       ORDER BY combined.FechaRegistro DESC
-      LIMIT 1000
+      LIMIT ${await configGeneral.maxListado()}
     `;
 
     const allParams = [...paramsTrab, ...paramsGen];
@@ -2078,7 +2085,8 @@ router.get('/api/permisos', async (req, res) => {
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos')) {
       return res.status(403).json({ error: 'No autorizado' });
     }
 
@@ -2094,7 +2102,7 @@ router.get('/api/permisos', async (req, res) => {
   }
 });
 
-// API: Guardar permisos del Rol (Solo Archivo y Sistema)
+// API: Guardar permisos del Rol (roles de Config_Parametros CloudDocs / Permisos)
 router.post('/api/permisos/guardar', async (req, res) => {
   try {
     const { usuario, rol, doc_activo, doc_retirado, doc_general } = req.body;
@@ -2103,8 +2111,9 @@ router.post('/api/permisos/guardar', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
-      return res.status(403).json({ error: 'No autorizado' });
+    // Ver la pestaña: Maestro_Menu clouddocs / Permisos. Guardar: Config_Parametros CloudDocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos') || !(await configGeneral.puedeGuardarPermisos(acceso.rol))) {
+      return res.status(403).json({ error: 'No autorizado para guardar permisos' });
     }
 
     // Actualizar permisos
@@ -2127,7 +2136,7 @@ router.post('/api/permisos/guardar', async (req, res) => {
   }
 });
 
-// API: Obtener colaboradores de un Rol (Solo Archivo y Sistema)
+// API: Obtener colaboradores de un Rol (pestaña Permisos de Maestro_Menu)
 router.get('/api/permisos/colaboradores', async (req, res) => {
   try {
     const { usuario, rol } = req.query;
@@ -2136,7 +2145,8 @@ router.get('/api/permisos/colaboradores', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos')) {
       return res.status(403).json({ error: 'No autorizado' });
     }
 
@@ -2422,7 +2432,8 @@ router.post('/api/documento/duplicados', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Roles: Config_Parametros CloudDocs / Duplicados
+    if (!acceso || !(await configGeneral.puedeMarcarDuplicados(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado para modificar duplicados' });
     }
 
@@ -2490,6 +2501,9 @@ router.get('/api/exportar-excel', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).send('No autorizado');
 
+    // Máximo de filas: Config_Parametros CloudDocs / General "Máximo de filas en la exportación a Excel"
+    const maxExport = await configGeneral.maxExportacion();
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Logyser CloudDocs';
     workbook.created = new Date();
@@ -2547,7 +2561,7 @@ router.get('/api/exportar-excel', async (req, res) => {
         ') doc_counts ON s.Identificación = doc_counts.Identificación',
         whereClause,
         'ORDER BY s.Trabajador ASC',
-        'LIMIT 10000'
+        'LIMIT ' + maxExport
       ].join('\n');
       const [rows] = await pool.query(sql, params);
 
@@ -2719,13 +2733,13 @@ router.get('/api/exportar-excel', async (req, res) => {
       let sql = '';
       let allParams = [];
       if (tab === 'docretiros' || tipoRegistro === 'Trabajador') {
-        sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = paramsTrab;
       } else if (tipoRegistro === 'General') {
-        sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = paramsGen;
       } else {
-        sql = 'SELECT * FROM (' + selectTrab + ' UNION ALL ' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectTrab + ' UNION ALL ' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = [...paramsTrab, ...paramsGen];
       }
 

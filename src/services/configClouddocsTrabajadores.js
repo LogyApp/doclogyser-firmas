@@ -12,6 +12,8 @@ const P = {
   ROLES_ELIMINAR:     'Roles que pueden eliminar documentos',
   ROLES_CREAR_TIPO:   'Roles que pueden crear tipos de documento',
   BLOQUEAR_REPETIDOS: 'Bloquear documentos repetidos al cargar',
+  OPS_SIN_FILTRO:     'Operaciones que ven todo sin filtro',
+  TAM_MAX_ARCHIVO:    'Tamaño máximo del archivo al cargar (MB)',
 };
 
 const DEFAULTS = {
@@ -19,6 +21,8 @@ const DEFAULTS = {
   [P.ROLES_ELIMINAR]:     'Archivo, Sistema',
   [P.ROLES_CREAR_TIPO]:   'Archivo, Sistema',
   [P.BLOQUEAR_REPETIDOS]: '0',
+  [P.OPS_SIN_FILTRO]:     'Administración',
+  [P.TAM_MAX_ARCHIVO]:    '',
 };
 
 const TTL_MS = 60 * 1000;
@@ -87,6 +91,19 @@ async function bloquearRepetidos() {
   return activo(await obtenerParametros(), P.BLOQUEAR_REPETIDOS);
 }
 
+// Usuarios cuya Operación (Maestro_Usuarios) está en esta lista ven todas las operaciones,
+// sin importar su nivel de Acceso en Maestro_Menu.
+async function esOperacionSinFiltro(operacion) {
+  const op = normalizar(operacion);
+  return !!op && lista(await obtenerParametros(), P.OPS_SIN_FILTRO).some(x => normalizar(x) === op);
+}
+
+// Bytes máximos de un archivo al cargar. null = sin límite (vacío, 0 o no válido).
+async function tamanoMaximoArchivoBytes() {
+  const mb = parseFloat(String(valor(await obtenerParametros(), P.TAM_MAX_ARCHIVO) || '').replace(',', '.'));
+  return Number.isFinite(mb) && mb > 0 ? Math.round(mb * 1024 * 1024) : null;
+}
+
 // Permisos que necesita la interfaz (se envían en CONFIG)
 async function permisosInterfaz(rol) {
   const params = await obtenerParametros();
@@ -126,6 +143,8 @@ module.exports = {
   puedeEliminarDocumentos,
   puedeCrearTiposDocumento,
   bloquearRepetidos,
+  esOperacionSinFiltro,
+  tamanoMaximoArchivoBytes,
   permisosInterfaz,
   idsDocumentosFirma,
   crearResolverFirmasPorOperacion,
