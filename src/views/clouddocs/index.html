@@ -3631,6 +3631,11 @@
         }, 120);
         return;
       }
+      // Todo: busca sin la pantalla de carga; la tabla actual se queda visible mientras llega el resultado
+      if (activeTab === 'todo') {
+        debounceTimeout = setTimeout(() => { filtrar({ silencioso: true }); }, 300);
+        return;
+      }
       debounceTimeout = setTimeout(() => { filtrar(); }, 400);
     }
     
@@ -3821,7 +3826,11 @@
             if (selVal) selVal.value = '';
           }
           solEstadoWrapper.style.display = 'none';
-          labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          if (tab === 'todo') {
+            labelBuscar.placeholder = '🔍 Buscar Trabajador (nombre o cédula)...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador por nombre o cédula');
+          } else {
+            labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          }
         } else if (tab === 'documento') {
           docSelectWrapper.style.display = 'none';
           estadoWrapper.style.display = 'none';
@@ -3959,12 +3968,23 @@
     }
 
     // Load data from APIs
+    // Número de la última consulta: si llega una respuesta vieja (el usuario siguió escribiendo), se ignora
+    let filtrarSeq = 0;
+
     async function filtrar(opts = {}) {
       if (activeTab === 'todo' && !opts.keepPage) {
         todoPagination.page = 1;
       }
+      const miSeq = ++filtrarSeq;
+      const esActual = () => miSeq === filtrarSeq;
+      const tablaPrincipal = document.getElementById('main-table');
       actualizarBadgeFiltrosCloudDocs();
-      showLoader();
+      if (opts.silencioso) {
+        // Sin pantalla en blanco: la tabla se atenúa mientras busca
+        if (tablaPrincipal) { tablaPrincipal.style.opacity = '0.55'; tablaPrincipal.style.transition = 'opacity .15s'; }
+      } else {
+        showLoader();
+      }
       try {
         const buscar = document.getElementById('filter-buscar').value;
         const regional = document.getElementById('filter-regional').value;
@@ -4065,6 +4085,7 @@
         }
 
         const data = await res.json();
+        if (!esActual()) return; // llegó una búsqueda más reciente
         if (res.ok) {
           if (activeTab === 'todo' && data && Array.isArray(data.data)) {
             todoPagination.total = data.total || 0;
@@ -4109,9 +4130,12 @@
 
       } catch (err) {
         console.error(err);
-        showToast('Error de conexión con el servidor', 'error');
+        if (esActual()) showToast('Error de conexión con el servidor', 'error');
       } finally {
-        hideLoader();
+        if (esActual()) {
+          hideLoader();
+          if (tablaPrincipal) tablaPrincipal.style.opacity = '';
+        }
       }
     }
 
