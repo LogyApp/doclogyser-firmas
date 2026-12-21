@@ -270,7 +270,7 @@
             <td>${esc(t.nombre)}<span class="ave-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
             <td class="num">${t.valor != null ? pesos(t.valor) : '—'}</td>
             <td class="num">${t.cuotas || '—'}</td>
-            <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">${t.anticipada ? 'Con autorización anticipada' : 'Específica'}</span>${accionesDescuento(d, t)}` : '<span class="ave-sub">Sin descuento</span>'}</td>
+            <td>${t.estadoDescuento ? `${t.urlDescuento ? `<a href="${esc(t.urlDescuento)}" target="_blank" rel="noopener">${esc(t.estadoDescuento)}</a>` : esc(t.estadoDescuento)}<span class="ave-sub">Específica</span>${accionesDescuento(d, t)}` : '<span class="ave-sub">Sin descuento</span>'}</td>
             <td>${celdaDisciplinario(t)}</td>
           </tr>`).join('')}
           <tr><td><strong>Valor recuperado</strong></td><td class="num"><strong>${pesos(d.valorRecuperado)}</strong></td><td colspan="3"></td></tr></tbody></table>
@@ -298,12 +298,12 @@
     return `<div style="display:flex;align-items:center;gap:6px">${ico}<span style="font-size:.78rem">N.° ${esc(dis.radicado)}<span class="ave-sub">${esc(dis.estado)}</span></span></div>`;
   }
 
-  // Enlace a Cloud Docs › Autorizaciones de Descuento, filtrado por el trabajador y con su autorización abierta
-  const urlGestionDescuento = (t) => `/cloud-docs?tab=descuentonomina&trabajador=${encodeURIComponent(t.identificacion)}&item=${encodeURIComponent(t.idDescuento)}`;
+  // Enlace a Nómina › Autorizaciones de Descuento, filtrado por el trabajador y con su autorización abierta
+  const urlGestionDescuento = (t) => `/nomina?tab=descuentonomina&trabajador=${encodeURIComponent(t.identificacion)}&item=${encodeURIComponent(t.idDescuento)}`;
 
   function accionesDescuento(d, t) {
     if (!t.idDescuento) return '';
-    const irErp = `<a class="ave-ico azul" href="${esc(urlGestionDescuento(t))}" target="_blank" rel="noopener" title="Gestionar en Cloud Docs › Autorizaciones de Descuento">${ICONOS.autorizacion}</a>`;
+    const irErp = `<a class="ave-ico azul" href="${esc(urlGestionDescuento(t))}" target="_blank" rel="noopener" title="Gestionar en Nómina › Autorizaciones de Descuento">${ICONOS.autorizacion}</a>`;
     if (!d.puedeGestionar || t.estadoDescuento !== 'Pendiente de firma') return `<div class="ave-acc">${irErp}</div>`;
     const args = `'${esc(d.id)}','${esc(t.idDescuento)}'`;
     return `<div class="ave-acc">

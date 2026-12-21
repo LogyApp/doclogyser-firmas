@@ -13,111 +13,179 @@
       } catch (e) {}
     })();
   </script>
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
   <title>Autorización de Descuento por Nómina — LOG&SER</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; background: #f8fafc; color: #1e293b; line-height: 1.5; }
-    /* Esta página solo se visualiza embebida dentro de la pestaña "Autorizaciones
-       de Descuento" de Cloud Docs (acceso directo deshabilitado, ver router).
-       Por eso no lleva max-width propio: debe ocupar todo el ancho disponible
-       del contenedor, igual que las demás pestañas de Cloud Docs. */
-    .wrapper { padding: 4px 0 24px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg, #f4f6f9); color: var(--text, #1a1a2e); line-height: 1.5; }
+    .wrapper { padding: 4px 2px 28px; }
 
-    /* Theme Tokens */
+    /* Tokens alineados al módulo de Nómina (Traslados / Cesantías) */
     :root {
-      --primary: #2980b9;
-      --primary-hover: #1f618d;
-      --accent: #e67e22;
-      --radius: 12px;
-      --border: #cbd5e1;
+      --primary: var(--accent, #F55400);
+      --primary-hover: var(--accent-dark, #d64700);
+      --radius: 10px;
     }
 
-    /* Barra superior compacta: el título/subtítulo de esta vista ya lo muestra
-       el header de la pestaña "Autorizaciones de Descuento" en Cloud Docs (la
-       página que la contiene), así que aquí solo van los badges de estado y
-       la acción de crear — sin duplicar título. */
+    /* Encabezado igual a Nómina › Traslados */
+    .page-hd { margin-bottom: 14px; }
+    .page-title { font-family: 'Outfit', sans-serif; font-size: 1.45rem; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }
+    .page-sub { font-size: .85rem; color: var(--text-muted); margin-top: 2px; }
+
     .header-card {
-      background: #ffffff;
-      border-radius: var(--radius);
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-      padding: 14px 18px;
-      margin-bottom: 16px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px;
       flex-wrap: wrap;
-      border-left: 4px solid var(--primary);
     }
-    .badge-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
-      border-radius: 20px; padding: 4px 12px;
+      border-radius: 999px; padding: 4px 12px;
       font-size: .78rem; font-weight: 600;
     }
-    .badge-user { background: #ebf5fb; border: 1px solid #a9cce3; color: #21618c; }
-    .badge-total { background: #e2e8f0; border: 1px solid #cbd5e1; color: #475569; }
+    .badge-user { display: none; }
+    .badge-total { background: var(--card-bg); border: 1px solid var(--border); color: var(--text-muted); }
 
     .btn {
-      padding: 10px 20px; font-size: .92rem; font-weight: bold;
-      border-radius: 8px; border: none; cursor: pointer; transition: all .2s;
+      padding: 9px 18px; font-size: .86rem; font-weight: 700; font-family: inherit;
+      border-radius: 7px; border: none; cursor: pointer; transition: all .18s ease;
       text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
     .btn-crear {
-      background: var(--primary); color: #fff;
-      box-shadow: 0 4px 6px -1px rgba(41, 128, 185, 0.2);
+      background: var(--accent); color: var(--accent-contrast, #fff);
+      box-shadow: 0 3px 10px -2px var(--accent-soft);
     }
-    .btn-crear:hover { background: var(--primary-hover); }
-    .btn-primary { background: #1e293b; color: #fff; }
+    .btn-crear:hover { background: var(--accent-dark); transform: translateY(-1px); }
+    .btn-primary { background: #1a1a2e; color: #fff; }
     .btn-primary:hover { background: #0f172a; }
-    .btn-secondary { background: #e2e8f0; color: #475569; }
-    .btn-secondary:hover { background: #cbd5e1; }
-    .btn-success { background: #10b981; color: #fff; }
-    .btn-success:hover { background: #059669; }
-    .btn-danger { background: #ef4444; color: #fff; }
-    .btn-danger:hover { background: #dc2626; }
-    .btn-small { padding: 6px 12px; font-size: .8rem; border-radius: 6px; }
+    .btn-secondary { background: var(--bg-elevated, #e2e8f0); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-small { padding: 6px 12px; font-size: .78rem; border-radius: 6px; }
 
     .card {
-      background: #ffffff;
+      background: var(--card-bg, #ffffff);
       border-radius: var(--radius);
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-      padding: 24px;
-      margin-bottom: 20px;
-      border-left: 4px solid var(--primary);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+      padding: 18px 20px;
+      margin-bottom: 16px;
     }
 
     .section-title {
-      font-size: .8rem; font-weight: 700;
-      color: var(--primary); letter-spacing: 1px;
+      font-size: .78rem; font-weight: 700;
+      color: var(--text-muted); letter-spacing: .8px;
       text-transform: uppercase;
-      padding-bottom: 10px; margin-bottom: 20px;
-      border-bottom: 2px solid #ebf5fb;
+      padding-bottom: 10px; margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
     }
 
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
-    .field { margin-bottom: 14px; }
-    label { display: block; font-size: .82rem; font-weight: 600; color: #475569; margin-bottom: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .field { margin-bottom: 12px; }
+    label { display: block; font-size: .78rem; font-weight: 600; color: var(--text-muted); margin-bottom: 5px; }
     
-    input[type="text"], input[type="date"], select {
+    input[type="text"], input[type="search"], input[type="date"], select {
       width: 100%; padding: 8px 12px;
-      border: 1.5px solid var(--border); border-radius: 6px;
-      font-size: .9rem; color: #334155; background: #ffffff;
+      border: 1.5px solid var(--border); border-radius: 7px;
+      font-size: .88rem; color: var(--text); background: var(--card-bg); font-family: inherit;
     }
     input:focus, select:focus {
-      outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(41, 128, 185, 0.1);
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
+    /* Buscador integrado en la barra de filtros (igual a Traslados) */
+    .filtros-busqueda {
+      flex: 1;
+      max-width: 380px;
+      margin: 0 12px 0 auto;
+      height: 34px;
+      padding: 6px 12px !important;
+      font-size: .84rem !important;
+      font-weight: 400;
+      cursor: text;
+      border: 1px solid var(--border) !important;
+      border-radius: 8px !important;
+      background: var(--bg) !important;
+      color: var(--text) !important;
+    }
+    .filtros-busqueda:focus {
+      border-color: var(--accent) !important;
+      background: var(--card-bg) !important;
+    }
+
+    /* Modal iframe para "+ Nueva Autorización" (igual a Traslados) */
+    .modal-form-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.58);
+      z-index: 1500;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-form-overlay.open { display: flex; }
+    .modal-form-box {
+      width: 100%;
+      max-width: 780px;
+      height: 90vh;
+      max-height: 820px;
+      background: var(--card-bg);
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.28);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-form-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card-bg);
+    }
+    .modal-form-head strong { font-family: 'Outfit', sans-serif; font-size: 1rem; color: var(--text); }
+    .modal-form-close {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text);
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-form-close:hover { background: var(--border); }
+    .modal-form-box iframe { flex: 1; width: 100%; border: 0; }
+
     /* Layout View container */
-    .view-container { display: flex; gap: 20px; flex-direction: column; }
+    .view-container { display: flex; gap: 18px; flex-direction: column; }
     .view-container.detail-active {
       display: grid; grid-template-columns: 1.25fr 1fr;
     }
     .view-container > * { min-width: 0; }
 
     /* Table styling */
-    #discount-filters-card { position: sticky; top: 0; z-index: 40; background: #fff; }
-    .table-container { width: 100%; max-height: calc(100vh - 260px); min-height: 320px; overflow: auto; background: #fff; border-radius: 8px; }
+    #discount-filters-card { position: sticky; top: 0; z-index: 40; background: var(--card-bg); }
+    .table-container { width: 100%; max-height: calc(100vh - 280px); min-height: 320px; overflow: auto; background: var(--card-bg); border-radius: 8px; }
     #table-pruebas { width: 100%; min-width: 960px; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .92rem; }
     #table-pruebas th { position: sticky; top: 0; z-index: 8; background: #f8fafc; color: #475569; font-weight: 700; padding: 12px 16px; border-bottom: 1.5px solid #e2e8f0; user-select: none; }
     #table-pruebas th.sortable { cursor: pointer; }
@@ -334,30 +402,33 @@
   </div>
 
   <div class="wrapper">
-    <!-- Barra de estado + acción (el título ya lo muestra el header de la pestaña en Cloud Docs) -->
-    <div class="header-card">
-      <div class="badge-row">
-        <div class="badge badge-user" id="user-badge-name">Cargando usuario...</div>
-        <div class="badge badge-total" id="total-badge-count">Total: 0 registros</div>
-      </div>
-      <button class="btn btn-crear" id="btn-nueva-prueba">+ Crear Autorización</button>
+    <div class="page-hd">
+      <div class="page-title">Nómina · Autorizaciones de Descuento</div>
+      <div class="page-sub">Registro, firma digital y seguimiento de autorizaciones específicas de descuento por nómina</div>
     </div>
 
-    <!-- Filtros -->
+    <!-- Barra de acción igual a Nómina › Traslados -->
+    <div class="header-card">
+      <div class="badge-row">
+        <button class="btn btn-crear" id="btn-nueva-prueba">+ Nueva Autorización</button>
+        <div class="badge badge-total" id="total-badge-count">Total: 0 registros</div>
+        <div class="badge badge-user" id="user-badge-name">Cargando usuario...</div>
+      </div>
+    </div>
+
+    <!-- Filtros con barra de búsqueda siempre visible (igual a Traslados) -->
     <div class="card" id="discount-filters-card">
       <div class="filtros-toggle discount-filters-toggle" id="filtros-toggle" role="button" tabindex="0" aria-controls="filtros-body" aria-expanded="false">
         <span class="filtros-toggle-left">
-          Filtros de Búsqueda
+          Filtros
           <span class="filtros-badge" id="filtros-badge">0</span>
         </span>
+        <input type="search" class="filtros-busqueda" id="filtro-trabajador" placeholder="&#128269; Identificación, nombre o motivo..." aria-label="Buscar" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
         <span class="filtros-chevron" id="filtros-chevron">▸</span>
       </div>
       <div id="filtros-body" style="display:none">
-        <div class="grid-4" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-top: 16px;">
-          <div class="field">
-            <label for="filtro-trabajador">Trabajador</label>
-            <input type="text" id="filtro-trabajador" placeholder="Buscar por nombre o CC...">
-          </div>
+        <input type="hidden" id="filtro-tipo-descuento" value="">
+        <div class="grid-4" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-top: 14px;">
           <div class="field">
             <label for="filtro-regional">Regional</label>
             <select id="filtro-regional">
@@ -368,13 +439,6 @@
             <label for="filtro-operacion">Operación</label>
             <select id="filtro-operacion">
               <option value="">Todas</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="filtro-tipo-descuento">Tipo Descuento</label>
-            <select id="filtro-tipo-descuento">
-              <option value="">Todos</option>
-              <option value="Específica">Específica</option>
             </select>
           </div>
           <div class="field">
@@ -394,11 +458,22 @@
             <input type="date" id="filtro-hasta">
           </div>
           <div class="field" style="display: flex; align-items: flex-end;">
-            <button type="button" class="btn btn-secondary" id="btn-limpiar-filtros" style="height: 42px; width: 100%;">
-              Limpiar Filtros
+            <button type="button" class="btn btn-secondary" id="btn-limpiar-filtros" style="height: 38px; width: 100%;">
+              ↺ Limpiar filtros
             </button>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- Modal: Nueva Autorización (iframe sobre formulario estilo Traslados) -->
+    <div class="modal-form-overlay" id="modal-nueva-autorizacion">
+      <div class="modal-form-box">
+        <div class="modal-form-head">
+          <strong>Nueva Autorización de Descuento</strong>
+          <button type="button" class="modal-form-close" onclick="cerrarModalNuevaAutorizacion()" title="Cerrar">&times;</button>
+        </div>
+        <iframe id="iframe-nueva-autorizacion" src="about:blank" title="Nueva Autorización de Descuento"></iframe>
       </div>
     </div>
 
@@ -521,8 +596,29 @@
     // Init page
     userBadge.innerText = CONFIG.usuarioNombre;
     
+    function abrirModalNuevaAutorizacion() {
+      const modal = document.getElementById('modal-nueva-autorizacion');
+      const ifr = document.getElementById('iframe-nueva-autorizacion');
+      if (ifr) ifr.src = `/nomina/descuento-nomina/form?usuario=${encodeURIComponent(CONFIG.usuarioId)}&modal=1`;
+      if (modal) modal.classList.add('open');
+    }
+
+    function cerrarModalNuevaAutorizacion(recargar = false) {
+      const modal = document.getElementById('modal-nueva-autorizacion');
+      const ifr = document.getElementById('iframe-nueva-autorizacion');
+      if (modal) modal.classList.remove('open');
+      if (ifr) ifr.src = 'about:blank';
+      if (recargar && typeof loadRecords === 'function') loadRecords();
+    }
+
+    window.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.tipo === 'descuentonomina-volver') {
+        cerrarModalNuevaAutorizacion(true);
+      }
+    });
+
     btnNuevaPrueba.addEventListener('click', () => {
-      window.location.href = `/nomina/descuento-nomina/form?usuario=${encodeURIComponent(CONFIG.usuarioId)}`;
+      abrirModalNuevaAutorizacion();
     });
 
     let recordsList = [];
@@ -1171,5 +1267,6 @@
     if (trabajadorEntrada) fTrabajador.value = trabajadorEntrada;
     loadRecords().then(() => { if (itemEntrada) verDetalle(itemEntrada); });
   </script>
+  <script src="/js/theme.js" defer></script>
 </body>
 </html>

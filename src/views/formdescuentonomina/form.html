@@ -3,150 +3,161 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Crear Autorización de Descuento por Nómina — LOG&SER</title>
+  <script>
+    (function () {
+      try {
+        var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
+        var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
+          : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+        document.documentElement.setAttribute('data-theme', tema);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <title>Registro de Autorización de Descuento — LOG&amp;SER</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; background: #f8fafc; color: #1e293b; line-height: 1.5; }
-    .wrapper { max-width: 750px; margin: 0 auto; padding: 24px 16px 60px; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg, #f0f2f5); color: var(--text, #1a1a2e); line-height: 1.5; }
+    .wrapper { max-width: 700px; margin: 0 auto; padding: 18px 16px 40px; }
 
-    :root {
-      --primary: #2980b9;
-      --primary-hover: #1f618d;
-      --accent: #e67e22;
-      --radius: 12px;
-      --border: #cbd5e1;
-    }
-
-    /* Header styling */
+    /* ── Tarjeta título (idéntica a Registro de Traslado) ── */
     .header-card {
-      background: #ffffff;
-      border-radius: var(--radius);
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-      padding: 24px;
-      margin-bottom: 20px;
+      background: var(--card-bg, #ffffff);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+      padding: 18px 22px;
+      margin-bottom: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      border-top: 5px solid var(--primary);
     }
-    .header-card img { height: 48px; flex-shrink: 0; }
+    .header-card img { height: 52px; flex-shrink: 0; object-fit: contain; }
     .header-card .title-box { flex-grow: 1; }
-    .page-title { font-size: 1.3rem; font-weight: 700; color: #0f172a; }
-    .page-sub { font-size: .85rem; color: #64748b; margin-top: 4px; }
+    .page-title { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 800; color: var(--text); }
+    .page-sub { font-size: .82rem; color: var(--text-muted); margin-top: 3px; }
     .badge-user {
       display: inline-flex; align-items: center; gap: 6px;
-      background: #ebf5fb; border: 1px solid #a9cce3;
-      border-radius: 20px; padding: 4px 12px;
-      font-size: .78rem; color: #21618c; margin-top: 8px; font-weight: 600;
+      background: var(--accent-soft); border: 1px solid var(--border);
+      border-radius: 20px; padding: 3px 11px;
+      font-size: .76rem; color: var(--accent); margin-top: 8px; font-weight: 600;
     }
 
+    /* ── Tarjetas sección (idénticas a Registro de Traslado) ── */
     .card {
-      background: #ffffff;
-      border-radius: var(--radius);
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-      padding: 24px;
-      margin-bottom: 20px;
-      border-left: 4px solid var(--primary);
+      background: var(--card-bg, #ffffff);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+      border-left: 4px solid var(--primary, #1a1a2e);
+      padding: 20px 22px;
+      margin-bottom: 14px;
     }
 
     .section-title {
-      font-size: .8rem; font-weight: 700;
-      color: var(--primary); letter-spacing: 1px;
+      font-size: .73rem; font-weight: 700;
+      color: var(--primary, #1a1a2e); letter-spacing: 1.2px;
       text-transform: uppercase;
-      padding-bottom: 10px; margin-bottom: 20px;
-      border-bottom: 2px solid #ebf5fb;
+      padding-bottom: 10px; margin-bottom: 16px;
+      border-bottom: 2px solid var(--border);
     }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
     @media (max-width: 580px) {
       .grid-2 { grid-template-columns: 1fr; }
     }
 
-    .field { margin-bottom: 20px; }
+    .field { margin-bottom: 16px; }
     .field:last-child { margin-bottom: 0; }
-    label { display: block; font-size: .85rem; font-weight: 600; color: #334155; margin-bottom: 6px; }
-    label .req { color: #ef4444; margin-left: 2px; }
+    label { display: block; font-size: .82rem; font-weight: 600; color: var(--text); margin-bottom: 5px; }
+    label .req { color: #e74c3c; margin-left: 2px; }
     
     input[type="text"], input[type="date"], select, textarea {
-      width: 100%; padding: 10px 14px;
-      border: 1.5px solid var(--border); border-radius: 8px;
-      font-size: .95rem; color: #334155; background: #ffffff;
-      transition: all .2s;
+      width: 100%; padding: 9px 12px;
+      border: 1.5px solid var(--border); border-radius: 7px;
+      font-size: .92rem; color: var(--text); background: var(--card-bg); font-family: inherit;
+      transition: border-color .15s, box-shadow .15s;
     }
     input:focus, select:focus, textarea:focus {
-      outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(41, 128, 185, 0.15);
+      outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
     }
-    input[readonly] { background: #f8fafc; color: #64748b; cursor: not-allowed; border-color: #e2e8f0; }
+    input[readonly], select:disabled { background: var(--bg-elevated); color: var(--text-muted); cursor: not-allowed; border-color: var(--border); }
 
-    textarea { height: 80px; resize: vertical; }
+    textarea { height: 78px; resize: vertical; }
 
     .btn-submit {
-      width: 100%; background: var(--primary); color: #ffffff; border: none;
-      padding: 14px 20px; font-size: 1rem; font-weight: 700;
-      border-radius: 8px; cursor: pointer; transition: background .2s;
-      box-shadow: 0 4px 6px -1px rgba(41, 128, 185, 0.2);
+      width: 100%; background: var(--accent, #F55400); color: var(--accent-contrast, #ffffff); border: none;
+      padding: 13px 20px; font-size: .98rem; font-weight: 700; font-family: inherit;
+      border-radius: 8px; cursor: pointer; transition: background .15s, transform .15s;
+      box-shadow: 0 4px 12px -2px var(--accent-soft);
     }
-    .btn-submit:hover { background: var(--primary-hover); }
+    .btn-submit:hover { background: var(--accent-dark, #d64700); transform: translateY(-1px); }
 
     /* Success card */
     .success-card {
-      display: none; background: #ffffff; border-radius: 12px;
-      box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.05), 0 2px 4px -2px rgb(0 0 0 / 0.05);
-      padding: 30px 24px; text-align: center;
-      border-top: 5px solid #10b981;
+      display: none; background: var(--card-bg); border-radius: 10px;
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
+      padding: 32px 24px; text-align: center;
+      border-top: 4px solid #16a34a;
     }
-    .success-icon { font-size: 3rem; color: #10b981; margin-bottom: 16px; }
-    .success-title { font-size: 1.3rem; font-weight: 700; color: #0f172a; margin-bottom: 8px; }
-    .success-text { font-size: .95rem; color: #64748b; margin-bottom: 24px; }
+    .success-icon { font-size: 2.8rem; color: #16a34a; margin-bottom: 14px; }
+    .success-title { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+    .success-text { font-size: .9rem; color: var(--text-muted); margin-bottom: 20px; }
     
     .link-box {
-      background: #f8fafc; border: 1.5px dashed var(--border);
-      border-radius: 8px; padding: 14px; margin-bottom: 24px;
-      word-break: break-all; font-family: monospace; font-size: .85rem; color: #334155;
+      background: var(--bg); border: 1.5px dashed var(--border);
+      border-radius: 8px; padding: 12px; margin-bottom: 20px;
+      word-break: break-all; font-family: monospace; font-size: .82rem; color: var(--text);
     }
 
     .btn {
-      padding: 10px 20px; font-size: .92rem; font-weight: bold;
-      border-radius: 8px; border: none; cursor: pointer; transition: all .2s;
+      padding: 9px 18px; font-size: .88rem; font-weight: 700; font-family: inherit;
+      border-radius: 7px; border: none; cursor: pointer; transition: all .18s;
       text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .btn-secondary { background: #e2e8f0; color: #475569; }
-    .btn-secondary:hover { background: #cbd5e1; }
-    .btn-success { background: #10b981; color: #fff; }
-    .btn-success:hover { background: #059669; }
+    .btn-secondary { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary:hover { background: var(--border); }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-success:hover { background: #15803d; }
 
     /* Checklist selection */
     .checklist-container {
       border: 1.5px solid var(--border); border-radius: 8px;
-      max-height: 250px; overflow-y: auto; background: #ffffff; margin-top: 10px;
+      max-height: 230px; overflow-y: auto; background: var(--card-bg); margin-top: 8px;
     }
     .checklist-item {
-      display: flex; align-items: center; padding: 10px 14px;
-      border-bottom: 1px solid #e2e8f0; cursor: pointer;
-      user-select: none;
+      display: flex; align-items: center; padding: 9px 12px;
+      border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
     }
     .checklist-item:last-child { border-bottom: none; }
     .checklist-item input[type="checkbox"] {
-      width: 18px; height: 18px; margin-right: 12px; cursor: pointer;
+      width: 17px; height: 17px; margin-right: 10px; cursor: pointer; accent-color: var(--accent);
     }
     .checklist-item label {
-      margin-bottom: 0; font-weight: 500; color: #334155; cursor: pointer; flex-grow: 1;
+      margin-bottom: 0; font-weight: 500; color: var(--text); cursor: pointer; flex-grow: 1;
     }
-    .checklist-item:hover { background: #f8fafc; }
+    .checklist-item:hover { background: var(--bg); }
 
     .loading-overlay {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(255,255,255,0.7); display: none;
+      background: rgba(15, 23, 42, 0.45); display: none;
       align-items: center; justify-content: center; z-index: 1000;
       flex-direction: column; gap: 12px;
     }
     .spinner {
       width: 40px; height: 40px;
-      border: 4px solid #ebf5fb; border-top-color: var(--primary);
+      border: 4px solid rgba(255, 255, 255, 0.25); border-top-color: var(--accent);
       border-radius: 50%; animation: spin 1s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+    [data-theme="oscuro"] .section-title { color: var(--accent); }
+    [data-theme="oscuro"] .card { border-left-color: var(--accent); }
+    [data-theme="oscuro"] #grp-especifica { background: var(--bg) !important; }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -163,14 +174,15 @@
   </div>
 
   <div class="wrapper" id="form-container">
-    <!-- Header -->
+    <!-- Header (idéntico a Registro de Traslado) -->
     <div class="header-card">
       <div class="title-box">
-        <div class="page-title">Crear Autorización de Descuento</div>
-        <div class="page-sub">Generación de formatos digitales de descuento por nómina</div>
+        <div class="page-title">Registro de Autorización de Descuento</div>
+        <div class="page-sub">Complete los datos del colaborador y del descuento específico</div>
         <div class="badge-user" id="user-badge-name">Cargando usuario...</div>
       </div>
-      <a class="btn btn-secondary" id="btn-volver-listado" href="#" target="_top">Ver Historial</a>
+      <img src="https://storage.googleapis.com/logyser-recibo-public/logo.png" alt="LOG&amp;SER">
+      <a class="btn btn-secondary" id="btn-volver-listado" href="#" target="_top" style="display:none">Volver</a>
     </div>
 
     <!-- Formulario -->
@@ -336,8 +348,20 @@
 
     // Populate user and navigation
     userBadge.innerText = CONFIG.usuarioNombre;
+    const esModalForm = new URLSearchParams(window.location.search).get('modal') === '1' || window.parent !== window;
     btnVolver.href = '/nomina?tab=descuentonomina';
-    document.getElementById('success-btn-volver').href = '/nomina?tab=descuentonomina';
+    const btnSuccessVolver = document.getElementById('success-btn-volver');
+    btnSuccessVolver.href = '/nomina?tab=descuentonomina';
+    if (!esModalForm) {
+      btnVolver.style.display = 'inline-flex';
+    } else {
+      const cerrarModalPadre = (e) => {
+        e.preventDefault();
+        window.parent.postMessage({ tipo: 'descuentonomina-volver' }, '*');
+      };
+      btnVolver.addEventListener('click', cerrarModalPadre);
+      btnSuccessVolver.addEventListener('click', cerrarModalPadre);
+    }
 
     // Set default values
     document.getElementById('input-fecha').value = new Date().toISOString().slice(0, 10);
@@ -784,5 +808,6 @@
       document.getElementById('success-container').style.display = 'none';
     }
   </script>
+  <script src="/js/theme.js" defer></script>
 </body>
 </html>

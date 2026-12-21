@@ -482,8 +482,7 @@
     const opciones = (sel) => ['<option value="">—</option>'].concat(Array.from({ length: CONFIG.maxCuotas }, (_, k) => `<option value="${k + 1}" ${String(k + 1) === sel ? 'selected' : ''}>${k + 1}</option>`)).join('');
     $('trabBody').innerHTML = st.trabajadores.map((t, i) => `
       <tr>
-        <td class="c-trab"><span class="trab-nombre">${esc(t.nombre)}</span><span class="trab-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span>
-          ${t.anticipada ? `<span class="chip chip-si">Autorización anticipada ${fechaCorta(t.anticipada)}</span>` : '<span class="chip chip-no">Sin autorización anticipada</span>'}</td>
+        <td class="c-trab"><span class="trab-nombre">${esc(t.nombre)}</span><span class="trab-sub">${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
         <td><input type="text" inputmode="decimal" placeholder="$ 0" value="${esc(t.valor)}" oninput="st.trabajadores[${i}].valor=this.value; pintarRecuperado()" onblur="formatearValorTrab(${i}, this)"></td>
         <td><select onchange="st.trabajadores[${i}].cuotas=this.value">${opciones(t.cuotas)}</select></td>
         <td><label class="chk-disc" title="Crear informe disciplinario al enviar"><input type="checkbox" ${t.disciplinario ? 'checked' : ''} onchange="st.trabajadores[${i}].disciplinario=this.checked; pintarHintDisc()"> Disciplinario</label></td>

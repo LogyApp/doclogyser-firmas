@@ -156,8 +156,8 @@ async function htmlDocumentoDescuento(c, firmaHtml) {
     cuotas:            escaparHtml(c.cuotas || '—'),
     valor:             escaparHtml(c.valor || '—'),
     motivo:            escaparHtml(c.motivo || '—'),
-    fecha_anticipada:  escaparHtml(citada ? citada.fechaAnticipada : ''),
-    radicado:          escaparHtml(citada ? citada.radicado : ''),
+    fecha_anticipada:  '',
+    radicado:          '',
     firma_trabajador:  firmaHtml,
   });
 }
@@ -325,10 +325,9 @@ router.get('/firmar', async (req, res) => {
     }
 
     const tieneFirmaGcs = await obtenerFirmaBase64Reciente(discount.identificacion).catch(() => null);
-    const citada = discount.tipo_descuento !== 'Anticipada' ? await datosAnticipadaCitada(discount).catch(() => null) : null;
     const config = JSON.stringify({
-      fecha_anticipada: citada ? citada.fechaAnticipada : '',
-      radicado: citada ? citada.radicado : '',
+      fecha_anticipada: '',
+      radicado: '',
       id_descuento: discount.id_descuento,
       fecha: discount.fecha,
       identificacion: discount.identificacion,

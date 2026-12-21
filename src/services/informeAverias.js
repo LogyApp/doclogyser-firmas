@@ -334,35 +334,13 @@ async function trabajadoresOperacion(operacion) {
     vistos.add(id);
     lista.push({ identificacion: id, nombre: nombreSinCedula(r.Trabajador), cargo: r.Cargo || '' });
   });
-  const ant = await anticipadasFirmadas(lista.map(t => t.identificacion));
-  lista.forEach(t => { t.anticipada = ant[t.identificacion] ? ant[t.identificacion].fechaIso : ''; });
+  lista.forEach(t => { t.anticipada = ''; });
   return lista;
 }
 
-// { identificacion: { idDescuento, fecha, fechaIso } } de la Anticipada firmada más reciente de cada uno
-async function anticipadasFirmadas(identificaciones) {
-  const ids = [...new Set((identificaciones || []).map(String).filter(Boolean))];
-  if (!ids.length) return {};
-  const mapa = {};
-  for (let i = 0; i < ids.length; i += 500) {
-    const lote = ids.slice(i, i + 500);
-    const [rows] = await pool.execute(
-      `SELECT id_descuento, identificacion, fecha FROM Dynamic_descuentonomina
-        WHERE tipo_descuento = 'Anticipada' AND url_doc IS NOT NULL AND url_doc <> ''
-          AND firma_trabajador IS NOT NULL AND firma_trabajador <> ''
-          AND identificacion IN (${lote.map(() => '?').join(',')})
-        ORDER BY fecha DESC`,
-      lote
-    );
-    rows.forEach(r => {
-      const id = String(r.identificacion);
-      if (mapa[id]) return;
-      const f = r.fecha instanceof Date ? r.fecha : new Date(r.fecha);
-      const iso = isNaN(f) ? '' : `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, '0')}-${String(f.getDate()).padStart(2, '0')}`;
-      mapa[id] = { idDescuento: r.id_descuento, fecha: r.fecha, fechaIso: iso };
-    });
-  }
-  return mapa;
+// Ya no se manejan autorizaciones anticipadas digitales (disposición de Jurídica)
+async function anticipadasFirmadas() {
+  return {};
 }
 
 function fechaLargaIso(iso) {
@@ -395,14 +373,12 @@ async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
   const motivo = `Avería ${rad}: ${productos.map(x => x.producto).join(', ')}${p ? `, ${p.day}/${p.month}/${p.year}` : ''}`.slice(0, 500);
   const [[op]] = await pool.execute('SELECT `C.C.` AS ciudad FROM Maestro_Operaciones WHERE `OPERACIÓN` = ? LIMIT 1', [av.operacion]);
   const ciudad = (op && op.ciudad) || '';
-  const ant = await anticipadasFirmadas(trab.map(t => t.identificacion));
   const vigencia = await vigenciaEnlaceMs();
   const copia = enviarCorreo ? await copiaDescuento(av, acceso.email) : [];
   const { notificarDescuentoAveria } = require('./email');
   const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
   let creados = 0, correos = 0;
   for (const t of trab) {
-    const a = ant[String(t.identificacion)] || null;
     const idDescuento = uuidv4();
     const token = crypto.randomBytes(32).toString('hex');
     const valor = pesos(t.valor_descuento);
@@ -411,18 +387,18 @@ async function crearDescuentosAveria(av, acceso, baseUrl, enviarCorreo) {
       `INSERT INTO Dynamic_descuentonomina
          (id_descuento, fecha, identificacion, nombre_trabajador, cargo, ciudad, tipo_descuento, cuotas, valor, motivo, observaciones,
           token_firma, token_expira, usuario, id_averia, id_descuento_anticipada)
-       VALUES (?, ?, ?, ?, ?, ?, 'Específica', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, ?, ?, ?, 'Específica', ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
       [idDescuento, hoy, String(t.identificacion), t.nombre || '', t.cargo || '', ciudad, cuotas, valor, motivo,
-        `Informe de averías ${rad}`, token, new Date(Date.now() + vigencia), acceso.usuarioId, av.id_averia, a ? a.idDescuento : null]
+        `Informe de averías ${rad}`, token, new Date(Date.now() + vigencia), acceso.usuarioId, av.id_averia]
     );
-    await pool.execute('UPDATE Dynamic_Averias_Trabajadores SET id_descuento = ?, tenia_anticipada = ? WHERE id = ?', [idDescuento, a ? 1 : 0, t.id]);
+    await pool.execute('UPDATE Dynamic_Averias_Trabajadores SET id_descuento = ?, tenia_anticipada = 0 WHERE id = ?', [idDescuento, t.id]);
     creados += 1;
     if (!enviarCorreo) continue;
     try {
       const [[seg]] = await pool.execute('SELECT Email FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1', [t.identificacion]);
       const ok = await notificarDescuentoAveria({
         email: seg && seg.Email ? String(seg.Email).trim() : '', copia, nombreTrabajador: t.nombre, cargo: t.cargo, operacion: av.operacion,
-        radicado: rad, valor, cuotas, motivo, conAnticipada: !!a, fechaAnticipada: a ? fechaLargaIso(a.fechaIso) : '',
+        radicado: rad, valor, cuotas, motivo, conAnticipada: false, fechaAnticipada: '',
         urlFirma: `${baseUrl}/descuentonomina/firmar?item=${idDescuento}&token=${token}`, horasEnlace: Math.round(vigencia / 3600000),
       });
       if (ok) correos += 1;
