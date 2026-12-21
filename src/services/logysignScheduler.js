@@ -152,8 +152,7 @@ async function verificarEnviosProgramados() {
 
         // Enlace de firma (el contrato ya no lleva Autorización de Descuento Anticipada)
         const linkFirma = `${doc.base_url}/logysign/sign/${doc.token}`;
-        const esContrato = String(doc.prefijo || '').trim().toUpperCase() === 'CONT'
-          || /contrato/i.test(String(nombreDocumento || ''));
+        const esContrato = String(doc.prefijo || '').trim().toUpperCase() === 'CONT';
         const correo = correoSolicitudFirma({
           nombreTrabajador: doc.nombre_trabajador,
           identificacion: doc.identificacion,
@@ -227,8 +226,7 @@ async function verificarRecordatorios() {
       if (!claim.affectedRows) continue;
       try {
         const [uRows] = await pool.execute('SELECT Email FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [doc.usuario_creador]);
-        const esContratoRec = String(doc.prefijo || '').trim().toUpperCase() === 'CONT'
-          || /contrato/i.test(String(doc.nombre_documento || ''));
+        const esContratoRec = String(doc.prefijo || '').trim().toUpperCase() === 'CONT';
         const correo = correoSolicitudFirma({
           nombreTrabajador: doc.nombre_trabajador,
           identificacion: doc.identificacion,

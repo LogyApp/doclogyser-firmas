@@ -6692,7 +6692,7 @@
       if (item.estado === 'PENDIENTE') {
         const linkFirma = `${window.location.origin}/logysign/sign/${item.token}`;
         let msgWaText;
-        const esContratoWa = Boolean(item.es_contrato || String(item.prefijo || '').trim().toUpperCase() === 'CONT' || /contrato/i.test(String(item.nombre_documento || '')));
+        const esContratoWa = Boolean(item.es_contrato || String(item.prefijo || '').trim().toUpperCase() === 'CONT');
         if (esContratoWa) {
           // Sin emojis: enviados desde WhatsApp en el PC salen como caracteres extraños. *texto* = negrilla en WhatsApp
           msgWaText = encodeURIComponent(`¡Hola! Te saludamos desde el equipo de vinculación de Logyser. ¡Bienvenido(a) al equipo!\n\nPara agilizar tu ingreso, por favor revisa y firma tu Contrato de Trabajo desde aquí:\n\n*Contrato de Trabajo:*\n${linkFirma}\n\nEn tu correo encontrarás el detalle y el mismo enlace.\n\nSi deseas afiliar beneficiarios a la caja de compensación, respóndenos por aquí y te indicamos qué documentos enviar.\n\n¡Muchos éxitos en esta nueva etapa!`);

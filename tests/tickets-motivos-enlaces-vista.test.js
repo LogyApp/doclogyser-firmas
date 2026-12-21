@@ -62,7 +62,8 @@ test('los enlaces distinguen recibos, servicios, ambos y referencias inexistente
   const { contexto } = entorno();
   const recibo = contexto.tkReferenciaHtml({ idrecibo: 'R & 1', esRecibo: 1 });
   assert.match(recibo, /tab=recibos&amp;idrecibo=R%20%26%201/);
-  assert.match(recibo, /usuario=usuario%20%26%20test/);
+  // Desde 930bfb0 la navegación interna usa la sesión: los enlaces ya no llevan ?usuario=
+  assert.doesNotMatch(recibo, /usuario=/);
   const servicio = contexto.tkReferenciaHtml({ idrecibo: 'S1', esServicio: 1 });
   assert.match(servicio, /tab=servicios&amp;idservicio=S1/);
   const ambos = contexto.tkReferenciaHtml({ idrecibo: '1', esRecibo: 1, esServicio: 1 });

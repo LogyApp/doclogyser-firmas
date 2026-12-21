@@ -162,8 +162,7 @@ router.get('/api/registros', async (req, res) => {
       r.causa_editable = prefijoEn(cfg.docsCausaEditable, r.prefijo);
       // Autorización de Descuento Anticipada desacoplada de LogySign por Jurídica
       r.con_descuento = false;
-      r.es_contrato = String(r.prefijo || '').trim().toUpperCase() === 'CONT'
-        || /contrato/i.test(String(r.nombre_documento || ''));
+      r.es_contrato = String(r.prefijo || '').trim().toUpperCase() === 'CONT';
     });
     res.json(rows);
   } catch (err) {
@@ -310,8 +309,7 @@ router.post('/api/reenviar', async (req, res) => {
     );
 
     const baseUrl = `${req.secure ? 'https' : 'http'}://${req.get('host')}`;
-    const esContratoReenvio = String(logysign.prefijo || '').trim().toUpperCase() === 'CONT'
-      || /contrato/i.test(String(logysign.nombre_documento || ''));
+    const esContratoReenvio = String(logysign.prefijo || '').trim().toUpperCase() === 'CONT';
     const correo = correoSolicitudFirma({
       nombreTrabajador: logysign.nombre_trabajador,
       identificacion: logysign.identificacion,

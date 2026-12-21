@@ -485,8 +485,7 @@ router.post('/api/enviar', upload.single('file'), async (req, res) => {
     // Nota: por disposición de Jurídica, los contratos en LogySign ya NO crean ni vinculan
     // una Autorización de Descuento Anticipada. id_descuento_auto queda en NULL.
     const idDescuentoAuto = null;
-    const esContrato = String(prefijo || prefijoDoc || '').trim().toUpperCase() === 'CONT'
-      || /contrato/i.test(String(nombreDocumento || ''));
+    const esContrato = String(prefijo || prefijoDoc || '').trim().toUpperCase() === 'CONT';
 
     // 4. Save metadata in Dynamic_Logysign (including id_descuento_auto link)
     await pool.execute(
