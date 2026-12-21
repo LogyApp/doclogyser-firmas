@@ -2593,8 +2593,10 @@ router.get('/api/exportar-excel', async (req, res) => {
         params.push(tipoDocumento);
       }
       if (buscar) {
-        conds.push('(c.Documento LIKE ? OR c.Prefijo LIKE ?)');
-        params.push('%' + buscar + '%', '%' + buscar + '%');
+        // Igual que la búsqueda de la pestaña: Documento, Clasificación o Prefijo, sin distinguir mayúsculas
+        conds.push('(LOWER(c.Documento) LIKE ? OR LOWER(c.Clasificacion) LIKE ? OR LOWER(c.Prefijo) LIKE ?)');
+        const q = '%' + String(buscar).toLowerCase() + '%';
+        params.push(q, q, q);
       }
       const whereSql = conds.length ? ('WHERE ' + conds.join(' AND ')) : '';
       const sql = [
