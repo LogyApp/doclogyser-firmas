@@ -1,5 +1,15 @@
 const express = require('express');
+const multer = require('multer');
 const pool = require('../services/db');
+const { subirArchivoAptCasoMedico } = require('../services/storage');
+const uploadApt = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /^(application\/pdf|image\/(jpeg|jpg|png|webp))$/i.test(file.mimetype || '');
+    cb(ok ? null : new Error('Solo se permiten archivos PDF o imagen (JPG, PNG, WEBP)'), ok);
+  },
+});
 const auditoria = require('../services/auditoria');
 const metaCasoMedico = (id, motivo) => ({
   modulo: 'sst', seccion: 'Casos médicos', tabla: 'Maestro_casosmedicos', llave: 'id', registroId: id,
@@ -697,12 +707,56 @@ router.get('/api/trabajador-info/:identificacion', async (req, res) => {
       [identificacion]
     );
 
+    // 1) Área desde Config_Cargo_Laboral (`Grupo Nomina`) según el cargo del trabajador
+    let area = '';
+    if (vin.Cargo) {
+      const [cgRows] = await pool.execute(
+        'SELECT `Grupo Nomina` AS grupo FROM Config_Cargo_Laboral WHERE UPPER(TRIM(Cargo)) = UPPER(TRIM(?)) LIMIT 1',
+        [vin.Cargo]
+      );
+      if (cgRows.length && cgRows[0].grupo) area = String(cgRows[0].grupo).trim();
+    }
+
+    // 2) Jefe inmediato sugerido según la operación (Coordinador) o regional (CoordinadorR), como en Averías
+    const opTrab = vin['Operación'] || seg['Operación'] || '';
+    const regTrab = vin.Regional || '';
+    let jefeInmediato = '';
+    let jefeEmail = '';
+    const limpiarNomCol = (colab, nom) => {
+      const s = String(colab || '').trim();
+      if (s.includes(' ** ')) return s.split(' ** ').slice(1).join(' ** ').trim();
+      return s || String(nom || '').trim();
+    };
+    if (opTrab) {
+      const [cRows] = await pool.execute(
+        "SELECT Nombre, Colaborador, Email FROM Maestro_Usuarios WHERE Rol = 'Coordinador' AND `Operación` = ? ORDER BY Nombre LIMIT 1",
+        [opTrab]
+      );
+      if (cRows.length) {
+        jefeInmediato = limpiarNomCol(cRows[0].Colaborador, cRows[0].Nombre);
+        jefeEmail = String(cRows[0].Email || '').trim();
+      }
+    }
+    if (!jefeInmediato && regTrab) {
+      const [crRows] = await pool.execute(
+        "SELECT Nombre, Colaborador, Email FROM Maestro_Usuarios WHERE Rol = 'CoordinadorR' AND Regional = ? ORDER BY Nombre LIMIT 1",
+        [regTrab]
+      );
+      if (crRows.length) {
+        jefeInmediato = limpiarNomCol(crRows[0].Colaborador, crRows[0].Nombre);
+        jefeEmail = String(crRows[0].Email || '').trim();
+      }
+    }
+
     res.json({
       identificacion,
       nombre: vin.Trabajador || seg.Trabajador || '—',
       cargo: vin.Cargo || '—',
-      regional: vin.Regional || '',
-      operacion: vin['Operación'] || seg['Operación'] || '',
+      area,
+      jefeInmediato,
+      jefeEmail,
+      regional: regTrab,
+      operacion: opTrab,
       estado: vin.Estado || 'Activo',
       fechaIngreso: fechaIngresoStr,
       anosEmpresa,
@@ -1766,11 +1820,66 @@ router.post('/api/caso/:id/generar-acta-jefe', async (req, res) => {
 
     const token = await generarToken('Maestro_casosmedicos', 'id', id, `token_jefe_${tipo}`, `token_jefe_${tipo}_expira`);
     const url = `${req.protocol}://${req.get('host')}/doclogyser/acta_${tipo}_cm/${id}?token=${encodeURIComponent(token)}`;
-    res.json({ ok: true, url, jefe: caso.responsable_operacion });
+
+    // Si piden enviarlo por correo al jefe inmediato, buscamos el email del Coordinador / CoordinadorR de la operación
+    let emailEnviado = null;
+    if (req.body.enviar_correo) {
+      let emailJefe = String(req.body.email || '').trim();
+      if (!emailJefe && caso.operacion) {
+        const [cRows] = await pool.execute(
+          "SELECT Email FROM Maestro_Usuarios WHERE Rol = 'Coordinador' AND `Operación` = ? AND Email IS NOT NULL AND Email <> '' ORDER BY Nombre LIMIT 1",
+          [caso.operacion]
+        );
+        if (cRows.length) emailJefe = String(cRows[0].Email).trim();
+      }
+      if (!emailJefe && caso.regional_id) {
+        const [crRows] = await pool.execute(
+          "SELECT Email FROM Maestro_Usuarios WHERE Rol = 'CoordinadorR' AND Regional = ? AND Email IS NOT NULL AND Email <> '' ORDER BY Nombre LIMIT 1",
+          [caso.regional_id]
+        );
+        if (crRows.length) emailJefe = String(crRows[0].Email).trim();
+      }
+      if (!emailJefe) {
+        return res.status(400).json({ error: 'No se encontró correo del Coordinador de esta operación; copie o comparta el enlace por WhatsApp.' });
+      }
+      await notificarActaCasoMedico({
+        email: emailJefe,
+        nombreTrabajador: `${caso.responsable_operacion} (Jefe inmediato)`,
+        tipoActa: tipo,
+        codigoCaso: caso.codigo_caso || '#' + id,
+        urlFirma: url,
+      });
+      emailEnviado = emailJefe;
+    }
+
+    res.json({ ok: true, url, jefe: caso.responsable_operacion, emailEnviado });
   } catch (err) {
     console.error('[casosmedicos] POST /api/caso/:id/generar-acta-jefe:', err);
     res.status(500).json({ error: err.message });
   }
+});
+
+// ══════════════════════════════════════════════════════════════
+// API: POST /api/subir-apt
+// Sube el archivo del Informe APT (PDF o imagen) a GCS y devuelve su URL
+// ══════════════════════════════════════════════════════════════
+router.post('/api/subir-apt', (req, res) => {
+  uploadApt.single('archivo')(req, res, async (errMulter) => {
+    if (errMulter) return res.status(400).json({ error: errMulter.message });
+    try {
+      const usuario = (req.body && req.body.usuario) || req.query.usuario || (req.sesion && req.sesion.id);
+      if (!usuario) return res.status(400).json({ error: 'Usuario requerido' });
+      const acceso = await computarAccesoSST(usuario);
+      if (!acceso) return res.status(403).json({ error: 'Usuario no autorizado en el módulo SST' });
+      if (!req.file) return res.status(400).json({ error: 'Debes adjuntar un archivo PDF o imagen' });
+      const identificacion = String(req.body.identificacion || 'general').trim();
+      const url = await subirArchivoAptCasoMedico(identificacion, req.file.buffer, req.file.originalname, req.file.mimetype);
+      res.json({ ok: true, url, nombre: req.file.originalname });
+    } catch (err) {
+      console.error('[casosmedicos] POST /api/subir-apt:', err);
+      res.status(500).json({ error: err.message });
+    }
+  });
 });
 
 // ══════════════════════════════════════════════════════════════

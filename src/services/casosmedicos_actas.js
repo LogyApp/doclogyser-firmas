@@ -55,15 +55,20 @@ function bloqueFirma(src, fecha, aviso) {
 // Restricciones vigentes o sin fecha fin del caso (tabla de la matriz); si no hay, las recomendaciones del caso
 async function htmlRestricciones(caso) {
   const [rows] = await pool.execute(
-    `SELECT tipo_concepto, descripcion, temporalidad, fecha_inicio, fecha_fin FROM Maestro_cm_restricciones
+    `SELECT tipo_concepto, clasificacion, descripcion, temporalidad, fecha_inicio, fecha_fin FROM Maestro_cm_restricciones
      WHERE idcaso = ? AND deleted_at IS NULL AND (fecha_fin IS NULL OR fecha_fin >= CURDATE() OR ? = 2)
      ORDER BY COALESCE(fecha_inicio, fecha_concepto) DESC, id DESC LIMIT 6`,
     [caso.id, Number(caso.estado_general_id)]
   );
   if (!rows.length) return `<p class="statement-text">${esc(caso.recomendaciones || 'Ninguna registrada.')}</p>`;
-  return `<table class="mini-table"><tr><th style="width:16%">Vigencia</th><th>Restricción / recomendación funcional</th><th style="width:15%">Tipo</th></tr>${rows.map(r => `
-    <tr><td>${r.fecha_inicio ? formatFechaCorta(r.fecha_inicio) : '—'}<br>${r.fecha_fin ? `al ${formatFechaCorta(r.fecha_fin)}` : esc(r.temporalidad || 'Sin fecha fin')}</td>
-    <td>${esc(r.descripcion || '—')}</td><td>${esc(r.tipo_concepto || '—')}</td></tr>`).join('')}</table>`;
+  return `<table class="mini-table"><tr><th style="width:16%">Vigencia</th><th>Restricción / recomendación funcional</th><th style="width:18%">Clasificación</th></tr>${rows.map(r => {
+    const esRest = String(r.clasificacion || '').toLowerCase().startsWith('restric');
+    const clasifTxt = r.clasificacion
+      ? (esRest && r.temporalidad ? `${r.clasificacion} (${r.temporalidad})` : r.clasificacion)
+      : (r.tipo_concepto || '—');
+    return `<tr><td>${r.fecha_inicio ? formatFechaCorta(r.fecha_inicio) : '—'}<br>${r.fecha_fin ? `al ${formatFechaCorta(r.fecha_fin)}` : esc(r.temporalidad || 'Sin fecha fin')}</td>
+    <td>${esc(r.descripcion || '—')}</td><td>${esc(clasifTxt)}</td></tr>`;
+  }).join('')}</table>`;
 }
 
 // Compromisos del caso (como la sección 5 del acta de la matriz) y su % de cumplimiento

@@ -17,6 +17,20 @@
   const f10 = v => (v ? String(v).slice(0, 10) : '');
   const fecha = v => (v ? f10(v).split('-').reverse().join('/') : '—');
   const hoy = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+  const ahoraBogotaTexto = () => {
+    const s = new Date(Date.now() - 5 * 3600e3).toISOString();
+    return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} ${s.slice(11, 16)}`;
+  };
+  const fechaHoraTexto = v => {
+    if (!v) return ahoraBogotaTexto();
+    const s = String(v).replace('T', ' ');
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+      const f = s.slice(0, 10).split('-').reverse().join('/');
+      const h = s.length >= 16 && s.slice(11, 16) !== '00:00' ? ' ' + s.slice(11, 16) : '';
+      return f + h;
+    }
+    return s;
+  };
   const usuario = () => (typeof CONFIG !== 'undefined' ? CONFIG.usuarioId : '');
   const esCreador = reg => {
     const c = String((reg && reg.usuario) || '').trim().toLowerCase();
@@ -45,7 +59,7 @@
     ['proceso_calificacion', 'Proceso de calificación', 'lista', 'proceso_calificacion'],
     ['requiere_apt', '¿Requiere APT (análisis de puesto)?', 'sino'],
     ['fecha_apt', 'Fecha del APT', 'fecha'],
-    ['apt_ubicacion', 'Informe APT (enlace o ubicación)', 'texto'],
+    ['apt_ubicacion', 'Informe APT (PDF o imagen)', 'archivoApt'],
     ['observacion_administrativa', 'Observación administrativa (sin información clínica)', 'textoLargo'],
   ];
 
@@ -56,11 +70,65 @@
   }
 
   function control(id, tipo, lista, valor) {
+    if (tipo === 'fechaHoraSoloLectura') {
+      return `<input type="text" class="form-control" id="${id}" value="${esc(fechaHoraTexto(valor))}" readonly disabled style="background:var(--bg-elevated); cursor:not-allowed;">`;
+    }
+    if (tipo === 'archivoApt') {
+      return `
+        <input type="hidden" id="${id}" value="${esc(valor || '')}">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input type="file" class="form-control" id="${id}-file" accept=".pdf,image/jpeg,image/png,image/webp" onchange="CmMatriz.subirApt(this)" style="flex:1; min-width:180px;">
+        </div>
+        <div id="${id}-preview" style="margin-top:6px; font-size:0.78rem;"></div>`;
+    }
     if (tipo === 'fecha') return `<input type="date" class="form-control" id="${id}" value="${esc(f10(valor))}">`;
     if (tipo === 'numero') return `<input type="number" step="0.01" min="0" class="form-control" id="${id}" value="${valor == null ? '' : esc(valor)}">`;
     if (tipo === 'textoLargo') return `<textarea class="form-control" id="${id}" rows="2">${esc(valor || '')}</textarea>`;
     if (tipo === 'lista' || tipo === 'sino' || tipo === 'sinona') return `<select class="form-control" id="${id}">${opciones(tipo === 'lista' ? lista : tipo, valor || '')}</select>`;
     return `<input type="text" class="form-control" id="${id}" value="${esc(valor || '')}">`;
+  }
+
+  function pintarPreviewApt(url) {
+    const prev = document.getElementById('cm-mx-apt_ubicacion-preview');
+    if (!prev) return;
+    if (!url) { prev.innerHTML = ''; return; }
+    const esUrl = /^https?:\/\//i.test(url);
+    prev.innerHTML = esUrl
+      ? `<a href="${esc(url)}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" style="font-size:0.74rem; padding:3px 9px; text-decoration:none;">📄 Ver Informe APT</a>
+         <button type="button" class="btn btn-sm" onclick="CmMatriz.quitarApt()" style="font-size:0.72rem; padding:3px 8px; margin-left:6px; background:var(--danger-soft); color:var(--danger-dark); border:none;">✕ Quitar</button>`
+      : `<span style="color:var(--text-muted);">Referencia: ${esc(url)}</span>`;
+  }
+
+  async function subirApt(input) {
+    const file = input && input.files && input.files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('archivo', file);
+    fd.append('usuario', usuario());
+    fd.append('identificacion', (document.getElementById('cm-hidden-identificacion') || {}).value || 'general');
+    showLoading('Subiendo Informe APT...');
+    try {
+      const r = await fetch('/casosmedicos/api/subir-apt', { method: 'POST', body: fd });
+      const data = await r.json();
+      if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo subir el archivo');
+      const hidden = document.getElementById('cm-mx-apt_ubicacion');
+      if (hidden) hidden.value = data.url;
+      pintarPreviewApt(data.url);
+      showToast('Informe APT adjuntado correctamente', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+      input.value = '';
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function quitarApt() {
+    const hidden = document.getElementById('cm-mx-apt_ubicacion');
+    const fileIn = document.getElementById('cm-mx-apt_ubicacion-file');
+    if (hidden) hidden.value = '';
+    if (fileIn) fileIn.value = '';
+    pintarPreviewApt('');
   }
 
   function pintarCamposCaso() {
@@ -90,6 +158,22 @@
       if (el.tagName === 'SELECT') el.innerHTML = opciones(tipo === 'lista' ? lista : tipo, v || '');
       el.value = tipo === 'fecha' ? f10(v) : (v == null ? '' : v);
     });
+    const fileIn = document.getElementById('cm-mx-apt_ubicacion-file');
+    if (fileIn) fileIn.value = '';
+    pintarPreviewApt(caso && caso.apt_ubicacion ? caso.apt_ubicacion : '');
+  }
+
+  function prellenarDesdeTrabajador(trab) {
+    if (!trab) return;
+    const elArea = document.getElementById('cm-mx-area');
+    if (elArea && !elArea.value && trab.area) {
+      elArea.innerHTML = opciones('area', trab.area);
+      elArea.value = trab.area;
+    }
+    const elCargo = document.getElementById('cm-mx-cargo');
+    if (elCargo && !elCargo.value && trab.cargo && trab.cargo !== '—') {
+      elCargo.value = trab.cargo;
+    }
   }
 
   function leerCampos() {
@@ -141,7 +225,7 @@
         ${dato('Examen post-incapacidad', c.requiere_examen_postincap ? `${esc(c.requiere_examen_postincap)}${c.fecha_examen_postincap ? ' · ' + fecha(c.fecha_examen_postincap) : ''}` : '—')}
         ${dato('Adaptación del puesto', adaptacion)}
         ${dato('Proceso de calificación', esc(c.proceso_calificacion || '—'))}
-        ${dato('APT', c.requiere_apt ? `${esc(c.requiere_apt)}${c.fecha_apt ? ' · ' + fecha(c.fecha_apt) : ''}${c.apt_ubicacion ? ' · ' + esc(c.apt_ubicacion) : ''}` : '—')}
+        ${dato('APT', c.requiere_apt ? `${esc(c.requiere_apt)}${c.fecha_apt ? ' · ' + fecha(c.fecha_apt) : ''}${c.apt_ubicacion ? (/^https?:\/\//i.test(c.apt_ubicacion) ? ` · <a href="${esc(c.apt_ubicacion)}" target="_blank" rel="noopener" style="color:var(--primary); font-weight:700;">📄 Ver informe</a>` : ' · ' + esc(c.apt_ubicacion)) : ''}` : '—')}
       </div>
       ${c.observacion_administrativa ? `<div style="background:var(--bg); border:1px solid var(--border); padding:8px 12px; border-radius:6px; font-size:0.8rem; margin-top:10px; white-space:pre-line;"><strong>Observación administrativa:</strong> ${esc(c.observacion_administrativa)}</div>` : ''}
       ${actasAnt ? `<div style="font-size:0.75rem; color:var(--text-muted); margin-top:6px;"><strong>Actas del sistema anterior:</strong> ${actasAnt}</div>` : ''}`;
@@ -291,12 +375,18 @@
     const caso = (window._casosMedicosExpediente || []).find(x => String(x.id) === String(idcaso)) || {};
     const soloVer = !puedeRegistrar(caso);
     const bloqueaInicial = entidad === 'compromisos' && reg && reg.n_reprogramaciones;
-    const campos = def.campos.map(c => `
-      <div class="form-group"${c.tipo === 'textoLargo' ? ' style="grid-column: 1 / -1;"' : ''}>
+    const campos = def.campos.map(c => {
+      let valCampo = reg[c.nombre];
+      if (!idRegistro && entidad === 'compromisos' && c.nombre === 'fecha_inicial' && !valCampo) {
+        valCampo = hoy();
+      }
+      return `
+      <div class="form-group" id="cm-mxf-grp-${c.nombre}"${c.tipo === 'textoLargo' ? ' style="grid-column: 1 / -1;"' : ''}>
         <label class="form-label">${esc(c.etiqueta)}</label>
-        ${control(`cm-mxf-${c.nombre}`, c.tipo, c.lista, reg[c.nombre])}
+        ${control(`cm-mxf-${c.nombre}`, c.tipo, c.lista, valCampo)}
         ${c.nombre === 'fecha_inicial' && bloqueaInicial ? '<div style="font-size:0.7rem; color:var(--text-muted);">Con reprogramaciones la fecha inicial no cambia.</div>' : ''}
-      </div>`).join('');
+      </div>`;
+    }).join('');
     const historial = entidad === 'compromisos' && reg && (reg.reprogramaciones || []).length ? `
       <div style="grid-column: 1 / -1; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px 12px; font-size:0.78rem;">
         <strong>Historial de reprogramaciones</strong>
@@ -313,6 +403,18 @@
         ${soloVer ? '' : '<button type="submit" class="btn btn-accent" style="font-weight:700;">💾 Guardar</button>'}
       </div>`);
     if (bloqueaInicial) document.getElementById('cm-mxf-fecha_inicial').disabled = true;
+    if (entidad === 'restricciones') {
+      const selClasif = document.getElementById('cm-mxf-clasificacion');
+      const grpTemp = document.getElementById('cm-mxf-grp-temporalidad');
+      const selTemp = document.getElementById('cm-mxf-temporalidad');
+      const syncTemp = () => {
+        const esRest = selClasif && /^restric/i.test(selClasif.value || '');
+        if (grpTemp) grpTemp.style.display = esRest ? '' : 'none';
+        if (!esRest && selTemp) selTemp.value = '';
+      };
+      if (selClasif) selClasif.addEventListener('change', syncTemp);
+      syncTemp();
+    }
     if (soloVer) document.querySelectorAll('#cm-mx-form input, #cm-mx-form select, #cm-mx-form textarea').forEach(el => { el.disabled = true; });
   }
 
@@ -407,6 +509,7 @@
       acciones = c.responsable_operacion
         ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
             <button type="button" class="btn btn-sm btn-secondary" style="font-size:0.72rem; padding:3px 8px; font-weight:600;" onclick="CmMatriz.enlaceJefe(${c.id}, '${tipo}', 'copiar')">👔 Copiar enlace del jefe</button>
+            <button type="button" class="btn btn-sm" style="font-size:0.72rem; padding:3px 8px; font-weight:600; background:var(--info-soft); color:var(--info-dark); border:1px solid var(--info-soft);" onclick="CmMatriz.enlaceJefe(${c.id}, '${tipo}', 'correo')">📧 Correo al jefe</button>
             <button type="button" class="btn btn-sm" style="font-size:0.72rem; padding:3px 8px; font-weight:600; background:var(--success-soft); color:var(--success-dark); border:1px solid var(--success-soft);" onclick="CmMatriz.enlaceJefe(${c.id}, '${tipo}', 'whatsapp')">📲 WhatsApp al jefe</button>
           </div>`
         : '<div style="font-size:0.72rem; color:var(--text-muted); margin-top:4px;">Registre el jefe inmediato en el caso para generar su enlace de firma.</div>';
@@ -423,15 +526,18 @@
   }
 
   async function enlaceJefe(idcaso, tipo, accion) {
-    showLoading('Generando enlace del jefe inmediato...');
+    showLoading(accion === 'correo' ? 'Enviando enlace al correo del jefe inmediato...' : 'Generando enlace del jefe inmediato...');
     try {
       const r = await fetch(`/casosmedicos/api/caso/${idcaso}/generar-acta-jefe`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: usuario(), tipo }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: usuario(), tipo, enviar_correo: accion === 'correo' }),
       });
       const data = await r.json();
       if (!r.ok || !data.ok) throw new Error(data.error || 'No se pudo generar el enlace');
       const titulo = tipo === 'apertura' ? 'acta de inicio de seguimiento' : 'acta de cierre y seguimiento';
-      if (accion === 'whatsapp') {
+      if (accion === 'correo') {
+        showToast(`Enlace enviado al correo ${data.emailEnviado}`, 'success');
+      } else if (accion === 'whatsapp') {
         const texto = `Hola ${data.jefe}, por favor firme el ${titulo} del caso de salud de su colaborador en el siguiente enlace (vigente 48 horas): ${data.url}`;
         window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
       } else {
@@ -503,7 +609,7 @@
           ${kpiCard('% Mismo Cargo', kpis.pct_mismo_cargo != null ? kpis.pct_mismo_cargo + '%' : 'N/A', `${kpis.mismo_cargo} mismo cargo · ${kpis.modif_reubic} modif./reubic.`, '#059669')}
           ${kpiCard('% Cumpl. Compromisos', kpis.pct_cumplimiento_compromisos != null ? kpis.pct_cumplimiento_compromisos + '%' : 'N/A', `${kpis.comp_vencidos} vencido(s) · ${kpis.comp_total} total`, '#0D9488')}
           ${kpiCard('Incapacidades ≥180 días', kpis.incap_180, `${kpis.restricciones_vencidas} restric. vencidas`, '#DC2626')}
-          ${kpiCard('Rev. / Comités Pendientes', kpis.revisiones_pendientes, 'Quincenal (>15d) o comité (>31d)', '#D97706')}
+          ${kpiCard('Rev. / Mesas Lab. Pend.', kpis.revisiones_pendientes, 'Quincenal (>15d) o mesa mensual (>31d)', '#D97706')}
           ${kpiCard('Casos Activos Sin Acta', kpis.sin_acta_inicio, `${kpis.cerrados_sin_acta_cierre} cerrados sin acta cierre`, '#7C3AED')}
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:16px;">
@@ -596,7 +702,8 @@
   }
 
   window.CmMatriz = {
-    init, opciones, llenarCampos, leerCampos, limpiarCampos: () => llenarCampos(null),
+    init, opciones, llenarCampos, prellenarDesdeTrabajador, leerCampos, limpiarCampos: () => llenarCampos(null),
+    subirApt, quitarApt,
     htmlResumenCaso, htmlSecciones, montarExpediente, htmlFirmaJefe,
     pestana: (idcaso, k) => pintar(idcaso, k), abrir, cerrar, guardar, reprogramar, eliminar, enlaceJefe,
     cargarTablero, pintarTablero, exportarExcel,

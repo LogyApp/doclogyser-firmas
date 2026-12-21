@@ -10134,8 +10134,8 @@
 
         selectedWorkerData = trab;
         document.getElementById('cm-worker-search-container').style.display = 'none';
-        poblarDatosTrabajadorModal(trab);
         resetCamposCasoModal();
+        poblarDatosTrabajadorModal(trab);
 
         document.getElementById('modal-cm-title').innerText = `Registrar Caso Médico: ${trab.nombre || identificacion}`;
         abrirModalCmCrear();
@@ -10201,6 +10201,15 @@
       document.getElementById('cm-view-edad').value = `${trab.edad || 0} años`;
       document.getElementById('cm-view-eps').value = trab.eps || '';
       document.getElementById('cm-view-afp').value = trab.afp || '';
+
+      // Prellenar Área (Config_Cargo_Laboral), Cargo y Jefe Inmediato (Coordinador de la operación) si están vacíos
+      if (window.CmMatriz && typeof CmMatriz.prellenarDesdeTrabajador === 'function') {
+        CmMatriz.prellenarDesdeTrabajador(trab);
+      }
+      const elJefe = document.getElementById('cm-input-resp-operacion');
+      if (elJefe && !elJefe.value && trab.jefeInmediato) {
+        elJefe.value = trab.jefeInmediato;
+      }
 
       const selAnt = document.getElementById('cm-select-caso-anterior');
       selAnt.innerHTML = '<option value="">Selecciona caso anterior...</option>';

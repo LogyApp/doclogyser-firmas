@@ -691,6 +691,36 @@ module.exports = {
       url: `https://storage.googleapis.com/${BUCKET_RECURSOS}/${nombreObjeto}`,
       nombre: String(originalName || `${base}${ext}`).slice(0, 200),
       tipo: String(contentType || 'application/octet-stream').slice(0, 100),
-    };
+      // Informe APT de Casos Médicos (PDF o imagen)
+  subirArchivoAptCasoMedico: async function (identificacion, buffer, originalName, contentType) {
+    const cleanId = String(identificacion || 'sin-id').replace(/[^0-9A-Za-z-]/g, '');
+    const ext = path.extname(originalName || '').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10) || '.pdf';
+    const base = path.basename(originalName || 'informe_apt', path.extname(originalName || ''))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'informe_apt';
+    const nombreObjeto = `${cleanId}/APT_${Date.now()}_${base}${ext}`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombreObjeto);
+    await file.save(buffer, {
+      contentType: contentType || 'application/octet-stream',
+      resumable: false,
+    });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombreObjeto}`;
+  },
+};
+  },
+  // Informe APT de Casos Médicos (PDF o imagen)
+  subirArchivoAptCasoMedico: async function (identificacion, buffer, originalName, contentType) {
+    const cleanId = String(identificacion || 'sin-id').replace(/[^0-9A-Za-z-]/g, '');
+    const ext = path.extname(originalName || '').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10) || '.pdf';
+    const base = path.basename(originalName || 'informe_apt', path.extname(originalName || ''))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 60) || 'informe_apt';
+    const nombreObjeto = `${cleanId}/APT_${Date.now()}_${base}${ext}`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombreObjeto);
+    await file.save(buffer, {
+      contentType: contentType || 'application/octet-stream',
+      resumable: false,
+    });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombreObjeto}`;
   },
 };

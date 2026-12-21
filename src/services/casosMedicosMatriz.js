@@ -29,14 +29,15 @@ const LISTAS = {
   estado_adaptacion: ['Estado de adaptación', 'Implementada, En trámite, Pendiente, No aplica'],
   proceso_calificacion: ['Proceso de calificación', 'No iniciado, En proceso, Origen calificado, PCL en trámite, PCL calificada, Controversia, Cerrado'],
   temporalidad: ['Temporalidad', 'Temporal, Permanente'],
+  clasificacion_restriccion: ['Clasificación restricción', 'Restricción, Recomendación'],
   entidad: ['Entidad', 'EPS, ARL, AFP, Junta Regional, Junta Nacional, Medicina laboral, IPS, Otra'],
   estado_tramite: ['Estado del trámite', 'Radicado, En trámite, Calificada, Controversia, Cerrado'],
-  origen_compromiso: ['Origen del compromiso', 'Acta de inicio, Revisión quincenal, Comité mensual, Gestión con jefe, Gestión EPS/ARL/AFP, Otro'],
+  origen_compromiso: ['Origen del compromiso', 'Acta de inicio, Revisión quincenal, Mesa laboral mensual, Mesa laboral extraordinaria, Gestión con jefe, Gestión EPS/ARL/AFP, Otro'],
   contraparte: ['Contraparte', 'Jefe inmediato, EPS, ARL, Medicina laboral, Talento Humano, Trabajador, Otro'],
   responsable_compromiso: ['Responsable del compromiso', 'Jefe inmediato, SST, Talento Humano, Trabajador'],
   motivo_reprogramacion: ['Motivo de reprogramación', 'Pendiente de gestión, Ajuste operativo, Nueva recomendación, Solicitud de EPS/ARL/Medicina laboral, Ausencia o incapacidad del trabajador, Otro, Ajuste del periodo de seguimiento noviembre–diciembre 2026'],
-  tipo_revision: ['Tipo de revisión', 'Quincenal, Comité mensual'],
-  tema_comite: ['Tema del comité', 'Seguimiento general, Cierre de caso, Reubicación, Proceso de calificación, Varios'],
+  tipo_revision: ['Tipo de revisión', 'Quincenal, Mesa laboral mensual, Mesa laboral extraordinaria'],
+  tema_comite: ['Tema de la mesa laboral', 'Seguimiento general, Cierre de caso, Reubicación, Proceso de calificación, Varios'],
   si_no: [null, 'Sí, No'],
   si_no_na: [null, 'Sí, No, N.A.'],
 };
@@ -160,8 +161,9 @@ const ENTIDADES = {
     campos: {
       fecha_concepto: ['Fecha del concepto', 'fecha'],
       tipo_concepto: ['Tipo de concepto', 'lista', 'tipo_concepto', 40],
+      clasificacion: ['Clasificación (Restricción / Recomendación)', 'lista', 'clasificacion_restriccion', 20],
       descripcion: ['Restricción / recomendación funcional (sin diagnóstico)', 'textoLargo'],
-      temporalidad: ['Temporalidad', 'lista', 'temporalidad', 20],
+      temporalidad: ['Temporalidad (solo para restricciones)', 'lista', 'temporalidad', 20],
       fecha_inicio: ['Inicio', 'fecha'],
       fecha_fin: ['Fin (vacío si es indefinida)', 'fecha'],
       seguimiento_medico: ['¿Requiere control médico?', 'sino'],
@@ -173,14 +175,14 @@ const ENTIDADES = {
       verificada_sst: ['¿Verificada por SST?', 'sino'],
       fecha_verificacion: ['Fecha de verificación', 'fecha'],
     },
-    columnas: ['fecha_inicio', 'fecha_fin', 'tipo_concepto', 'descripcion', 'estado_vigencia', 'implementada'],
+    columnas: ['fecha_inicio', 'fecha_fin', 'clasificacion', 'temporalidad', 'descripcion', 'estado_vigencia', 'implementada'],
   },
   compromisos: {
     tabla: 'Maestro_cm_compromisos', titulo: 'Compromisos', icono: '🤝',
-    nota: 'Al reprogramar se conserva la fecha inicial: la nueva fecha queda en el historial del compromiso.',
+    nota: 'La fecha de registro es automática (hora Bogotá, no editable). Al reprogramar se conserva la fecha inicial.',
     orden: '(fecha_cumplimiento IS NOT NULL), COALESCE(fecha_vigente, fecha_inicial) DESC, id DESC',
     campos: {
-      fecha_compromiso_registro: ['Fecha de registro', 'fecha'],
+      fecha_compromiso_registro: ['Fecha y hora de registro (Bogotá)', 'fechaHoraSoloLectura'],
       origen: ['Origen del compromiso', 'lista', 'origen_compromiso', 60],
       contraparte: ['Contraparte', 'lista', 'contraparte', 60],
       compromiso: ['Compromiso', 'textoLargo'],
@@ -216,17 +218,17 @@ const ENTIDADES = {
     columnas: ['entidad', 'tipo_tramite', 'estado_tramite', 'pcl_porcentaje', 'fecha_dictamen', 'fecha_proxima_gestion'],
   },
   revisiones: {
-    tabla: 'Maestro_cm_revisiones', titulo: 'Revisiones y comités', icono: '🗓️',
-    nota: 'Revisión quincenal (solo por llamada a la operación) y comité mensual (acta mensual).',
+    tabla: 'Maestro_cm_revisiones', titulo: 'Revisiones y mesas laborales', icono: '🗓️',
+    nota: 'Revisión quincenal (llamada a la operación), mesa laboral mensual o mesa laboral extraordinaria.',
     orden: 'fecha_revision DESC, id DESC',
     campos: {
       fecha_revision: ['Fecha', 'fecha'],
-      tipo_revision: ['Tipo de revisión', 'lista', 'tipo_revision', 30],
+      tipo_revision: ['Tipo de revisión / mesa laboral', 'lista', 'tipo_revision', 30],
       jefe_revisado: ['Jefe inmediato revisado', 'sinona'],
       eps_revisada: ['EPS revisada', 'sinona'],
       arl_revisada: ['ARL revisada', 'sinona'],
       medicina_laboral_revisada: ['Medicina laboral revisada', 'sinona'],
-      tema_comite: ['Tema', 'lista', 'tema_comite', 60],
+      tema_comite: ['Tema de la mesa laboral', 'lista', 'tema_comite', 60],
       acuerdos: ['Acuerdos y compromisos', 'textoLargo'],
       responsable: ['Responsable', 'texto', null, 200],
       evidencia: ['Evidencia / acta', 'texto', null, 500],
@@ -256,6 +258,9 @@ function datosEntidad(entidad, body) {
 
 function hoyBogota() {
   return new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+}
+function ahoraBogotaSQL() {
+  return new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 19).replace('T', ' ');
 }
 // AAAA-MM-DD de una fecha de MySQL (objeto Date a medianoche de Bogotá) o de un texto
 const f10 = v => {
@@ -310,16 +315,24 @@ async function guardarRegistro(entidad, idcaso, idRegistro, body, usuario) {
   const e = ENTIDADES[entidad];
   const datos = datosEntidad(entidad, body);
   if (entidad === 'compromisos') {
-    if (!idRegistro) datos.fecha_vigente = datos.fecha_inicial || null;
-    else {
-      // Con reprogramaciones la fecha inicial ya no cambia (es la base del cumplimiento oportuno)
+    if (!idRegistro) {
+      datos.fecha_compromiso_registro = ahoraBogotaSQL();
+      datos.fecha_vigente = datos.fecha_inicial || null;
+    } else {
+      // Fecha de registro nunca se edita; con reprogramaciones la fecha inicial tampoco cambia
+      delete datos.fecha_compromiso_registro;
       const [[n]] = await pool.query('SELECT COUNT(*) n FROM Maestro_cm_reprogramaciones WHERE idcompromiso = ?', [idRegistro]);
       if (n.n) delete datos.fecha_inicial;
       else if (datos.fecha_inicial !== undefined) datos.fecha_vigente = datos.fecha_inicial;
     }
   }
-  if (entidad === 'restricciones' && datos.fecha_inicio && datos.fecha_fin && datos.fecha_fin < datos.fecha_inicio) {
-    throw Object.assign(new Error('La fecha fin de la restricción no puede ser anterior a la de inicio'), { status: 400 });
+  if (entidad === 'restricciones') {
+    if (normTxt(datos.clasificacion).startsWith('recomend')) {
+      datos.temporalidad = null;
+    }
+    if (datos.fecha_inicio && datos.fecha_fin && datos.fecha_fin < datos.fecha_inicio) {
+      throw Object.assign(new Error('La fecha fin de la restricción no puede ser anterior a la de inicio'), { status: 400 });
+    }
   }
   if (idRegistro) {
     datos.fecha_actualizacion = new Date();
@@ -420,7 +433,7 @@ function evaluarCasoMatriz(c, { ultRevQuincenal = null, ultComiteMensual = null,
   if (esCerrado) alertaRevision = 'AL DÍA';
   else if (aplicaQuincenal && !proxQuincenal) alertaRevision = 'SIN REVISIÓN QUINCENAL REGISTRADA';
   else if (aplicaQuincenal && proxQuincenal < hoy) alertaRevision = 'REVISIÓN QUINCENAL VENCIDA';
-  else if (!ultComiteMensual || diffDias(hoy, ultComiteMensual) > 31) alertaRevision = 'COMITÉ MENSUAL PENDIENTE';
+  else if (!ultComiteMensual || diffDias(hoy, ultComiteMensual) > 31) alertaRevision = 'MESA LABORAL MENSUAL PENDIENTE';
   else if (aplicaQuincenal && diffDias(proxQuincenal, hoy) <= 3) alertaRevision = 'REVISIÓN QUINCENAL PRÓXIMA';
 
   // Estado de actas (BASE_CASOS!AQ)
@@ -539,7 +552,7 @@ async function cargarCasosConMetricas(acceso, filtros = {}) {
     if (!revMap[r.idcaso]) revMap[r.idcaso] = {};
     const t = normTxt(r.tipo_revision);
     if (t.includes('quincenal')) revMap[r.idcaso].quincenal = f10(r.ultima);
-    else if (t.includes('comite') || t.includes('mensual')) revMap[r.idcaso].mensual = f10(r.ultima);
+    else if (t.includes('mensual') || t.includes('comite')) revMap[r.idcaso].mensual = f10(r.ultima);
   });
   const compMap = {};
   comps.forEach(x => {
@@ -707,7 +720,7 @@ async function generarExcelMatriz(acceso, filtros = {}) {
     ['Restricciones por vencer (≤15 días)', kpis.restricciones_por_vencer],
     ['Seguimientos vencidos', kpis.seguimientos_vencidos],
     ['Adaptaciones fuera de plazo (20 DH)', kpis.adaptaciones_fuera_plazo],
-    ['Revisiones / comités pendientes', kpis.revisiones_pendientes],
+    ['Revisiones / mesas laborales pendientes', kpis.revisiones_pendientes],
     ['Casos activos sin acta de inicio', kpis.sin_acta_inicio],
     ['Casos cerrados sin acta de cierre', kpis.cerrados_sin_acta_cierre],
     ['Compromisos vencidos', kpis.comp_vencidos],
@@ -736,7 +749,7 @@ async function generarExcelMatriz(acceso, filtros = {}) {
     'ADAPTACION_IMPLEMENTADA', 'FECHA_EVAL_OCUPACIONAL', 'FECHA_LIMITE_20DH', 'ESTADO_ADAPTACION',
     'PROCESO_CALIFICACION', 'PROXIMA_GESTION', 'ULTIMA_GESTION', 'ALERTA_AUTOMATICA', 'OBSERVACION_ADMIN',
     'ACTA_INICIO_FECHA', 'ACTA_CIERRE_FECHA', 'ESTADO_ACTAS', 'APLICA_SEG_QUINCENAL', 'ULT_REV_QUINCENAL',
-    'PROX_REV_QUINCENAL', 'ULT_COMITE_MENSUAL', 'ALERTA_REVISION', 'COMPROMISOS_VENCIDOS',
+    'PROX_REV_QUINCENAL', 'ULT_MESA_LABORAL_MENSUAL', 'ALERTA_REVISION', 'COMPROMISOS_VENCIDOS',
     'REQUIERE_APT', 'FECHA_APT', 'APT_UBICACION',
   ]);
   estilizarEncabezado(wsBase, 1);
@@ -781,9 +794,9 @@ async function generarExcelMatriz(acceso, filtros = {}) {
 
     const [rests] = await pool.query('SELECT * FROM Maestro_cm_restricciones WHERE idcaso IN (?) AND deleted_at IS NULL ORDER BY idcaso, fecha_inicio', [ids]);
     const wsRes = wb.addWorksheet('RESTRICCIONES');
-    wsRes.addRow(['ID_CASO', 'TRABAJADOR', 'FECHA_CONCEPTO', 'TIPO_CONCEPTO', 'RESTRICCION_FUNCIONAL', 'TEMPORALIDAD', 'FECHA_INICIO', 'FECHA_FIN', 'ESTADO_VIGENCIA', 'COMUNICADA_JEFE', 'IMPLEMENTADA', 'VERIFICADA_SST']);
+    wsRes.addRow(['ID_CASO', 'TRABAJADOR', 'FECHA_CONCEPTO', 'TIPO_CONCEPTO', 'CLASIFICACION', 'RESTRICCION_FUNCIONAL', 'TEMPORALIDAD', 'FECHA_INICIO', 'FECHA_FIN', 'ESTADO_VIGENCIA', 'COMUNICADA_JEFE', 'IMPLEMENTADA', 'VERIFICADA_SST']);
     estilizarEncabezado(wsRes, 1);
-    rests.forEach(r => { const m = codeById[r.idcaso] || {}; wsRes.addRow([m.cod, m.nom, f10(r.fecha_concepto) || '', r.tipo_concepto || '', r.descripcion || '', r.temporalidad || '', f10(r.fecha_inicio) || '', f10(r.fecha_fin) || '', estadoRestriccion(r), r.comunicada_jefe || '', r.implementada || '', r.verificada_sst || '']); });
+    rests.forEach(r => { const m = codeById[r.idcaso] || {}; wsRes.addRow([m.cod, m.nom, f10(r.fecha_concepto) || '', r.tipo_concepto || '', r.clasificacion || '', r.descripcion || '', r.temporalidad || '', f10(r.fecha_inicio) || '', f10(r.fecha_fin) || '', estadoRestriccion(r), r.comunicada_jefe || '', r.implementada || '', r.verificada_sst || '']); });
     wsRes.columns.forEach(col => { col.width = 22; });
 
     const [comps] = await pool.query('SELECT * FROM Maestro_cm_compromisos WHERE idcaso IN (?) AND deleted_at IS NULL ORDER BY idcaso, fecha_inicial', [ids]);
@@ -802,7 +815,7 @@ async function generarExcelMatriz(acceso, filtros = {}) {
 
     const [revs] = await pool.query('SELECT * FROM Maestro_cm_revisiones WHERE idcaso IN (?) AND deleted_at IS NULL ORDER BY idcaso, fecha_revision', [ids]);
     const wsRev = wb.addWorksheet('REVISIONES');
-    wsRev.addRow(['ID_CASO', 'TRABAJADOR', 'FECHA_REVISION', 'TIPO_REVISION', 'JEFE_REVISADO', 'EPS_REVISADA', 'ARL_REVISADA', 'MED_LAB_REVISADA', 'TEMA_COMITE', 'ACUERDOS', 'RESPONSABLE', 'EVIDENCIA', 'OBSERVACIONES']);
+    wsRev.addRow(['ID_CASO', 'TRABAJADOR', 'FECHA_REVISION', 'TIPO_REVISION', 'JEFE_REVISADO', 'EPS_REVISADA', 'ARL_REVISADA', 'MED_LAB_REVISADA', 'TEMA_MESA_LABORAL', 'ACUERDOS', 'RESPONSABLE', 'EVIDENCIA', 'OBSERVACIONES']);
     estilizarEncabezado(wsRev, 1);
     revs.forEach(x => { const m = codeById[x.idcaso] || {}; wsRev.addRow([m.cod, m.nom, f10(x.fecha_revision) || '', x.tipo_revision || '', x.jefe_revisado || '', x.eps_revisada || '', x.arl_revisada || '', x.medicina_laboral_revisada || '', x.tema_comite || '', x.acuerdos || '', x.responsable || '', x.evidencia || '', x.observaciones || '']); });
     wsRev.columns.forEach(col => { col.width = 22; });

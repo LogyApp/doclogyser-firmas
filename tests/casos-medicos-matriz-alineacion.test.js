@@ -63,4 +63,14 @@ test('evaluarCasoMatriz calcula seguimiento quincenal, comité mensual y comprom
   assert.equal(ev.compromisos_vencidos, 1);
   assert.equal(ev.compromisos_reprogramados, 1);
   assert.equal(ev.clasificacion_cargo_funciones, 'Con modificación o reubicación');
+
+  // Sin mesa laboral mensual en >31 días genera alerta MESA LABORAL MENSUAL PENDIENTE
+  const sinMesa = matriz.evaluarCasoMatriz({ estado_caso: 'Activo', estado_general_id: 1 }, { ultComiteMensual: '2026-11-01', hoy });
+  assert.equal(sinMesa.alerta_revision, 'MESA LABORAL MENSUAL PENDIENTE');
+
+  // Definición de pantalla incluye clasificacion en restricciones, fechaHoraSoloLectura en compromisos y Mesas laborales
+  const def = matriz.definicionPantalla();
+  assert.ok(def.restricciones.campos.some(c => c.nombre === 'clasificacion'));
+  assert.equal(def.compromisos.campos.find(c => c.nombre === 'fecha_compromiso_registro').tipo, 'fechaHoraSoloLectura');
+  assert.match(def.revisiones.titulo, /mesas laborales/i);
 });
