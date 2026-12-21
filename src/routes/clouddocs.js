@@ -812,23 +812,32 @@ router.get('/api/todo', async (req, res) => {
     let sql = '';
     let allParams = [];
 
+    // Rendimiento: cada parte se ordena por la fecha real (columna con índice: idx_mdt_fecharegistro,
+    // idx_mdt_reg_op_fecha, idx_mde_fecharegistro...) y se corta en las filas que necesita la página
+    // (offset + limit). Antes se armaban todas las filas (~130.000) y se ordenaban por el texto de
+    // DATE_FORMAT, que no puede usar índices. El orden final por el texto 'AAAA-MM-DD HH:MM:SS' es el
+    // mismo que por la fecha.
+    const filasHastaPagina = offset + limitNum;
+    const parteTrab = '(' + selectTrab + '\nORDER BY t.FechaRegistro DESC\nLIMIT ?)';
+    const parteGen = '(' + selectGen + '\nORDER BY e.FechaRegistro DESC\nLIMIT ?)';
+
     if (tipoRegistro === 'Trabajador') {
-      sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
-      allParams = [...paramsTrab, limitNum, offset];
+      sql = 'SELECT * FROM ' + parteTrab + ' combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
+      allParams = [...paramsTrab, filasHastaPagina, limitNum, offset];
     } else if (tipoRegistro === 'General') {
-      sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
-      allParams = [...paramsGen, limitNum, offset];
+      sql = 'SELECT * FROM ' + parteGen + ' combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
+      allParams = [...paramsGen, filasHastaPagina, limitNum, offset];
     } else {
       sql = [
         'SELECT * FROM (',
-        selectTrab,
+        parteTrab,
         'UNION ALL',
-        selectGen,
+        parteGen,
         ') combined',
         'ORDER BY combined.FechaRegistro DESC',
         'LIMIT ? OFFSET ?'
       ].join('\n');
-      allParams = [...paramsTrab, ...paramsGen, limitNum, offset];
+      allParams = [...paramsTrab, filasHastaPagina, ...paramsGen, filasHastaPagina, limitNum, offset];
     }
 
     const [rows] = await pool.query(sql, allParams);
