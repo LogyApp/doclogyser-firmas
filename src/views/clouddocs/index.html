@@ -813,7 +813,18 @@
       border: 1px solid var(--border, #e2e8f0); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
     }
     #main-table-wrap.tabla-cargando.con-aviso #main-table-aviso { display: inline-flex; }
-    #main-table-aviso .mini-spinner {
+    /* Lo mismo para los paneles LogySign y Permisos al cargar */
+    .panel-cargando { position: relative; min-height: 220px; }
+    .panel-cargando > :not(.panel-aviso-carga) { opacity: 0.45; pointer-events: none; transition: opacity .15s ease; }
+    .panel-aviso-carga {
+      display: none; position: absolute; top: 72px; left: 50%; transform: translateX(-50%); z-index: 20;
+      align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+      background: var(--card-bg, #fff); color: var(--text); font-weight: 600; font-size: 0.9rem;
+      border: 1px solid var(--border, #e2e8f0); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+    }
+    .panel-cargando > .panel-aviso-carga { display: inline-flex; }
+    .panel-aparece { animation: tablaAparece .2s ease; }
+    #main-table-aviso .mini-spinner, .panel-aviso-carga .mini-spinner {
       width: 16px; height: 16px; border-radius: 50%;
       border: 2px solid var(--border, #e2e8f0); border-top-color: var(--accent, #1B2A5E);
       animation: spin .8s linear infinite;
@@ -6572,8 +6583,33 @@
       filtrarLogysign();
     }
 
+    // Carga de un panel (LogySign, Permisos) sin pantalla en blanco: atenúa el panel y muestra
+    // el aviso "Cargando…"; al terminar, el contenido aparece con un fundido corto.
+    function mostrarCargaPanel(contenedor, mensaje = 'Cargando…') {
+      if (!contenedor) { showLoader(mensaje); return; }
+      let aviso = Array.from(contenedor.children).find(el => el.classList.contains('panel-aviso-carga'));
+      if (!aviso) {
+        aviso = document.createElement('div');
+        aviso.className = 'panel-aviso-carga';
+        aviso.setAttribute('role', 'status');
+        aviso.setAttribute('aria-live', 'polite');
+        aviso.innerHTML = '<span class="mini-spinner"></span><span class="panel-aviso-texto"></span>';
+        contenedor.prepend(aviso);
+      }
+      aviso.querySelector('.panel-aviso-texto').textContent = mensaje;
+      contenedor.classList.add('panel-cargando');
+    }
+    function ocultarCargaPanel(contenedor) {
+      if (!contenedor) { hideLoader(); return; }
+      contenedor.classList.remove('panel-cargando');
+      contenedor.classList.remove('panel-aparece');
+      void contenedor.offsetWidth;
+      contenedor.classList.add('panel-aparece');
+    }
+
     async function fetchLogysignRecords() {
-      showLoader('Cargando registros de LogySign...');
+      const panelLogysign = document.getElementById('logysign-container');
+      mostrarCargaPanel(panelLogysign, 'Cargando registros de LogySign…');
       try {
         if (!logysignParams) {
           const rp = await fetch(`/registrologysign/api/parametros?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
@@ -6611,7 +6647,7 @@
         showToast(err.message, 'error');
         document.getElementById('logysign-body').innerHTML = `<tr><td style="text-align:center;padding:40px;color:var(--text-muted);">Error: ${esc(err.message)}</td></tr>`;
       } finally {
-        hideLoader();
+        ocultarCargaPanel(panelLogysign);
       }
     }
 
@@ -7169,7 +7205,8 @@
     let colaboradoresCache = {};
 
     async function cargarPermisosPanel() {
-      showLoader();
+      const panelPermisos = document.getElementById('permisos-container');
+      mostrarCargaPanel(panelPermisos, 'Cargando permisos…');
       try {
         const res = await fetch(`/cloud-docs/api/permisos?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
         if (!res.ok) throw new Error('Error al cargar la configuración de permisos');
@@ -7189,7 +7226,7 @@
         console.error(err);
         showToast(err.message || 'Error de conexión', 'error');
       } finally {
-        hideLoader();
+        ocultarCargaPanel(panelPermisos);
       }
     }
 
