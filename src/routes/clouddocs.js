@@ -395,6 +395,29 @@ router.get('/api/trabajador/:id/documentos', async (req, res) => {
   }
 });
 
+// Búsqueda de trabajador en la pestaña Todo: primero se buscan las cédulas en Maestro_Segmentación
+// (unas 3.600 filas, rápido) y luego se filtran los documentos con t.Identificación IN (...), que usa
+// el índice idx_identificacion_tipo. Antes se cruzaban los ~130.000 documentos con Segmentación y se
+// aplicaba LIKE sobre el nombre en cada consulta (listado, total y cada conteo de filtros).
+// Busca por nombre o por cédula. Si hay demasiadas coincidencias se usa el método anterior.
+const MAX_IDS_BUSQUEDA_TODO = 5000;
+async function filtroBusquedaTrabajador(dbPool, buscar, alias = 't') {
+  const texto = String(buscar || '').trim();
+  if (!texto) return null;
+  const [rows] = await dbPool.execute(
+    `SELECT \`Identificación\` AS id FROM \`Maestro_Segmentación\`
+     WHERE Trabajador COLLATE utf8mb4_general_ci LIKE ? OR CAST(\`Identificación\` AS CHAR) LIKE ?
+     LIMIT ${MAX_IDS_BUSQUEDA_TODO + 1}`,
+    [`%${texto}%`, `%${texto}%`]
+  );
+  if (!rows.length) return { cond: '0 = 1', params: [], necesitaJoin: false };
+  if (rows.length > MAX_IDS_BUSQUEDA_TODO) {
+    return { cond: 'v.Trabajador COLLATE utf8mb4_general_ci LIKE ?', params: [`%${texto}%`], necesitaJoin: true };
+  }
+  const ids = rows.map(r => Number(r.id)).filter(Number.isFinite);
+  return { cond: `${alias}.\`Identificación\` IN (${ids.join(',')})`, params: [], necesitaJoin: false };
+}
+
 // Caché en memoria para conteos de trabajadores por tipo de documento (TTL: 60s)
 let docTrabajadoresCountCache = {
   data: null,
@@ -712,10 +735,11 @@ router.get('/api/todo', async (req, res) => {
     }
 
     // Filtro de búsqueda textual (sólo por trabajador)
-    if (buscar) {
-      condsTrab.push('v.Trabajador COLLATE utf8mb4_general_ci LIKE ?');
-      paramsTrab.push('%' + buscar + '%');
-
+    // Búsqueda por nombre o cédula (ver filtroBusquedaTrabajador)
+    const busquedaTrab = await filtroBusquedaTrabajador(pool, buscar, 't');
+    if (busquedaTrab) {
+      condsTrab.push(busquedaTrab.cond);
+      paramsTrab.push(...busquedaTrab.params);
       condsGen.push('0 = 1');
     }
 
@@ -735,7 +759,7 @@ router.get('/api/todo', async (req, res) => {
 
     // Conteo total para paginación
     let total = 0;
-    const joinSegTrab = buscar ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
+    const joinSegTrab = busquedaTrab && busquedaTrab.necesitaJoin ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
     if (tipoRegistro === 'Trabajador') {
       const [cntRows] = await pool.query(
         'SELECT COUNT(*) AS total FROM Maestro_docTrabajador t ' + joinSegTrab + ' ' + whereTrab,
@@ -1265,6 +1289,7 @@ router.get('/api/conteos', async (req, res) => {
     }
 
     else if (activeTab === 'todo') {
+      const busquedaTodo = await filtroBusquedaTrabajador(pool, buscar, 't');
       const buildFiltersTodoLocal = (buscarVal, regionalVal, operacionVal, tipoDocumentoVal, estadoVal, tipoRegistroVal, validacionVal) => {
         const cT = [];
         const pT = [];
@@ -1278,9 +1303,9 @@ router.get('/api/conteos', async (req, res) => {
           pG.push(...acceso.operacionesFiltro);
         }
 
-        if (buscarVal) {
-          cT.push('v.Trabajador COLLATE utf8mb4_general_ci LIKE ?');
-          pT.push(`%${buscarVal}%`);
+        if (buscarVal && busquedaTodo) {
+          cT.push(busquedaTodo.cond);
+          pT.push(...busquedaTodo.params);
           cG.push('0 = 1');
         }
 
@@ -1322,7 +1347,7 @@ router.get('/api/conteos', async (req, res) => {
         return { cT, pT, cG, pG };
       };
 
-      const joinSegTodo = buscar ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
+      const joinSegTodo = busquedaTodo && busquedaTodo.necesitaJoin ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
 
       // 1. Regionales (Excluye Regional)
       const rF = buildFiltersTodoLocal(buscar, null, operacion, tipoDocumento, estado, tipoRegistro, validacion);
