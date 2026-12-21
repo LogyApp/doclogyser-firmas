@@ -28,7 +28,7 @@ async function recalcularAlertasCasos(forzar = false) {
         SELECT id,
           CASE WHEN fecha_fin IS NULL THEN 'SIN FECHA'
                WHEN fecha_fin < CURDATE() THEN 'VENCIDO'
-               WHEN DATEDIFF(fecha_fin, CURDATE()) <= 7 THEN 'POR VENCER'
+               WHEN DATEDIFF(fecha_fin, CURDATE()) <= 15 THEN 'POR VENCER'
                ELSE 'VIGENTE' END AS av,
           IF(ultimo_seguimiento IS NULL, NULL, GREATEST(0, DATEDIFF(CURDATE(), ultimo_seguimiento))) AS ds
         FROM Maestro_casosmedicos WHERE deleted_at IS NULL

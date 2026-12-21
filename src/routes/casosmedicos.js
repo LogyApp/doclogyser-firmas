@@ -166,10 +166,13 @@ router.get('/api/trabajadores-casos', async (req, res) => {
     const caseParams = [];
 
     if (estado) {
-      const estId = (estado === 'ABIERTO' || estado === '1') ? 1 : (estado === 'CERRADO' || estado === '2') ? 2 : null;
-      if (estId) {
-        caseConds.push('cm.estado_general_id = ?');
-        caseParams.push(estId);
+      if (estado === 'ABIERTO' || estado === '1') {
+        caseConds.push('cm.estado_general_id = 1');
+      } else if (estado === 'CERRADO' || estado === '2' || estado === 'Cerrado') {
+        caseConds.push('cm.estado_general_id = 2');
+      } else {
+        caseConds.push('COALESCE(cm.estado_caso, IF(cm.estado_general_id = 2, \'Cerrado\', \'Activo\')) = ?');
+        caseParams.push(estado);
       }
     }
 
@@ -208,7 +211,10 @@ router.get('/api/trabajadores-casos', async (req, res) => {
         SUBSTRING_INDEX(GROUP_CONCAT(cm.regional_id ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultima_regional,
         SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.operacion, '') ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultima_operacion,
         SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.diagnostico, '') ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultimo_diagnostico_cod,
-        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.tipo_evento_id, '') ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultimo_tipo_evento_id
+        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.tipo_evento_id, '') ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultimo_tipo_evento_id,
+        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.estado_caso, IF(cm.estado_general_id = 2, 'Cerrado', 'Activo')) ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultimo_estado_caso,
+        SUBSTRING_INDEX(GROUP_CONCAT(COALESCE(cm.estado_laboral, '') ORDER BY cm.id DESC SEPARATOR '||'), '||', 1) AS ultimo_estado_laboral,
+        MAX(COALESCE(cm.dias_incapacidad, 0)) AS max_dias_incapacidad
       FROM Maestro_casosmedicos cm
       ${caseWhere}
       GROUP BY cm.identificacion
@@ -258,6 +264,9 @@ router.get('/api/trabajadores-casos', async (req, res) => {
         c.max_ultimo_seguimiento,
         c.ultimo_diagnostico_cod,
         c.ultimo_tipo_evento_id,
+        c.ultimo_estado_caso,
+        c.ultimo_estado_laboral,
+        c.max_dias_incapacidad,
         COALESCE(v.Trabajador, s.Trabajador, c.identificacion) AS nombre_trabajador,
         COALESCE(v.Cargo, '—') AS cargo,
         COALESCE(v.Regional, c.ultima_regional) AS regional,
@@ -312,10 +321,13 @@ router.get('/api/conteos-filtros', async (req, res) => {
     const baseParams = [];
 
     if (estado) {
-      const estId = (estado === 'ABIERTO' || estado === '1') ? 1 : (estado === 'CERRADO' || estado === '2') ? 2 : null;
-      if (estId) {
-        baseConds.push('cm.estado_general_id = ?');
-        baseParams.push(estId);
+      if (estado === 'ABIERTO' || estado === '1') {
+        baseConds.push('cm.estado_general_id = 1');
+      } else if (estado === 'CERRADO' || estado === '2' || estado === 'Cerrado') {
+        baseConds.push('cm.estado_general_id = 2');
+      } else {
+        baseConds.push('COALESCE(cm.estado_caso, IF(cm.estado_general_id = 2, \'Cerrado\', \'Activo\')) = ?');
+        baseParams.push(estado);
       }
     }
 
@@ -491,7 +503,7 @@ router.get('/api/casos-trabajador/:identificacion', async (req, res) => {
           b.fecha_compromiso,
           COALESCE(cr.resultado, b.resultado) AS resultado,
           b.resultado AS resultado_id,
-          b.actividad_actual, b.responsable, b.responsable_compromiso, b.fecha_cumplimiento, b.evidencia, b.proxima_gestion,
+          b.actividad_actual, b.responsable, b.responsable_compromiso, b.cumplido, b.fecha_cumplimiento, b.evidencia, b.proxima_gestion,
           b.usuario,
           b.fecha_registro,
           u.Nombre AS usuario_nombre
@@ -509,9 +521,32 @@ router.get('/api/casos-trabajador/:identificacion', async (req, res) => {
         bitacorasMap[b.idcaso].push(b);
       });
 
+      const [revs] = await pool.query(
+        `SELECT idcaso, tipo_revision, MAX(fecha_revision) AS ultima
+         FROM Maestro_cm_revisiones WHERE idcaso IN (?) AND deleted_at IS NULL
+         GROUP BY idcaso, tipo_revision`, [caseIds]);
+      const [comps] = await pool.query(
+        `SELECT c.id, c.idcaso, c.fecha_inicial, c.fecha_vigente, c.fecha_cumplimiento,
+                (SELECT COUNT(*) FROM Maestro_cm_reprogramaciones r WHERE r.idcompromiso = c.id) AS n_reprogramaciones
+         FROM Maestro_cm_compromisos c WHERE c.idcaso IN (?) AND c.deleted_at IS NULL`, [caseIds]);
+      const revMap = {};
+      revs.forEach(rv => {
+        if (!revMap[rv.idcaso]) revMap[rv.idcaso] = {};
+        const t = String(rv.tipo_revision || '').toLowerCase();
+        if (t.includes('quincenal')) revMap[rv.idcaso].quincenal = rv.ultima ? new Date(rv.ultima).toISOString().slice(0, 10) : null;
+        else if (t.includes('comit') || t.includes('mensual')) revMap[rv.idcaso].mensual = rv.ultima ? new Date(rv.ultima).toISOString().slice(0, 10) : null;
+      });
+      const compMap = {};
+      comps.forEach(cp => { (compMap[cp.idcaso] ||= []).push(cp); });
+
       rows.forEach(r => {
         r.bitacoras = bitacorasMap[r.id] || [];
         r.total_bitacoras = r.bitacoras.length;
+        r.eval_matriz = matriz.evaluarCasoMatriz(r, {
+          ultRevQuincenal: (revMap[r.id] || {}).quincenal || null,
+          ultComiteMensual: (revMap[r.id] || {}).mensual || null,
+          compromisos: compMap[r.id] || [],
+        });
       });
     }
 
@@ -540,20 +575,37 @@ router.get('/api/catalogos', async (req, res) => {
     const [tiposContacto] = await pool.execute('SELECT id, tipo FROM Config_Tipo_Contacto ORDER BY id');
     const [resultadosBitacora] = await pool.execute('SELECT id, resultado FROM Config_Resultados ORDER BY id');
 
+    const listasCfg = await matriz.listas();
+    const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    // Filtrar y ordenar Tipo de Evento y Tipo de Gestión según las listas de Config_Parametros (SST-F-054)
+    const mapEventoAlias = { 'accidente de trabajo': 'accidente laboral' };
+    const tiposEventoFiltrados = (listasCfg.tipo_evento || []).map(etq => {
+      const k = norm(etq);
+      const match = tiposEvento.find(te => norm(te.nombre) === k || norm(te.nombre) === mapEventoAlias[k]);
+      return match ? { id: match.id, nombre: etq } : null;
+    }).filter(Boolean);
+    const tiposContactoFiltrados = (listasCfg.tipo_gestion || []).map(etq => {
+      const k = norm(etq);
+      const match = tiposContacto.find(tc => norm(tc.tipo) === k || (k === 'inspeccion puesto' && norm(tc.tipo) === 'inspeccion de puesto'));
+      return match ? { id: match.id, tipo: etq } : null;
+    }).filter(Boolean);
+
     res.json({
       // Campos y registros de la matriz de casos médicos (services/casosMedicosMatriz.js)
-      listas: await matriz.listas(),
+      listas: listasCfg,
       matriz: matriz.definicionPantalla(),
       tiposCaso,
       estados,
       prioridades,
-      tiposEvento,
+      tiposEvento: tiposEventoFiltrados.length ? tiposEventoFiltrados : tiposEvento,
+      tiposEventoTodos: tiposEvento,
       accidentesTransito,
       siNo,
       regionales: regionales.map(r => r.Regional),
       eps: eps.map(e => e.EPS),
       afp: afp.map(a => a.Fondo),
-      tiposContacto,
+      tiposContacto: tiposContactoFiltrados.length ? tiposContactoFiltrados : tiposContacto,
+      tiposContactoTodos: tiposContacto,
       resultadosBitacora
     });
   } catch (err) {
@@ -754,26 +806,18 @@ router.post('/api/crear', async (req, res) => {
     if (!identificacion) {
       return res.status(400).json({ error: 'La identificación del trabajador es obligatoria' });
     }
-    if (!tipo_caso_id) {
-      return res.status(400).json({ error: 'El tipo de caso es obligatorio' });
-    }
-    if (!prioridad_id) {
-      return res.status(400).json({ error: 'La prioridad es obligatoria' });
-    }
     if (!tipo_evento_id) {
       return res.status(400).json({ error: 'El tipo de evento es obligatorio' });
     }
     if (!regional_id) {
       return res.status(400).json({ error: 'La regional es obligatoria' });
     }
-    const [eventoRows] = await pool.execute('SELECT nombre FROM Config_Tipo_Evento WHERE id = ?', [tipo_evento_id]);
-    const esSeguimientoEmo = eventoRows.some(row => String(row.nombre || '').trim().toUpperCase() === 'SEGUIMIENTO EMO');
     if (!fecha_ingreso) {
       return res.status(400).json({ error: 'La fecha de ingreso es obligatoria' });
     }
-    if (!diagnostico && !esSeguimientoEmo) {
-      return res.status(400).json({ error: 'El diagnóstico CIE-10 es obligatorio para este tipo de evento' });
-    }
+    // Diagnóstico CIE-10, Tipo de Caso y Prioridad son opcionales (alineado con matriz SST-F-054)
+    const tipoCasoIdFinal = tipo_caso_id || 1;
+    const prioridadIdFinal = prioridad_id || 3;
 
     // Regla de validación fecha_fin >= fecha_inicio
     if (fecha_inicio && fecha_fin) {
@@ -820,8 +864,11 @@ router.post('/api/crear', async (req, res) => {
       else alertaSeguimiento = 'CRÍTICO';
     }
 
+    const estadoCasoBody = req.body.estado_caso ? String(req.body.estado_caso).trim() : null;
     const estadoGestionFinal = estado_gestion || 'REQUIERE ACCIÓN';
-    const estadoGeneralFinal = estado_general_id || 1; // 1 = ABIERTO
+    const estadoGeneralFinal = estadoCasoBody
+      ? (estadoCasoBody.toLowerCase() === 'cerrado' ? 2 : 1)
+      : (estado_general_id || 1); // 1 = ABIERTO, 2 = CERRADO
     const esContinuacionFinal = es_continuacion || 2; // 2 = NO
     const casoAnteriorIdFinal = (Number(esContinuacionFinal) === 1 && caso_anterior_id) ? caso_anterior_id : null;
     const tipoAccidenteFinal = (Number(tipo_evento_id) === 4 && tipo_accidente_transito_id) ? tipo_accidente_transito_id : null;
@@ -886,9 +933,9 @@ router.post('/api/crear', async (req, res) => {
       esContinuacionFinal,
       casoAnteriorIdFinal,
       identificacion,
-      tipo_caso_id,
+      tipoCasoIdFinal,
       estadoGeneralFinal,
-      prioridad_id,
+      prioridadIdFinal,
       validRegionalId,
       operacion || null,
       fecha_ingreso,
@@ -1039,7 +1086,12 @@ router.put('/api/caso/:id', async (req, res) => {
       else alertaSeguimiento = 'CRÍTICO';
     }
 
-    const estadoGenFinal = estado_general_id !== undefined ? Number(estado_general_id) : casoExistente.estado_general_id;
+    const estadoCasoPut = req.body.estado_caso !== undefined && req.body.estado_caso !== null && String(req.body.estado_caso).trim()
+      ? String(req.body.estado_caso).trim()
+      : null;
+    const estadoGenFinal = estadoCasoPut
+      ? (estadoCasoPut.toLowerCase() === 'cerrado' ? 2 : 1)
+      : (estado_general_id !== undefined ? Number(estado_general_id) : casoExistente.estado_general_id);
     let fechaCierreFinal = fecha_cierre !== undefined ? fecha_cierre : casoExistente.fecha_cierre;
     let motivoCierreFinal = motivo_cierre !== undefined ? motivo_cierre : casoExistente.motivo_cierre;
 
@@ -1410,7 +1462,7 @@ router.get('/api/bitacoras/:idcaso', async (req, res) => {
         b.fecha_compromiso,
         COALESCE(cr.resultado, b.resultado) AS resultado,
         b.resultado AS resultado_id,
-        b.actividad_actual, b.responsable, b.responsable_compromiso, b.fecha_cumplimiento, b.evidencia, b.proxima_gestion,
+        b.actividad_actual, b.responsable, b.responsable_compromiso, b.cumplido, b.fecha_cumplimiento, b.evidencia, b.proxima_gestion,
         b.usuario,
         b.fecha_registro,
         u.Nombre AS usuario_nombre
@@ -1448,6 +1500,7 @@ router.post('/api/bitacora/crear', async (req, res) => {
       actividad_actual,
       responsable,
       responsable_compromiso,
+      cumplido,
       fecha_cumplimiento,
       evidencia,
       proxima_gestion
@@ -1485,12 +1538,13 @@ router.post('/api/bitacora/crear', async (req, res) => {
       return res.status(400).json({ error: `Tipo de contacto no válido: ${tipo_contacto}` });
     }
 
-    // Validar resultado contra Config_Resultados y guardar el identificador del catálogo.
+    // Validar resultado contra Config_Resultados solo si viene informado (ahora el seguimiento usa Cumplido: Sí/No/Parcial)
     let validResultado = resultado || null;
     if (validResultado) {
       const [resRows] = await pool.execute('SELECT id FROM Config_Resultados WHERE id = ?', [validResultado]);
-      if (!resRows.length) return res.status(400).json({ error: `Resultado no válido: ${validResultado}` });
+      if (!resRows.length) validResultado = null;
     }
+    const cumplidoFinal = ['Sí', 'No', 'Parcial'].includes(String(cumplido || '').trim()) ? String(cumplido).trim() : null;
 
     // Validar usuario contra Maestro_Usuarios
     let validUsuario = usuario || null;
@@ -1506,14 +1560,14 @@ router.post('/api/bitacora/crear', async (req, res) => {
       (
         idcaso, fecha_seguimiento, tipo_contacto, seguimiento_objetivo,
         compromiso_accion, fecha_compromiso, resultado, actividad_actual,
-        responsable, responsable_compromiso, fecha_cumplimiento, evidencia, proxima_gestion,
+        responsable, responsable_compromiso, cumplido, fecha_cumplimiento, evidencia, proxima_gestion,
         usuario, fecha_registro
       )
       VALUES
       (
         ?, ?, ?, ?,
         ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
         ?, NOW()
       )
     `;
@@ -1529,6 +1583,7 @@ router.post('/api/bitacora/crear', async (req, res) => {
       actividad_actual || null,
       responsable ? String(responsable).trim().slice(0, 200) : null,
       responsable_compromiso ? String(responsable_compromiso).trim().slice(0, 60) : null,
+      cumplidoFinal,
       fecha_cumplimiento || null,
       evidencia ? String(evidencia).trim().slice(0, 500) : null,
       proxima_gestion || null,
@@ -1714,6 +1769,46 @@ router.post('/api/caso/:id/generar-acta-jefe', async (req, res) => {
     res.json({ ok: true, url, jefe: caso.responsable_operacion });
   } catch (err) {
     console.error('[casosmedicos] POST /api/caso/:id/generar-acta-jefe:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+// API: GET /api/tablero
+// Indicadores nacionales, por regional, por operación, alertas y actas (SST-F-054)
+// ══════════════════════════════════════════════════════════════
+router.get('/api/tablero', async (req, res) => {
+  try {
+    const { usuario, regional, operacion } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'Parámetro ?usuario requerido' });
+    const acceso = await computarAccesoSST(usuario);
+    if (!acceso) return res.status(403).json({ error: 'Usuario no autorizado para el módulo SST' });
+    const data = await matriz.resumenTablero(acceso, { regional: regional || '', operacion: operacion || '' });
+    res.json(data);
+  } catch (err) {
+    console.error('[casosmedicos] GET /api/tablero:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ══════════════════════════════════════════════════════════════
+// API: GET /api/exportar-excel
+// Descarga la Matriz de Casos Médicos (SST-F-054) en Excel con todas las hojas
+// ══════════════════════════════════════════════════════════════
+router.get('/api/exportar-excel', async (req, res) => {
+  try {
+    const { usuario, regional, operacion } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'Parámetro ?usuario requerido' });
+    const acceso = await computarAccesoSST(usuario);
+    if (!acceso) return res.status(403).json({ error: 'Usuario no autorizado para el módulo SST' });
+    const wb = await matriz.generarExcelMatriz(acceso, { regional: regional || '', operacion: operacion || '' });
+    const fecha = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Matriz_Casos_Medicos_SST-F-054_${fecha}.xlsx"`);
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error('[casosmedicos] GET /api/exportar-excel:', err);
     res.status(500).json({ error: err.message });
   }
 });

@@ -3568,12 +3568,31 @@
             </h1>
             <p class="tab-subtitle">Control de restricciones laborales, incapacidades y casos médicos agrupados por trabajador</p>
           </div>
-          <div class="tab-actions">
+          <div class="tab-actions" style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-secondary" onclick="CmMatriz.exportarExcel()">
+              <span>📥</span> Exportar Matriz Excel
+            </button>
             <button class="btn btn-accent" id="btn-cm-nuevo-global" onclick="abrirModalNuevoCasoGlobal()">
               <span>➕</span> Nuevo Caso Médico
             </button>
           </div>
         </div>
+
+        <!-- Selector Listado vs Tablero / Alertas / Actas (SST-F-054) -->
+        <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm" id="btn-cm-modo-listado" onclick="cambiarModoCasosMedicos('listado')" style="font-weight:700; background:var(--primary); color:#fff; border:1px solid var(--primary); border-radius:8px; padding:6px 14px;">
+            📋 Listado de Casos
+          </button>
+          <button type="button" class="btn btn-sm" id="btn-cm-modo-tablero" onclick="cambiarModoCasosMedicos('tablero')" style="font-weight:600; background:var(--card-bg); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 14px;">
+            📊 Tablero, Alertas y Actas
+          </button>
+        </div>
+
+        <div id="cm-panel-tablero" style="display:none;">
+          <div id="cm-tablero-container"></div>
+        </div>
+
+        <div id="cm-panel-listado">
 
         <!-- Filtros Plegables con Conteo -->
         <div class="card-filters">
@@ -3601,21 +3620,20 @@
                 </select>
               </div>
               <div class="form-group">
-                <label class="form-label">Estado General</label>
+                <label class="form-label">Estado del Caso</label>
                 <select class="form-control" id="filtro-cm-estado" onchange="filtrarAutomatico('cm')">
                   <option value="">Todos</option>
-                  <option value="ABIERTO">Abiertos</option>
-                  <option value="CERRADO">Cerrados</option>
+                  <option value="ABIERTO">Todos los activos</option>
+                  <option value="Activo">Activo</option>
+                  <option value="En seguimiento">En seguimiento</option>
+                  <option value="En proceso de calificación">En proceso de calificación</option>
+                  <option value="Cerrado">Cerrado</option>
                 </select>
               </div>
-              <div class="form-group">
+              <div class="form-group" style="display:none;">
                 <label class="form-label">Prioridad</label>
                 <select class="form-control" id="filtro-cm-prioridad" onchange="filtrarAutomatico('cm')">
                   <option value="">Todas</option>
-                  <option value="1">Crítica</option>
-                  <option value="2">Alta</option>
-                  <option value="3">Media</option>
-                  <option value="4">Baja</option>
                 </select>
               </div>
               <div class="form-group">
@@ -3662,12 +3680,12 @@
                     <div class="th-content"><span>Total Casos</span><span class="sort-icon" id="sort-icon-cm-casos">↕</span></div>
                     <div class="col-resizer"></div>
                   </th>
-                  <th style="width: 115px; min-width: 95px;" class="sortable" onclick="toggleSortSst('cm', 'prioridad')" id="th-cm-prioridad">
-                    <div class="th-content"><span>Prioridad</span><span class="sort-icon" id="sort-icon-cm-prioridad">↕</span></div>
+                  <th style="width: 145px; min-width: 110px;" class="sortable" onclick="toggleSortSst('cm', 'prioridad')" id="th-cm-prioridad">
+                    <div class="th-content"><span>Estado Caso</span><span class="sort-icon" id="sort-icon-cm-prioridad">↕</span></div>
                     <div class="col-resizer"></div>
                   </th>
                   <th style="width: 200px; min-width: 150px;" class="sortable" onclick="toggleSortSst('cm', 'diagnostico')" id="th-cm-diagnostico">
-                    <div class="th-content"><span>Último Diagnóstico</span><span class="sort-icon" id="sort-icon-cm-diagnostico">↕</span></div>
+                    <div class="th-content"><span>Estado Laboral / Incap.</span><span class="sort-icon" id="sort-icon-cm-diagnostico">↕</span></div>
                     <div class="col-resizer"></div>
                   </th>
                   <th style="width: 125px; min-width: 100px;" class="sortable" onclick="toggleSortSst('cm', 'fecha')" id="th-cm-fecha">
@@ -3682,6 +3700,7 @@
             </table>
           </div>
         </div>
+        </div><!-- /cm-panel-listado -->
       </div>
 
       <!-- VISTA 2: EXPEDIENTE COMPLETO DEL COLABORADOR (CASOS + BITÁCORAS) -->
@@ -4638,41 +4657,35 @@
             </div>
           </div>
 
-          <!-- 2. CLASIFICACIÓN DEL CASO -->
+          <!-- 2. CLASIFICACIÓN DEL CASO (alineado con matriz SST-F-054) -->
           <div style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
             <div style="font-weight: 700; color: var(--text); font-size: 0.9rem; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
-              <span>📑</span> Clasificación y Prioridad
+              <span>📑</span> Clasificación del Caso
             </div>
             <div class="filters-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
-              <div class="form-group">
-                <label class="form-label">¿Es continuación de caso anterior?</label>
-                <select class="form-control" id="cm-select-es-continuacion" onchange="onEsContinuacionChange()">
-                  <option value="2">NO</option>
-                  <option value="1">SÍ</option>
-                </select>
+              <!-- Campos heredados ocultos para conservar compatibilidad sin duplicar digitación -->
+              <div class="form-group" style="display: none;">
+                <select class="form-control" id="cm-select-es-continuacion" onchange="onEsContinuacionChange()"><option value="2">NO</option><option value="1">SÍ</option></select>
               </div>
               <div class="form-group" id="cm-group-caso-anterior" style="display: none;">
-                <label class="form-label">Caso Anterior Relacionado</label>
-                <select class="form-control" id="cm-select-caso-anterior">
-                  <option value="">Selecciona caso anterior...</option>
-                </select>
+                <select class="form-control" id="cm-select-caso-anterior"><option value="">Selecciona caso anterior...</option></select>
+              </div>
+              <div class="form-group" style="display: none;">
+                <select class="form-control" id="cm-select-tipo-caso"><option value="1">EN OPERACIÓN</option></select>
+              </div>
+              <div class="form-group" style="display: none;">
+                <select class="form-control" id="cm-select-prioridad"><option value="3">MEDIA</option></select>
+              </div>
+              <div class="form-group" style="display: none;">
+                <select class="form-control" id="cm-select-estado-general" onchange="onEstadoGeneralChange()"><option value="1">ABIERTO</option><option value="2">CERRADO</option></select>
               </div>
               <div class="form-group">
-                <label class="form-label">Tipo de Caso *</label>
-                <select class="form-control" id="cm-select-tipo-caso" required>
-                  <option value="">Cargando tipos...</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Estado General *</label>
-                <select class="form-control" id="cm-select-estado-general" required onchange="onEstadoGeneralChange()">
-                  <option value="">Cargando estados...</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Prioridad del Caso *</label>
-                <select class="form-control" id="cm-select-prioridad" required>
-                  <option value="">Cargando prioridades...</option>
+                <label class="form-label">Estado del Caso *</label>
+                <select class="form-control" id="cm-select-estado-caso" required onchange="onEstadoCasoChange()">
+                  <option value="Activo">Activo</option>
+                  <option value="En seguimiento">En seguimiento</option>
+                  <option value="En proceso de calificación">En proceso de calificación</option>
+                  <option value="Cerrado">Cerrado</option>
                 </select>
               </div>
               <div class="form-group">
@@ -4682,10 +4695,7 @@
                 </select>
               </div>
               <div class="form-group" id="cm-group-accidente-transito" style="display: none;">
-                <label class="form-label">Tipo de Accidente de Tránsito</label>
-                <select class="form-control" id="cm-select-accidente-transito">
-                  <option value="">Selecciona origen...</option>
-                </select>
+                <select class="form-control" id="cm-select-accidente-transito"><option value="">Selecciona origen...</option></select>
               </div>
               <div class="form-group" id="cm-group-cierre" style="display: none; grid-column: 1 / -1; background: var(--danger-soft); border: 1px solid var(--danger-soft); border-radius: 6px; padding: 10px 12px; margin-top: 4px;">
                 <div style="font-weight: 700; color: var(--danger-dark); font-size: 0.82rem; margin-bottom: 8px;">
@@ -4705,32 +4715,30 @@
             </div>
           </div>
 
-          <!-- 3. DIAGNÓSTICO CIE-10 Y CLÍNICOS -->
+          <!-- 3. EVENTO, INCAPACIDAD Y DIAGNÓSTICO CIE-10 (OPCIONAL) -->
           <div id="cm-group-diagnostico" style="background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
             <div style="font-weight: 700; color: var(--text); font-size: 0.9rem; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
-              <span>🩺</span> Diagnóstico CIE-10 y Evento
+              <span>🩺</span> Evento, Incapacidad y Diagnóstico (Opcional)
             </div>
-            <div style="margin-bottom: 14px; position: relative;">
-              <label class="form-label">Buscar Diagnóstico CIE-10 (Código o Nombre) *</label>
-              <input type="text" class="form-control" id="cm-input-diag-search" placeholder="Ej: M545, Lumbago, Tunel del carpo..." autocomplete="off" oninput="buscarDiagnosticosCie10(this.value)">
-              <input type="hidden" id="cm-hidden-diagnostico">
-              <div class="cm-autocomplete-dropdown" id="cm-diag-dropdown"></div>
-              <div id="cm-selected-diag-badge" style="display: none; margin-top: 6px; padding: 6px 10px; background: var(--success-soft); border: 1px solid var(--success-soft); border-radius: 6px; font-size: 0.82rem; color: var(--success-dark); font-weight: 600;"></div>
-            </div>
-
-            <div class="filters-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px;">
+            <div class="filters-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 12px;">
               <div class="form-group">
                 <label class="form-label">Fecha del Evento</label>
                 <input type="date" class="form-control" id="cm-input-fecha-evento">
               </div>
               <div class="form-group">
-                <label class="form-label">Días de Incapacidad</label>
+                <label class="form-label">Días de Incapacidad Acumulados</label>
                 <input type="number" class="form-control" id="cm-input-dias-incapacidad" min="0" placeholder="0">
               </div>
-              <div class="form-group">
-                <label class="form-label">% Pérdida Capacidad (PCL)</label>
-                <input type="number" class="form-control" id="cm-input-pcl" min="0" max="100" step="0.01" placeholder="Ej: 15.50">
+              <div class="form-group" style="display: none;">
+                <input type="number" class="form-control" id="cm-input-pcl" min="0" max="100" step="0.01">
               </div>
+            </div>
+            <div style="position: relative;">
+              <label class="form-label">Diagnóstico CIE-10 (Opcional — solo uso restringido)</label>
+              <input type="text" class="form-control" id="cm-input-diag-search" placeholder="Opcional. Ej: M545, Lumbago..." autocomplete="off" oninput="buscarDiagnosticosCie10(this.value)">
+              <input type="hidden" id="cm-hidden-diagnostico">
+              <div class="cm-autocomplete-dropdown" id="cm-diag-dropdown"></div>
+              <div id="cm-selected-diag-badge" style="display: none; margin-top: 6px; padding: 6px 10px; background: var(--success-soft); border: 1px solid var(--success-soft); border-radius: 6px; font-size: 0.82rem; color: var(--success-dark); font-weight: 600;"></div>
             </div>
           </div>
 
@@ -4782,8 +4790,7 @@
                 <label class="form-label">Jefe Inmediato</label>
                 <input type="text" class="form-control" id="cm-input-resp-operacion" placeholder="Nombre del jefe inmediato (firma las actas)">
               </div>
-              <div class="form-group">
-                <label class="form-label">Estado de Gestión</label>
+              <div class="form-group" style="display: none;">
                 <select class="form-control" id="cm-select-estado-gestion">
                   <option value="REQUIERE ACCIÓN">REQUIERE ACCIÓN</option>
                   <option value="EN GESTIÓN">EN GESTIÓN</option>
@@ -4797,11 +4804,11 @@
                 <input type="text" class="form-control" id="cm-input-proxima-accion" placeholder="Próxima gestión o cita médica...">
               </div>
               <div class="form-group">
-                <label class="form-label">Fecha Compromiso</label>
+                <label class="form-label">Fecha Próxima Gestión</label>
                 <input type="date" class="form-control" id="cm-input-fecha-compromiso">
               </div>
               <div class="form-group">
-                <label class="form-label">Último Seguimiento</label>
+                <label class="form-label">Última Gestión</label>
                 <input type="date" class="form-control" id="cm-input-ultimo-seguimiento">
               </div>
             </div>
@@ -4841,33 +4848,20 @@
 
           <div class="filters-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
             <div class="form-group">
-              <label class="form-label">Fecha de Seguimiento *</label>
+              <label class="form-label">Fecha de Gestión *</label>
               <input type="date" class="form-control" id="cm-bitacora-fecha" required>
             </div>
             <div class="form-group">
-              <label class="form-label">Tipo de Contacto *</label>
+              <label class="form-label">Tipo de Gestión *</label>
               <select class="form-control" id="cm-bitacora-tipo-contacto" required>
-                <option value="">Seleccione tipo de contacto...</option>
+                <option value="">Seleccione tipo de gestión...</option>
               </select>
-            </div>
-          </div>
-
-          <div class="filters-grid" style="grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
-            <div class="form-group">
-              <label class="form-label">Resultado del Seguimiento *</label>
-              <select class="form-control" id="cm-bitacora-resultado" required>
-                <option value="">Seleccione resultado...</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Fecha de Compromiso / Próx. Cita</label>
-              <input type="date" class="form-control" id="cm-bitacora-fecha-compromiso">
             </div>
           </div>
 
           <div class="form-group" style="margin-bottom: 14px;">
-            <label class="form-label">Objetivo y Detalle del Seguimiento *</label>
-            <textarea class="form-control" id="cm-bitacora-objetivo" rows="3" required placeholder="Describe el objetivo del contacto, estado de salud o restricciones del colaborador, respuesta del trabajador/EPS/ARL..."></textarea>
+            <label class="form-label">Gestión Realizada *</label>
+            <textarea class="form-control" id="cm-bitacora-objetivo" rows="3" required placeholder="Describe la gestión realizada, estado del seguimiento, respuesta del trabajador/jefe/EPS/ARL..."></textarea>
           </div>
 
           <div class="form-group" style="margin-bottom: 14px;">
@@ -4881,18 +4875,48 @@
               <input type="text" class="form-control" id="cm-bitacora-responsable" placeholder="Quién hizo la gestión">
             </div>
             <div class="form-group">
-              <label class="form-label">Evidencia / ubicación</label>
-              <input type="text" class="form-control" id="cm-bitacora-evidencia" placeholder="Acta, correo, enlace...">
+              <label class="form-label">Responsable del compromiso</label>
+              <select class="form-control" id="cm-bitacora-responsable-compromiso">
+                <option value="">—</option>
+                <option value="Jefe inmediato">Jefe inmediato</option>
+                <option value="SST">SST</option>
+                <option value="Talento Humano">Talento Humano</option>
+                <option value="Trabajador">Trabajador</option>
+              </select>
             </div>
             <div class="form-group">
-              <label class="form-label">Próxima gestión</label>
+              <label class="form-label">Fecha de Compromiso</label>
+              <input type="date" class="form-control" id="cm-bitacora-fecha-compromiso">
+            </div>
+          </div>
+
+          <div class="filters-grid" style="grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px;">
+            <div class="form-group">
+              <label class="form-label">¿Cumplido?</label>
+              <select class="form-control" id="cm-bitacora-cumplido">
+                <option value="">—</option>
+                <option value="Sí">Sí</option>
+                <option value="No">No</option>
+                <option value="Parcial">Parcial</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Fecha de Cumplimiento</label>
+              <input type="date" class="form-control" id="cm-bitacora-fecha-cumplimiento">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Próxima Gestión</label>
               <input type="date" class="form-control" id="cm-bitacora-proxima-gestion">
             </div>
           </div>
 
+          <!-- Campos heredados ocultos -->
+          <select id="cm-bitacora-resultado" style="display:none;"><option value=""></option></select>
+          <input type="hidden" id="cm-bitacora-evidencia">
+
           <div class="form-group" style="margin-bottom: 18px;">
-            <label class="form-label">Actualización de Actividad Laboral (Opcional)</label>
-            <textarea class="form-control" id="cm-bitacora-actividad" rows="2" placeholder="Actualizar las funciones que desempeña actualmente el colaborador..."></textarea>
+            <label class="form-label">Resultado / Observación Administrativa (Opcional)</label>
+            <textarea class="form-control" id="cm-bitacora-actividad" rows="2" placeholder="Observación administrativa sin diagnósticos clínicos..."></textarea>
           </div>
 
           <div style="display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border); padding-top: 16px;">
@@ -9298,6 +9322,29 @@
       renderTablaCasosMedicos(filtrados);
     }
 
+    function cambiarModoCasosMedicos(modo) {
+      const esTablero = modo === 'tablero';
+      const pList = document.getElementById('cm-panel-listado');
+      const pTab = document.getElementById('cm-panel-tablero');
+      const bList = document.getElementById('btn-cm-modo-listado');
+      const bTab = document.getElementById('btn-cm-modo-tablero');
+      if (pList) pList.style.display = esTablero ? 'none' : 'block';
+      if (pTab) pTab.style.display = esTablero ? 'block' : 'none';
+      if (bList) {
+        bList.style.background = esTablero ? 'var(--card-bg)' : 'var(--primary)';
+        bList.style.color = esTablero ? 'var(--text)' : '#fff';
+        bList.style.borderColor = esTablero ? 'var(--border)' : 'var(--primary)';
+      }
+      if (bTab) {
+        bTab.style.background = esTablero ? 'var(--primary)' : 'var(--card-bg)';
+        bTab.style.color = esTablero ? '#fff' : 'var(--text)';
+        bTab.style.borderColor = esTablero ? 'var(--primary)' : 'var(--border)';
+      }
+      if (esTablero && window.CmMatriz && typeof CmMatriz.cargarTablero === 'function') {
+        CmMatriz.cargarTablero();
+      }
+    }
+
     function renderTablaCasosMedicos(items) {
       const tbody = document.getElementById('tbody-cm');
       document.getElementById('badge-total-cm').innerText = `${items.length} Colaboradores`;
@@ -9317,25 +9364,20 @@
         const totalCasos = it.total_casos || 0;
         const abiertos = it.casos_abiertos || 0;
 
-        // Prioridad badge
-        let prioBadge = '<span class="badge badge-secondary">—</span>';
-        const prioNombre = (it.prioridad_nombre || '').toUpperCase();
-        if (prioNombre.includes('CRÍT') || prioNombre.includes('CRIT') || it.min_prioridad_id === 1) {
-          prioBadge = '<span class="badge badge-critica">Crítica</span>';
-        } else if (prioNombre.includes('ALTA') || it.min_prioridad_id === 2) {
-          prioBadge = '<span class="badge badge-alta">Alta</span>';
-        } else if (prioNombre.includes('MEDIA') || it.min_prioridad_id === 3) {
-          prioBadge = '<span class="badge badge-media">Media</span>';
-        } else if (prioNombre.includes('BAJA') || it.min_prioridad_id === 4) {
-          prioBadge = '<span class="badge badge-baja">Baja</span>';
-        }
+        // Estado del caso (4 estados del Excel SST-F-054)
+        const estCaso = it.ultimo_estado_caso || (abiertos > 0 ? 'Activo' : 'Cerrado');
+        const estCls = estCaso === 'Cerrado' ? 'badge-success'
+          : estCaso === 'En proceso de calificación' ? 'badge-info'
+          : 'badge-warning';
+        const estadoCasoBadge = `<span class="badge ${estCls}">${estCaso}</span>`;
 
-        // Diagnóstico
-        let diagHtml = '—';
-        if (it.ultimo_diagnostico_cod) {
-          const desc = it.ultimo_diagnostico_desc || '';
-          diagHtml = `<strong>${it.ultimo_diagnostico_cod}</strong>: <span style="font-size:0.75rem; color:var(--text-muted);" title="${desc}">${desc.length > 30 ? desc.slice(0, 30) + '...' : desc}</span>`;
-        }
+        // Estado laboral y días de incapacidad acumulados
+        const estLab = it.ultimo_estado_laboral || '—';
+        const diasIncap = Number(it.max_dias_incapacidad || 0);
+        const incapBadge = diasIncap >= 180
+          ? `<span class="badge badge-danger" style="font-size:0.68rem; margin-left:4px;" title="Revisar ruta ≥180 días">${diasIncap}d incap.</span>`
+          : (diasIncap > 0 ? `<small style="color:var(--text-muted); margin-left:4px;">(${diasIncap}d)</small>` : '');
+        const estadoLabHtml = `<span style="font-size:0.8rem;">${estLab}</span>${incapBadge}`;
 
         // Última fecha
         const fechaFmt = it.max_fecha_caso ? it.max_fecha_caso.slice(0, 10).split('-').reverse().join('/') : '—';
@@ -9350,10 +9392,10 @@
             <td>${cargo}</td>
             <td>
               <span class="badge badge-info" style="font-weight:700;">${totalCasos}</span>
-              ${abiertos > 0 ? `<span class="badge badge-warning" style="font-size:0.7rem; margin-left:4px;" title="Casos Abiertos">${abiertos} ab.</span>` : ''}
+              ${abiertos > 0 ? `<span class="badge badge-warning" style="font-size:0.7rem; margin-left:4px;" title="Casos Activos">${abiertos} act.</span>` : ''}
             </td>
-            <td>${prioBadge}</td>
-            <td>${diagHtml}</td>
+            <td>${estadoCasoBadge}</td>
+            <td>${estadoLabHtml}</td>
             <td><strong>${fechaFmt}</strong></td>
           </tr>
         `;
@@ -9476,26 +9518,19 @@
         window._trabajadorActualExpediente = trab;
 
         const casesHtml = casos.map(c => {
-          const estadoBadge = c.estado_general_id === 1
-            ? '<span class="badge badge-warning">Abierto</span>'
-            : '<span class="badge badge-success">Cerrado</span>';
-
-          const prioNombre = (c.prioridad_nombre || '').toUpperCase();
-          let prioBadge = '<span class="badge badge-secondary">—</span>';
-          if (prioNombre.includes('CRÍT') || prioNombre.includes('CRIT') || c.prioridad_id === 1) {
-            prioBadge = '<span class="badge badge-critica">Crítica</span>';
-          } else if (prioNombre.includes('ALTA') || c.prioridad_id === 2) {
-            prioBadge = '<span class="badge badge-alta">Alta</span>';
-          } else if (prioNombre.includes('MEDIA') || c.prioridad_id === 3) {
-            prioBadge = '<span class="badge badge-media">Media</span>';
-          } else if (prioNombre.includes('BAJA') || c.prioridad_id === 4) {
-            prioBadge = '<span class="badge badge-baja">Baja</span>';
-          }
+          const estadoCasoTxt = c.estado_caso || (c.estado_general_id === 2 ? 'Cerrado' : 'Activo');
+          const estadoBadge = estadoCasoTxt === 'Cerrado'
+            ? '<span class="badge badge-success">Cerrado</span>'
+            : estadoCasoTxt === 'En proceso de calificación'
+              ? '<span class="badge badge-info">En proceso de calificación</span>'
+              : `<span class="badge badge-warning">${estadoCasoTxt}</span>`;
 
           const tipoEventoBadge = `<span class="badge badge-secondary">${c.tipo_evento_nombre || 'Evento'}</span>`;
-          const tipoCasoBadge = `<span class="badge badge-info">${c.tipo_caso_nombre || 'Caso'}</span>`;
-          const transitoBadge = c.tipo_accidente_transito_nombre ? `<span class="badge badge-secondary">🚗 ${c.tipo_accidente_transito_nombre}</span>` : '';
-          const continuacionBadge = (Number(c.es_continuacion) === 1 && c.caso_anterior_codigo) ? `<span class="badge badge-secondary">🔗 Viene de ${c.caso_anterior_codigo}</span>` : '';
+          const estadoLabBadge = c.estado_laboral ? `<span class="badge badge-info">${c.estado_laboral}</span>` : '';
+          const prioBadge = '';
+          const tipoCasoBadge = '';
+          const transitoBadge = '';
+          const continuacionBadge = '';
 
           let alertaVencBadge = '';
           if (c.alerta_vencimiento === 'VIGENTE') alertaVencBadge = '<span class="badge badge-success" style="font-size:0.7rem;">Vigente</span>';
@@ -9564,9 +9599,9 @@
                 <div class="cm-bitacora-card">
                   <div class="cm-bitacora-card-top">
                     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                      <span class="cm-contact-badge">${iconContact} ${b.tipo_contacto || 'Contacto'}</span>
+                      <span class="cm-contact-badge">${iconContact} ${b.tipo_contacto || 'Gestión'}</span>
                       <span style="font-weight:700; color:var(--text); font-size:0.82rem;">${fSegFmt}</span>
-                      <span class="badge ${badgeResClase}" style="font-size:0.72rem;">${b.resultado || 'PENDIENTE'}</span>
+                      ${b.cumplido ? `<span class="badge ${b.cumplido === 'Sí' ? 'badge-success' : b.cumplido === 'Parcial' ? 'badge-warning' : 'badge-danger'}" style="font-size:0.72rem;">Cumplido: ${b.cumplido}</span>` : (b.resultado ? `<span class="badge ${badgeResClase}" style="font-size:0.72rem;">${b.resultado}</span>` : '')}
                       <span style="color:var(--text-muted); font-size:0.75rem;">Registrado por: <strong>${b.usuario_nombre || b.usuario || 'SST'}</strong></span>
                     </div>
                     ${puedeEliminarBit ? `
@@ -9589,10 +9624,11 @@
                       <strong>Actividad Laboral Reportada:</strong> ${b.actividad_actual}
                     </div>
                   ` : ''}
-                  ${(b.responsable || b.evidencia || b.proxima_gestion) ? `
+                  ${(b.responsable || b.responsable_compromiso || b.fecha_cumplimiento || b.proxima_gestion) ? `
                     <div style="font-size:0.75rem; color:var(--text-muted); margin-top:5px; display:flex; gap:12px; flex-wrap:wrap;">
-                      ${b.responsable ? `<span><strong>Responsable:</strong> ${b.responsable}</span>` : ''}
-                      ${b.evidencia ? `<span><strong>Evidencia:</strong> ${b.evidencia}</span>` : ''}
+                      ${b.responsable ? `<span><strong>Responsable gestión:</strong> ${b.responsable}</span>` : ''}
+                      ${b.responsable_compromiso ? `<span><strong>Resp. compromiso:</strong> ${b.responsable_compromiso}</span>` : ''}
+                      ${b.fecha_cumplimiento ? `<span><strong>Cumplido el:</strong> ${b.fecha_cumplimiento.slice(0, 10).split('-').reverse().join('/')}</span>` : ''}
                       ${b.proxima_gestion ? `<span><strong>Próxima gestión:</strong> ${b.proxima_gestion.slice(0, 10).split('-').reverse().join('/')}</span>` : ''}
                     </div>
                   ` : ''}
@@ -9609,11 +9645,8 @@
                 <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                   <span style="font-weight:800; font-size:1.05rem; color:var(--text);">${c.codigo_caso || ('CM-' + String(c.id).padStart(4, '0'))}</span>
                   ${estadoBadge}
-                  ${prioBadge}
-                  ${tipoCasoBadge}
+                  ${estadoLabBadge}
                   ${tipoEventoBadge}
-                  ${transitoBadge}
-                  ${continuacionBadge}
                 </div>
                 <span aria-hidden="true" style="color:var(--text-muted);">⌄</span>
               </summary>
@@ -9631,10 +9664,10 @@
                     </button>
                   ` : ''}
                 </div>
-                <!-- Diagnóstico CIE-10 -->
+                ${c.diagnostico ? `<!-- Diagnóstico CIE-10 (opcional) -->
                 <div class="cm-diagnostico-box" style="background:var(--info-soft); border:1px solid var(--info-soft); border-radius:6px; padding:10px 12px; margin-bottom:12px; font-size:0.85rem; color:var(--info-dark);">
-                  <strong>🩺 Diagnóstico CIE-10:</strong> [${c.diagnostico || '—'}] ${c.diagnostico_desc || 'Sin descripción'}
-                </div>
+                  <strong>🩺 Diagnóstico CIE-10:</strong> [${c.diagnostico}] ${c.diagnostico_desc || ''}
+                </div>` : ''}
 
                 <!-- Métricas Clínicas -->
                 <div class="cm-info-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px 12px; margin-bottom:10px; font-size:0.82rem;">
@@ -9861,10 +9894,16 @@
 
         document.getElementById('cm-bitacora-fecha').value = new Date().toISOString().slice(0, 10);
         const contactoInicial = catalogosCasosMedicos.tiposContacto.find(tc => tc.tipo.toLowerCase() === 'llamada');
-        const resultadoInicial = catalogosCasosMedicos.resultadosBitacora.find(r => r.resultado.toUpperCase() === 'PENDIENTE');
         document.getElementById('cm-bitacora-tipo-contacto').value = contactoInicial ? String(contactoInicial.id) : '';
-        document.getElementById('cm-bitacora-resultado').value = resultadoInicial ? String(resultadoInicial.id) : '';
+        document.getElementById('cm-bitacora-resultado').value = '';
+        document.getElementById('cm-bitacora-responsable').value = CONFIG.usuarioNombre || '';
+        const selRespComp = document.getElementById('cm-bitacora-responsable-compromiso');
+        if (selRespComp && window.CmMatriz && CmMatriz.opciones) selRespComp.innerHTML = CmMatriz.opciones('responsable_compromiso', '');
+        const selCump = document.getElementById('cm-bitacora-cumplido');
+        if (selCump && window.CmMatriz && CmMatriz.opciones) selCump.innerHTML = CmMatriz.opciones('cumplido', '');
+        document.getElementById('cm-bitacora-fecha-cumplimiento').value = '';
         document.getElementById('cm-bitacora-fecha-compromiso').value = '';
+        document.getElementById('cm-bitacora-proxima-gestion').value = '';
         document.getElementById('cm-bitacora-objetivo').value = '';
         document.getElementById('cm-bitacora-compromiso').value = '';
         document.getElementById('cm-bitacora-actividad').value = '';
@@ -9899,16 +9938,19 @@
       const identificacion = document.getElementById('cm-bitacora-identificacion').value;
       const fecha_seguimiento = document.getElementById('cm-bitacora-fecha').value;
       const tipo_contacto = document.getElementById('cm-bitacora-tipo-contacto').value;
-      const resultado = document.getElementById('cm-bitacora-resultado').value;
+      const resultado = document.getElementById('cm-bitacora-resultado').value || null;
       const fecha_compromiso = document.getElementById('cm-bitacora-fecha-compromiso').value || null;
       const seguimiento_objetivo = document.getElementById('cm-bitacora-objetivo').value.trim();
       const compromiso_accion = document.getElementById('cm-bitacora-compromiso').value.trim() || null;
       const actividad_actual = document.getElementById('cm-bitacora-actividad').value.trim() || null;
       const responsable = document.getElementById('cm-bitacora-responsable').value.trim() || null;
-      const evidencia = document.getElementById('cm-bitacora-evidencia').value.trim() || null;
+      const responsable_compromiso = (document.getElementById('cm-bitacora-responsable-compromiso') || {}).value || null;
+      const cumplido = (document.getElementById('cm-bitacora-cumplido') || {}).value || null;
+      const fecha_cumplimiento = (document.getElementById('cm-bitacora-fecha-cumplimiento') || {}).value || null;
+      const evidencia = (document.getElementById('cm-bitacora-evidencia') || {}).value?.trim() || null;
       const proxima_gestion = document.getElementById('cm-bitacora-proxima-gestion').value || null;
 
-      if (!idcaso || !fecha_seguimiento || !tipo_contacto || !resultado || !seguimiento_objetivo) {
+      if (!idcaso || !fecha_seguimiento || !tipo_contacto || !seguimiento_objetivo) {
         showToast('Por favor completa los campos requeridos (*)', 'error');
         return;
       }
@@ -9923,6 +9965,9 @@
         compromiso_accion,
         actividad_actual,
         responsable,
+        responsable_compromiso,
+        cumplido,
+        fecha_cumplimiento,
         evidencia,
         proxima_gestion,
         usuario: CONFIG.usuarioId
@@ -10039,29 +10084,20 @@
     }
 
     function onTipoEventoChange() {
-      const tipoEventoVal = document.getElementById('cm-select-tipo-evento').value;
-      const tipoEventoNombre = document.getElementById('cm-select-tipo-evento').selectedOptions[0]?.textContent.trim().toUpperCase();
-      const grupoDiagnostico = document.getElementById('cm-group-diagnostico');
+      // Diagnóstico CIE-10 es siempre opcional (alineado con SST-F-054)
       const inputDiagnostico = document.getElementById('cm-input-diag-search');
-      const esSeguimientoEmo = tipoEventoNombre === 'SEGUIMIENTO EMO';
-      grupoDiagnostico.style.display = esSeguimientoEmo ? 'none' : 'block';
-      inputDiagnostico.required = !esSeguimientoEmo;
-      if (esSeguimientoEmo) {
-        inputDiagnostico.value = '';
-        document.getElementById('cm-hidden-diagnostico').value = '';
-        document.getElementById('cm-diag-dropdown').style.display = 'none';
-        document.getElementById('cm-selected-diag-badge').style.display = 'none';
-      }
+      if (inputDiagnostico) inputDiagnostico.required = false;
       const groupTransito = document.getElementById('cm-group-accidente-transito');
       const selTransito = document.getElementById('cm-select-accidente-transito');
-      if (String(tipoEventoVal) === '4') {
-        groupTransito.style.display = 'block';
-        selTransito.required = true;
-      } else {
-        groupTransito.style.display = 'none';
-        selTransito.required = false;
-        selTransito.value = '';
-      }
+      if (groupTransito) groupTransito.style.display = 'none';
+      if (selTransito) { selTransito.required = false; selTransito.value = ''; }
+    }
+
+    function onEstadoCasoChange() {
+      const estCaso = (document.getElementById('cm-select-estado-caso') || {}).value || 'Activo';
+      const selGen = document.getElementById('cm-select-estado-general');
+      if (selGen) selGen.value = estCaso === 'Cerrado' ? '2' : '1';
+      onEstadoGeneralChange();
     }
 
     function onEsContinuacionChange() {
@@ -10200,7 +10236,9 @@
       document.getElementById('cm-select-es-continuacion').value = '2';
       onEsContinuacionChange();
 
-      document.getElementById('cm-select-tipo-caso').value = '';
+      document.getElementById('cm-select-tipo-caso').value = '1';
+      const selEstCaso = document.getElementById('cm-select-estado-caso');
+      if (selEstCaso) selEstCaso.value = 'Activo';
       document.getElementById('cm-select-estado-general').value = '1';
       document.getElementById('cm-input-fecha-cierre').value = '';
       document.getElementById('cm-input-motivo-cierre').value = '';
@@ -10335,19 +10373,12 @@
         return;
       }
 
-      const tipoCasoId = document.getElementById('cm-select-tipo-caso').value;
-      const estadoGeneralId = document.getElementById('cm-select-estado-general').value;
-      const prioridadId = document.getElementById('cm-select-prioridad').value;
+      const tipoCasoId = document.getElementById('cm-select-tipo-caso').value || '1';
+      const estadoCaso = (document.getElementById('cm-select-estado-caso') || {}).value || 'Activo';
+      const estadoGeneralId = estadoCaso === 'Cerrado' ? '2' : '1';
+      const prioridadId = document.getElementById('cm-select-prioridad').value || '3';
       const tipoEventoId = document.getElementById('cm-select-tipo-evento').value;
       const diagnostico = document.getElementById('cm-hidden-diagnostico').value.trim();
-
-      const tipoEventoNombre = document.getElementById('cm-select-tipo-evento').selectedOptions[0]?.textContent.trim().toUpperCase();
-      // Obligatorio al crear; los casos importados de la matriz pueden no tenerlo y se editan sin él
-      if (!diagnostico && !isEdit && tipoEventoNombre !== 'SEGUIMIENTO EMO') {
-        showToast('Debes seleccionar un diagnóstico CIE-10', 'error');
-        document.getElementById('cm-input-diag-search').focus();
-        return;
-      }
 
       const fInicio = document.getElementById('cm-input-fecha-inicio').value;
       const fFin = document.getElementById('cm-input-fecha-fin').value;
@@ -10373,6 +10404,7 @@
         usuario: CONFIG.usuarioId,
         identificacion,
         tipo_caso_id: tipoCasoId,
+        estado_caso: estadoCaso,
         estado_general_id: estadoGeneralId,
         prioridad_id: prioridadId,
         es_continuacion: document.getElementById('cm-select-es-continuacion').value,
@@ -10474,8 +10506,11 @@
           document.getElementById('cm-select-caso-anterior').value = caso.caso_anterior_id;
         }
 
-        document.getElementById('cm-select-tipo-caso').value = caso.tipo_caso_id || '';
-        document.getElementById('cm-select-estado-general').value = caso.estado_general_id || '1';
+        document.getElementById('cm-select-tipo-caso').value = caso.tipo_caso_id || '1';
+        const estCasoEdit = caso.estado_caso || (Number(caso.estado_general_id) === 2 ? 'Cerrado' : 'Activo');
+        const selEstCasoEdit = document.getElementById('cm-select-estado-caso');
+        if (selEstCasoEdit) selEstCasoEdit.value = estCasoEdit;
+        document.getElementById('cm-select-estado-general').value = estCasoEdit === 'Cerrado' ? '2' : '1';
         onEstadoGeneralChange();
 
         document.getElementById('cm-input-fecha-cierre').value = caso.fecha_cierre ? caso.fecha_cierre.slice(0, 10) : '';

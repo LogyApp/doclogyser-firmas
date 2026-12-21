@@ -28,9 +28,11 @@
   // ── Campos del caso en el formulario ──
   const CAMPOS_CASO = [
     ['area', 'Área', 'lista', 'area'],
+    ['tipo_pago_nomina', 'Tipo de pago de nómina', 'lista', 'tipo_pago_nomina'],
     ['cargo', 'Cargo', 'texto'],
     ['origen', 'Origen', 'lista', 'origen'],
     ['estado_laboral', 'Estado laboral', 'lista', 'estado_laboral'],
+    ['clasificacion_cargo_funciones', 'Clasificación cargo y funciones', 'lista', 'clasificacion_cargo_funciones'],
     ['fecha_inicio_incap', 'Inicio incapacidad', 'fecha'],
     ['fecha_fin_incap', 'Fin incapacidad vigente', 'fecha'],
     ['fecha_ultimo_concepto', 'Fecha último concepto', 'fecha'],
@@ -106,16 +108,33 @@
   }
 
   function htmlResumenCaso(c) {
+    const ev = c.eval_matriz || {};
     const limite = f10(c.fecha_limite_adaptacion);
     const fueraPlazo = limite && c.adaptacion_implementada !== 'Sí' && limite < hoy();
     const adaptacion = [c.adaptacion_implementada ? `Implementada: ${esc(c.adaptacion_implementada)}` : '', esc(c.estado_adaptacion || ''),
       limite ? `límite ${fecha(limite)}${fueraPlazo ? ' <span class="badge badge-danger" style="font-size:0.68rem;">Fuera de plazo</span>' : ''}` : ''].filter(Boolean).join(' · ') || '—';
     const actasAnt = [c.acta_inicio_ext_fecha || c.acta_inicio_ext_ubicacion ? `Inicio ${fecha(c.acta_inicio_ext_fecha)} ${esc(c.acta_inicio_ext_ubicacion || '')}` : '',
       c.acta_cierre_ext_fecha || c.acta_cierre_ext_ubicacion ? `Cierre ${fecha(c.acta_cierre_ext_fecha)} ${esc(c.acta_cierre_ext_ubicacion || '')}` : ''].filter(Boolean).join(' · ');
+    const badgeAlerta = (txt) => {
+      if (!txt || txt === 'AL DÍA' || txt === 'OK' || txt === 'CASO CERRADO') return `<span class="badge badge-success" style="font-size:0.7rem;">${esc(txt || 'AL DÍA')}</span>`;
+      if (/VENCID|FUERA|≥180|FALTA|FINALIZADA|SIN REVISIÓN/i.test(txt)) return `<span class="badge badge-danger" style="font-size:0.7rem;">${esc(txt)}</span>`;
+      return `<span class="badge badge-warning" style="font-size:0.7rem;">${esc(txt)}</span>`;
+    };
+    const controlesHtml = c.eval_matriz ? `
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:8px 12px; margin-top:8px; font-size:0.78rem;">
+        <span><strong>Alerta:</strong> ${badgeAlerta(ev.alerta_automatica)}</span>
+        <span><strong>Revisión:</strong> ${badgeAlerta(ev.alerta_revision)}${ev.proxima_revision_quincenal ? ` (próx. ${fecha(ev.proxima_revision_quincenal)})` : ''}</span>
+        <span><strong>Actas:</strong> ${badgeAlerta(ev.estado_actas)}</span>
+        ${ev.aplica_seguimiento_quincenal === 'Sí' ? '<span class="badge badge-info" style="font-size:0.7rem;">Seguimiento quincenal</span>' : ''}
+        ${ev.compromisos_vencidos > 0 ? `<span class="badge badge-danger" style="font-size:0.7rem;">${ev.compromisos_vencidos} comp. vencido(s)</span>` : ''}
+      </div>` : '';
     return `
+      ${controlesHtml}
       <div class="cm-info-grid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:8px 12px; border-top:1px dashed var(--border); padding-top:10px; margin-top:8px; font-size:0.82rem;">
         ${dato('Estado laboral', esc(c.estado_laboral || '—'))}
+        ${dato('Clasificación cargo', esc(c.clasificacion_cargo_funciones || ev.clasificacion_cargo_funciones || '—'))}
         ${dato('Origen', esc(c.origen || '—'))}
+        ${dato('Tipo pago nómina', esc(c.tipo_pago_nomina || '—'))}
         ${dato('Área / Cargo', `${esc(c.area || '—')} · ${esc(c.cargo || '—')}`)}
         ${dato('Incapacidad', c.fecha_inicio_incap ? `${fecha(c.fecha_inicio_incap)} al ${fecha(c.fecha_fin_incap)}` : '—')}
         ${dato('Último concepto', c.fecha_ultimo_concepto || c.tipo_concepto ? `${fecha(c.fecha_ultimo_concepto)} · ${esc(c.tipo_concepto || '—')}` : '—')}
@@ -426,6 +445,150 @@
     }
   }
 
+  // ── Tablero, Alertas y Control de Actas (SST-F-054) ──
+  let cacheTablero = null;
+  let tabSubvista = 'kpis';
+
+  function badgeAlertaTablero(txt) {
+    if (!txt || txt === 'AL DÍA' || txt === 'OK' || txt === 'CASO CERRADO') return `<span class="badge badge-success" style="font-size:0.7rem;">${esc(txt || 'AL DÍA')}</span>`;
+    if (/VENCID|FUERA|≥180|FALTA|FINALIZADA|SIN REVISIÓN/i.test(txt)) return `<span class="badge badge-danger" style="font-size:0.7rem;">${esc(txt)}</span>`;
+    return `<span class="badge badge-warning" style="font-size:0.7rem;">${esc(txt)}</span>`;
+  }
+
+  async function cargarTablero() {
+    const cont = document.getElementById('cm-tablero-container');
+    if (!cont) return;
+    cont.innerHTML = '<div style="text-align:center; padding:32px; color:var(--text-muted);"><div class="spinner" style="margin:0 auto 10px;"></div>Calculando indicadores, alertas y actas...</div>';
+    try {
+      const reg = (document.getElementById('filtro-cm-regional') || {}).value || '';
+      const op = (document.getElementById('filtro-cm-operacion') || {}).value || '';
+      const qs = new URLSearchParams({ usuario: usuario(), regional: reg, operacion: op });
+      const r = await fetch(`/casosmedicos/api/tablero?${qs.toString()}`);
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Error cargando tablero');
+      cacheTablero = data;
+      pintarTablero(tabSubvista);
+    } catch (err) {
+      cont.innerHTML = `<div style="color:var(--danger); padding:20px;">No se pudo cargar el tablero: ${esc(err.message)}</div>`;
+    }
+  }
+
+  function pintarTablero(subvista) {
+    const cont = document.getElementById('cm-tablero-container');
+    if (!cont || !cacheTablero) return;
+    tabSubvista = subvista || 'kpis';
+    const { kpis, por_regional, por_operacion, alertas } = cacheTablero;
+    const activosAlertas = (alertas || []).filter(a => a.estado_caso !== 'Cerrado');
+    const enAlerta = activosAlertas.filter(a => a.alerta_automatica !== 'AL DÍA' || a.alerta_revision !== 'AL DÍA' || a.compromisos_vencidos > 0);
+    const sinActa = (alertas || []).filter(a => a.estado_actas !== 'OK');
+
+    const kpiCard = (lbl, val, sub, color) => `
+      <div style="background:var(--card-bg); border:1px solid var(--border); border-left:4px solid ${color}; border-radius:10px; padding:14px 16px;">
+        <div style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">${lbl}</div>
+        <div style="font-size:1.6rem; font-weight:800; color:var(--text); margin:4px 0 2px;">${val}</div>
+        ${sub ? `<div style="font-size:0.74rem; color:var(--text-muted);">${sub}</div>` : ''}
+      </div>`;
+
+    const pillBtn = (id, label, count) => `
+      <button type="button" class="btn btn-sm" onclick="CmMatriz.pintarTablero('${id}')" style="font-size:0.8rem; padding:6px 12px; border-radius:8px; font-weight:600; border:1px solid ${tabSubvista === id ? 'var(--primary)' : 'var(--border)'}; background:${tabSubvista === id ? 'var(--primary)' : 'var(--card-bg)'}; color:${tabSubvista === id ? '#fff' : 'var(--text)'};">
+        ${label}${count !== undefined ? ` <span style="opacity:0.85; font-weight:700;">(${count})</span>` : ''}
+      </button>`;
+
+    let cuerpo = '';
+    if (tabSubvista === 'kpis') {
+      cuerpo = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px; margin-bottom:18px;">
+          ${kpiCard('Casos Activos', kpis.casos_activos, `${kpis.total_casos} histórico · ${kpis.casos_cerrados} cerrados`, '#1B2A5E')}
+          ${kpiCard('Seguimiento Quincenal', kpis.seguimiento_quincenal, 'Activos con restricción vigente', '#2563EB')}
+          ${kpiCard('% Mismo Cargo', kpis.pct_mismo_cargo != null ? kpis.pct_mismo_cargo + '%' : 'N/A', `${kpis.mismo_cargo} mismo cargo · ${kpis.modif_reubic} modif./reubic.`, '#059669')}
+          ${kpiCard('% Cumpl. Compromisos', kpis.pct_cumplimiento_compromisos != null ? kpis.pct_cumplimiento_compromisos + '%' : 'N/A', `${kpis.comp_vencidos} vencido(s) · ${kpis.comp_total} total`, '#0D9488')}
+          ${kpiCard('Incapacidades ≥180 días', kpis.incap_180, `${kpis.restricciones_vencidas} restric. vencidas`, '#DC2626')}
+          ${kpiCard('Rev. / Comités Pendientes', kpis.revisiones_pendientes, 'Quincenal (>15d) o comité (>31d)', '#D97706')}
+          ${kpiCard('Casos Activos Sin Acta', kpis.sin_acta_inicio, `${kpis.cerrados_sin_acta_cierre} cerrados sin acta cierre`, '#7C3AED')}
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(380px, 1fr)); gap:16px;">
+          <div class="table-card" style="padding:14px;">
+            <div style="font-weight:700; font-size:0.9rem; margin-bottom:10px;">📍 Indicadores por Regional</div>
+            <div class="table-container"><table class="data-table" style="font-size:0.8rem;">
+              <thead><tr><th>Regional</th><th>Total</th><th>Activos</th><th>Seg. Quinc.</th><th>Mismo Cargo</th><th>Modif./Reubic.</th><th>% Mismo Cargo</th></tr></thead>
+              <tbody>${por_regional.map(r => `<tr>
+                <td><strong>${esc(r.nombre)}</strong></td><td>${r.total}</td><td><strong>${r.activos}</strong></td>
+                <td>${r.seg_quincenal}</td><td>${r.mismo_cargo}</td><td>${r.modif_reubic}</td>
+                <td>${r.pct_mismo_cargo != null ? r.pct_mismo_cargo + '%' : '—'}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+          </div>
+          <div class="table-card" style="padding:14px;">
+            <div style="font-weight:700; font-size:0.9rem; margin-bottom:10px;">🏭 Casos por Operación</div>
+            <div class="table-container" style="max-height:360px; overflow-y:auto;"><table class="data-table" style="font-size:0.8rem;">
+              <thead><tr><th>Operación</th><th>Regional</th><th>Total</th><th>Activos</th><th>Cerrados</th><th>Seg. Quinc.</th></tr></thead>
+              <tbody>${por_operacion.map(o => `<tr>
+                <td><strong>${esc(o.nombre)}</strong></td><td>${esc(o.regional)}</td><td>${o.total}</td>
+                <td><strong>${o.activos}</strong></td><td>${o.cerrados}</td><td>${o.seg_quincenal}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>
+          </div>
+        </div>`;
+    } else if (tabSubvista === 'alertas') {
+      cuerpo = `
+        <div class="table-card" style="padding:14px;">
+          <div style="font-weight:700; font-size:0.9rem; margin-bottom:10px;">🚨 Alertas activas (clic en la fila para abrir el expediente)</div>
+          <div class="table-container"><table class="data-table" style="font-size:0.8rem;">
+            <thead><tr><th>Caso</th><th>Trabajador</th><th>Regional / Operación</th><th>Estado</th><th>Alerta automática</th><th>Alerta revisión</th><th>Días Incap.</th><th>Comp. Venc.</th></tr></thead>
+            <tbody>${enAlerta.length ? enAlerta.map(a => `<tr style="cursor:pointer;" onclick="abrirExpedienteTrabajador('${esc(a.identificacion)}')">
+              <td><strong>${esc(a.codigo_caso)}</strong></td>
+              <td><strong>${esc(a.trabajador)}</strong><br><small style="color:var(--text-muted);">${esc(a.identificacion)}</small></td>
+              <td>${esc(a.regional)}<br><small style="color:var(--text-muted);">${esc(a.operacion)}</small></td>
+              <td><span class="badge badge-info" style="font-size:0.7rem;">${esc(a.estado_caso)}</span></td>
+              <td>${badgeAlertaTablero(a.alerta_automatica)}</td>
+              <td>${badgeAlertaTablero(a.alerta_revision)}</td>
+              <td>${a.dias_incapacidad >= 180 ? `<strong style="color:var(--danger);">${a.dias_incapacidad}</strong>` : a.dias_incapacidad}</td>
+              <td>${a.compromisos_vencidos > 0 ? `<span class="badge badge-danger">${a.compromisos_vencidos}</span>` : '0'}</td>
+            </tr>`).join('') : '<tr><td colspan="8" style="text-align:center; padding:24px; color:var(--text-muted);">Sin casos con alertas pendientes.</td></tr>'}</tbody>
+          </table></div>
+        </div>`;
+    } else {
+      cuerpo = `
+        <div class="table-card" style="padding:14px;">
+          <div style="font-weight:700; font-size:0.9rem; margin-bottom:10px;">📄 Control consolidado de Actas SST (clic en la fila para abrir el expediente)</div>
+          <div class="table-container"><table class="data-table" style="font-size:0.8rem;">
+            <thead><tr><th>Caso</th><th>Trabajador</th><th>Regional</th><th>Estado</th><th>Acta Inicio</th><th>Acta Cierre</th><th>Compromisos</th><th>Estado Actas</th></tr></thead>
+            <tbody>${(alertas || []).map(a => `<tr style="cursor:pointer;" onclick="abrirExpedienteTrabajador('${esc(a.identificacion)}')">
+              <td><strong>${esc(a.codigo_caso)}</strong></td>
+              <td><strong>${esc(a.trabajador)}</strong></td>
+              <td>${esc(a.regional)}</td>
+              <td><span class="badge ${a.estado_caso === 'Cerrado' ? 'badge-success' : 'badge-warning'}" style="font-size:0.7rem;">${esc(a.estado_caso)}</span></td>
+              <td>${a.acta_inicio_fecha ? fecha(a.acta_inicio_fecha) : '—'}</td>
+              <td>${a.acta_cierre_fecha ? fecha(a.acta_cierre_fecha) : '—'}</td>
+              <td>${a.compromisos_cumplidos}/${a.compromisos_total}${a.compromisos_vencidos ? ` <span class="badge badge-danger" style="font-size:0.68rem;">${a.compromisos_vencidos} venc.</span>` : ''}</td>
+              <td>${badgeAlertaTablero(a.estado_actas)}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>
+        </div>`;
+    }
+
+    cont.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          ${pillBtn('kpis', '📊 Indicadores y Regionales')}
+          ${pillBtn('alertas', '🚨 Alertas', enAlerta.length)}
+          ${pillBtn('actas', '📄 Control de Actas', sinActa.length)}
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="CmMatriz.cargarTablero()">🔄 Actualizar</button>
+          <button type="button" class="btn btn-accent btn-sm" onclick="CmMatriz.exportarExcel()">📥 Exportar Matriz Excel</button>
+        </div>
+      </div>
+      ${cuerpo}`;
+  }
+
+  function exportarExcel() {
+    const reg = (document.getElementById('filtro-cm-regional') || {}).value || '';
+    const op = (document.getElementById('filtro-cm-operacion') || {}).value || '';
+    const qs = new URLSearchParams({ usuario: usuario(), regional: reg, operacion: op });
+    window.location.href = `/casosmedicos/api/exportar-excel?${qs.toString()}`;
+  }
+
   function init(catalogos) {
     LISTAS = (catalogos && catalogos.listas) || {};
     DEF = (catalogos && catalogos.matriz) || {};
@@ -433,8 +596,9 @@
   }
 
   window.CmMatriz = {
-    init, llenarCampos, leerCampos, limpiarCampos: () => llenarCampos(null),
+    init, opciones, llenarCampos, leerCampos, limpiarCampos: () => llenarCampos(null),
     htmlResumenCaso, htmlSecciones, montarExpediente, htmlFirmaJefe,
     pestana: (idcaso, k) => pintar(idcaso, k), abrir, cerrar, guardar, reprogramar, eliminar, enlaceJefe,
+    cargarTablero, pintarTablero, exportarExcel,
   };
 })();
