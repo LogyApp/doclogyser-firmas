@@ -285,7 +285,7 @@ async function actualizarContactoTrabajador({ identificacion, telefono, correo, 
 /**
  * Envía el correo manual con el enlace del portal al trabajador
  */
-async function enviarCorreoPortalTrabajador({ identificacion, correo, baseUrl, usuario }) {
+async function enviarCorreoPortalTrabajador({ identificacion, correo, telefono, baseUrl, usuario }) {
   const detalle = await obtenerDetallePortalTrabajador({ identificacion, usuario, baseUrl });
   const cor = (correo || detalle.correo || '').trim();
   if (!cor) {
@@ -293,7 +293,8 @@ async function enviarCorreoPortalTrabajador({ identificacion, correo, baseUrl, u
   }
 
   if (cor !== detalle.correo) {
-    await actualizarContactoTrabajador({ identificacion, telefono: detalle.telefono, correo: cor, usuario });
+    // telefono: el que tiene quien llama (ej. Renovación, desde Maestro_Segmentación) para no pisarlo con el del aspirante
+    await actualizarContactoTrabajador({ identificacion, telefono: telefono != null ? telefono : detalle.telefono, correo: cor, usuario });
   }
 
   // Quien presiona "Enviar por correo" va en copia

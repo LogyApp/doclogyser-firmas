@@ -123,10 +123,51 @@ function rnPintarDetalle() {
           <button type="button" class="rn-btn whatsapp" ${tel && !completo ? '' : 'disabled'} title="${tel ? 'Abrir WhatsApp con el mensaje listo' : 'Sin celular registrado'}" onclick="rnWhatsapp('${rnEsc(t.identificacion)}')">💬 <span>WhatsApp</span></button>
           <button type="button" class="rn-btn" ${t.correo && !completo ? '' : 'disabled'} title="${t.correo ? rnEsc(t.correo) : 'Sin correo registrado'}" onclick="rnCorreo('${rnEsc(t.identificacion)}')">📧 <span>Correo</span></button>
         </div>
-        <span class="rn-sub">${rnEsc(t.telefono || 'Sin celular')}${t.correo ? ' · ' + rnEsc(t.correo) : ''}</span>
+        <span class="rn-sub">${rnEsc(t.telefono || 'Sin celular')}${t.correo ? ' · ' + rnEsc(t.correo) : ' · Sin correo'}
+          <button type="button" class="rn-editar-contacto" title="Editar celular y correo" onclick="rnEditarContacto('${rnEsc(t.identificacion)}')">✏️ Editar</button></span>
       </td>
     </tr>`;
   }).join('');
+}
+
+// ── Editar celular y correo (POST /cloud-docs/api/trabajador/:id/actualizar-contacto → Maestro_Segmentación) ──
+let rnContactoId = null;
+function rnEditarContacto(identificacion) {
+  const t = rnTrabajador(identificacion);
+  if (!t) return;
+  rnContactoId = identificacion;
+  document.getElementById('rn-contacto-nombre').textContent = `${t.trabajador} · CC ${t.identificacion}`;
+  document.getElementById('rn-contacto-telefono').value = t.telefono || '';
+  document.getElementById('rn-contacto-correo').value = t.correo || '';
+  document.getElementById('rn-contacto-error').textContent = '';
+  openModal('modal-renovacion-contacto');
+}
+
+async function rnGuardarContacto() {
+  const t = rnTrabajador(rnContactoId);
+  if (!t) return;
+  const telefono = document.getElementById('rn-contacto-telefono').value.replace(/\D/g, '');
+  const correo = document.getElementById('rn-contacto-correo').value.trim();
+  const error = document.getElementById('rn-contacto-error');
+  if (telefono && !/^\d{7,15}$/.test(telefono)) { error.textContent = 'El celular debe tener entre 7 y 15 dígitos.'; return; }
+  if (correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { error.textContent = 'El correo no tiene un formato válido.'; return; }
+  const btn = document.getElementById('rn-contacto-guardar');
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  try {
+    await rnFetch(`/cloud-docs/api/trabajador/${encodeURIComponent(t.identificacion)}/actualizar-contacto`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario: CONFIG.usuarioId, telefono, correo }),
+    });
+    t.telefono = telefono;
+    t.correo = correo;
+    closeModal('modal-renovacion-contacto');
+    rnPintarDetalle();
+    showToast('Contacto actualizado');
+  } catch (e) {
+    error.textContent = e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Guardar';
+  }
 }
 
 const rnTrabajador = (identificacion) => (rnDetalle ? rnDetalle.trabajadores.find((t) => t.identificacion === identificacion) : null);

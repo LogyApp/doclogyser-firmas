@@ -443,6 +443,7 @@ async function detalle(idRenovacion, acceso, baseUrl = '') {
       ORDER BY trabajador, origen DESC, nombre_documento`,
     [idRenovacion, ...f.params]
   );
+  // Contacto: el de Maestro_Segmentación (donde se edita); si está vacío, el del registro de aspirante
   const ids = [...new Set(filas.map((x) => x.id_aspirante).filter(Boolean))];
   const contactos = new Map();
   if (ids.length) {
@@ -451,15 +452,22 @@ async function detalle(idRenovacion, acceso, baseUrl = '') {
     );
     asp.forEach((a) => contactos.set(a.id_aspirante, a));
   }
+  const cedulas = [...new Set(filas.map((x) => String(x.identificacion)).filter(Boolean))];
+  const segmentacion = new Map();
+  if (cedulas.length) {
+    const [seg] = await pool.query('SELECT `Identificación` AS identificacion, Celular, Email FROM `Maestro_Segmentación` WHERE `Identificación` IN (?)', [cedulas]);
+    seg.forEach((s) => segmentacion.set(String(s.identificacion), s));
+  }
   const porTrabajador = new Map();
   for (const x of filas) {
     if (!porTrabajador.has(x.identificacion)) {
       const c = contactos.get(x.id_aspirante) || {};
+      const s = segmentacion.get(String(x.identificacion)) || {};
       const rel = `/seleccion/portal/${x.id_aspirante}`;
       porTrabajador.set(x.identificacion, {
         identificacion: x.identificacion, trabajador: x.trabajador, cargo: x.cargo, operacion: x.operacion, regional: x.regional,
         idAspirante: x.id_aspirante, portalUrl: baseUrl ? `${baseUrl.replace(/\/$/, '')}${rel}` : rel,
-        telefono: c.telefono || '', correo: c.correo_electronico || '', docs: [],
+        telefono: String(s.Celular || c.telefono || '').trim(), correo: String(s.Email || c.correo_electronico || '').trim(), docs: [],
       });
     }
     porTrabajador.get(x.identificacion).docs.push({

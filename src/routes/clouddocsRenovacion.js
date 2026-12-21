@@ -159,7 +159,7 @@ router.post('/api/renovacion/:id/correo', express.json(), async (req, res) => {
     for (const t of destino) {
       if (!t.correo) { fallidos.push({ identificacion: t.identificacion, trabajador: t.trabajador, motivo: 'Sin correo registrado' }); continue; }
       try {
-        await enviarCorreoPortalTrabajador({ identificacion: t.identificacion, correo: t.correo, baseUrl: baseUrl(req), usuario: acceso.usuarioId });
+        await enviarCorreoPortalTrabajador({ identificacion: t.identificacion, correo: t.correo, telefono: t.telefono, baseUrl: baseUrl(req), usuario: acceso.usuarioId });
         enviados.push(t.identificacion);
       } catch (e) {
         fallidos.push({ identificacion: t.identificacion, trabajador: t.trabajador, motivo: e.message });
