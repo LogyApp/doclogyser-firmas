@@ -2227,6 +2227,31 @@
               <option value="">— Todas —</option>
             </select>
           </div>
+          <div class="field" style="min-width: 110px;">
+            <label for="modal-doc-filter-anio">Año</label>
+            <select id="modal-doc-filter-anio" onchange="renderModalDocTableRows()">
+              <option value="">— Todos —</option>
+            </select>
+          </div>
+          <div class="field" style="min-width: 140px;">
+            <label for="modal-doc-filter-mes">Mes</label>
+            <select id="modal-doc-filter-mes" onchange="renderModalDocTableRows()">
+              <option value="">— Todos —</option>
+              <option value="01">Enero</option>
+              <option value="02">Febrero</option>
+              <option value="03">Marzo</option>
+              <option value="04">Abril</option>
+              <option value="05">Mayo</option>
+              <option value="06">Junio</option>
+              <option value="07">Julio</option>
+              <option value="08">Agosto</option>
+              <option value="09">Septiembre</option>
+              <option value="10">Octubre</option>
+              <option value="11">Noviembre</option>
+              <option value="12">Diciembre</option>
+            </select>
+          </div>
+          <div id="modal-doc-conteo" style="align-self: flex-end; padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted, #64748b);"></div>
         </div>
         
         <div class="table-container" style="max-height: 50vh; overflow-y: auto;">
@@ -3595,6 +3620,17 @@
     // Debounce filters
     function debounceFilter() {
       clearTimeout(debounceTimeout);
+      // Tipos de Documento: la lista ya está cargada, así que la búsqueda se aplica al instante
+      // en el navegador, sin volver a consultar el servidor ni mostrar la pantalla de carga.
+      if (activeTab === 'documento' && Array.isArray(tiposDocBase)) {
+        debounceTimeout = setTimeout(() => {
+          currentData = buscarTiposDocumento(tiposDocBase, document.getElementById('filter-buscar').value);
+          if (mainSort.key) sortDataArray(currentData, mainSort.key, mainSort.dir);
+          actualizarBadgeFiltrosCloudDocs();
+          renderMainTable();
+        }, 120);
+        return;
+      }
       debounceTimeout = setTimeout(() => { filtrar(); }, 400);
     }
     
@@ -3792,7 +3828,7 @@
           registroWrapper.style.display = 'flex';
           if (todoValidacionWrapper) todoValidacionWrapper.style.display = 'none';
           solEstadoWrapper.style.display = 'none';
-          labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          labelBuscar.placeholder = '🔍 Buscar Documento, Clasificación o Prefijo...'; labelBuscar.setAttribute('aria-label', 'Buscar Documento, Clasificación o Prefijo');
         } else if (tab === 'solicitudes') {
           docSelectWrapper.style.display = 'none';
           estadoWrapper.style.display = 'none';
@@ -3969,7 +4005,7 @@
           if (estado) queryParams.set('estado', estado);
           url = `/cloud-docs/api/trabajadores?${queryParams}`;
         } else if (activeTab === 'documento') {
-          if (buscar) queryParams.set('buscarTrabajador', buscar);
+          // La búsqueda de esta pestaña es por Documento, Clasificación o Prefijo y se aplica en el navegador
           if (tipoRegistro) queryParams.set('tipoDoc', tipoRegistro);
           url = `/cloud-docs/api/documentos?${queryParams}`;
         } else if (activeTab === 'solicitudes') {
@@ -4038,9 +4074,13 @@
             currentData = data.data;
             actualizarPaginacionTodoUI();
           } else {
-            currentData = activeTab === 'documento'
-              ? poblarFiltroClasificacion(data, clasificacion)
-              : (Array.isArray(data) ? data : (data.data || []));
+            if (activeTab === 'documento') {
+              // Lista completa (ya filtrada por Clasificación y Tipo Doc) para buscar sin recargar
+              tiposDocBase = poblarFiltroClasificacion(data, clasificacion);
+              currentData = buscarTiposDocumento(tiposDocBase, buscar);
+            } else {
+              currentData = Array.isArray(data) ? data : (data.data || []);
+            }
           }
           renderMainTable();
           const masterChk = document.getElementById('select-all-retiros');
@@ -4073,6 +4113,17 @@
       } finally {
         hideLoader();
       }
+    }
+
+    // Última lista cargada de Tipos de Documento (antes de la búsqueda); null hasta la primera carga
+    let tiposDocBase = null;
+
+    // Pestaña "Tipos de Documento": filtra por nombre del documento, clasificación o prefijo,
+    // sin distinguir mayúsculas, minúsculas ni tildes.
+    function buscarTiposDocumento(filas, texto) {
+      const q = normalizarCadena(texto);
+      if (!q || !Array.isArray(filas)) return filas;
+      return filas.filter(r => [r.Documento, r.Clasificacion, r.Prefijo].some(v => normalizarCadena(v).includes(q)));
     }
 
     // Puebla el <select> de Clasificación (pestaña "Tipos de Documento") con los
@@ -4895,7 +4946,10 @@
       document.getElementById('modal-doc-search-trabajador').value = '';
       document.getElementById('modal-doc-filter-regional').value = '';
       document.getElementById('modal-doc-filter-operacion').innerHTML = '<option value="">— Todas —</option>';
-      
+      document.getElementById('modal-doc-filter-anio').innerHTML = '<option value="">— Todos —</option>';
+      document.getElementById('modal-doc-filter-mes').value = '';
+      rawDocInstances = [];
+
       const searchWrapper = document.getElementById('modal-doc-search-trabajador-wrapper');
       if (tipoDoc === 'Trabajador') {
         searchWrapper.style.display = 'flex';
@@ -4942,6 +4996,7 @@
         
         if (res.ok && Array.isArray(rows)) {
           rawDocInstances = rows;
+          poblarAniosModalDoc();
           renderModalDocTable();
         } else {
           tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color: red; padding: 20px;">${rows.error || 'Error al obtener registros'}</td></tr>`;
@@ -4969,17 +5024,45 @@
       renderModalDocTableRows();
     }
 
+    // Filtro por periodo (Año y Mes de la Fecha de Registro, 'AAAA-MM-DD HH:MM:SS')
+    function poblarAniosModalDoc() {
+      const sel = document.getElementById('modal-doc-filter-anio');
+      const actual = sel.value;
+      const anios = [...new Set(rawDocInstances.map(r => String(r.FechaRegistro || '').slice(0, 4)).filter(a => /^\d{4}$/.test(a)))]
+        .sort((a, b) => b.localeCompare(a));
+      sel.innerHTML = '<option value="">— Todos —</option>' + anios.map(a => `<option value="${a}">${a}</option>`).join('');
+      sel.value = anios.includes(actual) ? actual : '';
+    }
+
+    function filtrarPeriodoModalDoc(filas) {
+      const anio = document.getElementById('modal-doc-filter-anio').value;
+      const mes = document.getElementById('modal-doc-filter-mes').value;
+      if (!anio && !mes) return filas;
+      return filas.filter(r => {
+        const f = String(r.FechaRegistro || '');
+        return (!anio || f.slice(0, 4) === anio) && (!mes || f.slice(5, 7) === mes);
+      });
+    }
+
     function renderModalDocTableRows() {
       const tbody = document.getElementById('modal-doc-body');
       tbody.innerHTML = '';
 
-      if (!rawDocInstances.length) {
+      const filasPeriodo = filtrarPeriodoModalDoc(rawDocInstances);
+      const conteo = document.getElementById('modal-doc-conteo');
+      if (conteo) {
+        conteo.textContent = filasPeriodo.length === rawDocInstances.length
+          ? `${rawDocInstances.length} registros`
+          : `${filasPeriodo.length} de ${rawDocInstances.length} registros`;
+      }
+
+      if (!filasPeriodo.length) {
         const colsCount = activeDocModalTipoDoc === 'Trabajador' ? COLUMNS.doc_modal_trabajador.length : COLUMNS.doc_modal_general.length;
         tbody.innerHTML = `<tr><td colspan="${colsCount}" style="text-align:center; color: var(--border-strong); padding: 20px;">No se encontraron registros</td></tr>`;
         return;
       }
 
-      rawDocInstances.forEach(r => {
+      filasPeriodo.forEach(r => {
         const tr = document.createElement('tr');
         tr.className = 'clickable-row';
         tr.onclick = () => {
