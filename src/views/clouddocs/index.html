@@ -801,6 +801,26 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    /* Carga de la tabla principal sin pantalla en blanco: la tabla actual se atenúa mientras
+       llegan los datos (con aviso "Cargando…" al cambiar de pestaña) y la nueva aparece con un fundido corto */
+    #main-table-wrap { position: relative; }
+    #main-table-wrap.tabla-cargando { min-height: 160px; }
+    #main-table-wrap.tabla-cargando #main-table { opacity: 0.45; pointer-events: none; transition: opacity .15s ease; }
+    #main-table-aviso {
+      display: none; position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5;
+      align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+      background: var(--card-bg, #fff); color: var(--text); font-weight: 600; font-size: 0.9rem;
+      border: 1px solid var(--border, #e2e8f0); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+    }
+    #main-table-wrap.tabla-cargando.con-aviso #main-table-aviso { display: inline-flex; }
+    #main-table-aviso .mini-spinner {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid var(--border, #e2e8f0); border-top-color: var(--accent, #1B2A5E);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes tablaAparece { from { opacity: 0; } to { opacity: 1; } }
+    #main-table.tabla-aparece { animation: tablaAparece .2s ease; }
+
     /* ══════════════════════════════════════════════════════════
        RESPONSIVE DRAWER Y ADAPTACIÓN GENERAL (≤ 900px)
     ══════════════════════════════════════════════════════════ */
@@ -1481,7 +1501,8 @@
 
     <!-- Table Card -->
     <main class="card">
-      <div class="table-container">
+      <div class="table-container" id="main-table-wrap">
+        <div id="main-table-aviso" role="status" aria-live="polite"><span class="mini-spinner"></span><span>Cargando…</span></div>
         <table id="main-table">
           <thead id="table-head">
             <!-- Dynamic header with resize & sort -->
@@ -3978,11 +3999,14 @@
       const miSeq = ++filtrarSeq;
       const esActual = () => miSeq === filtrarSeq;
       const tablaPrincipal = document.getElementById('main-table');
+      const tablaWrap = document.getElementById('main-table-wrap');
       actualizarBadgeFiltrosCloudDocs();
-      if (opts.silencioso) {
-        // Sin pantalla en blanco: la tabla se atenúa mientras busca
-        if (tablaPrincipal) { tablaPrincipal.style.opacity = '0.55'; tablaPrincipal.style.transition = 'opacity .15s'; }
-      } else {
+      // Sin pantalla en blanco: la tabla actual se atenúa mientras llegan los datos. Al cambiar de
+      // pestaña o de filtro se muestra además el aviso "Cargando…"; al escribir en Buscar, no.
+      if (tablaWrap) {
+        tablaWrap.classList.add('tabla-cargando');
+        tablaWrap.classList.toggle('con-aviso', !opts.silencioso);
+      } else if (!opts.silencioso) {
         showLoader();
       }
       try {
@@ -4134,7 +4158,13 @@
       } finally {
         if (esActual()) {
           hideLoader();
-          if (tablaPrincipal) tablaPrincipal.style.opacity = '';
+          if (tablaWrap) tablaWrap.classList.remove('tabla-cargando', 'con-aviso');
+          // Fundido corto de la tabla nueva (no al escribir, para que no parpadee)
+          if (tablaPrincipal && !opts.silencioso) {
+            tablaPrincipal.classList.remove('tabla-aparece');
+            void tablaPrincipal.offsetWidth;
+            tablaPrincipal.classList.add('tabla-aparece');
+          }
         }
       }
     }
