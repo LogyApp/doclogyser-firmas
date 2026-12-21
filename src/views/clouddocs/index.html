@@ -1621,6 +1621,7 @@
           </div>
           <button type="button" class="rn-btn" onclick="rnCorreoPendientes()">📧 Correo a pendientes</button>
           <button type="button" class="rn-btn" onclick="rnDescargarExcel()">⬇ Excel</button>
+          <button type="button" class="rn-btn" id="rn-btn-eliminar" style="display:none; color:var(--danger); border-color:var(--danger);" onclick="rnEliminarRenovacion()">🗑 Eliminar renovación</button>
         </div>
         <div class="fmt-toolbar">
           <input type="search" id="rn-det-buscar" placeholder="🔍 Buscar trabajador, cédula u operación..." oninput="rnPintarDetalle()" aria-label="Buscar trabajador">
@@ -7623,6 +7624,6 @@ function cambiarPaginaTodo(delta) {
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/doc-sst-habilitar.js?v=20261127a" defer></script>
-  <script src="/js/clouddocs-renovacion.js?v=20261207b" defer></script>
+  <script src="/js/clouddocs-renovacion.js?v=20261221a" defer></script>
 </body>
 </html>

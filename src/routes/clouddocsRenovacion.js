@@ -33,6 +33,7 @@ router.get('/api/renovacion/opciones', async (req, res) => {
       opsPorRegional: acceso.opsPorRegional || {},
       tieneFirma: !!(await urlFirmaRegistrada(acceso.usuarioId).catch(() => null)),
       maxTrabajadores: await configGeneral.maxTrabajadoresRenovacion(),
+      puedeEliminar: await configGeneral.puedeEliminarRenovacion(acceso.rol),
     });
   } catch (err) {
     console.error('[renovacion] GET opciones:', err);
@@ -72,6 +73,7 @@ router.get('/api/renovacion/:id', async (req, res) => {
     if (!acceso) return;
     const d = await renovacion.detalle(req.params.id, acceso, baseUrl(req));
     if (!d) return res.status(404).json({ error: 'Renovación no encontrada.' });
+    d.puedeEliminar = await configGeneral.puedeEliminarRenovacion(acceso.rol);
     res.json(d);
   } catch (err) {
     console.error('[renovacion] GET detalle:', err);
@@ -107,6 +109,24 @@ router.post('/api/renovacion', express.json({ limit: '1mb' }), async (req, res) 
     res.json(r);
   } catch (err) {
     console.error('[renovacion] POST crear:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Eliminar una renovación completa (Config_Parametros CloudDocs / RenovacionDocs; sin fila, Sistema)
+router.delete('/api/renovacion/:id', async (req, res) => {
+  try {
+    const acceso = await accesoRenovacion(req, res);
+    if (!acceso) return;
+    if (!(await configGeneral.puedeEliminarRenovacion(acceso.rol))) {
+      return res.status(403).json({ error: 'Su rol no puede eliminar renovaciones.' });
+    }
+    const r = await renovacion.eliminarRenovacion(req.params.id, acceso, auditoria.contexto(req, acceso));
+    if (r.status) return res.status(r.status).json(r);
+    console.log(`[renovacion] ${acceso.usuarioId} eliminó "${r.nombre}": ${r.quitados} pendientes quitados, ${r.firmados} firmados conservados`);
+    res.json(r);
+  } catch (err) {
+    console.error('[renovacion] DELETE renovación:', err);
     res.status(500).json({ error: err.message });
   }
 });

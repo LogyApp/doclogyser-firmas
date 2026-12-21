@@ -17,6 +17,7 @@ const P = {
   PER_ROLES_GUARDAR: ['Permisos', 'Roles que pueden guardar los permisos por rol'],
   // Renovación de documentos
   REN_MAX_TRAB:    ['RenovacionDocs', 'Máximo de trabajadores por renovación'],
+  REN_ROLES_ELIMINAR: ['RenovacionDocs', 'Roles que pueden eliminar renovaciones'],
   // Límites de listados y exportación
   GEN_MAX_LISTADO: ['General', 'Máximo de registros en Validar carpetas, Solicitudes y Duplicados'],
   GEN_MAX_EXPORT:  ['General', 'Máximo de filas en la exportación a Excel'],
@@ -31,6 +32,7 @@ const DEFAULTS = {
   [clave(P.DUP_ROLES_MARCAR)]:  'Archivo, Sistema',
   [clave(P.PER_ROLES_GUARDAR)]: 'Archivo, Sistema',
   [clave(P.REN_MAX_TRAB)]:      '500',
+  [clave(P.REN_ROLES_ELIMINAR)]: 'Sistema',
   [clave(P.GEN_MAX_LISTADO)]:   '1000',
   [clave(P.GEN_MAX_EXPORT)]:    '10000',
 };
@@ -150,6 +152,10 @@ async function permisosInterfaz(rol) {
   };
 }
 
+async function puedeEliminarRenovacion(rol) {
+  return rolEnLista(await obtenerParametros(), P.REN_ROLES_ELIMINAR, rol);
+}
+
 // ── Límites ──
 async function maxTrabajadoresRenovacion() {
   return numero(await obtenerParametros(), P.REN_MAX_TRAB, 5000);
@@ -178,6 +184,7 @@ module.exports = {
   puedeGuardarPermisos,
   permisosInterfaz,
   maxTrabajadoresRenovacion,
+  puedeEliminarRenovacion,
   maxListado,
   maxExportacion,
   tieneSeccion,

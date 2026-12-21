@@ -72,8 +72,10 @@ async function rnAbrirDetalle(id) {
   document.getElementById('rn-det-titulo').textContent = 'Cargando...';
   document.getElementById('rn-det-sub').textContent = '';
   document.getElementById('rn-det-tbody').innerHTML = '';
+  document.getElementById('rn-btn-eliminar').style.display = 'none';
   try {
     rnDetalle = await rnFetch(rnUrl(`/${encodeURIComponent(id)}`));
+    document.getElementById('rn-btn-eliminar').style.display = rnDetalle.puedeEliminar ? '' : 'none';
     rnPintarDetalle();
   } catch (e) {
     document.getElementById('rn-det-titulo').textContent = e.message;
@@ -201,6 +203,30 @@ async function rnQuitarDocumento(idDetalle, nombre) {
     await rnAbrirDetalle(rnDetalle.renovacion.id_renovacion);
   } catch (e) {
     showToast(e.message, 'error');
+  }
+}
+
+// Eliminar la renovación completa (Config_Parametros CloudDocs / RenovacionDocs; sin fila, Sistema)
+async function rnEliminarRenovacion() {
+  if (!rnDetalle) return;
+  const { renovacion, trabajadores } = rnDetalle;
+  const docs = trabajadores.flatMap((t) => t.docs);
+  const pendientes = docs.filter((d) => d.estado === 'Pendiente').length;
+  const firmados = docs.filter((d) => d.estado === 'Firmado').length;
+  const msg = `¿Eliminar la renovación "${renovacion.nombre}"?\n\n`
+    + `• ${pendientes} documentos pendientes dejarán de aparecer en el portal de los trabajadores.\n`
+    + `• ${firmados} documentos ya firmados se conservan en la carpeta de cada trabajador.\n\n`
+    + 'Se borra el registro de seguimiento de la renovación (queda en Auditoría). Esta acción no se puede deshacer.';
+  if (!confirm(msg)) return;
+  showLoader('Eliminando renovación...');
+  try {
+    const r = await rnFetch(rnUrl(`/${encodeURIComponent(renovacion.id_renovacion)}`), { method: 'DELETE' });
+    showToast(`Renovación eliminada: ${r.quitados} pendientes quitados, ${r.firmados} firmados conservados`);
+    await rnCargarLista();
+  } catch (e) {
+    showToast(e.message, 'error');
+  } finally {
+    hideLoader();
   }
 }
 

@@ -303,6 +303,8 @@ async function antesDeRegistrarSst(clave, idRegistro, identificacion) {
 
 // Revisa las filas pendientes (o SST firmadas sin PDF en la carpeta): marca Firmado y deja el anterior
 // DESACTUALIZADO. Se llama al abrir el portal del trabajador y la pestaña Renovación.
+// Consulta por lotes (una por tabla SST y una para Selección) en lugar de una por fila: con cientos de
+// pendientes, la versión fila por fila hacía lenta la pestaña.
 async function conciliar({ idAspirante = null, idRenovacion = null } = {}) {
   const conds = ["(estado = 'Pendiente' OR (estado = 'Firmado' AND origen = 'SST' AND doc_nuevo IS NULL))"];
   const params = [];
@@ -314,39 +316,77 @@ async function conciliar({ idAspirante = null, idRenovacion = null } = {}) {
        FROM Dynamic_renovacion_docs_detalle WHERE ${conds.join(' AND ')}`,
     params
   );
+  if (!filas.length) return 0;
   let cambios = 0;
-  for (const f of filas) {
+  const LOTE = 500;
+  const enLotes = async (lista, fn) => { for (let i = 0; i < lista.length; i += LOTE) await fn(lista.slice(i, i + LOTE)); };
+
+  // SST: registros de cada tabla por id
+  const porClave = new Map();
+  filas.filter((f) => f.origen === 'SST' && SST[f.documento] && f.id_registro_sst).forEach((f) => {
+    if (!porClave.has(f.documento)) porClave.set(f.documento, []);
+    porClave.get(f.documento).push(f);
+  });
+  for (const [clave, lista] of porClave) {
+    const m = SST[clave];
+    const registros = new Map();
     try {
-      if (f.origen === 'SST') {
-        const m = SST[f.documento];
-        if (!m || !f.id_registro_sst) continue;
-        const [[r]] = await pool.execute(
-          `SELECT url_doc, ${m.firmo} AS firmo, DATE_FORMAT(${m.fechaFirma}, '%Y-%m-%d %H:%i:%s') AS fecha_firma FROM ${m.tabla} WHERE ${m.id} = ? LIMIT 1`,
-          [f.id_registro_sst]
+      await enLotes([...new Set(lista.map((f) => String(f.id_registro_sst)))], async (ids) => {
+        const [rows] = await pool.query(
+          `SELECT ${m.id} AS id, url_doc, ${m.firmo} AS firmo, DATE_FORMAT(${m.fechaFirma}, '%Y-%m-%d %H:%i:%s') AS fecha_firma
+             FROM ${m.tabla} WHERE ${m.id} IN (?)`,
+          [ids]
         );
-        if (!r || !Number(r.firmo)) continue;
+        rows.forEach((r) => registros.set(String(r.id), r));
+      });
+    } catch (e) {
+      console.error(`[renovacionDocs] conciliar ${clave}:`, e.message);
+      continue;
+    }
+    for (const f of lista) {
+      const r = registros.get(String(f.id_registro_sst));
+      if (!r || !Number(r.firmo)) continue;
+      try {
         if (r.url_doc) await desactualizarAnteriores(f.identificacion, m.tipo, f.fecha_creacion, r.url_doc);
         await pool.execute(
           "UPDATE Dynamic_renovacion_docs_detalle SET estado = 'Firmado', fecha_firma = COALESCE(fecha_firma, ?), doc_nuevo = ? WHERE id = ?",
           [r.fecha_firma || ahoraBogota(), r.url_doc ? String(r.url_doc).slice(0, 255) : null, f.id]
         );
         cambios++;
-      } else if (f.estado === 'Pendiente' && f.id_aspirante) {
-        // Selección firmada por otra vía (la firma marca la fila al momento; esto es solo respaldo)
-        const [[h]] = await pool.execute(
-          `SELECT gcs_path, DATE_FORMAT(fecha_firma, '%Y-%m-%d %H:%i:%s') AS fecha_firma FROM Dynamic_hv_documentos
-            WHERE id_aspirante = ? AND id_config_doc = ? AND fecha_firma > ? LIMIT 1`,
-          [f.id_aspirante, Number(f.documento), f.fecha_creacion]
-        ).catch(() => [[null]]);
-        if (!h) continue;
+      } catch (e) {
+        console.error(`[renovacionDocs] conciliar fila ${f.id}:`, e.message);
+      }
+    }
+  }
+
+  // Selección firmada por otra vía (la firma marca la fila al momento; esto es solo respaldo)
+  const sel = filas.filter((f) => f.origen !== 'SST' && f.estado === 'Pendiente' && f.id_aspirante);
+  if (sel.length) {
+    const firmas = new Map(); // "idAspirante|idConfigDoc" → { gcs_path, fecha_firma }
+    try {
+      await enLotes([...new Set(sel.map((f) => f.id_aspirante))], async (ids) => {
+        const [rows] = await pool.query(
+          `SELECT id_aspirante, id_config_doc, gcs_path, DATE_FORMAT(fecha_firma, '%Y-%m-%d %H:%i:%s') AS fecha_firma
+             FROM Dynamic_hv_documentos WHERE id_aspirante IN (?) AND fecha_firma IS NOT NULL`,
+          [ids]
+        );
+        rows.forEach((r) => firmas.set(`${r.id_aspirante}|${r.id_config_doc}`, r));
+      });
+    } catch (e) {
+      console.error('[renovacionDocs] conciliar Selección:', e.message);
+    }
+    for (const f of sel) {
+      const h = firmas.get(`${f.id_aspirante}|${Number(f.documento)}`);
+      if (!h || !(h.fecha_firma > f.fecha_creacion)) continue;
+      try {
         await pool.execute(
           "UPDATE Dynamic_renovacion_docs_detalle SET estado = 'Firmado', fecha_firma = ?, doc_nuevo = ? WHERE id = ?",
           [h.fecha_firma, String(h.gcs_path || '').slice(0, 255) || null, f.id]
         );
         cambios++;
+      } catch (e) {
+        console.error(`[renovacionDocs] conciliar fila ${f.id}:`, e.message);
       }
-    } catch (e) {
-      console.error(`[renovacionDocs] conciliar fila ${f.id}:`, e.message);
     }
   }
   return cambios;
@@ -464,6 +504,41 @@ async function quitar(idDetalle, acceso) {
   return { ok: true };
 }
 
+// Eliminar una renovación completa (Config_Parametros CloudDocs / RenovacionDocs / "Roles que pueden eliminar
+// renovaciones"; sin fila, Sistema). Los documentos pendientes se quitan igual que con "Quitar" (sale del portal y
+// se borra el registro SST que creó la renovación si sigue sin firmar). Los documentos ya firmados se conservan
+// en la carpeta del trabajador: solo se borra el registro de seguimiento de la renovación.
+async function eliminarRenovacion(idRenovacion, acceso, ctx) {
+  const auditoria = require('./auditoria');
+  const [[r]] = await pool.execute('SELECT id_renovacion, nombre FROM Dynamic_renovacion_docs WHERE id_renovacion = ?', [idRenovacion]);
+  if (!r) return { status: 404, error: 'Renovación no encontrada.' };
+  await conciliar({ idRenovacion });
+  const [pendientes] = await pool.execute(
+    "SELECT id FROM Dynamic_renovacion_docs_detalle WHERE id_renovacion = ? AND estado = 'Pendiente'",
+    [idRenovacion]
+  );
+  const errores = [];
+  for (const p of pendientes) {
+    const q = await quitar(p.id, { ...acceso, sinFiltro: true });
+    if (q.status && q.status !== 400) errores.push(q.error);
+  }
+  const [[cuenta]] = await pool.execute(
+    "SELECT SUM(estado = 'Firmado') AS firmados, COUNT(*) AS total FROM Dynamic_renovacion_docs_detalle WHERE id_renovacion = ?",
+    [idRenovacion]
+  );
+  await auditoria.conTransaccion(async (conn) => {
+    await auditoria.eliminarFilaEn(conn, ctx, {
+      modulo: 'CloudDocs', seccion: SECCION_MENU, tabla: 'Dynamic_renovacion_docs', llave: 'id_renovacion', registroId: idRenovacion,
+      referencia: r.nombre, motivo: `Renovación eliminada (${Number(cuenta.firmados) || 0} documentos firmados se conservan en la carpeta)`,
+    }, async (c) => {
+      await c.execute('DELETE FROM Dynamic_renovacion_docs_detalle WHERE id_renovacion = ?', [idRenovacion]);
+      await c.execute('DELETE FROM Dynamic_renovacion_docs WHERE id_renovacion = ?', [idRenovacion]);
+    }, { hijos: [{ tabla: 'Dynamic_renovacion_docs_detalle', llave: 'id', llavePadre: 'id_renovacion',
+      referencia: (f) => `${f.trabajador || f.identificacion} · ${f.nombre_documento || f.documento} (${f.estado})` }] });
+  });
+  return { ok: true, nombre: r.nombre, quitados: pendientes.length, firmados: Number(cuenta.firmados) || 0, filas: Number(cuenta.total) || 0, errores };
+}
+
 // Trabajadores activos para agregar (Regional, Operación y Cargo dentro del alcance del usuario)
 async function trabajadoresActivos(acceso, { regional = '', operacion = '' } = {}) {
   const conds = ["Estado = 'Activo'"];
@@ -488,7 +563,7 @@ async function trabajadoresActivos(acceso, { regional = '', operacion = '' } = {
 
 module.exports = {
   SECCION_MENU, SST, MAX_TRABAJADORES,
-  tieneSeccion, enAlcance, documentosDisponibles, crear, listar, detalle, quitar, conciliar, trabajadoresActivos,
+  tieneSeccion, enAlcance, documentosDisponibles, crear, listar, detalle, quitar, conciliar, trabajadoresActivos, eliminarRenovacion,
   sufijoArchivo, pendienteSeleccion, pendientesSeleccion, antesDeSincronizarSeleccion, despuesDeFirmarSeleccion,
   antesDeRegistrarSst,
 };
