@@ -20,6 +20,7 @@ const CONFIG_POR_DEFECTO = {
   minutosBloqueo: 15,
   minutosRecuperacion: 30,
   notificacionesCorreo: true,
+  correoPersonalRecuperacion: true,
 };
 
 let _cacheConfig = null;
@@ -74,6 +75,8 @@ async function leerConfigAuth(forzar = false) {
     if (recup >= 5 && recup <= 120) cfg.minutosRecuperacion = recup;
     const notif = val('Habilitar notificaciones de correo en Autenticación');
     if (notif !== null) cfg.notificacionesCorreo = esSi(notif);
+    const personal = val('Recuperar clave con el correo personal si el usuario no tiene correo');
+    if (personal !== null) cfg.correoPersonalRecuperacion = esSi(personal);
   } catch (err) {
     console.error('[authService] No se pudo leer Config_Parametros, usando valores por defecto:', err.message);
   }
@@ -499,6 +502,23 @@ function escaparHtml(s) {
   return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+// Correo personal del colaborador de la cuenta (Maestro_Segmentación, por su cédula), o ''.
+async function correoPersonalDeCuenta(cuenta) {
+  const cedula = (cuenta && (cuenta.identificacion || extraerCedulaDeColaborador(cuenta.colaborador))) || '';
+  if (!/^\d{5,15}$/.test(String(cedula))) return '';
+  try {
+    const [rows] = await pool.execute(
+      'SELECT Email FROM `Maestro_Segmentación` WHERE Identificación = ? LIMIT 1',
+      [cedula]
+    );
+    const correo = rows.length ? String(rows[0].Email || '').trim() : '';
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo) ? correo : '';
+  } catch (err) {
+    console.error('[authService] No se pudo leer el correo personal:', err.message);
+    return '';
+  }
+}
+
 async function solicitarRecuperacion(identificador, { baseUrl, ip = null } = {}) {
   const mensajeNeutro =
     'Si la cuenta existe y tiene un correo electrónico registrado, enviamos un enlace para restablecer tu contraseña. ' +
@@ -506,7 +526,12 @@ async function solicitarRecuperacion(identificador, { baseUrl, ip = null } = {})
 
   const cfg = await leerConfigAuth();
   const cuenta = await buscarCuentaPorIdentificador(identificador);
-  if (!cuenta || !cuenta.activo || !cuenta.email || !cfg.notificacionesCorreo) {
+  if (!cuenta || !cuenta.activo || !cfg.notificacionesCorreo) {
+    return { ok: true, enviado: false, mensaje: mensajeNeutro };
+  }
+  // Sin correo en Maestro_Usuarios: se usa el correo personal del colaborador (Maestro_Segmentación)
+  const destino = cuenta.email || (cfg.correoPersonalRecuperacion ? await correoPersonalDeCuenta(cuenta) : '');
+  if (!destino) {
     return { ok: true, enviado: false, mensaje: mensajeNeutro };
   }
 
@@ -560,7 +585,7 @@ async function solicitarRecuperacion(identificador, { baseUrl, ip = null } = {})
 
   await transporter.sendMail({
     from: `"LOG&SER Acceso" <${EMAIL_FROM}>`,
-    to: cuenta.email,
+    to: destino,
     subject: 'Restablecer contraseña — LOG&SER',
     html,
     attachments: [LOGO_HEADER_ATTACHMENT],

@@ -547,7 +547,7 @@
           <label>Buscar trabajador *</label>
           <input type="search" id="usrBuscar" placeholder="Cédula o nombre (mínimo 3 caracteres)" autocomplete="off" oninput="buscarTrabajadorUsuario()">
           <div id="usrResultados" class="usr-resultados"></div>
-          <small>Al elegirlo se llenan el colaborador, nombre, operación, cargo, área, teléfono y correo. Puedes ajustarlos antes de guardar.</small>
+          <small>Al elegirlo se llenan el colaborador, nombre, operación, cargo, área y teléfono. El correo se escribe a mano. Puedes ajustarlos antes de guardar.</small>
         </div>
         <div class="campo"><label>Colaborador *</label><input id="usrColaborador" readonly placeholder="Elige un trabajador en el buscador"><small>La cédula es el usuario de ingreso y la primera clave.</small></div>
         <div class="grid-2">
@@ -566,7 +566,7 @@
           <div class="campo"><label>Área</label><select id="usrArea"></select><small>Áreas de la operación elegida (Config_Area).</small></div>
           <div class="campo"><label>Teléfono</label><input id="usrTelefono" inputmode="numeric" maxlength="15"></div>
         </div>
-        <div class="campo"><label>Correo</label><input id="usrEmail" type="email" maxlength="100"></div>
+        <div class="campo"><label>Correo</label><input id="usrEmail" type="email" maxlength="100"><small>Opcional. Si se deja vacío, la recuperación de clave usa el correo personal del colaborador (Maestro_Segmentación).</small></div>
         <div class="campo"><label>Dispositivo</label><div id="usrDispositivo" class="usr-chips"></div><small>Opcional. Sedes del biométrico que puede ver (Maestro_Operaciones · SOCIODEMOGRAFICA).</small></div>
         <div class="error-form" id="usrError"></div>
         <button type="submit" style="display:none"></button>
@@ -1018,7 +1018,6 @@
         if (t.cargo) llenarSelectUsr('usrCargo', _usr.opciones.cargos.map(c => ({ value: c, label: c })), t.cargo, 'Sin cargo');
         if (t.area) pintarAreas(t.area);
         set('usrTelefono', t.telefono);
-        set('usrEmail', t.email);
       }
     } catch (e) { mostrarError('usrError', e.message); }
   }

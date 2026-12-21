@@ -122,7 +122,7 @@ async function datosTrabajador(cedula) {
     cargo: v.Cargo || '',
     area: v.Area == null ? '' : String(v.Area),
     telefono: /^\d{7,15}$/.test(celular) ? celular : '',
-    email: String(s.Email || '').trim(),
+    // El correo no se prellena: se registra a mano (a veces se crea uno corporativo en Gmail)
     estado: v.Estado || '',
     usuarioExistente: usado.length ? usado[0].ID : null,
   };
