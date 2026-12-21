@@ -1,4 +1,5 @@
-const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT } = require('./email');
+const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL } = require('./email');
+const configGeneral = require('./configClouddocsGeneral');
 const auditoria = require('./auditoria');
 
 const EMAIL_FROM = process.env.EMAIL_FROM || 'noreply@logyser.com';
@@ -98,11 +99,24 @@ async function crearSolicitudAcceso(pool, payload) {
   }
 
   const { email: emailUsuario, nombre: nombreUsuario } = await obtenerCorreoUsuario(pool, usuario);
+
+  // Destinatarios: Config_Parametros CloudDocs / Solicitudes ("Aviso de nueva solicitud de acceso - Para:",
+  // por rol). Quien solicita va en copia. Interruptor: "Habilitar notificaciones de correo en Solicitudes".
+  const dest = await configGeneral.destinatariosNuevaSolicitud(emailUsuario);
+  if (!dest) {
+    console.log('[cloud-docs] Avisos de Solicitudes desactivados; no se envía correo de nueva solicitud.');
+    return;
+  }
+  if (!dest.para.length) {
+    console.log('[cloud-docs] Sin destinatarios para el aviso de nueva solicitud de acceso.');
+    return;
+  }
+
   const asunto = `Nueva Solicitud de Acceso a Documento: ${docInfo.documento}`;
 
   const cuerpo = `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #edf2f7;border-radius:8px;overflow:hidden;box-shadow:0 4px 6px rgba(0,0,0,0.05)">
-${encabezadoLogo('#1e3c72')}
+${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:24px;background:#ffffff">
         <h2 style="color:#1e3c72;margin:0 0 12px;font-size:1.2rem">Solicitud de Acceso a Archivo Digital</h2>
         <p style="color:#333;font-size:1rem;margin-top:0">Se ha registrado una solicitud para visualizar un documento restringido:</p>
@@ -142,15 +156,12 @@ ${encabezadoLogo('#1e3c72')}
 
   const mailOptions = {
     from: `"LOG&SER Gestión Documental" <${EMAIL_FROM}>`,
-    to: 'gestiondocumental@logyser.com',
+    to: dest.para.join(', '),
+    cc: dest.copia.length ? dest.copia.join(', ') : undefined,
     subject: asunto,
     html: cuerpo,
     attachments: [LOGO_HEADER_ATTACHMENT],
   };
-
-  if (emailUsuario) {
-    mailOptions.cc = emailUsuario;
-  }
 
   await transporter.sendMail(mailOptions);
 }
@@ -224,12 +235,21 @@ async function gestionarSolicitudAcceso(pool, payload) {
   const { email: emailUsuario, nombre: nombreUsuario } = await obtenerCorreoUsuario(pool, requestDetails.solicitante);
   if (!emailUsuario) return;
 
+  // Para: quien solicitó. Copia: Config_Parametros CloudDocs / Solicitudes ("Respuesta de solicitud de
+  // acceso - Copia:", por rol) y quien gestiona. Interruptor: "Habilitar notificaciones de correo en Solicitudes".
+  const { email: emailGestor } = usuario_gestor ? await obtenerCorreoUsuario(pool, usuario_gestor) : { email: null };
+  const dest = await configGeneral.destinatariosRespuestaSolicitud(emailUsuario, emailGestor);
+  if (!dest || !dest.para.length) {
+    if (!dest) console.log('[cloud-docs] Avisos de Solicitudes desactivados; no se envía la respuesta de la solicitud.');
+    return;
+  }
+
   const asunto = `Respuesta a tu Solicitud de Acceso: ${requestDetails.documento}`;
   const colorEstado = estado_solicitud === 'Autorizado' ? '#16a34a' : '#dc2626';
 
   const cuerpo = `
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #edf2f7;border-radius:8px;overflow:hidden;box-shadow:0 4px 6px rgba(0,0,0,0.05)">
-${encabezadoLogo('#000b59')}
+${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:24px;background:#ffffff">
         <h2 style="color:#000b59;margin:0 0 12px;font-size:1.2rem">Resolución de Solicitud de Acceso</h2>
         <p style="color:#333;font-size:1rem;margin-top:0">Hola <strong>${nombreUsuario}</strong>,</p>
@@ -265,8 +285,8 @@ ${encabezadoLogo('#000b59')}
 
   await transporter.sendMail({
     from: `"LOG&SER Gestión Documental" <${EMAIL_FROM}>`,
-    to: emailUsuario,
-    cc: ['gestiondocumental@logyser.com', 'admin@logyser.com'],
+    to: dest.para.join(', '),
+    cc: dest.copia.length ? dest.copia.join(', ') : undefined,
     subject: asunto,
     html: cuerpo,
     attachments: [LOGO_HEADER_ATTACHMENT],

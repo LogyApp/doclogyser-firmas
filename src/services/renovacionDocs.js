@@ -17,10 +17,11 @@
 const crypto = require('crypto');
 const pool = require('./db');
 const docSst = require('./docSstPortal');
+const configGeneral = require('./configClouddocsGeneral');
 const { obtenerDocsSeleccion, obtenerDocsFirmaParaOperacion } = require('./docsSeleccion');
 
 const SECCION_MENU = 'RenovacionDocs';
-const MAX_TRABAJADORES = 500;
+const MAX_TRABAJADORES = 500; // Valor por defecto; el real viene de configClouddocsGeneral.maxTrabajadoresRenovacion()
 const DESACTUALIZADO = 'DESACTUALIZADO';
 
 // Documentos SST: TipoDocumento en Maestro_docTrabajador y su tabla
@@ -112,7 +113,9 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
   if (!idsSel.length && !clavesSst.length) return { status: 400, error: 'Escoja al menos un documento.' };
   const cedulas = [...new Set((identificaciones || []).map((x) => String(x).trim()).filter((x) => /^\d+$/.test(x)))];
   if (!cedulas.length) return { status: 400, error: 'Agregue al menos un trabajador.' };
-  if (cedulas.length > MAX_TRABAJADORES) return { status: 400, error: `Máximo ${MAX_TRABAJADORES} trabajadores por renovación.` };
+  // Máximo: Config_Parametros CloudDocs / RenovacionDocs (sin la fila, MAX_TRABAJADORES = 500)
+  const maxTrab = await configGeneral.maxTrabajadoresRenovacion();
+  if (cedulas.length > maxTrab) return { status: 400, error: `Máximo ${maxTrab} trabajadores por renovación.` };
   if (clavesSst.length) {
     const permiso = await docSst.puedeHabilitar(usuarioId);
     if (!permiso.puede) return { status: 403, error: 'Su rol no puede habilitar documentos SST (Config_Parametros sst / General).' };

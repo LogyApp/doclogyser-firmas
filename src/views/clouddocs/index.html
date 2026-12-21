@@ -801,6 +801,26 @@
     }
     @keyframes spin { to { transform: rotate(360deg); } }
 
+    /* Carga de la tabla principal sin pantalla en blanco: la tabla actual se atenúa mientras
+       llegan los datos (con aviso "Cargando…" al cambiar de pestaña) y la nueva aparece con un fundido corto */
+    #main-table-wrap { position: relative; }
+    #main-table-wrap.tabla-cargando { min-height: 160px; }
+    #main-table-wrap.tabla-cargando #main-table { opacity: 0.45; pointer-events: none; transition: opacity .15s ease; }
+    #main-table-aviso {
+      display: none; position: absolute; top: 56px; left: 50%; transform: translateX(-50%); z-index: 5;
+      align-items: center; gap: 10px; padding: 10px 18px; border-radius: 999px;
+      background: var(--card-bg, #fff); color: var(--text); font-weight: 600; font-size: 0.9rem;
+      border: 1px solid var(--border, #e2e8f0); box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);
+    }
+    #main-table-wrap.tabla-cargando.con-aviso #main-table-aviso { display: inline-flex; }
+    #main-table-aviso .mini-spinner {
+      width: 16px; height: 16px; border-radius: 50%;
+      border: 2px solid var(--border, #e2e8f0); border-top-color: var(--accent, #1B2A5E);
+      animation: spin .8s linear infinite;
+    }
+    @keyframes tablaAparece { from { opacity: 0; } to { opacity: 1; } }
+    #main-table.tabla-aparece { animation: tablaAparece .2s ease; }
+
     /* ══════════════════════════════════════════════════════════
        RESPONSIVE DRAWER Y ADAPTACIÓN GENERAL (≤ 900px)
     ══════════════════════════════════════════════════════════ */
@@ -1481,7 +1501,8 @@
 
     <!-- Table Card -->
     <main class="card">
-      <div class="table-container">
+      <div class="table-container" id="main-table-wrap">
+        <div id="main-table-aviso" role="status" aria-live="polite"><span class="mini-spinner"></span><span>Cargando…</span></div>
         <table id="main-table">
           <thead id="table-head">
             <!-- Dynamic header with resize & sort -->
@@ -2227,6 +2248,31 @@
               <option value="">— Todas —</option>
             </select>
           </div>
+          <div class="field" style="min-width: 110px;">
+            <label for="modal-doc-filter-anio">Año</label>
+            <select id="modal-doc-filter-anio" onchange="renderModalDocTableRows()">
+              <option value="">— Todos —</option>
+            </select>
+          </div>
+          <div class="field" style="min-width: 140px;">
+            <label for="modal-doc-filter-mes">Mes</label>
+            <select id="modal-doc-filter-mes" onchange="renderModalDocTableRows()">
+              <option value="">— Todos —</option>
+              <option value="01">Enero</option>
+              <option value="02">Febrero</option>
+              <option value="03">Marzo</option>
+              <option value="04">Abril</option>
+              <option value="05">Mayo</option>
+              <option value="06">Junio</option>
+              <option value="07">Julio</option>
+              <option value="08">Agosto</option>
+              <option value="09">Septiembre</option>
+              <option value="10">Octubre</option>
+              <option value="11">Noviembre</option>
+              <option value="12">Diciembre</option>
+            </select>
+          </div>
+          <div id="modal-doc-conteo" style="align-self: flex-end; padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted, #64748b);"></div>
         </div>
         
         <div class="table-container" style="max-height: 50vh; overflow-y: auto;">
@@ -2563,6 +2609,15 @@
       }
       const opNorm = ((row && row.operacion) || '').trim().toLowerCase();
       return opNorm === 'italcol la estrella' ? 7 : 6;
+    }
+
+    // Marcar tipos de documento que aceptan duplicados y guardar permisos por rol
+    // (Config_Parametros CloudDocs / Duplicados y Permisos)
+    function puedeMarcarDuplicados() {
+      return permisoTrabajadores('puedeMarcarDuplicados', ['Archivo', 'Sistema']);
+    }
+    function puedeGuardarPermisos() {
+      return permisoTrabajadores('puedeGuardarPermisos', ['Archivo', 'Sistema']);
     }
 
     // Doc. Retiros: roles que validan y clasificaciones (Config_Parametros CloudDocs / DocRetiros)
@@ -3586,6 +3641,22 @@
     // Debounce filters
     function debounceFilter() {
       clearTimeout(debounceTimeout);
+      // Tipos de Documento: la lista ya está cargada, así que la búsqueda se aplica al instante
+      // en el navegador, sin volver a consultar el servidor ni mostrar la pantalla de carga.
+      if (activeTab === 'documento' && Array.isArray(tiposDocBase)) {
+        debounceTimeout = setTimeout(() => {
+          currentData = buscarTiposDocumento(tiposDocBase, document.getElementById('filter-buscar').value);
+          if (mainSort.key) sortDataArray(currentData, mainSort.key, mainSort.dir);
+          actualizarBadgeFiltrosCloudDocs();
+          renderMainTable();
+        }, 120);
+        return;
+      }
+      // Todo: busca sin la pantalla de carga; la tabla actual se queda visible mientras llega el resultado
+      if (activeTab === 'todo') {
+        debounceTimeout = setTimeout(() => { filtrar({ silencioso: true }); }, 300);
+        return;
+      }
       debounceTimeout = setTimeout(() => { filtrar(); }, 400);
     }
     
@@ -3776,14 +3847,18 @@
             if (selVal) selVal.value = '';
           }
           solEstadoWrapper.style.display = 'none';
-          labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          if (tab === 'todo') {
+            labelBuscar.placeholder = '🔍 Buscar Trabajador (nombre o cédula)...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador por nombre o cédula');
+          } else {
+            labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          }
         } else if (tab === 'documento') {
           docSelectWrapper.style.display = 'none';
           estadoWrapper.style.display = 'none';
           registroWrapper.style.display = 'flex';
           if (todoValidacionWrapper) todoValidacionWrapper.style.display = 'none';
           solEstadoWrapper.style.display = 'none';
-          labelBuscar.placeholder = '🔍 Buscar Trabajador...'; labelBuscar.setAttribute('aria-label', 'Buscar Trabajador');
+          labelBuscar.placeholder = '🔍 Buscar Documento, Clasificación o Prefijo...'; labelBuscar.setAttribute('aria-label', 'Buscar Documento, Clasificación o Prefijo');
         } else if (tab === 'solicitudes') {
           docSelectWrapper.style.display = 'none';
           estadoWrapper.style.display = 'none';
@@ -3914,12 +3989,26 @@
     }
 
     // Load data from APIs
+    // Número de la última consulta: si llega una respuesta vieja (el usuario siguió escribiendo), se ignora
+    let filtrarSeq = 0;
+
     async function filtrar(opts = {}) {
       if (activeTab === 'todo' && !opts.keepPage) {
         todoPagination.page = 1;
       }
+      const miSeq = ++filtrarSeq;
+      const esActual = () => miSeq === filtrarSeq;
+      const tablaPrincipal = document.getElementById('main-table');
+      const tablaWrap = document.getElementById('main-table-wrap');
       actualizarBadgeFiltrosCloudDocs();
-      showLoader();
+      // Sin pantalla en blanco: la tabla actual se atenúa mientras llegan los datos. Al cambiar de
+      // pestaña o de filtro se muestra además el aviso "Cargando…"; al escribir en Buscar, no.
+      if (tablaWrap) {
+        tablaWrap.classList.add('tabla-cargando');
+        tablaWrap.classList.toggle('con-aviso', !opts.silencioso);
+      } else if (!opts.silencioso) {
+        showLoader();
+      }
       try {
         const buscar = document.getElementById('filter-buscar').value;
         const regional = document.getElementById('filter-regional').value;
@@ -3960,7 +4049,7 @@
           if (estado) queryParams.set('estado', estado);
           url = `/cloud-docs/api/trabajadores?${queryParams}`;
         } else if (activeTab === 'documento') {
-          if (buscar) queryParams.set('buscarTrabajador', buscar);
+          // La búsqueda de esta pestaña es por Documento, Clasificación o Prefijo y se aplica en el navegador
           if (tipoRegistro) queryParams.set('tipoDoc', tipoRegistro);
           url = `/cloud-docs/api/documentos?${queryParams}`;
         } else if (activeTab === 'solicitudes') {
@@ -4020,6 +4109,7 @@
         }
 
         const data = await res.json();
+        if (!esActual()) return; // llegó una búsqueda más reciente
         if (res.ok) {
           if (activeTab === 'todo' && data && Array.isArray(data.data)) {
             todoPagination.total = data.total || 0;
@@ -4029,9 +4119,13 @@
             currentData = data.data;
             actualizarPaginacionTodoUI();
           } else {
-            currentData = activeTab === 'documento'
-              ? poblarFiltroClasificacion(data, clasificacion)
-              : (Array.isArray(data) ? data : (data.data || []));
+            if (activeTab === 'documento') {
+              // Lista completa (ya filtrada por Clasificación y Tipo Doc) para buscar sin recargar
+              tiposDocBase = poblarFiltroClasificacion(data, clasificacion);
+              currentData = buscarTiposDocumento(tiposDocBase, buscar);
+            } else {
+              currentData = Array.isArray(data) ? data : (data.data || []);
+            }
           }
           renderMainTable();
           const masterChk = document.getElementById('select-all-retiros');
@@ -4060,10 +4154,30 @@
 
       } catch (err) {
         console.error(err);
-        showToast('Error de conexión con el servidor', 'error');
+        if (esActual()) showToast('Error de conexión con el servidor', 'error');
       } finally {
-        hideLoader();
+        if (esActual()) {
+          hideLoader();
+          if (tablaWrap) tablaWrap.classList.remove('tabla-cargando', 'con-aviso');
+          // Fundido corto de la tabla nueva (no al escribir, para que no parpadee)
+          if (tablaPrincipal && !opts.silencioso) {
+            tablaPrincipal.classList.remove('tabla-aparece');
+            void tablaPrincipal.offsetWidth;
+            tablaPrincipal.classList.add('tabla-aparece');
+          }
+        }
       }
+    }
+
+    // Última lista cargada de Tipos de Documento (antes de la búsqueda); null hasta la primera carga
+    let tiposDocBase = null;
+
+    // Pestaña "Tipos de Documento": filtra por nombre del documento, clasificación o prefijo,
+    // sin distinguir mayúsculas, minúsculas ni tildes.
+    function buscarTiposDocumento(filas, texto) {
+      const q = normalizarCadena(texto);
+      if (!q || !Array.isArray(filas)) return filas;
+      return filas.filter(r => [r.Documento, r.Clasificacion, r.Prefijo].some(v => normalizarCadena(v).includes(q)));
     }
 
     // Puebla el <select> de Clasificación (pestaña "Tipos de Documento") con los
@@ -4209,7 +4323,7 @@
           { key: 'select', label: 'Sel.', width: 45, align: 'center' },
           ...COLUMNS.docretiros
         ];
-      } else if (activeTab === 'documento' && ['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+      } else if (activeTab === 'documento' && puedeMarcarDuplicados()) {
         cols = [
           { key: 'Documento', label: 'Documento', width: 350 },
           { key: 'Prefijo', label: 'Prefijo', width: 120 },
@@ -4249,7 +4363,7 @@
           { key: 'select', label: 'Sel.', width: 45, align: 'center' },
           ...COLUMNS.docretiros
         ];
-      } else if (activeTab === 'documento' && ['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+      } else if (activeTab === 'documento' && puedeMarcarDuplicados()) {
         cols = [
           { key: 'Documento', label: 'Documento', width: 350 },
           { key: 'Prefijo', label: 'Prefijo', width: 120 },
@@ -4319,7 +4433,7 @@
           tr.onclick = () => openDocModal(row.Id, row.Documento, row.tipo_doc);
           
           let extraTds = '';
-          if (['Archivo', 'Sistema'].includes(CONFIG.rol)) {
+          if (puedeMarcarDuplicados()) {
             const isChecked = row.duplicados === 'SI';
             extraTds = `
               <td style="text-align: center;">${row.Id}</td>
@@ -4886,7 +5000,10 @@
       document.getElementById('modal-doc-search-trabajador').value = '';
       document.getElementById('modal-doc-filter-regional').value = '';
       document.getElementById('modal-doc-filter-operacion').innerHTML = '<option value="">— Todas —</option>';
-      
+      document.getElementById('modal-doc-filter-anio').innerHTML = '<option value="">— Todos —</option>';
+      document.getElementById('modal-doc-filter-mes').value = '';
+      rawDocInstances = [];
+
       const searchWrapper = document.getElementById('modal-doc-search-trabajador-wrapper');
       if (tipoDoc === 'Trabajador') {
         searchWrapper.style.display = 'flex';
@@ -4933,6 +5050,7 @@
         
         if (res.ok && Array.isArray(rows)) {
           rawDocInstances = rows;
+          poblarAniosModalDoc();
           renderModalDocTable();
         } else {
           tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color: red; padding: 20px;">${rows.error || 'Error al obtener registros'}</td></tr>`;
@@ -4960,17 +5078,45 @@
       renderModalDocTableRows();
     }
 
+    // Filtro por periodo (Año y Mes de la Fecha de Registro, 'AAAA-MM-DD HH:MM:SS')
+    function poblarAniosModalDoc() {
+      const sel = document.getElementById('modal-doc-filter-anio');
+      const actual = sel.value;
+      const anios = [...new Set(rawDocInstances.map(r => String(r.FechaRegistro || '').slice(0, 4)).filter(a => /^\d{4}$/.test(a)))]
+        .sort((a, b) => b.localeCompare(a));
+      sel.innerHTML = '<option value="">— Todos —</option>' + anios.map(a => `<option value="${a}">${a}</option>`).join('');
+      sel.value = anios.includes(actual) ? actual : '';
+    }
+
+    function filtrarPeriodoModalDoc(filas) {
+      const anio = document.getElementById('modal-doc-filter-anio').value;
+      const mes = document.getElementById('modal-doc-filter-mes').value;
+      if (!anio && !mes) return filas;
+      return filas.filter(r => {
+        const f = String(r.FechaRegistro || '');
+        return (!anio || f.slice(0, 4) === anio) && (!mes || f.slice(5, 7) === mes);
+      });
+    }
+
     function renderModalDocTableRows() {
       const tbody = document.getElementById('modal-doc-body');
       tbody.innerHTML = '';
 
-      if (!rawDocInstances.length) {
+      const filasPeriodo = filtrarPeriodoModalDoc(rawDocInstances);
+      const conteo = document.getElementById('modal-doc-conteo');
+      if (conteo) {
+        conteo.textContent = filasPeriodo.length === rawDocInstances.length
+          ? `${rawDocInstances.length} registros`
+          : `${filasPeriodo.length} de ${rawDocInstances.length} registros`;
+      }
+
+      if (!filasPeriodo.length) {
         const colsCount = activeDocModalTipoDoc === 'Trabajador' ? COLUMNS.doc_modal_trabajador.length : COLUMNS.doc_modal_general.length;
         tbody.innerHTML = `<tr><td colspan="${colsCount}" style="text-align:center; color: var(--border-strong); padding: 20px;">No se encontraron registros</td></tr>`;
         return;
       }
 
-      rawDocInstances.forEach(r => {
+      filasPeriodo.forEach(r => {
         const tr = document.createElement('tr');
         tr.className = 'clickable-row';
         tr.onclick = () => {
@@ -7082,6 +7228,7 @@
         renderColaboradores();
       } else {
         document.getElementById('btn-guardar-permisos').disabled = false;
+        document.getElementById('btn-guardar-permisos').style.display = puedeGuardarPermisos() ? '' : 'none';
         actualizarClasificacionDropdown();
         renderPermisosChecklist();
       }
@@ -7110,7 +7257,7 @@
       } else {
         if (clasFilterWrapper) clasFilterWrapper.style.display = 'flex';
         if (saveBtn) {
-          saveBtn.style.display = 'inline-flex';
+          saveBtn.style.display = puedeGuardarPermisos() ? 'inline-flex' : 'none';
           saveBtn.disabled = !selectedRolName;
         }
         if (shortcutsDiv) shortcutsDiv.style.display = 'flex';

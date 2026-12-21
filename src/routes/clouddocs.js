@@ -27,6 +27,7 @@ const {
 } = require('../services/clouddocsFirmas');
 const configTrabajadores = require('../services/configClouddocsTrabajadores');
 const configDocRetiros = require('../services/configClouddocsDocRetiros');
+const configGeneral = require('../services/configClouddocsGeneral');
 const { faltantesPorTrabajador } = require('../services/docRetirosFaltantes');
 
 const router = express.Router();
@@ -84,9 +85,12 @@ router.get('/', async (req, res) => {
     // Doc. Retiros (Config_Parametros CloudDocs / DocRetiros)
     const puedeValidarRetiros = await configDocRetiros.puedeValidar(acceso.rol);
     const docRetirosClasificaciones = await configDocRetiros.clasificacionesRetiro();
+    // Duplicados y Permisos (Config_Parametros CloudDocs / Duplicados y Permisos)
+    const permisosGen = await configGeneral.permisosInterfaz(acceso.rol);
     const config = JSON.stringify({
       ...acceso,
       ...permisosTrab,
+      ...permisosGen,
       puedeValidarRetiros,
       docRetirosClasificaciones,
       regionalesFiltro: Object.keys(acceso.opsPorRegional),
@@ -390,6 +394,29 @@ router.get('/api/trabajador/:id/documentos', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// Búsqueda de trabajador en la pestaña Todo: primero se buscan las cédulas en Maestro_Segmentación
+// (unas 3.600 filas, rápido) y luego se filtran los documentos con t.Identificación IN (...), que usa
+// el índice idx_identificacion_tipo. Antes se cruzaban los ~130.000 documentos con Segmentación y se
+// aplicaba LIKE sobre el nombre en cada consulta (listado, total y cada conteo de filtros).
+// Busca por nombre o por cédula. Si hay demasiadas coincidencias se usa el método anterior.
+const MAX_IDS_BUSQUEDA_TODO = 5000;
+async function filtroBusquedaTrabajador(dbPool, buscar, alias = 't') {
+  const texto = String(buscar || '').trim();
+  if (!texto) return null;
+  const [rows] = await dbPool.execute(
+    `SELECT \`Identificación\` AS id FROM \`Maestro_Segmentación\`
+     WHERE Trabajador COLLATE utf8mb4_general_ci LIKE ? OR CAST(\`Identificación\` AS CHAR) LIKE ?
+     LIMIT ${MAX_IDS_BUSQUEDA_TODO + 1}`,
+    [`%${texto}%`, `%${texto}%`]
+  );
+  if (!rows.length) return { cond: '0 = 1', params: [], necesitaJoin: false };
+  if (rows.length > MAX_IDS_BUSQUEDA_TODO) {
+    return { cond: 'v.Trabajador COLLATE utf8mb4_general_ci LIKE ?', params: [`%${texto}%`], necesitaJoin: true };
+  }
+  const ids = rows.map(r => Number(r.id)).filter(Number.isFinite);
+  return { cond: `${alias}.\`Identificación\` IN (${ids.join(',')})`, params: [], necesitaJoin: false };
+}
 
 // Caché en memoria para conteos de trabajadores por tipo de documento (TTL: 60s)
 let docTrabajadoresCountCache = {
@@ -708,10 +735,11 @@ router.get('/api/todo', async (req, res) => {
     }
 
     // Filtro de búsqueda textual (sólo por trabajador)
-    if (buscar) {
-      condsTrab.push('v.Trabajador COLLATE utf8mb4_general_ci LIKE ?');
-      paramsTrab.push('%' + buscar + '%');
-
+    // Búsqueda por nombre o cédula (ver filtroBusquedaTrabajador)
+    const busquedaTrab = await filtroBusquedaTrabajador(pool, buscar, 't');
+    if (busquedaTrab) {
+      condsTrab.push(busquedaTrab.cond);
+      paramsTrab.push(...busquedaTrab.params);
       condsGen.push('0 = 1');
     }
 
@@ -731,7 +759,7 @@ router.get('/api/todo', async (req, res) => {
 
     // Conteo total para paginación
     let total = 0;
-    const joinSegTrab = buscar ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
+    const joinSegTrab = busquedaTrab && busquedaTrab.necesitaJoin ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
     if (tipoRegistro === 'Trabajador') {
       const [cntRows] = await pool.query(
         'SELECT COUNT(*) AS total FROM Maestro_docTrabajador t ' + joinSegTrab + ' ' + whereTrab,
@@ -808,23 +836,32 @@ router.get('/api/todo', async (req, res) => {
     let sql = '';
     let allParams = [];
 
+    // Rendimiento: cada parte se ordena por la fecha real (columna con índice: idx_mdt_fecharegistro,
+    // idx_mdt_reg_op_fecha, idx_mde_fecharegistro...) y se corta en las filas que necesita la página
+    // (offset + limit). Antes se armaban todas las filas (~130.000) y se ordenaban por el texto de
+    // DATE_FORMAT, que no puede usar índices. El orden final por el texto 'AAAA-MM-DD HH:MM:SS' es el
+    // mismo que por la fecha.
+    const filasHastaPagina = offset + limitNum;
+    const parteTrab = '(' + selectTrab + '\nORDER BY t.FechaRegistro DESC\nLIMIT ?)';
+    const parteGen = '(' + selectGen + '\nORDER BY e.FechaRegistro DESC\nLIMIT ?)';
+
     if (tipoRegistro === 'Trabajador') {
-      sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
-      allParams = [...paramsTrab, limitNum, offset];
+      sql = 'SELECT * FROM ' + parteTrab + ' combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
+      allParams = [...paramsTrab, filasHastaPagina, limitNum, offset];
     } else if (tipoRegistro === 'General') {
-      sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
-      allParams = [...paramsGen, limitNum, offset];
+      sql = 'SELECT * FROM ' + parteGen + ' combined ORDER BY combined.FechaRegistro DESC LIMIT ? OFFSET ?';
+      allParams = [...paramsGen, filasHastaPagina, limitNum, offset];
     } else {
       sql = [
         'SELECT * FROM (',
-        selectTrab,
+        parteTrab,
         'UNION ALL',
-        selectGen,
+        parteGen,
         ') combined',
         'ORDER BY combined.FechaRegistro DESC',
         'LIMIT ? OFFSET ?'
       ].join('\n');
-      allParams = [...paramsTrab, ...paramsGen, limitNum, offset];
+      allParams = [...paramsTrab, filasHastaPagina, ...paramsGen, filasHastaPagina, limitNum, offset];
     }
 
     const [rows] = await pool.query(sql, allParams);
@@ -1252,6 +1289,7 @@ router.get('/api/conteos', async (req, res) => {
     }
 
     else if (activeTab === 'todo') {
+      const busquedaTodo = await filtroBusquedaTrabajador(pool, buscar, 't');
       const buildFiltersTodoLocal = (buscarVal, regionalVal, operacionVal, tipoDocumentoVal, estadoVal, tipoRegistroVal, validacionVal) => {
         const cT = [];
         const pT = [];
@@ -1265,9 +1303,9 @@ router.get('/api/conteos', async (req, res) => {
           pG.push(...acceso.operacionesFiltro);
         }
 
-        if (buscarVal) {
-          cT.push('v.Trabajador COLLATE utf8mb4_general_ci LIKE ?');
-          pT.push(`%${buscarVal}%`);
+        if (buscarVal && busquedaTodo) {
+          cT.push(busquedaTodo.cond);
+          pT.push(...busquedaTodo.params);
           cG.push('0 = 1');
         }
 
@@ -1309,7 +1347,7 @@ router.get('/api/conteos', async (req, res) => {
         return { cT, pT, cG, pG };
       };
 
-      const joinSegTodo = buscar ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
+      const joinSegTodo = busquedaTodo && busquedaTodo.necesitaJoin ? 'LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación' : '';
 
       // 1. Regionales (Excluye Regional)
       const rF = buildFiltersTodoLocal(buscar, null, operacion, tipoDocumento, estado, tipoRegistro, validacion);
@@ -1621,7 +1659,8 @@ router.get('/api/validarcap', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
-    if (acceso.rol !== 'Archivo' && acceso.rol !== 'Sistema' && acceso.rol !== 'Asistencial') {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / ValidarCap
+    if (!configGeneral.tieneSeccion(acceso, 'ValidarCap')) {
       return res.status(403).json({ error: 'Rol no autorizado para validar carpetas' });
     }
 
@@ -1679,7 +1718,7 @@ router.get('/api/validarcap', async (req, res) => {
       sql += ` WHERE ${conds.join(' AND ')}`;
     }
 
-    sql += ` ORDER BY c.Fecha DESC LIMIT 1000`;
+    sql += ` ORDER BY c.Fecha DESC LIMIT ${await configGeneral.maxListado()}`;
 
     const [rows] = await pool.execute(sql, params);
     res.json(rows);
@@ -1696,7 +1735,8 @@ router.get('/api/duplicados', async (req, res) => {
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Duplicados
+    if (!configGeneral.tieneSeccion(acceso, 'Duplicados')) {
       return res.status(403).json({ error: 'No autorizado para ver duplicados' });
     }
 
@@ -1763,7 +1803,7 @@ router.get('/api/duplicados', async (req, res) => {
       ) mv ON s.Identificación = mv.Identificación
       WHERE (c.duplicados IS NULL OR c.duplicados <> 'SI') ${whereClause}
       ORDER BY s.Trabajador ASC, c.Documento ASC
-      LIMIT 1000
+      LIMIT ${await configGeneral.maxListado()}
     `;
 
     const [rows] = await pool.execute(sql, params);
@@ -1783,7 +1823,8 @@ router.get('/api/solicitudes', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).json({ error: 'No unauthorized' });
 
-    if (acceso.rol !== 'Archivo' && acceso.rol !== 'Sistema' && acceso.rol !== 'Asistencial') {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Solicitudes
+    if (!configGeneral.tieneSeccion(acceso, 'Solicitudes')) {
       return res.status(403).json({ error: 'Rol no autorizado para ver solicitudes' });
     }
 
@@ -1881,7 +1922,7 @@ router.get('/api/solicitudes', async (req, res) => {
         ${whereGen}
       ) combined
       ORDER BY combined.FechaRegistro DESC
-      LIMIT 1000
+      LIMIT ${await configGeneral.maxListado()}
     `;
 
     const allParams = [...paramsTrab, ...paramsGen];
@@ -2078,7 +2119,8 @@ router.get('/api/permisos', async (req, res) => {
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos')) {
       return res.status(403).json({ error: 'No autorizado' });
     }
 
@@ -2094,7 +2136,7 @@ router.get('/api/permisos', async (req, res) => {
   }
 });
 
-// API: Guardar permisos del Rol (Solo Archivo y Sistema)
+// API: Guardar permisos del Rol (roles de Config_Parametros CloudDocs / Permisos)
 router.post('/api/permisos/guardar', async (req, res) => {
   try {
     const { usuario, rol, doc_activo, doc_retirado, doc_general } = req.body;
@@ -2103,8 +2145,9 @@ router.post('/api/permisos/guardar', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
-      return res.status(403).json({ error: 'No autorizado' });
+    // Ver la pestaña: Maestro_Menu clouddocs / Permisos. Guardar: Config_Parametros CloudDocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos') || !(await configGeneral.puedeGuardarPermisos(acceso.rol))) {
+      return res.status(403).json({ error: 'No autorizado para guardar permisos' });
     }
 
     // Actualizar permisos
@@ -2127,7 +2170,7 @@ router.post('/api/permisos/guardar', async (req, res) => {
   }
 });
 
-// API: Obtener colaboradores de un Rol (Solo Archivo y Sistema)
+// API: Obtener colaboradores de un Rol (pestaña Permisos de Maestro_Menu)
 router.get('/api/permisos/colaboradores', async (req, res) => {
   try {
     const { usuario, rol } = req.query;
@@ -2136,7 +2179,8 @@ router.get('/api/permisos/colaboradores', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Acceso a la pestaña: Maestro_Menu clouddocs / Permisos
+    if (!configGeneral.tieneSeccion(acceso, 'Permisos')) {
       return res.status(403).json({ error: 'No autorizado' });
     }
 
@@ -2422,7 +2466,8 @@ router.post('/api/documento/duplicados', async (req, res) => {
     }
 
     const acceso = await computarAccesoCloudDocs(pool, usuario);
-    if (!acceso || !['Archivo', 'Sistema'].includes(acceso.rol)) {
+    // Roles: Config_Parametros CloudDocs / Duplicados
+    if (!acceso || !(await configGeneral.puedeMarcarDuplicados(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado para modificar duplicados' });
     }
 
@@ -2490,6 +2535,9 @@ router.get('/api/exportar-excel', async (req, res) => {
     const acceso = await computarAccesoCloudDocs(pool, usuario);
     if (!acceso) return res.status(403).send('No autorizado');
 
+    // Máximo de filas: Config_Parametros CloudDocs / General "Máximo de filas en la exportación a Excel"
+    const maxExport = await configGeneral.maxExportacion();
+
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'Logyser CloudDocs';
     workbook.created = new Date();
@@ -2547,7 +2595,7 @@ router.get('/api/exportar-excel', async (req, res) => {
         ') doc_counts ON s.Identificación = doc_counts.Identificación',
         whereClause,
         'ORDER BY s.Trabajador ASC',
-        'LIMIT 10000'
+        'LIMIT ' + maxExport
       ].join('\n');
       const [rows] = await pool.query(sql, params);
 
@@ -2579,8 +2627,10 @@ router.get('/api/exportar-excel', async (req, res) => {
         params.push(tipoDocumento);
       }
       if (buscar) {
-        conds.push('(c.Documento LIKE ? OR c.Prefijo LIKE ?)');
-        params.push('%' + buscar + '%', '%' + buscar + '%');
+        // Igual que la búsqueda de la pestaña: Documento, Clasificación o Prefijo, sin distinguir mayúsculas
+        conds.push('(LOWER(c.Documento) LIKE ? OR LOWER(c.Clasificacion) LIKE ? OR LOWER(c.Prefijo) LIKE ?)');
+        const q = '%' + String(buscar).toLowerCase() + '%';
+        params.push(q, q, q);
       }
       const whereSql = conds.length ? ('WHERE ' + conds.join(' AND ')) : '';
       const sql = [
@@ -2719,13 +2769,13 @@ router.get('/api/exportar-excel', async (req, res) => {
       let sql = '';
       let allParams = [];
       if (tab === 'docretiros' || tipoRegistro === 'Trabajador') {
-        sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectTrab + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = paramsTrab;
       } else if (tipoRegistro === 'General') {
-        sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = paramsGen;
       } else {
-        sql = 'SELECT * FROM (' + selectTrab + ' UNION ALL ' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT 10000';
+        sql = 'SELECT * FROM (' + selectTrab + ' UNION ALL ' + selectGen + ') combined ORDER BY combined.FechaRegistro DESC LIMIT ' + maxExport;
         allParams = [...paramsTrab, ...paramsGen];
       }
 

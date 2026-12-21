@@ -1,4 +1,5 @@
 const { seccionesDelRol, normalizar } = require('./maestroMenu');
+const configTrabajadores = require('./configClouddocsTrabajadores');
 
 async function obtenerPermisosRol(pool, rol) {
   if (!rol) return { doc_activo: [], doc_retirado: [], doc_general: [] };
@@ -83,7 +84,8 @@ async function computarAccesoCloudDocs(pool, usuarioId) {
     regional: usuario.Regional || '',
     dispositivo: usuario.Dispositivo || '',
     operacion: usuario['Operación'] || '',
-    sinFiltro: accesoCode === 1 || (usuario['Operación'] && ['administracion', 'administración'].includes(usuario['Operación'].toLowerCase().trim())),
+    // Operaciones sin filtro: Config_Parametros CloudDocs / Trabajadores "Operaciones que ven todo sin filtro"
+    sinFiltro: accesoCode === 1 || (await configTrabajadores.esOperacionSinFiltro(usuario['Operación'])),
     operacionesFiltro: [],
     opsPorRegional: {},
     permisos: await obtenerPermisosRol(pool, rol),

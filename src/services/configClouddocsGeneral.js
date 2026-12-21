@@ -1,0 +1,184 @@
+const pool = require('./db');
+
+// ── Parámetros de Cloud Docs (Config_Parametros, Modulo = 'CloudDocs') ──
+// Secciones: Solicitudes, Duplicados, Permisos, RenovacionDocs y General.
+// Si una fila no existe en la tabla se usa el valor por defecto de abajo, que es el mismo
+// comportamiento que tenía el código. Filas: migraciones/2026-12-19_clouddocs_parametros_faltantes.sql
+const MODULO = 'CloudDocs';
+
+const P = {
+  // Solicitudes de acceso a documentos restringidos
+  SOL_HABILITAR:   ['Solicitudes', 'Habilitar notificaciones de correo en Solicitudes'],
+  SOL_AVISO_PARA:  ['Solicitudes', 'Aviso de nueva solicitud de acceso - Para:'],
+  SOL_RESP_COPIA:  ['Solicitudes', 'Respuesta de solicitud de acceso - Copia:'],
+  // Pestaña Documento: marcar tipos de documento que aceptan duplicados
+  DUP_ROLES_MARCAR: ['Duplicados', 'Roles que pueden marcar tipos de documento que aceptan duplicados'],
+  // Pestaña Permisos: guardar qué documentos ve cada rol (Config_Rol)
+  PER_ROLES_GUARDAR: ['Permisos', 'Roles que pueden guardar los permisos por rol'],
+  // Renovación de documentos
+  REN_MAX_TRAB:    ['RenovacionDocs', 'Máximo de trabajadores por renovación'],
+  // Límites de listados y exportación
+  GEN_MAX_LISTADO: ['General', 'Máximo de registros en Validar carpetas, Solicitudes y Duplicados'],
+  GEN_MAX_EXPORT:  ['General', 'Máximo de filas en la exportación a Excel'],
+};
+
+const clave = ([seccion, concepto]) => `${seccion}|${concepto}`;
+
+const DEFAULTS = {
+  [clave(P.SOL_HABILITAR)]:     '1',
+  [clave(P.SOL_AVISO_PARA)]:    'Archivo',
+  [clave(P.SOL_RESP_COPIA)]:    'Archivo, Sistema',
+  [clave(P.DUP_ROLES_MARCAR)]:  'Archivo, Sistema',
+  [clave(P.PER_ROLES_GUARDAR)]: 'Archivo, Sistema',
+  [clave(P.REN_MAX_TRAB)]:      '500',
+  [clave(P.GEN_MAX_LISTADO)]:   '1000',
+  [clave(P.GEN_MAX_EXPORT)]:    '10000',
+};
+
+const SECCIONES = [...new Set(Object.values(P).map(([s]) => s))];
+
+const TTL_MS = 60 * 1000;
+let cache = { t: 0, data: null };
+
+function normalizar(txt) {
+  return (txt || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+async function obtenerParametros() {
+  if (cache.data && Date.now() - cache.t < TTL_MS) return cache.data;
+  try {
+    const [rows] = await pool.execute(
+      `SELECT \`Seccion\`, \`Concepto\`, \`Parametro\` FROM \`Config_Parametros\`
+       WHERE \`Modulo\` = ? AND \`Seccion\` IN (${SECCIONES.map(() => '?').join(',')})`,
+      [MODULO, ...SECCIONES]
+    );
+    const mapa = {};
+    rows.forEach((r) => {
+      mapa[`${String(r.Seccion || '').trim()}|${String(r.Concepto || '').trim()}`] = r.Parametro == null ? '' : String(r.Parametro);
+    });
+    cache = { t: Date.now(), data: mapa };
+    return mapa;
+  } catch (err) {
+    console.error('[configClouddocsGeneral] No se pudieron leer los parámetros, se usan los valores por defecto:', err.message);
+    return {};
+  }
+}
+
+function valor(params, p) {
+  const k = clave(p);
+  return Object.prototype.hasOwnProperty.call(params || {}, k) ? params[k] : DEFAULTS[k];
+}
+
+function lista(params, p) {
+  return String(valor(params, p) || '').split(',').map((x) => x.trim()).filter(Boolean);
+}
+
+function activo(params, p) {
+  return ['1', 'true', 'si', 'yes'].includes(normalizar(valor(params, p)));
+}
+
+function rolEnLista(params, p, rol) {
+  const r = normalizar(rol);
+  return !!r && lista(params, p).some((x) => normalizar(x) === r);
+}
+
+// Número entero positivo; vacío o no válido → valor por defecto. Con tope para no saturar la base.
+function numero(params, p, tope) {
+  const def = parseInt(DEFAULTS[clave(p)], 10);
+  const n = parseInt(String(valor(params, p) || '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, tope) : def;
+}
+
+// Correos (Email de Maestro_Usuarios) de una lista de roles
+async function correosDeRoles(roles) {
+  if (!roles.length) return [];
+  const [rows] = await pool.execute(
+    `SELECT Email FROM Maestro_Usuarios
+     WHERE Rol IN (${roles.map(() => '?').join(',')}) AND Email IS NOT NULL AND Email <> ''`,
+    roles
+  );
+  return rows.map((r) => String(r.Email).trim());
+}
+
+function unicos(correos, excluir = []) {
+  const fuera = new Set(excluir.map((c) => String(c || '').trim().toLowerCase()));
+  const vistos = new Set();
+  return correos.map((c) => String(c || '').trim()).filter((c) => {
+    const k = c.toLowerCase();
+    if (!c.includes('@') || vistos.has(k) || fuera.has(k)) return false;
+    vistos.add(k);
+    return true;
+  });
+}
+
+// ── Solicitudes ──
+// Destinatarios del aviso de nueva solicitud. null = avisos apagados.
+// Quien solicita va en copia.
+async function destinatariosNuevaSolicitud(correoSolicitante) {
+  const params = await obtenerParametros();
+  if (!activo(params, P.SOL_HABILITAR)) return null;
+  const para = unicos(await correosDeRoles(lista(params, P.SOL_AVISO_PARA)));
+  const copia = unicos([correoSolicitante || ''], para);
+  return { para, copia };
+}
+
+// Destinatarios de la respuesta a una solicitud. null = avisos apagados.
+// Para: quien solicitó. Copia: roles configurados y quien gestiona la solicitud.
+async function destinatariosRespuestaSolicitud(correoSolicitante, correoGestor) {
+  const params = await obtenerParametros();
+  if (!activo(params, P.SOL_HABILITAR)) return null;
+  const para = unicos([correoSolicitante || '']);
+  const copia = unicos([...(await correosDeRoles(lista(params, P.SOL_RESP_COPIA))), correoGestor || ''], para);
+  return { para, copia };
+}
+
+// ── Permisos de acciones ──
+async function puedeMarcarDuplicados(rol) {
+  return rolEnLista(await obtenerParametros(), P.DUP_ROLES_MARCAR, rol);
+}
+
+async function puedeGuardarPermisos(rol) {
+  return rolEnLista(await obtenerParametros(), P.PER_ROLES_GUARDAR, rol);
+}
+
+// Permisos que necesita la interfaz (se envían en CONFIG)
+async function permisosInterfaz(rol) {
+  const params = await obtenerParametros();
+  return {
+    puedeMarcarDuplicados: rolEnLista(params, P.DUP_ROLES_MARCAR, rol),
+    puedeGuardarPermisos: rolEnLista(params, P.PER_ROLES_GUARDAR, rol),
+  };
+}
+
+// ── Límites ──
+async function maxTrabajadoresRenovacion() {
+  return numero(await obtenerParametros(), P.REN_MAX_TRAB, 5000);
+}
+
+async function maxListado() {
+  return numero(await obtenerParametros(), P.GEN_MAX_LISTADO, 20000);
+}
+
+async function maxExportacion() {
+  return numero(await obtenerParametros(), P.GEN_MAX_EXPORT, 100000);
+}
+
+// Acceso a una pestaña según Maestro_Menu (clouddocs / Sección), con el acceso de computarAccesoCloudDocs
+function tieneSeccion(acceso, seccion) {
+  return !!acceso && (acceso.secciones || []).some((s) => normalizar(s) === normalizar(seccion));
+}
+
+module.exports = {
+  P,
+  DEFAULTS,
+  obtenerParametros,
+  destinatariosNuevaSolicitud,
+  destinatariosRespuestaSolicitud,
+  puedeMarcarDuplicados,
+  puedeGuardarPermisos,
+  permisosInterfaz,
+  maxTrabajadoresRenovacion,
+  maxListado,
+  maxExportacion,
+  tieneSeccion,
+};
