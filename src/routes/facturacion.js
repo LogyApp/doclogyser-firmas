@@ -5105,8 +5105,8 @@ router.get('/api/servicios/:idServicio', async (req, res) => {
         mf.Quincena as quincenaNombre,
         mo.REGIONAL as regionalNombre,
         mc.\`Razón social\` as razonSocial,
-        (SELECT GROUP_CONCAT(mprov.Proveedor ORDER BY FIND_IN_SET(mprov.ID, s.Proveedor) SEPARATOR ', ')
-         FROM Maestro_Proveedor mprov WHERE FIND_IN_SET(mprov.ID, s.Proveedor)) as proveedorNombres
+        (SELECT GROUP_CONCAT(mprov.Proveedor ORDER BY FIND_IN_SET(mprov.ID, REPLACE(s.Proveedor, ' ', '')) SEPARATOR ', ')
+         FROM Maestro_Proveedor mprov WHERE FIND_IN_SET(mprov.ID, REPLACE(s.Proveedor, ' ', ''))) as proveedorNombres
       FROM Dynamic_Servicios s
       LEFT JOIN Dynamic_Recibos r ON s.IdRecibo = r.IdRecibo
       LEFT JOIN Config_Actividad ca ON s.Actividad = ca.ID
@@ -5806,8 +5806,8 @@ router.get('/api/recibos/:idRecibo', async (req, res) => {
         ar.AREA as areaNombre,
         mp.Placa as placaNombre,
         mt.Transportadora as transportadoraNombre,
-        (SELECT GROUP_CONCAT(mprov.Proveedor ORDER BY FIND_IN_SET(mprov.ID, s.Proveedor) SEPARATOR ', ')
-         FROM Maestro_Proveedor mprov WHERE FIND_IN_SET(mprov.ID, s.Proveedor)) as proveedorNombres
+        (SELECT GROUP_CONCAT(mprov.Proveedor ORDER BY FIND_IN_SET(mprov.ID, REPLACE(s.Proveedor, ' ', '')) SEPARATOR ', ')
+         FROM Maestro_Proveedor mprov WHERE FIND_IN_SET(mprov.ID, REPLACE(s.Proveedor, ' ', ''))) as proveedorNombres
       FROM Dynamic_Servicios s
       LEFT JOIN Config_Actividad ca ON s.Actividad = ca.ID
       LEFT JOIN Config_Area ar ON s.Area = ar.ID

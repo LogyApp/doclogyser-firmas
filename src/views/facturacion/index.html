@@ -10306,7 +10306,8 @@
         document.getElementById('det-nit').textContent = s.nit || '-';
         document.getElementById('det-razon-social').textContent = s.razonSocial || '-';
         document.getElementById('det-transportadora').textContent = s.transportadoraNombre || '-';
-        document.getElementById('det-proveedor').textContent = s.Proveedor || s['Proveedor Texto'] || '-';
+        // Nombre de Maestro_Proveedor (columna PROVEEDOR); si el servicio guarda texto en vez del ID, se muestra ese texto
+        document.getElementById('det-proveedor').textContent = s.proveedorNombres || s['Proveedor Texto'] || s.Proveedor || '-';
         document.getElementById('det-cliente-placa').textContent = s.clientePorPlaca || '-';
         document.getElementById('det-modalidad').textContent = s.modalidad || '-';
         document.getElementById('det-contacto').textContent = (s.reciboTelefono || '-') + (s.email ? ` / ${s.email}` : '');
