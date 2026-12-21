@@ -3620,6 +3620,17 @@
     // Debounce filters
     function debounceFilter() {
       clearTimeout(debounceTimeout);
+      // Tipos de Documento: la lista ya está cargada, así que la búsqueda se aplica al instante
+      // en el navegador, sin volver a consultar el servidor ni mostrar la pantalla de carga.
+      if (activeTab === 'documento' && Array.isArray(tiposDocBase)) {
+        debounceTimeout = setTimeout(() => {
+          currentData = buscarTiposDocumento(tiposDocBase, document.getElementById('filter-buscar').value);
+          if (mainSort.key) sortDataArray(currentData, mainSort.key, mainSort.dir);
+          actualizarBadgeFiltrosCloudDocs();
+          renderMainTable();
+        }, 120);
+        return;
+      }
       debounceTimeout = setTimeout(() => { filtrar(); }, 400);
     }
     
@@ -4063,9 +4074,13 @@
             currentData = data.data;
             actualizarPaginacionTodoUI();
           } else {
-            currentData = activeTab === 'documento'
-              ? buscarTiposDocumento(poblarFiltroClasificacion(data, clasificacion), buscar)
-              : (Array.isArray(data) ? data : (data.data || []));
+            if (activeTab === 'documento') {
+              // Lista completa (ya filtrada por Clasificación y Tipo Doc) para buscar sin recargar
+              tiposDocBase = poblarFiltroClasificacion(data, clasificacion);
+              currentData = buscarTiposDocumento(tiposDocBase, buscar);
+            } else {
+              currentData = Array.isArray(data) ? data : (data.data || []);
+            }
           }
           renderMainTable();
           const masterChk = document.getElementById('select-all-retiros');
@@ -4099,6 +4114,9 @@
         hideLoader();
       }
     }
+
+    // Última lista cargada de Tipos de Documento (antes de la búsqueda); null hasta la primera carga
+    let tiposDocBase = null;
 
     // Pestaña "Tipos de Documento": filtra por nombre del documento, clasificación o prefijo,
     // sin distinguir mayúsculas, minúsculas ni tildes.
