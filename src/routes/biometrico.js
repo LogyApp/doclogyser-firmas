@@ -106,7 +106,7 @@ router.get('/', (req, res) => {
     <!DOCTYPE html>
     <html lang="es">
     <head><meta charset="utf-8"><title>Módulo Trasladado</title>
-    <style>body{font-family:sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f4f7f6}div{background:#fff;padding:2rem;border-radius:10px;text-align:center;box-shadow:0 4px 15px rgba(0,0,0,.08);max-width:440px}h2{color:#0f766e;margin-top:0}p{color:#555}a{display:inline-block;margin-top:10px;background:#0f766e;color:#fff;padding:8px 16px;text-decoration:none;border-radius:6px;font-weight:600}</style></head>
+    <style>body{font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f4f7f6}div{background:#fff;padding:2rem;border-radius:10px;text-align:center;box-shadow:0 4px 15px rgba(0,0,0,.08);max-width:440px}h2{color:#0f766e;margin-top:0}p{color:#555}a{display:inline-block;margin-top:10px;background:#0f766e;color:#fff;padding:8px 16px;text-decoration:none;border-radius:6px;font-weight:600}</style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
     <body><div>
       <h2>Módulo Trasladado</h2>
       <p>El módulo Biométrico ha sido integrado como una pestaña dentro del <strong>Módulo de Nómina</strong>.</p>

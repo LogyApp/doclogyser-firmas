@@ -430,7 +430,16 @@
     actualizarQuotaUI();
     aplicarAparienciaPerfil(data.perfil);
 
-    const nombresMod = { home: 'Home', facturacion: 'Facturación', inventario: 'Inventario', talenthub: 'TalentHub', nomina: 'Nómina' };
+    const nombresMod = {
+      home: 'Home',
+      facturacion: 'Facturación',
+      inventario: 'Inventario',
+      talenthub: 'TalentHub',
+      nomina: 'Nómina',
+      sst: 'SST',
+      clouddocs: 'Cloud Docs',
+      contabilidad: 'Contabilidad',
+    };
     $('modulos-pills').innerHTML = (data.modulosActivos || [])
       .map((m) => `<span class="pill-mod">${esc(nombresMod[m] || m)}</span>`)
       .join('');

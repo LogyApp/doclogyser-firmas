@@ -341,13 +341,13 @@ function generarHtmlVistaFirma({ aspirante, docItem, contenidoHtmlConVariables, 
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
   <title>Firmar ${nombreDoc} | Logyser</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
       --navy: #1B2A5E;
       --orange: #F15A22;
     }
-    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #F8FAFC; }
+    body { font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; background-color: #F8FAFC; }
     .doc-preview-container {
       background: white;
       box-shadow: 0 10px 30px -5px rgba(27, 42, 94, 0.08);

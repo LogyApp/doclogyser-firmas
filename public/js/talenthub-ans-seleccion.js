@@ -838,7 +838,7 @@
         `).join('');
 
         subtablaAsp = `
-          <tr style="background:var(--bg-elevated, #f8fafc);">
+          <tr style="background:var(--bg-elevated, var(--bg));">
             <td colspan="7" style="padding:10px 14px; border-bottom:1.5px solid var(--border);">
               <div style="font-weight:700; font-size:0.78rem; color:var(--text-muted); margin-bottom:6px; text-transform:uppercase;">
                 Aspirantes enviados a Sociodemográfica (${numAsp} personas):

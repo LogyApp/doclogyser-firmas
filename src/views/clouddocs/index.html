@@ -29,7 +29,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
+  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261222g">
 
   <style>
     /* :root ya lo define /css/theme-tokens.css (claro/oscuro + --accent*
@@ -649,7 +649,7 @@
       bottom: 15%;
       right: 1px;
       width: 2px;
-      background: var(--border-strong, #cbd5e1);
+      background: var(--border-strong, var(--border-strong));
       border-radius: 2px;
       transition: background 0.2s, width 0.2s;
     }
@@ -2144,12 +2144,12 @@
         </div>
 
         <!-- Sección Enlace del Portal -->
-        <div style="margin-bottom: 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px;">
-          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: #475569; letter-spacing: 0.05em; margin-bottom: 6px;">
+        <div style="margin-bottom: 18px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 14px;">
+          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 6px;">
             🔗 Enlace del Portal del Trabajador
           </label>
           <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-            <input type="text" id="firmas-input-enlace" readonly style="flex: 1; min-width: 200px; font-family: monospace; font-size: 0.82rem; background: #ffffff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px;" onclick="this.select()">
+            <input type="text" id="firmas-input-enlace" readonly style="flex: 1; min-width: 200px; font-family: monospace; font-size: 0.82rem; background: #ffffff; color: var(--text); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px;" onclick="this.select()">
             <button type="button" class="btn" id="btn-copiar-enlace-firmas" onclick="copiarEnlaceFirmasModal()" style="background: var(--info); color: #ffffff; font-weight: 700; font-size: 0.8rem; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
               <span>📋</span> <span id="txt-copiar-firmas">Copiar Enlace</span>
             </button>
@@ -2157,36 +2157,36 @@
               <span>↗</span> Abrir
             </button>
           </div>
-          <p style="font-size: 0.74rem; color: #64748b; margin: 6px 0 0;">
+          <p style="font-size: 0.74rem; color: var(--text-muted); margin: 6px 0 0;">
             No se envían correos automáticos al generar el enlace. Utiliza los botones a continuación para enviar por WhatsApp o por correo de forma manual.
           </p>
         </div>
 
         <!-- Sección Contacto y Envíos -->
-        <div style="margin-bottom: 18px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px;">
-          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: #475569; letter-spacing: 0.05em; margin-bottom: 10px;">
+        <div style="margin-bottom: 18px; background: #ffffff; border: 1px solid var(--border); border-radius: 14px; padding: 14px;">
+          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 10px;">
             📱 Contacto y Envío Manual
           </label>
           
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
             <div>
-              <label for="firmas-input-telefono" style="display: block; font-size: 0.75rem; font-weight: 600; color: #64748b; margin-bottom: 4px;">Teléfono / WhatsApp</label>
+              <label for="firmas-input-telefono" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px;">Teléfono / WhatsApp</label>
               <div style="position: relative;">
-                <input type="text" id="firmas-input-telefono" placeholder="Ej. 3001234567" style="width: 100%; padding: 8px 10px 8px 30px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
-                <span style="position: absolute; left: 8px; top: 8px; font-size: 0.85rem; color: #94a3b8;">📱</span>
+                <input type="text" id="firmas-input-telefono" placeholder="Ej. 3001234567" style="width: 100%; padding: 8px 10px 8px 30px; font-size: 0.85rem; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box;">
+                <span style="position: absolute; left: 8px; top: 8px; font-size: 0.85rem; color: var(--text-muted);">📱</span>
               </div>
             </div>
             <div>
-              <label for="firmas-input-correo" style="display: block; font-size: 0.75rem; font-weight: 600; color: #64748b; margin-bottom: 4px;">Correo Electrónico</label>
+              <label for="firmas-input-correo" style="display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px;">Correo Electrónico</label>
               <div style="position: relative;">
-                <input type="email" id="firmas-input-correo" placeholder="correo@ejemplo.com" style="width: 100%; padding: 8px 10px 8px 30px; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box;">
-                <span style="position: absolute; left: 8px; top: 8px; font-size: 0.85rem; color: #94a3b8;">✉️</span>
+                <input type="email" id="firmas-input-correo" placeholder="correo@ejemplo.com" style="width: 100%; padding: 8px 10px 8px 30px; font-size: 0.85rem; border: 1px solid var(--border-strong); border-radius: 8px; box-sizing: border-box;">
+                <span style="position: absolute; left: 8px; top: 8px; font-size: 0.85rem; color: var(--text-muted);">✉️</span>
               </div>
             </div>
           </div>
 
           <div style="display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap;">
-            <button type="button" class="btn" id="btn-guardar-contacto-firmas" onclick="guardarContactoFirmasModal()" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; font-weight: 700; font-size: 0.8rem; padding: 8px 14px; border-radius: 8px; cursor: pointer;">
+            <button type="button" class="btn" id="btn-guardar-contacto-firmas" onclick="guardarContactoFirmasModal()" style="background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-strong); font-weight: 700; font-size: 0.8rem; padding: 8px 14px; border-radius: 8px; cursor: pointer;">
               <span>💾</span> Guardar Contacto
             </button>
             <button type="button" class="btn" id="btn-whatsapp-firmas" onclick="enviarWhatsAppFirmasModal()" style="background: var(--success); color: #ffffff; font-weight: 700; font-size: 0.8rem; padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
@@ -2208,22 +2208,22 @@
               Habilitar Doc. SST
             </button>
           </div>
-          <div id="firmas-sst-lista" style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px;"></div>
+          <div id="firmas-sst-lista" style="background: #ffffff; border: 1px solid var(--border); border-radius: 10px; padding: 4px;"></div>
         </div>
 
         <!-- Lista de documentos de firma -->
         <div>
-          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: #475569; letter-spacing: 0.05em; margin-bottom: 8px;">
+          <label style="display: block; font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.05em; margin-bottom: 8px;">
             📄 Documentos para Firma de la Operación
           </label>
-          <div id="firmas-lista-docs" style="max-height: 360px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px; padding: 4px; background: #fafafa;">
+          <div id="firmas-lista-docs" style="max-height: 360px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px; padding: 4px; background: #fafafa;">
             <!-- Renderizado dinámico -->
           </div>
         </div>
       </div>
 
       <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
-        <span style="font-size: 0.72rem; color: #64748b;">
+        <span style="font-size: 0.72rem; color: var(--text-muted);">
           Una vez firmados, los documentos se integran de inmediato en CloudDocs.
         </span>
         <button class="btn btn-request" onclick="closeModal('modal-firmas-trabajador')">Cerrar</button>
@@ -2281,7 +2281,7 @@
               <option value="12">Diciembre</option>
             </select>
           </div>
-          <div id="modal-doc-conteo" style="align-self: flex-end; padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted, #64748b);"></div>
+          <div id="modal-doc-conteo" style="align-self: flex-end; padding-bottom: 8px; font-size: 0.85rem; color: var(--text-muted, var(--text-muted));"></div>
         </div>
         
         <div class="table-container" style="max-height: 50vh; overflow-y: auto;">
@@ -2667,7 +2667,7 @@
       document.getElementById('firmas-input-enlace').value = 'Generando enlace...';
       document.getElementById('firmas-input-telefono').value = '';
       document.getElementById('firmas-input-correo').value = '';
-      document.getElementById('firmas-lista-docs').innerHTML = '<div style="padding: 12px; text-align: center; color: #64748b;">Consultando documentos aplicables...</div>';
+      document.getElementById('firmas-lista-docs').innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-muted);">Consultando documentos aplicables...</div>';
       document.getElementById('firmas-badge-estado').textContent = est;
       document.getElementById('firmas-badge-estado').className = `badge-status ${est === 'Activo' ? 'badge-active' : 'badge-retired'}`;
       document.getElementById('firmas-badge-conteo').textContent = 'Consultando...';
@@ -2703,15 +2703,15 @@
         // Renderizar lista de documentos
         const container = document.getElementById('firmas-lista-docs');
         if (!data.docs || !data.docs.length) {
-          container.innerHTML = '<div style="padding: 12px; text-align: center; color: #94a3b8; font-size: 0.82rem;">No hay documentos de firma configurados para esta operación.</div>';
+          container.innerHTML = '<div style="padding: 12px; text-align: center; color: var(--text-muted); font-size: 0.82rem;">No hay documentos de firma configurados para esta operación.</div>';
         } else {
           container.innerHTML = data.docs.map(d => `
-            <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid #f1f5f9; font-size: 0.8rem;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 0.8rem;">
               <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 0.9rem;">${d.firmado ? '✅' : '⏳'}</span>
                 <div>
-                  <span style="font-weight: 600; color: #334155;">${esc(d.nombre)}</span>
-                  ${d.prefijo ? `<span style="font-size: 0.72rem; color: #94a3b8; font-family: monospace; margin-left: 4px;">(${esc(d.prefijo)})</span>` : ''}
+                  <span style="font-weight: 600; color: var(--text);">${esc(d.nombre)}</span>
+                  ${d.prefijo ? `<span style="font-size: 0.72rem; color: var(--text-muted); font-family: monospace; margin-left: 4px;">(${esc(d.prefijo)})</span>` : ''}
                 </div>
               </div>
               <div>
@@ -2725,14 +2725,14 @@
         // Documentos de soporte: el trabajador sube desde el mismo enlace los que le falten y quedan en su carpeta
         if (data.docsSoporte && data.docsSoporte.length) {
           container.innerHTML += `
-            <div style="padding: 10px 10px 4px; font-size: 0.72rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">
+            <div style="padding: 10px 10px 4px; font-size: 0.72rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px;">
               Documentos de soporte · ${data.totalSoporteCargados} / ${data.totalSoporte} en la carpeta
             </div>
             ${data.docsSoporte.map(d => `
-              <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid #f1f5f9; font-size: 0.8rem;">
+              <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid var(--border); font-size: 0.8rem;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                   <span style="font-size: 0.9rem;">${d.cargado ? '✅' : '⏳'}</span>
-                  <span style="font-weight: 600; color: #334155;">${esc(d.nombre)}</span>
+                  <span style="font-weight: 600; color: var(--text);">${esc(d.nombre)}</span>
                 </div>
                 <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; ${d.cargado ? 'background: var(--success-soft); color: var(--success-dark);' : 'background: var(--warning-soft); color: var(--warning-dark);'}">
                   ${d.cargado ? 'Cargado' : 'Pendiente'}
@@ -6186,7 +6186,7 @@
       const nuevo = document.createElement('iframe');
       ['id', 'class', 'title', 'sandbox'].forEach(a => { if (viejo.hasAttribute(a)) nuevo.setAttribute(a, viejo.getAttribute(a)); });
       viejo.replaceWith(nuevo);
-      const contenido = String(html || '').trim() ? html : '<p style="font-family:sans-serif;color:#64748b;padding:16px;">Esta plantilla no tiene contenido.</p>';
+      const contenido = String(html || '').trim() ? html : '<p style="font-family:sans-serif;color:var(--text-muted);padding:16px;">Esta plantilla no tiene contenido.</p>';
       requestAnimationFrame(() => {
         if (!nuevo.isConnected) return;
         nuevo.addEventListener('load', () => {
@@ -7636,7 +7636,7 @@ function cambiarPaginaTodo(delta) {
   <script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
-  <script src="/js/doc-sst-habilitar.js?v=20261127a" defer></script>
+  <script src="/js/doc-sst-habilitar.js?v=20261222g" defer></script>
   <script src="/js/clouddocs-renovacion.js?v=20261221b" defer></script>
 </body>
 </html>

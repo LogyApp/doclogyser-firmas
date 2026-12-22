@@ -1066,7 +1066,7 @@
   .badge-ces-tramitado { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
   .badge-ces-rechazado { background: var(--danger-soft); color: var(--danger-dark); border: 1px solid #fecaca; }
   .badge-ces-devuelto  { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
-  .badge-ces-cancelado, .badge-ces-anulado { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
+  .badge-ces-cancelado, .badge-ces-anulado { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); }
 
   /* Pills de estado de Cesantías con colores sincronizados con las badges */
   .ces-pill {
@@ -1099,7 +1099,7 @@
   .ces-pill[data-estado="devuelto"] { background: #ffedd5; color: #c2410c; border-color: #fed7aa; }
   .ces-pill[data-estado="devuelto"].active { background: #ea580c; color: #ffffff; border-color: #c2410c; }
 
-  .ces-pill[data-estado="anulado"] { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
+  .ces-pill[data-estado="anulado"] { background: var(--bg-elevated); color: var(--text-muted); border-color: var(--border-strong); }
   .ces-pill[data-estado="anulado"].active { background: #475569; color: #ffffff; border-color: #334155; }
 
   @media (max-width: 600px) {
@@ -2242,18 +2242,18 @@
         <div class="card" style="padding:14px 16px;margin-bottom:14px">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <select id="taFiltroEstado" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem">
+              <select id="taFiltroEstado" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,var(--border-strong));border-radius:8px;font-size:.84rem">
                 <option value="En Proceso" selected>En Proceso</option>
                 <option value="Resuelto">Resueltos</option>
                 <option value="Rechazado">Rechazados</option>
                 <option value="Todos">Todos los estados</option>
               </select>
-              <select id="taFiltroModulo" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem">
+              <select id="taFiltroModulo" onchange="cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,var(--border-strong));border-radius:8px;font-size:.84rem">
                 <option value="">Todos los módulos</option>
                 <option value="Asistencia">Asistencia</option>
                 <option value="Biometrico">Biometrico</option>
               </select>
-              <input type="text" id="taFiltroBuscar" placeholder="Buscar ticket, cédula, nombre, operación..." onkeydown="if(event.key==='Enter')cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,#cbd5e1);border-radius:8px;font-size:.84rem;min-width:230px">
+              <input type="text" id="taFiltroBuscar" placeholder="Buscar ticket, cédula, nombre, operación..." onkeydown="if(event.key==='Enter')cargarTicketsAdmin()" style="padding:6px 10px;border:1px solid var(--border,var(--border-strong));border-radius:8px;font-size:.84rem;min-width:230px">
               <button type="button" class="btn-reset" onclick="cargarTicketsAdmin()" style="padding:6px 12px;font-size:.84rem">Actualizar</button>
             </div>
             <div id="taResumenConteos" style="display:flex;gap:6px;flex-wrap:wrap"></div>
@@ -11060,9 +11060,9 @@
 <script src="/js/boton-sync.js" defer></script>
 <script src="/js/nomina-asistencia.js?v=20261124b"></script>
 <script src="/js/nomina-control-quincena.js?v=20261118a"></script>
-<script src="/js/nomina-tickets-admin.js?v=20261204a"></script>
+<script src="/js/nomina-tickets-admin.js?v=20261222g"></script>
 <script src="/js/nomina-informes-disciplinarios.js?v=20261218d"></script>
-<script src="/js/nomina-reportes-indicadores.js?v=20261126g"></script>
+<script src="/js/nomina-reportes-indicadores.js?v=20261222g"></script>
 <script src="/js/modal-back.js" defer></script>
 </body>
 </html>

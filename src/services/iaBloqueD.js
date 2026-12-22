@@ -148,6 +148,67 @@ async function confirmarPropuesta(req, accesoIA, propuestaId) {
 
   const payload = typeof prop.payload === 'string' ? JSON.parse(prop.payload) : (prop.payload || {});
 
+  if (prop.tipo === 'crear_ticket') {
+    const { modulo, motivo, operacion, descripcion } = payload;
+    if (!modulo || !descripcion) {
+      return { ok: false, status: 400, error: 'La propuesta de ticket no tiene módulo y descripción válidos.' };
+    }
+    const ticketId = `TK-IA-${Date.now().toString(36).toUpperCase()}`;
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.execute(
+        `INSERT INTO Dynamic_Tickets
+           (Ticket, fecha_registro, \`Operación\`, solicitante, modulo, motivo, descripcion, Estado)
+         VALUES (?, NOW(), ?, ?, ?, ?, ?, 'Pendiente')`,
+        [
+          ticketId,
+          String(operacion || accesoIA.operacion || 'General').slice(0, 120),
+          String(accesoIA.usuarioNombre || accesoIA.usuarioId).slice(0, 120),
+          String(modulo).slice(0, 80),
+          String(motivo || 'Soporte general').slice(0, 150),
+          String(descripcion).slice(0, 1000),
+        ]
+      );
+      const ctxAud = auditoria.contexto(req, {
+        usuarioId: accesoIA.usuarioId,
+        usuarioNombre: accesoIA.usuarioNombre,
+        rol: accesoIA.rol,
+      });
+      await auditoria.registrar(conn, ctxAud, {
+        modulo: 'configuracion',
+        seccion: 'Tickets',
+        tabla: 'Dynamic_Tickets',
+        registroId: ticketId,
+        referencia: ticketId,
+        accion: 'CREAR',
+        cambios: {
+          Modulo: { antes: null, despues: modulo },
+          Motivo: { antes: null, despues: motivo || 'Soporte general' },
+          Operacion: { antes: null, despues: operacion || accesoIA.operacion || 'General' },
+          Descripcion: { antes: null, despues: String(descripcion).slice(0, 300) },
+        },
+        motivo: `Confirmado por usuario vía Asistente IA (propuesta #${prop.id})`,
+      });
+      const msgOk = `Ticket ${ticketId} creado en estado Pendiente (${modulo}).`;
+      await conn.execute(
+        "UPDATE IA_Gemini_Propuestas SET estado = 'CONFIRMADA', ejecutado_en = NOW(3), resultado_msg = ? WHERE id = ?",
+        [msgOk, prop.id]
+      );
+      await conn.commit();
+      return { ok: true, estado: 'CONFIRMADA', mensaje: msgOk, ticketId };
+    } catch (err) {
+      try { await conn.rollback(); } catch (_) {}
+      await pool.execute(
+        "UPDATE IA_Gemini_Propuestas SET estado = 'ERROR', ejecutado_en = NOW(3), resultado_msg = ? WHERE id = ?",
+        [String(err.message || 'Error creando ticket').slice(0, 450), prop.id]
+      ).catch(() => {});
+      return { ok: false, status: 500, error: `No se pudo crear el ticket: ${err.message}` };
+    } finally {
+      conn.release();
+    }
+  }
+
   if (prop.tipo !== 'registrar_asistencia') {
     return { ok: false, status: 400, error: `Tipo de propuesta no soportado: ${prop.tipo}` };
   }

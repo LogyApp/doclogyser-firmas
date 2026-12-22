@@ -40,11 +40,11 @@ function generarHtmlFirmaUnica({ datos, usuario = '', bucket, soloDoc = null, to
   <link rel="stylesheet" href="/css/seleccion.css">
   <link rel="stylesheet" href="/css/firma-unica.css?v=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     :root { --navy: #1B2A5E; --orange: #F15A22; --orange-soft: #FFF1EA; }
     html { -webkit-text-size-adjust: 100%; }
-    body { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; background: #F4F6FA; color: #0f172a; }
+    body { font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; background: #F4F6FA; color: #0f172a; }
     .pantalla { display: none; }
     .pantalla.activa { display: block; animation: entrar .28s ease-out; }
     @keyframes entrar { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

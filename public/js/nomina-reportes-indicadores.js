@@ -1116,7 +1116,7 @@
     if (op.motivos && op.motivos.length > 0) {
       const itemsMotivos = op.motivos.slice(0, 4).map(m => {
         const detalle = m.cantidad !== undefined ? `${m.cantidad} (${Math.round((m.cantidad / (op.retiros || 1)) * 100)}%)` : `${m.porcentaje}%`;
-        return `<span style="background:var(--bg, #f1f5f9); padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:600; color:var(--text);">
+        return `<span style="background:var(--bg, var(--bg-elevated)); padding:3px 8px; border-radius:6px; font-size:0.75rem; font-weight:600; color:var(--text);">
           ${esc(m.motivo)}: <span style="color:var(--accent);">${detalle}</span>
         </span>`;
       }).join(' ');
@@ -1139,7 +1139,7 @@
             <div>
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <h3 style="font-size:1.02rem; font-weight:700; color:var(--text); margin:0;">${esc(op.operacion)}</h3>
-                <span style="background:var(--bg-elevated, #e2e8f0); color:var(--text-muted); font-size:0.74rem; font-weight:700; padding:2px 7px; border-radius:5px;">${esc(op.regional)}</span>
+                <span style="background:var(--bg-elevated, var(--border)); color:var(--text-muted); font-size:0.74rem; font-weight:700; padding:2px 7px; border-radius:5px;">${esc(op.regional)}</span>
                 ${badgePropia}
               </div>
               <div style="font-size:0.78rem; color:var(--text-muted); margin-top:3px;">
@@ -1162,7 +1162,7 @@
           </div>
         </div>
 
-        <div style="width:100%; height:6px; background:var(--bg-elevated, #e2e8f0); border-radius:3px; margin-top:10px; overflow:hidden;">
+        <div style="width:100%; height:6px; background:var(--bg-elevated, var(--border)); border-radius:3px; margin-top:10px; overflow:hidden;">
           <div style="width:${anchoBarra}%; height:100%; background:${colorBarra}; border-radius:3px; transition:width 0.4s ease;"></div>
         </div>
 
@@ -1221,7 +1221,7 @@
       <div class="rep-modal-backdrop" onclick="if(event.target === this) window.repCerrarModalEvolucion()">
         <div class="rep-modal-dialog">
           <!-- Encabezado Modal -->
-          <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--bg-elevated, #f8fafc);">
+          <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:var(--bg-elevated, var(--bg));">
             <div>
               <h2 style="margin:0; font-size:1.18rem; font-weight:800; color:var(--text); display:flex; align-items:center; gap:8px;">
                 <span>📈</span> Evolución Mensual - Planta, Ingresos y Retiros

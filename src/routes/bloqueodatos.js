@@ -108,7 +108,7 @@ router.get('/', (req, res) => {
       <meta charset="utf-8">
       <title>Ruta no disponible — LOG&SER</title>
       <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f8fafc; color: #1e293b; }
+        body { font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #f8fafc; color: #1e293b; }
         .card { background: #fff; padding: 36px 32px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 480px; text-align: center; border: 1px solid #e2e8f0; }
         .icon { font-size: 2.8rem; margin-bottom: 12px; }
         h2 { color: #0f172a; margin: 0 0 10px 0; font-size: 1.25rem; font-weight: 700; }
@@ -117,7 +117,7 @@ router.get('/', (req, res) => {
         .links { border-top: 1px solid #e2e8f0; padding-top: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 0.85rem; color: #475569; text-align: left; background: #f8fafc; border-radius: 8px; padding: 14px; }
         .link-item code { background: #e2e8f0; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; color: #0f172a; word-break: break-all; }
       </style>
-    </head>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
     <body>
       <div class="card">
         <div class="icon">🔒</div>

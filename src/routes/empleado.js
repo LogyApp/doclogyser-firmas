@@ -385,8 +385,8 @@ router.get('/desde-erp', requerirSesion(), async (req, res) => {
     const r = await authEmp.emitirSesionEmpleadoDesdeErp(req.sesion);
     if (!r.ok) {
       return res.status(403).send(
-        `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Mi Portal Colaborador</title></head>`
-        + `<body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f5f9;color:#101425">`
+        `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Mi Portal Colaborador</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>`
+        + `<body style="font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f5f9;color:#101425">`
         + `<div style="background:#fff;padding:28px;border-radius:14px;max-width:440px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.08)">`
         + `<h2 style="margin:0 0 10px;color:#000b59">Portal Empleado no disponible</h2>`
         + `<p style="color:#6b7280;font-size:14px;margin:0 0 18px">${String(r.error).replace(/[<>&]/g, '')}</p>`

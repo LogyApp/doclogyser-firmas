@@ -207,6 +207,53 @@ function crearHerramientasExtras({
     });
   }
 
+  if (permitirAccionesAsistidas) {
+    tools.push({
+      modulo: 'acciones',
+      declaration: {
+        name: 'proponer_ticket_soporte',
+        description:
+          'PREPARA (sin ejecutar) una tarjeta de confirmación para crear un ticket de soporte en Dynamic_Tickets. NUNCA crea el ticket hasta que el usuario pulse Confirmar en la tarjeta.',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            modulo: { type: 'STRING', description: 'Módulo del ticket (ej. "Servicios", "Asistencia", "Inventario", "Nómina", "TalentHub", "SST", "Plataforma").' },
+            motivo: { type: 'STRING', description: 'Motivo breve del ticket.' },
+            operacion: { type: 'STRING', description: 'Opcional: operación relacionada (por defecto la del usuario).' },
+            descripcion: { type: 'STRING', description: 'Descripción clara del problema o solicitud.' },
+          },
+          required: ['modulo', 'descripcion'],
+        },
+      },
+      async execute(args = {}) {
+        const modulo = String(args.modulo || '').trim();
+        const motivo = String(args.motivo || 'Soporte general').trim();
+        const operacion = String(args.operacion || accesoIA.operacion || 'General').trim();
+        const descripcion = String(args.descripcion || '').trim();
+        if (!modulo || !descripcion) {
+          return { error: 'Se requiere módulo y descripción para proponer un ticket.' };
+        }
+        const resumen = `Módulo: ${modulo} · Motivo: ${motivo} · Operación: ${operacion} · Descripción: ${descripcion.slice(0, 220)}`;
+        const propuesta = await crearPropuesta({
+          usuarioId: accesoIA.usuarioId,
+          rol: accesoIA.rol,
+          conversacionId,
+          tipo: 'crear_ticket',
+          titulo: `Crear Ticket (${modulo})`,
+          resumen,
+          payload: { modulo, motivo, operacion, descripcion },
+        });
+        propuestasCreadas.push(propuesta);
+        return {
+          ok: true,
+          propuestaId: propuesta.id,
+          estado: 'PENDIENTE',
+          nota: 'Tarjeta de ticket preparada. Indica al usuario que revise los datos y pulse Confirmar.',
+        };
+      },
+    });
+  }
+
   return tools;
 }
 

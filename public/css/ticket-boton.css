@@ -54,7 +54,7 @@
   flex-direction: column;
   overflow: hidden;
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.25);
-  font-family: 'Segoe UI', Arial, sans-serif;
+  font-family: var(--font-base, sans-serif);
 }
 
 .tkb-header {
