@@ -866,6 +866,27 @@
     .nav-subitem .nav-icon { font-size: 0.98rem; }
 
     /* ── Caja Operativa ── */
+    /* Tablas: cada columna conserva el ancho que se le dé (la tabla no se estira a todo el ancho)
+       y el texto pasa a varias líneas cuando la columna es angosta. */
+    table.data-table.caja-tabla { table-layout: fixed; width: max-content; min-width: 0; }
+    table.data-table.caja-tabla thead th { overflow: hidden; text-overflow: ellipsis; }
+    table.data-table.caja-tabla td { white-space: normal; overflow-wrap: anywhere; overflow: hidden; vertical-align: top; }
+    .caja-btn-lapiz { border: 1px solid var(--border); background: var(--card-bg); border-radius: 7px; width: 30px; height: 28px; cursor: pointer; font-size: .85rem; }
+    .caja-btn-lapiz:hover { border-color: var(--accent); }
+    .caja-filtros-gastos { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .caja-filtros-gastos select, .caja-filtros-gastos input { padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); color: var(--text); font-size: .8rem; }
+    .caja-filtros-gastos input { flex: 1; min-width: 160px; }
+    /* Buscador con sugerencias (trabajadores y proveedores) */
+    .caja-sug { position: relative; }
+    .caja-sug-lista { position: absolute; left: 0; right: 0; top: 100%; margin-top: 2px; z-index: 60; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.14); max-height: 260px; overflow-y: auto; display: none; }
+    .caja-sug-lista.abierta { display: block; }
+    .caja-sug-item { padding: 7px 10px; cursor: pointer; font-size: .82rem; color: var(--text); border-bottom: 1px solid var(--border); }
+    .caja-sug-item:last-child { border-bottom: 0; }
+    .caja-sug-item small { display: block; color: var(--text-muted); font-size: .74rem; }
+    .caja-sug-item.activo, .caja-sug-item:hover { background: var(--bg-elevated, rgba(0,0,0,.05)); }
+    .caja-sug-item.nuevo { color: var(--accent); font-weight: 700; }
+    .caja-sug-vacio { padding: 8px 10px; font-size: .8rem; color: var(--text-muted); }
+    .caja-sug-elegido { font-size: .76rem; color: var(--text-muted); margin-top: 4px; display: block; }
     .caja-acciones { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
     .btn-action:disabled { opacity: .5; cursor: not-allowed; }
     .caja-subbloque { background: var(--bg-elevated, rgba(0,0,0,.03)); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
@@ -1385,6 +1406,11 @@
           <span class="nav-grupo-chev" id="navGrupoCajaChev">▸</span>
         </a>
         <ul class="nav-sub" id="navSubCaja" style="display:none;">
+          <li id="navLiCajaResponsables">
+            <a class="nav-item nav-subitem" href="/contabilidad?tab=caja-responsables" data-tab="caja-responsables" onclick="cambiarPestanaContabilidad(event, 'caja-responsables')">
+              <span class="nav-icon">👤</span><span>Responsables</span>
+            </a>
+          </li>
           <li id="navLiCajaFlujo">
             <a class="nav-item nav-subitem" href="/contabilidad?tab=caja-flujo" data-tab="caja-flujo" onclick="cambiarPestanaContabilidad(event, 'caja-flujo')">
               <span class="nav-icon">💵</span><span>Flujo de Caja</span>
@@ -1393,16 +1419,6 @@
           <li id="navLiCajaReintegros">
             <a class="nav-item nav-subitem" href="/contabilidad?tab=caja-reintegros" data-tab="caja-reintegros" onclick="cambiarPestanaContabilidad(event, 'caja-reintegros')">
               <span class="nav-icon">🔁</span><span>Reintegros</span>
-            </a>
-          </li>
-          <li id="navLiCajaResponsables">
-            <a class="nav-item nav-subitem" href="/contabilidad?tab=caja-responsables" data-tab="caja-responsables" onclick="cambiarPestanaContabilidad(event, 'caja-responsables')">
-              <span class="nav-icon">👤</span><span>Responsables</span>
-            </a>
-          </li>
-          <li id="navLiCajaReembolsos">
-            <a class="nav-item nav-subitem" href="/contabilidad?tab=caja-reembolsos" data-tab="caja-reembolsos" onclick="cambiarPestanaContabilidad(event, 'caja-reembolsos')">
-              <span class="nav-icon">🧾</span><span>Reembolsos</span>
             </a>
           </li>
           <li id="navLiCajaProveedores">
@@ -1433,15 +1449,11 @@
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaFlujo" style="display:none;">
         <h1><span>💵</span> Caja Operativa · Flujo de Caja</h1>
-        <p>Saldo de cada responsable por quincena: saldo inicial, reintegros, gastos y saldo final</p>
+        <p>Todos los gastos de las cajas: validación de la operación y contable, firmas y soportes</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaReintegros" style="display:none;">
         <h1><span>🔁</span> Caja Operativa · Reintegros</h1>
         <p>Solicitudes de reintegro de caja (desde el 60% de uso) y su aprobación</p>
-      </div>
-      <div class="breadcrumb-title" id="headerTitleCajaReembolsos" style="display:none;">
-        <h1><span>🧾</span> Caja Operativa · Reembolsos</h1>
-        <p>Reembolsos que solicitan los colaboradores desde el enlace público, pendientes de vincular a una caja</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaProveedores" style="display:none;">
         <h1><span>🏪</span> Caja Operativa · Proveedores</h1>
@@ -1449,7 +1461,7 @@
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaResponsables" style="display:none;">
         <h1><span>👤</span> Caja Operativa · Responsables</h1>
-        <p>Responsables de caja por operación, base autorizada y saldo disponible</p>
+        <p>Cajas por responsable con los saldos de la quincena. Abre una caja para registrar sus gastos</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleConsignaciones" style="display:none;">
         <h1><span>💰</span> Consignaciones Bancarias</h1>
@@ -1556,16 +1568,17 @@
       <!-- ── CAJA OPERATIVA › FLUJO DE CAJA ─────────────────────── -->
       <div id="vistaCajaFlujo" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
-          <div class="mini-stat-card"><span class="mini-stat-icon">👤</span><div class="mini-stat-info"><span class="lbl">Cajas en el periodo</span><span class="val" id="cfKpiCajas">0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">💰</span><div class="mini-stat-info"><span class="lbl">Saldo inicial</span><span class="val" id="cfKpiInicial">$ 0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">🧾</span><div class="mini-stat-info"><span class="lbl">Gastos reportados</span><span class="val" id="cfKpiGastos">$ 0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">✅</span><div class="mini-stat-info"><span class="lbl">Saldo final</span><span class="val" id="cfKpiFinal">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">🧾</span><div class="mini-stat-info"><span class="lbl">Gastos</span><span class="val" id="cfKpiNum">0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">💰</span><div class="mini-stat-info"><span class="lbl">Valor total</span><span class="val" id="cfKpiValor">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">🏭</span><div class="mini-stat-info"><span class="lbl">Confirmado operación</span><span class="val" id="cfKpiOp">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">✅</span><div class="mini-stat-info"><span class="lbl">Confirmado contable</span><span class="val" id="cfKpiCo">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">✍️</span><div class="mini-stat-info"><span class="lbl">Pendientes de firma</span><span class="val" id="cfKpiFirmas">0</span></div></div>
         </section>
 
         <section class="filters-card">
           <div class="filtros-toggle" onclick="cajaToggleFiltros('cf')">
             <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="cfFiltrosBadge">0</span></span>
-            <input type="search" class="filtros-busqueda" id="cfBuscar" placeholder="🔍 Buscar responsable, cédula, operación..." aria-label="Buscar en flujo de caja" oninput="cajaRenderFlujo()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="cfBuscar" placeholder="🔍 Buscar tercero, NIT/cédula, descripción, responsable, caja..." aria-label="Buscar gasto" oninput="cajaRenderFlujo()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="cfFiltrosChevron">▸</span>
           </div>
           <div id="cfFiltrosBody" style="display:none;">
@@ -1574,29 +1587,48 @@
               <div class="filter-group"><label for="cfQuincena">Quincena</label><select id="cfQuincena" class="filter-control" onchange="cajaCambiarFiltroFlujo('quincena', this.value)"></select></div>
               <div class="filter-group"><label for="cfRegional">Regional</label><select id="cfRegional" class="filter-control" onchange="cajaCambiarFiltroFlujo('regional', this.value)"></select></div>
               <div class="filter-group"><label for="cfOperacion">Operación</label><select id="cfOperacion" class="filter-control" onchange="cajaCambiarFiltroFlujo('operacion', this.value)"></select></div>
+              <div class="filter-group"><label for="cfCaja">Caja</label><select id="cfCaja" class="filter-control" onchange="cajaCambiarFiltroFlujo('caja', this.value)"></select></div>
+            </div>
+            <div class="filter-row">
+              <div class="filter-group"><label for="cfTipo">Tipo</label><select id="cfTipo" class="filter-control" onchange="cajaCambiarFiltroFlujo('tipo', this.value)"></select></div>
+              <div class="filter-group"><label for="cfVop">Val. operación</label><select id="cfVop" class="filter-control" onchange="cajaCambiarFiltroFlujo('vop', this.value)"></select></div>
+              <div class="filter-group"><label for="cfVco">Val. contable</label><select id="cfVco" class="filter-control" onchange="cajaCambiarFiltroFlujo('vco', this.value)"></select></div>
+              <div class="filter-group"><label for="cfFirma">Firma</label><select id="cfFirma" class="filter-control" onchange="cajaCambiarFiltroFlujo('firma', this.value)"></select></div>
               <div class="filter-group sm" style="justify-content:flex-end;"><button type="button" class="btn-action secondary" onclick="cajaLimpiarFiltrosFlujo()">↺ Limpiar filtros</button></div>
             </div>
           </div>
         </section>
 
+        <div class="barra-masiva" id="cfBarraMasiva">
+          <span class="barra-masiva-txt"><strong id="cfSelConteo">0</strong> gasto(s) seleccionado(s)</span>
+          <div class="barra-masiva-acc">
+            <button type="button" class="btn-action primary" onclick="cajaValidarMasivoFlujo('operacion', 'Confirmado')">✓ Confirmar operación</button>
+            <button type="button" class="btn-action primary" id="cfBtnContable" onclick="cajaValidarMasivoFlujo('contable', 'Confirmado')">✓ Confirmar contable</button>
+            <button type="button" class="btn-action secondary" onclick="cajaValidarMasivoFlujo('operacion', 'No aplica')">✗ No aplica</button>
+            <button type="button" class="btn-action secondary" onclick="cajaLimpiarSeleccionFlujo()">Cancelar</button>
+          </div>
+        </div>
+
         <section class="table-card">
           <div class="table-container">
-            <table class="data-table" id="tablaCajaFlujo">
+            <table class="data-table caja-tabla" id="tablaCajaFlujo">
               <thead>
                 <tr>
-                  <th data-sort="periodo" style="width: 150px;">Periodo</th>
-                  <th data-sort="usuario" style="width: 200px;">Responsable</th>
-                  <th data-sort="regional" style="width: 120px;">Regional</th>
-                  <th data-sort="operacionprincipal" style="width: 150px;">Operación</th>
-                  <th data-sort="saldo_inicial" style="width: 125px; text-align:right;">Saldo inicial</th>
-                  <th data-sort="reintegros" style="width: 115px; text-align:right;">Reintegros</th>
-                  <th data-sort="total_gastos" style="width: 125px; text-align:right;">Gastos</th>
-                  <th data-sort="total_confirmado_operacion" style="width: 130px; text-align:right;">Val. operación</th>
-                  <th data-sort="total_confirmado_contable" style="width: 130px; text-align:right;">Val. contable</th>
-                  <th data-sort="saldo_final" style="width: 125px; text-align:right;">Saldo final</th>
+                  <th class="col-sel" style="width: 40px;"><input type="checkbox" id="cfSelTodos" class="chk-sel" aria-label="Seleccionar todos los gastos"></th>
+                  <th data-sort="fechamovimiento" style="width: 120px;">Fecha</th>
+                  <th data-sort="numero_caja" style="width: 80px;">Caja</th>
+                  <th data-sort="responsable" style="width: 180px;">Responsable</th>
+                  <th data-sort="tipo_gasto" style="width: 105px;">Tipo</th>
+                  <th data-sort="tercero" style="width: 180px;">Tercero</th>
+                  <th data-sort="descripcion" style="width: 200px;">Descripción</th>
+                  <th data-sort="valor" style="width: 110px; text-align:right;">Valor</th>
+                  <th data-sort="valida_operacion" style="width: 145px;">Val. operación</th>
+                  <th data-sort="valida_contable" style="width: 145px;">Val. contable</th>
+                  <th data-sort="_firma" style="width: 90px; text-align:center;">Firma</th>
+                  <th data-sort="url_soporte" style="width: 80px; text-align:center;">Soporte</th>
                 </tr>
               </thead>
-              <tbody id="cfBody"><tr><td colspan="10" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando flujo de caja...</td></tr></tbody>
+              <tbody id="cfBody"><tr><td colspan="12" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando gastos...</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -1633,7 +1665,7 @@
 
         <section class="table-card">
           <div class="table-container">
-            <table class="data-table" id="tablaCajaRein">
+            <table class="data-table caja-tabla" id="tablaCajaRein">
               <thead>
                 <tr>
                   <th data-sort="fecha_solicitud" style="width: 140px;">Solicitud</th>
@@ -1648,55 +1680,6 @@
                 </tr>
               </thead>
               <tbody id="riBody"><tr><td colspan="9" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando reintegros...</td></tr></tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-
-      <!-- ── CAJA OPERATIVA › REEMBOLSOS ────────────────────────── -->
-      <div id="vistaCajaReembolsos" class="tab-pane" style="display:none;">
-        <section class="mini-stat-container">
-          <div class="mini-stat-card"><span class="mini-stat-icon">🧾</span><div class="mini-stat-info"><span class="lbl">Pendientes de vincular</span><span class="val" id="reKpiTotal">0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">💰</span><div class="mini-stat-info"><span class="lbl">Valor pendiente</span><span class="val" id="reKpiValor">$ 0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">✍️</span><div class="mini-stat-info"><span class="lbl">Con firma</span><span class="val" id="reKpiFirma">0</span></div></div>
-        </section>
-
-        <section class="filters-card">
-          <div class="filtros-toggle" onclick="cajaToggleFiltros('re')">
-            <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="reFiltrosBadge">0</span></span>
-            <input type="search" class="filtros-busqueda" id="reBuscar" placeholder="🔍 Buscar colaborador, cédula, descripción..." aria-label="Buscar reembolso" oninput="cajaRenderReembolsos()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
-            <span class="filtros-chevron" id="reFiltrosChevron">▸</span>
-          </div>
-          <div id="reFiltrosBody" style="display:none;">
-            <div class="filter-row">
-              <div class="filter-group"><label for="reTipo">Tipo</label><select id="reTipo" class="filter-control" onchange="cajaCambiarFiltroReem('tipo', this.value)"></select></div>
-              <div class="filter-group"><label for="reRegional">Regional</label><select id="reRegional" class="filter-control" onchange="cajaCambiarFiltroReem('regional', this.value)"></select></div>
-              <div class="filter-group"><label for="reOperacion">Operación</label><select id="reOperacion" class="filter-control" onchange="cajaCambiarFiltroReem('operacion', this.value)"></select></div>
-              <div class="filter-group sm" style="justify-content:flex-end;"><button type="button" class="btn-action secondary" onclick="cajaLimpiarFiltrosReem()">↺ Limpiar filtros</button></div>
-            </div>
-          </div>
-        </section>
-
-        <div class="caja-acciones" style="justify-content: space-between;">
-          <span class="caja-nota">Los colaboradores solicitan el reembolso y firman en <b id="reEnlacePublico">/reembolso</b>. Toca un registro para vincularlo a una caja.</span>
-          <button type="button" class="btn-action secondary" onclick="cajaCopiarEnlaceReembolso()">🔗 Copiar enlace para colaboradores</button>
-        </div>
-
-        <section class="table-card">
-          <div class="table-container">
-            <table class="data-table" id="tablaCajaReem">
-              <thead>
-                <tr>
-                  <th data-sort="fecha_registro" style="width: 140px;">Solicitud</th>
-                  <th data-sort="trabajador_nombre" style="width: 210px;">Colaborador</th>
-                  <th data-sort="telefono" style="width: 170px;">Contacto</th>
-                  <th data-sort="operacion" style="width: 170px;">Operación</th>
-                  <th data-sort="tipo" style="width: 230px;">Gasto</th>
-                  <th data-sort="valor" style="width: 120px; text-align:right;">Valor</th>
-                  <th data-sort="firma" style="width: 100px; text-align:center;">Firma</th>
-                </tr>
-              </thead>
-              <tbody id="reBody"><tr><td colspan="7" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando reembolsos...</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -1718,7 +1701,7 @@
         </div>
         <section class="table-card">
           <div class="table-container">
-            <table class="data-table" id="tablaCajaProv">
+            <table class="data-table caja-tabla" id="tablaCajaProv">
               <thead>
                 <tr>
                   <th data-sort="nit" style="width: 150px;">NIT</th>
@@ -1735,16 +1718,18 @@
       <!-- ── CAJA OPERATIVA › RESPONSABLES ──────────────────────── -->
       <div id="vistaCajaResponsables" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
-          <div class="mini-stat-card"><span class="mini-stat-icon">👤</span><div class="mini-stat-info"><span class="lbl">Responsables</span><span class="val" id="crKpiTotal">0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">🗃️</span><div class="mini-stat-info"><span class="lbl">Cajas</span><span class="val" id="crKpiTotal">0</span></div></div>
           <div class="mini-stat-card"><span class="mini-stat-icon">🏦</span><div class="mini-stat-info"><span class="lbl">Base autorizada</span><span class="val" id="crKpiBase">$ 0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">💵</span><div class="mini-stat-info"><span class="lbl">Saldo disponible</span><span class="val" id="crKpiSaldo">$ 0</span></div></div>
-          <div class="mini-stat-card"><span class="mini-stat-icon">📈</span><div class="mini-stat-info"><span class="lbl">Uso promedio</span><span class="val" id="crKpiUso">0%</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">💰</span><div class="mini-stat-info"><span class="lbl">Saldo inicial</span><span class="val" id="crKpiInicial">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">🧾</span><div class="mini-stat-info"><span class="lbl">Gastos reportados</span><span class="val" id="crKpiGastos">$ 0</span></div></div>
+          <div class="mini-stat-card"><span class="mini-stat-icon">✅</span><div class="mini-stat-info"><span class="lbl">Saldo final</span><span class="val" id="crKpiFinal">$ 0</span></div></div>
         </section>
 
         <section class="filters-card">
           <div class="filtros-toggle" onclick="cajaToggleFiltros('cr')">
             <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="crFiltrosBadge">0</span></span>
-            <input type="search" class="filtros-busqueda" id="crBuscar" placeholder="🔍 Buscar responsable, cédula, operación, banco..." aria-label="Buscar responsable" oninput="cajaRenderResponsables()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <select id="crQuincena" class="filter-control" style="max-width: 210px;" aria-label="Quincena" onclick="event.stopPropagation()" onchange="cajaCambiarFiltroResp('quincena', this.value)"></select>
+            <input type="search" class="filtros-busqueda" id="crBuscar" placeholder="🔍 Buscar caja, CO, responsable, cédula, operación, cuenta..." aria-label="Buscar caja" oninput="cajaRenderResponsables()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="crFiltrosChevron">▸</span>
           </div>
           <div id="crFiltrosBody" style="display:none;">
@@ -1756,25 +1741,33 @@
           </div>
         </section>
 
-        <div class="caja-acciones" id="crAcciones" style="display:none;">
-          <button type="button" class="btn-action primary" onclick="cajaAbrirResponsable()">＋ Registrar Responsable</button>
+        <div class="caja-acciones" style="justify-content: space-between;">
+          <span class="caja-nota">Toca una caja para ver y registrar sus gastos de la quincena.</span>
+          <span id="crAcciones" style="display:none;"><button type="button" class="btn-action primary" onclick="cajaAbrirResponsable()">＋ Registrar responsable</button></span>
         </div>
 
         <section class="table-card">
           <div class="table-container">
-            <table class="data-table" id="tablaCajaResp">
+            <table class="data-table caja-tabla" id="tablaCajaResp">
               <thead>
                 <tr>
-                  <th data-sort="usuario" style="width: 220px;">Responsable</th>
-                  <th data-sort="regional" style="width: 120px;">Regional</th>
-                  <th data-sort="operacionprincipal" style="width: 160px;">Operación</th>
-                  <th data-sort="banco" style="width: 170px;">Cuenta bancaria</th>
-                  <th data-sort="base_autorizada" style="width: 130px; text-align:right;">Base autorizada</th>
-                  <th data-sort="saldo" style="width: 130px; text-align:right;">Saldo disponible</th>
-                  <th data-sort="porcentaje_uso" style="width: 170px;">Uso</th>
+                  <th style="width: 50px;"></th>
+                  <th data-sort="numero_caja" style="width: 80px;">Caja</th>
+                  <th data-sort="usuario" style="width: 200px;">Responsable</th>
+                  <th data-sort="regional" style="width: 115px;">Regional</th>
+                  <th data-sort="operacionprincipal" style="width: 140px;">Operación</th>
+                  <th data-sort="banco" style="width: 160px;">Cuenta bancaria</th>
+                  <th data-sort="base_autorizada" style="width: 115px; text-align:right;">Base</th>
+                  <th data-sort="saldo_inicial" style="width: 115px; text-align:right;">Saldo inicial</th>
+                  <th data-sort="reintegros" style="width: 105px; text-align:right;">Reintegros</th>
+                  <th data-sort="total_gastos" style="width: 115px; text-align:right;">Gastos</th>
+                  <th data-sort="total_confirmado_operacion" style="width: 120px; text-align:right;">Val. operación</th>
+                  <th data-sort="total_confirmado_contable" style="width: 120px; text-align:right;">Val. contable</th>
+                  <th data-sort="saldo_final" style="width: 115px; text-align:right;">Saldo final</th>
+                  <th data-sort="uso" style="width: 140px;">Uso</th>
                 </tr>
               </thead>
-              <tbody id="crBody"><tr><td colspan="7" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando responsables...</td></tr></tbody>
+              <tbody id="crBody"><tr><td colspan="14" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando cajas...</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -2324,8 +2317,11 @@
   <div class="modal-overlay" id="modalCajaPeriodo">
     <div class="modal-card" style="max-width: 1120px; max-height: 94vh;">
       <div class="modal-header">
-        <span id="cpTitulo">Periodo</span>
-        <button type="button" class="modal-close-btn" onclick="cajaCerrarModal('modalCajaPeriodo')">&times;</button>
+        <span id="cpTitulo">Caja</span>
+        <span style="display:flex; align-items:center; gap:8px;">
+          <select id="cpPeriodoSel" class="filter-control" aria-label="Quincena de la caja" style="max-width: 200px;"></select>
+          <button type="button" class="modal-close-btn" onclick="cajaCerrarModal('modalCajaPeriodo')">&times;</button>
+        </span>
       </div>
       <div class="modal-body" style="gap: 12px;">
         <div class="caja-kpis" id="cpKpis"></div>
@@ -2342,19 +2338,26 @@
             <button type="button" class="btn-action secondary" onclick="cajaLimpiarSeleccionGastos()">Cancelar</button>
           </div>
         </div>
+        <div class="caja-filtros-gastos">
+          <input type="search" id="cpBuscar" placeholder="🔍 Buscar tercero, NIT/cédula, descripción..." aria-label="Buscar gasto" oninput="cajaRenderGastos()">
+          <select id="cpFTipo" aria-label="Filtrar por tipo" onchange="cajaRenderGastos()"></select>
+          <select id="cpFOperacion" aria-label="Filtrar por validación de operación" onchange="cajaRenderGastos()"></select>
+          <select id="cpFContable" aria-label="Filtrar por validación contable" onchange="cajaRenderGastos()"></select>
+          <button type="button" class="btn-action secondary" onclick="cajaLimpiarFiltrosGastos()">↺ Limpiar</button>
+        </div>
         <div class="table-container" style="max-height: 52vh;">
-          <table class="data-table" id="tablaCajaGastos">
+          <table class="data-table caja-tabla" id="tablaCajaGastos">
             <thead>
               <tr>
                 <th class="col-sel" style="width: 40px;"><input type="checkbox" id="cpSelTodos" class="chk-sel" aria-label="Seleccionar todos los gastos"></th>
-                <th style="width: 105px;">Fecha</th>
-                <th style="width: 105px;">Tipo</th>
-                <th style="width: 180px;">Tercero</th>
-                <th style="width: 220px;">Descripción</th>
-                <th style="width: 115px; text-align:right;">Valor</th>
-                <th style="width: 150px;">Val. operación</th>
-                <th style="width: 150px;">Val. contable</th>
-                <th style="width: 80px; text-align:center;">Soporte</th>
+                <th data-sort="fechamovimiento" style="width: 105px;">Fecha</th>
+                <th data-sort="tipo_gasto" style="width: 105px;">Tipo</th>
+                <th data-sort="tercero" style="width: 180px;">Tercero</th>
+                <th data-sort="descripcion" style="width: 220px;">Descripción</th>
+                <th data-sort="valor" style="width: 115px; text-align:right;">Valor</th>
+                <th data-sort="valida_operacion" style="width: 150px;">Val. operación</th>
+                <th data-sort="valida_contable" style="width: 150px;">Val. contable</th>
+                <th data-sort="url_soporte" style="width: 80px; text-align:center;">Soporte</th>
               </tr>
             </thead>
             <tbody id="cpGastos"></tbody>
@@ -2388,6 +2391,7 @@
               <div class="fp-segmento" id="cgTipo">
                 <button type="button" data-v="Compra" onclick="cajaTipoGasto('Compra')">Compra</button>
                 <button type="button" data-v="Transporte" onclick="cajaTipoGasto('Transporte')">Transporte</button>
+                <button type="button" data-v="Alimentación" onclick="cajaTipoGasto('Alimentación')">Alimentación</button>
                 <button type="button" data-v="Otro" onclick="cajaTipoGasto('Otro')">Otro</button>
               </div>
             </div>
@@ -2419,8 +2423,10 @@
 
           <div class="form-group" id="cgCampoProveedor" style="display:none;">
             <label for="cgProveedor">Proveedor *</label>
-            <input type="search" id="cgBuscarProveedor" placeholder="🔍 Buscar proveedor por NIT o razón social..." oninput="cajaFiltrarProveedores()" style="margin-bottom:6px;">
-            <select id="cgProveedor" onchange="cajaElegirProveedor()"></select>
+            <div class="caja-sug">
+              <input type="search" id="cgBuscarProveedor" autocomplete="off" placeholder="🔍 Escribe el NIT o la razón social...">
+              <div class="caja-sug-lista" id="cgSugProveedor"></div>
+            </div>
             <div id="cgNuevoProveedor" class="caja-subbloque" style="display:none; margin-top:8px;">
               <div class="form-row">
                 <div class="form-group"><label for="cgNpNit">NIT *</label><input type="text" id="cgNpNit" placeholder="900123456"></div>
@@ -2435,7 +2441,10 @@
 
           <div class="form-group" id="cgCampoTrabajador" style="display:none;">
             <label for="cgTrabajador">Trabajador *</label>
-            <select id="cgTrabajador" onchange="cajaElegirTrabajador()"></select>
+            <div class="caja-sug">
+              <input type="search" id="cgTrabajador" autocomplete="off" placeholder="🔍 Escribe el nombre o la cédula...">
+              <div class="caja-sug-lista" id="cgSugTrabajador"></div>
+            </div>
           </div>
 
           <div class="form-row">
@@ -2482,7 +2491,14 @@
               <button type="button" class="btn-action secondary" id="cgBtnAgregarColab" onclick="cajaMostrarAgregarColab(true)">＋ Agregar colaborador</button>
             </div>
             <div id="cgAgregarColab" class="caja-subbloque" style="display:none;">
-              <div class="form-group"><label for="cgColabSel">Colaborador *</label><select id="cgColabSel"></select></div>
+              <div class="form-group"><label for="cgColabBuscar">Colaborador *</label>
+                <div class="caja-sug">
+                  <input type="search" id="cgColabBuscar" autocomplete="off" placeholder="🔍 Escribe el nombre o la cédula...">
+                  <div class="caja-sug-lista" id="cgSugColab"></div>
+                </div>
+                <input type="hidden" id="cgColabSel">
+                <small class="caja-sug-elegido" id="cgColabElegido"></small>
+              </div>
               <div class="form-row">
                 <div class="form-group"><label for="cgColabValor">Valor *</label><input type="number" id="cgColabValor" min="1" placeholder="15000"></div>
                 <div class="form-group"><label for="cgColabObs">Observaciones</label><input type="text" id="cgColabObs" placeholder="Peajes del turno"></div>
@@ -2558,25 +2574,15 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: vincular reembolso ── -->
-  <div class="modal-overlay" id="modalCajaVincular">
-    <div class="modal-card" style="max-width: 560px;">
+  <!-- ── CAJA OPERATIVA: firma del trabajador en este equipo ── -->
+  <div class="modal-overlay" id="modalCajaFirma">
+    <div class="modal-card" style="max-width: 560px; max-height: 96vh;">
       <div class="modal-header">
-        <span>Vincular reembolso a una caja</span>
-        <button type="button" class="modal-close-btn" onclick="cajaCerrarModal('modalCajaVincular')">&times;</button>
+        <span id="cfmTitulo">Firma del colaborador</span>
+        <button type="button" class="modal-close-btn" onclick="cajaCerrarFirma()">&times;</button>
       </div>
-      <div class="modal-body">
-        <div id="viResumen" class="caja-subbloque" style="font-size:.84rem; line-height:1.55;"></div>
-        <div class="form-group">
-          <label for="viDestino" id="viLblDestino">Destino *</label>
-          <select id="viDestino"></select>
-          <small class="caja-nota" id="viAyuda"></small>
-        </div>
-        <div id="viError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaVincular')">Cancelar</button>
-        <button type="button" class="btn-action primary" id="viGuardar" onclick="cajaVincularReembolso()">Vincular</button>
+      <div class="modal-body" style="padding: 0;">
+        <iframe id="cfmMarco" title="Firma del colaborador" src="about:blank" style="width:100%; height: 78vh; border:0; background:#fff;"></iframe>
       </div>
     </div>
   </div>
@@ -2610,9 +2616,22 @@
       </div>
       <form id="formCajaResponsable" onsubmit="cajaGuardarResponsable(event)">
         <div class="modal-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label for="crmNumeroCaja">Número de caja</label>
+              <input type="number" id="crmNumeroCaja" min="1" step="1" placeholder="Ej. 17">
+            </div>
+            <div class="form-group">
+              <label>CO (según la operación)</label>
+              <input type="text" id="crmCo" readonly placeholder="Se toma de la operación" tabindex="-1">
+            </div>
+          </div>
           <div class="form-group">
-            <label for="crmCedula">Cédula del responsable *</label>
-            <input type="text" id="crmCedula" required inputmode="numeric" placeholder="Ej. 1095950145" onblur="cajaBuscarNombre()">
+            <label for="crmCedula">Responsable (nombre o cédula) *</label>
+            <div class="caja-sug">
+              <input type="text" id="crmCedula" required autocomplete="off" placeholder="🔍 Escribe el nombre o la cédula..." onblur="cajaBuscarNombre()">
+              <div class="caja-sug-lista" id="crmSugCedula"></div>
+            </div>
             <small id="crmNombre" style="color: var(--text-muted); font-size: 0.78rem;"></small>
           </div>
           <div class="form-row">
@@ -2622,7 +2641,7 @@
             </div>
             <div class="form-group">
               <label for="crmOperacion">Operación principal *</label>
-              <select id="crmOperacion" required></select>
+              <select id="crmOperacion" required onchange="cajaMostrarCo()"></select>
             </div>
           </div>
           <div class="form-row">
@@ -2725,10 +2744,9 @@
       transferencias: { seccion: 'Transferencias', vista: 'vistaTransferencias', header: 'headerTitleTransferencias', nav: 'navLiTransferencias', titulo: 'Transferencias' },
       averias:        { seccion: 'Informe_Averias', vista: 'vistaAverias',     header: 'headerTitleAverias',        nav: 'navLiAverias',        titulo: 'Informe de averías' },
       // Grupo Caja Operativa (subpestañas en la barra lateral)
+      'caja-responsables': { seccion: 'Caja_Responsables', vista: 'vistaCajaResponsables', header: 'headerTitleCajaResponsables', nav: 'navLiCajaResponsables', titulo: 'Responsables de Caja', grupo: 'caja' },
       'caja-flujo':        { seccion: 'Caja_Flujo',        vista: 'vistaCajaFlujo',        header: 'headerTitleCajaFlujo',        nav: 'navLiCajaFlujo',        titulo: 'Flujo de Caja', grupo: 'caja' },
       'caja-reintegros':   { seccion: 'Caja_Reintegros',   vista: 'vistaCajaReintegros',   header: 'headerTitleCajaReintegros',   nav: 'navLiCajaReintegros',   titulo: 'Reintegros de Caja', grupo: 'caja' },
-      'caja-responsables': { seccion: 'Caja_Responsables', vista: 'vistaCajaResponsables', header: 'headerTitleCajaResponsables', nav: 'navLiCajaResponsables', titulo: 'Responsables de Caja', grupo: 'caja' },
-      'caja-reembolsos':   { seccion: 'Caja_Reembolsos',   vista: 'vistaCajaReembolsos',   header: 'headerTitleCajaReembolsos',   nav: 'navLiCajaReembolsos',   titulo: 'Reembolsos de Caja', grupo: 'caja' },
       'caja-proveedores':  { seccion: 'Caja_Proveedores',  vista: 'vistaCajaProveedores',  header: 'headerTitleCajaProveedores',  nav: 'navLiCajaProveedores',  titulo: 'Proveedores de Caja', grupo: 'caja' },
     };
     // Abre o cierra el grupo Caja Operativa de la barra lateral
@@ -2790,7 +2808,6 @@
       if (t === 'caja-flujo' && typeof window.inicializarCajaFlujoSiAplica === 'function') window.inicializarCajaFlujoSiAplica();
       if (t === 'caja-responsables' && typeof window.inicializarCajaResponsablesSiAplica === 'function') window.inicializarCajaResponsablesSiAplica();
       if (t === 'caja-reintegros' && typeof window.inicializarCajaReintegrosSiAplica === 'function') window.inicializarCajaReintegrosSiAplica();
-      if (t === 'caja-reembolsos' && typeof window.inicializarCajaReembolsosSiAplica === 'function') window.inicializarCajaReembolsosSiAplica();
       if (t === 'caja-proveedores' && typeof window.inicializarCajaProveedoresSiAplica === 'function') window.inicializarCajaProveedoresSiAplica();
     }
 
@@ -2805,8 +2822,6 @@
         if (typeof window.aveCargar === 'function') window.aveCargar();
       } else if (tab === 'caja-flujo') {
         if (typeof window.cargarCajaFlujo === 'function') window.cargarCajaFlujo();
-      } else if (tab === 'caja-reembolsos') {
-        if (typeof window.cargarCajaReembolsos === 'function') window.cargarCajaReembolsos();
       } else if (tab === 'caja-proveedores') {
         if (typeof window.cargarCajaProveedores === 'function') window.cargarCajaProveedores();
       } else if (tab === 'caja-reintegros') {
@@ -2866,7 +2881,7 @@
   <script src="/js/contabilidad-consignaciones.js?v=20261112b"></script>
   <script src="/js/contabilidad-transferencias.js?v=20261112b"></script>
   <script src="/js/contabilidad-formaspago.js?v=20261111a"></script>
-  <script src="/js/contabilidad-caja.js?v=20261112c"></script>
+  <script src="/js/contabilidad-caja.js?v=20261222c"></script>
   <script src="/js/contabilidad-averias.js?v=20261218i"></script>
 </body>
 </html>

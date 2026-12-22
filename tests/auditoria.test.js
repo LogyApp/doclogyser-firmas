@@ -233,8 +233,9 @@ test('Fase 4: retiros y traslados quedan en la auditoría como datos del trabaja
 });
 
 test('Fase 4: celular y correo cambiados desde portales y otros módulos quedan en la auditoría', () => {
+  // Caja Operativa ya no cambia contactos: la solicitud pública de reembolsos se retiró (diciembre 2026).
   const archivos = ['services/cesantiasService.js', 'services/clouddocsFirmas.js', 'routes/logysign.js', 'routes/descuentonomina.js',
-    'routes/cajaoperativa.js', 'routes/actualizardatos.js', 'routes/registrologysign.js', 'routes/dotacionley.js', 'routes/actas.js',
+    'routes/actualizardatos.js', 'routes/registrologysign.js', 'routes/dotacionley.js', 'routes/actas.js',
     'routes/formretiro.js'];
   archivos.forEach((f) => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8');

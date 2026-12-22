@@ -26,12 +26,9 @@ function esRutaPublicaReembolso(req) {
   const p = req.path || '';
   if (req.baseUrl === '/reembolso' && p === '/') return true;
   if (p === '/reembolso') return true;
-  if (p === '/api/reembolsos/solicitar-publico') return true;
   if (p === '/api/soportes/ver') return true;
   if (p.startsWith('/api/reembolsos/gasto-trabajador/')) return true;
   if (p.startsWith('/api/reembolsos/firmar-gasto-trabajador/')) return true;
-  if (p.startsWith('/api/reembolsos/contacto-colaborador/')) return true;
-  if (p.startsWith('/api/trabajador/')) return true;
   return false;
 }
 
@@ -39,6 +36,16 @@ const exigirSesionCaja = requerirSesion();
 router.use((req, res, next) => {
   if (esRutaPublicaReembolso(req)) return next();
   return exigirSesionCaja(req, res, next);
+});
+
+// Las rutas internas usan siempre el usuario de la sesión iniciada, no el que llegue en la dirección
+// o en el cuerpo (?usuario= / body.usuario), para que nadie actúe en nombre de otro.
+router.use((req, res, next) => {
+  if (req.sesion && req.sesion.id) {
+    if (req.query && typeof req.query === 'object') req.query.usuario = req.sesion.id;
+    if (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) req.body.usuario = req.sesion.id;
+  }
+  next();
 });
 
 const HTML_REEMBOLSO_PATH = path.join(__dirname, '../views/reembolso/index.html');
@@ -98,6 +105,26 @@ async function puedeValidarContable(rol) {
   const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
   return lista.split(',').some(x => n(x) === n(rol));
 }
+
+// Roles que crean, editan y eliminan responsables de caja (Config_Parametros contabilidad / Caja Operativa).
+async function puedeEditarResponsables(rol) {
+  let lista = 'Sistema, Contabilidad';
+  try {
+    const [r] = await pool.execute(
+      'SELECT Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ? AND Concepto = ? LIMIT 1',
+      ['contabilidad', 'Caja Operativa', 'Roles que pueden crear y editar responsables de caja']
+    );
+    if (r.length) lista = r[0].Parametro == null ? '' : String(r[0].Parametro);
+  } catch (e) {
+    console.error('[CajaOperativa] No se pudo leer Config_Parametros:', e.message);
+  }
+  const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return lista.split(',').some(x => n(x) === n(rol));
+}
+
+// Tipos de gasto en los que el tercero es un trabajador que recibe el dinero y debe firmar.
+const TIPOS_GASTO_TRABAJADOR = ['Transporte', 'Alimentación'];
+const esTipoTrabajador = t => TIPOS_GASTO_TRABAJADOR.includes(String(t || ''));
 
 async function computarAccesoCajaOperativaFijo(usuarioId) {
   if (!usuarioId) return null;
@@ -233,6 +260,28 @@ async function verificarYGenerarPeriodos() {
 }
 
 // Resolves responsible names from Maestro_Vinculación
+// CO de cada operación (Maestro_Operaciones.`CODIGO CO SIESA`), para mostrarlo junto al número de caja.
+async function mapaCoSiesa() {
+  const [rows] = await pool.query('SELECT `OPERACIÓN` AS op, `CODIGO CO SIESA` AS co FROM Maestro_Operaciones');
+  const m = {};
+  rows.forEach(r => { if (r.op != null) m[String(r.op).trim().toLowerCase()] = r.co == null ? '' : String(r.co); });
+  return m;
+}
+const coDe = (mapa, op) => mapa[String(op || '').trim().toLowerCase()] || '';
+
+// Número de caja: entero positivo opcional y sin repetir entre responsables.
+async function validarNumeroCaja(valor, idExcluir) {
+  if (valor === undefined || valor === null || String(valor).trim() === '') return { numero: null };
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n <= 0) return { error: 'El número de caja debe ser un número entero mayor que cero.' };
+  const [r] = await pool.execute(
+    'SELECT idresponsable FROM Maestro_responsablegastos WHERE numero_caja = ? AND idresponsable <> ? LIMIT 1',
+    [n, idExcluir || '']
+  );
+  if (r.length) return { error: `La caja número ${n} ya está asignada a otro responsable.` };
+  return { numero: n };
+}
+
 async function obtenerNombresResponsables(identificaciones) {
   if (!identificaciones || identificaciones.length === 0) return {};
   try {
@@ -375,7 +424,69 @@ router.get('/api/acceso', async (req, res) => {
     // Auto-generate missing periods on panel load
     await verificarYGenerarPeriodos();
 
-    res.json({ ...acceso, puedeValidarContable: await puedeValidarContable(acceso.rol) });
+    res.json({
+      ...acceso,
+      puedeValidarContable: await puedeValidarContable(acceso.rol),
+      puedeEditarResponsables: await puedeEditarResponsables(acceso.rol),
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Buscador de trabajadores activos (nombre o cédula) para los formularios de Caja Operativa.
+// Usa el usuario de la sesión y se limita a las operaciones que su acceso le permite ver.
+router.get('/api/trabajadores/buscar', async (req, res) => {
+  try {
+    const usuarioId = (req.sesion && req.sesion.id) || req.query.usuario;
+    const seccion = SECCIONES_CAJA.includes(req.query.seccion) ? req.query.seccion : 'Caja_Flujo';
+    const acceso = await computarAccesoCajaOperativa(usuarioId, seccion);
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) return res.json([]);
+    const regional = String(req.query.regional || '').trim();
+
+    const where = ["v.Estado = 'Activo'"];
+    const params = [];
+    const palabras = q.split(/\s+/).filter(Boolean).slice(0, 5);
+    palabras.forEach(p => {
+      // Trabajador está en utf8mb4_bin: se compara sin distinguir mayúsculas ni tildes
+      where.push('(v.Trabajador COLLATE utf8mb4_0900_ai_ci LIKE ? OR CAST(v.`Identificación` AS CHAR) LIKE ?)');
+      params.push(`%${p}%`, `${p}%`);
+    });
+    if (regional) { where.push('v.Regional = ?'); params.push(regional); }
+    if (!acceso.sinFiltro) {
+      const ops = [...new Set(Object.values(acceso.opsPorRegional || {}).flat())];
+      if (!ops.length) return res.json([]);
+      where.push(`v.\`Operación\` IN (${ops.map(() => '?').join(',')})`);
+      params.push(...ops);
+    }
+    const [rows] = await pool.query(
+      `SELECT v.\`Identificación\` AS identificacion, v.Trabajador AS trabajador, v.Regional AS regional,
+              v.\`Operación\` AS operacion, v.Cargo AS cargo
+         FROM \`Maestro_Vinculación\` v
+        WHERE ${where.join(' AND ')}
+        ORDER BY v.Trabajador
+        LIMIT 20`,
+      params
+    );
+    const vistos = new Set();
+    res.json(rows.filter(r => !vistos.has(String(r.identificacion)) && vistos.add(String(r.identificacion)))
+      .map(r => ({ ...r, trabajador: String(r.trabajador || '').split(' ** ').pop().trim() })));
+  } catch (err) {
+    console.error('[CajaOperativa] buscar trabajadores:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// CO SIESA por operación (para mostrarlo en el formulario de responsable)
+router.get('/api/operaciones-co', async (req, res) => {
+  try {
+    const usuarioId = (req.sesion && req.sesion.id) || req.query.usuario;
+    const acceso = await computarAccesoCajaOperativa(usuarioId, 'Caja_Responsables');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+    res.json(await mapaCoSiesa());
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -407,7 +518,8 @@ router.get('/api/responsables', async (req, res) => {
       return res.status(403).json({ error: 'No autorizado.' });
     }
 
-    const [rows] = await pool.execute('SELECT * FROM Maestro_responsablegastos ORDER BY fecha_registro DESC');
+    const [rows] = await pool.execute('SELECT * FROM Maestro_responsablegastos ORDER BY numero_caja IS NULL, numero_caja, fecha_registro DESC');
+    const coMapa = await mapaCoSiesa();
     
     // Filter rows based on user permissions
     const filteredRows = rows.filter(r => {
@@ -438,6 +550,7 @@ router.get('/api/responsables', async (req, res) => {
       processed.push({
         ...r,
         usuario: resolvedName,
+        co_siesa: coDe(coMapa, r.operacionprincipal),
         saldo,
         porcentaje_uso: porcentaje
       });
@@ -451,25 +564,29 @@ router.get('/api/responsables', async (req, res) => {
 
 router.post('/api/responsables/crear', async (req, res) => {
   try {
-    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones } = req.body;
+    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja } = req.body;
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Responsables');
-    if (!acceso || !acceso.sinFiltro) {
+    if (!acceso || !(await puedeEditarResponsables(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado para crear responsables.' });
     }
 
     if (!identificacion || !regional || !operacionprincipal || !base_autorizada) {
       return res.status(400).json({ error: 'identificacion, regional, operacionprincipal y base_autorizada requeridos.' });
     }
+    const caja = await validarNumeroCaja(numero_caja, null);
+    if (caja.error) return res.status(400).json({ error: caja.error });
 
     const idresponsable = uuidv4();
     await pool.execute(
       `INSERT INTO Maestro_responsablegastos 
-       (idresponsable, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, usuario)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [idresponsable, identificacion, regional, operacionprincipal, banco || null, numerocuenta || null, base_autorizada, observaciones || null, acceso.usuarioNombre]
+       (idresponsable, numero_caja, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, usuario)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [idresponsable, caja.numero, identificacion, regional, operacionprincipal, banco || null, numerocuenta || null, base_autorizada, observaciones || null, acceso.usuarioNombre]
     );
 
-    // Auto-generate quincena period for this new responsible
+    // Auto-generate quincena period for this new responsible.
+    // La revisión diaria ya pudo correr hoy: se fuerza para que el nuevo responsable tenga su periodo.
+    lastPeriodVerificationDate = null;
     await verificarYGenerarPeriodos();
 
     res.json({ ok: true, idresponsable });
@@ -481,25 +598,33 @@ router.post('/api/responsables/crear', async (req, res) => {
 router.put('/api/responsables/:idresponsable', async (req, res) => {
   try {
     const { idresponsable } = req.params;
-    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones } = req.body;
+    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja } = req.body;
 
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Responsables');
-    if (!acceso || !acceso.sinFiltro) {
+    if (!acceso || !(await puedeEditarResponsables(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado para editar responsables.' });
     }
 
     if (!identificacion || !regional || !operacionprincipal || !base_autorizada) {
       return res.status(400).json({ error: 'Cédula, regional, operación y base autorizada son obligatorios.' });
     }
+    // Si la pantalla no envía el número (versión anterior), se conserva el que tenga.
+    let numeroCaja;
+    if (numero_caja !== undefined) {
+      const caja = await validarNumeroCaja(numero_caja, idresponsable);
+      if (caja.error) return res.status(400).json({ error: caja.error });
+      numeroCaja = caja.numero;
+    }
 
     await auditoria.editarFila(auditoria.contexto(req, acceso), metaResponsable(idresponsable), (conn) => conn.execute(
       `UPDATE Maestro_responsablegastos 
        SET identificacion = ?, regional = ?, operacionprincipal = ?, banco = ?, 
-           numerocuenta = ?, base_autorizada = ?, observaciones = ?
+           numerocuenta = ?, base_autorizada = ?, observaciones = ?${numeroCaja !== undefined ? ', numero_caja = ?' : ''}
        WHERE idresponsable = ?`,
       [
         identificacion.trim(), regional, operacionprincipal, banco ? banco.trim() : null,
         numerocuenta ? numerocuenta.trim() : null, base_autorizada, observaciones ? observaciones.trim() : null,
+        ...(numeroCaja !== undefined ? [numeroCaja] : []),
         idresponsable
       ]
     ));
@@ -523,7 +648,7 @@ router.delete('/api/responsables/:id', async (req, res) => {
   try {
     const { usuario } = req.query;
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Responsables');
-    if (!acceso || !acceso.sinFiltro) {
+    if (!acceso || !(await puedeEditarResponsables(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado.' });
     }
 
@@ -712,8 +837,13 @@ router.get('/api/periodos', async (req, res) => {
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Flujo');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
+    // Crea el periodo de la quincena actual a quien le falte (por si nadie ha entrado desde que empezó).
+    await verificarYGenerarPeriodos();
+
     let query = `
-      SELECT p.*, resp.identificacion AS resp_identificacion, resp.regional, resp.operacionprincipal,
+      SELECT p.*, resp.identificacion AS resp_identificacion, resp.regional, resp.operacionprincipal, resp.numero_caja,
+             resp.banco, resp.numerocuenta, resp.base_autorizada,
+             (SELECT COUNT(*) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo) AS num_gastos,
              (SELECT COALESCE(SUM(valor), 0) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo) AS total_gastos,
              (SELECT COALESCE(SUM(valor), 0) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo AND valida_operacion = 'Confirmado') AS total_confirmado_operacion,
              (SELECT COALESCE(SUM(valor), 0) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo AND valida_contable = 'Confirmado') AS total_confirmado_contable,
@@ -748,11 +878,13 @@ router.get('/api/periodos', async (req, res) => {
     // Resolve full names from Maestro_Vinculación
     const idents = [...new Set(rows.map(r => r.resp_identificacion).filter(Boolean))];
     const namesMap = await obtenerNombresResponsables(idents);
+    const coMapa = await mapaCoSiesa();
 
     const processed = rows.map(r => {
       const resolvedName = namesMap[r.resp_identificacion] || r.usuario;
       return {
         ...r,
+        co_siesa: coDe(coMapa, r.operacionprincipal),
         usuario: resolvedName
       };
     });
@@ -764,6 +896,58 @@ router.get('/api/periodos', async (req, res) => {
 });
 
 // ── 4. GASTOS ENDPOINTS ──
+
+// Todos los gastos de las cajas que el usuario puede ver (pestaña Flujo de Caja). ?anio= limita el año.
+router.get('/api/gastos', async (req, res) => {
+  try {
+    const { usuario } = req.query;
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Flujo');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const where = [];
+    const params = [];
+    if (!acceso.sinFiltro) {
+      if (acceso.operacionesFiltro.length > 0) {
+        where.push(`resp.operacionprincipal IN (${acceso.operacionesFiltro.map(() => '?').join(',')})`);
+        params.push(...acceso.operacionesFiltro);
+      } else {
+        where.push('resp.regional = ?');
+        params.push(acceso.regional);
+      }
+    }
+    if (req.query.anio && /^\d{4}$/.test(String(req.query.anio))) { where.push('p.año = ?'); params.push(Number(req.query.anio)); }
+
+    const [rows] = await pool.execute(
+      `SELECT g.*, p.quincena, p.año, p.idresponsable,
+              resp.identificacion AS resp_identificacion, resp.numero_caja, resp.regional AS resp_regional,
+              resp.operacionprincipal,
+              COALESCE(
+                (SELECT razon_social FROM Maestro_proveedorcompra WHERE nit = g.numero_identificacion LIMIT 1),
+                (SELECT CASE WHEN Trabajador LIKE '% ** %' THEN SUBSTRING_INDEX(Trabajador, ' ** ', -1) ELSE Trabajador END
+                   FROM Maestro_Vinculación WHERE Identificación = g.numero_identificacion
+                  ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1)
+              ) AS tercero,
+              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto) AS firmas_total,
+              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto AND gt.firma IS NOT NULL) AS firmas_hechas
+         FROM Dynamic_gastos g
+         JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
+         JOIN Maestro_responsablegastos resp ON resp.idresponsable = p.idresponsable
+        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+        ORDER BY g.fechamovimiento DESC`,
+      params
+    );
+    const nombres = await obtenerNombresResponsables([...new Set(rows.map(r => r.resp_identificacion).filter(Boolean))]);
+    const coMapa = await mapaCoSiesa();
+    res.json(rows.map(r => ({
+      ...r,
+      responsable: nombres[r.resp_identificacion] || r.resp_identificacion,
+      co_siesa: coDe(coMapa, r.operacionprincipal),
+      url_soporte: transformUrlSoporte(r.url_soporte, usuario),
+    })));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 function transformUrlSoporte(url, usuarioId) {
   if (!url) return null;
@@ -970,8 +1154,8 @@ router.post('/api/gastos/registrar', async (req, res) => {
         ]
       );
 
-      // 2. Handle linked worker relationships (only automatically for Transporte)
-      if (tipo_gasto === 'Transporte') {
+      // 2. El trabajador que recibe el dinero (Transporte, Alimentación) queda pendiente de firmar
+      if (esTipoTrabajador(tipo_gasto)) {
         const idgt = uuidv4();
         const tieneFirma = !!firma_trabajador;
         const estadoFinal = tieneFirma ? 'VINCULADO' : 'PENDIENTE';
@@ -1097,15 +1281,20 @@ router.delete('/api/gastos/:idgasto/colaboradores/:idgasto_trabajador', async (r
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
     const [rows] = await pool.execute(
-      'SELECT idgasto_trabajador, tipo_gasto FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? AND idgasto = ? LIMIT 1',
+      `SELECT gt.idgasto_trabajador, gt.tipo_gasto, gt.identificacion, g.numero_identificacion AS tercero_id, g.tipo_gasto AS tipo_gasto_padre
+         FROM Dynamic_gasto_trabajador gt LEFT JOIN Dynamic_gastos g ON g.idgasto = gt.idgasto
+        WHERE gt.idgasto_trabajador = ? AND gt.idgasto = ? LIMIT 1`,
       [idgasto_trabajador, idgasto]
     );
     if (!rows.length) {
       return res.status(404).json({ error: 'Relación no encontrada' });
     }
+    if (esTipoTrabajador(rows[0].tipo_gasto_padre) && String(rows[0].identificacion) === String(rows[0].tercero_id)) {
+      return res.status(400).json({ error: 'No se puede quitar al trabajador que recibió el dinero; cambie el trabajador desde los datos del gasto.' });
+    }
 
     if (rows[0].tipo_gasto === 'Transporte') {
-      return res.status(400).json({ error: 'No se puede eliminar el colaborador automático de un gasto de transporte.' });
+      return res.status(400).json({ error: 'No se puede quitar el colaborador automático de un gasto de transporte.' });
     }
 
     await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Colaborador quitado del gasto'),
@@ -1240,18 +1429,38 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
           ]
         ));
 
-        // Update Dynamic_gasto_trabajador if it exists
+        // Colaboradores del gasto: solo se ajusta el del tercero (el trabajador que recibió el dinero en
+        // Transporte o Alimentación). Los demás colaboradores agregados a mano no se tocan.
+        // Si cambia la persona o el valor, su firma deja de valer y debe firmar de nuevo.
         await conn.execute(
-          `UPDATE Dynamic_gasto_trabajador 
-           SET regional = ?, operacion = ?, identificacion = ?,
-               descripcion_gasto = ?, valor = ?, observaciones = ?,
-               tipo_gasto = ?
-           WHERE idgasto = ?`,
-          [
-            existing.regional, existing.operacion, numero_identificacion,
-            descripcion || '', valor, observaciones || null, tipo_gasto, idgasto
-          ]
+          'UPDATE Dynamic_gasto_trabajador SET descripcion_gasto = ?, tipo_gasto = ? WHERE idgasto = ?',
+          [descripcion || '', tipo_gasto, idgasto]
         );
+        if (esTipoTrabajador(tipo_gasto)) {
+          const [gtRows] = await conn.execute(
+            'SELECT idgasto_trabajador, identificacion, valor, firma FROM Dynamic_gasto_trabajador WHERE idgasto = ? AND identificacion = ? LIMIT 1',
+            [idgasto, existing.numero_identificacion]
+          );
+          if (gtRows.length) {
+            const gt = gtRows[0];
+            const cambio = String(gt.identificacion) !== String(numero_identificacion) || Number(gt.valor) !== Number(valor);
+            await conn.execute(
+              `UPDATE Dynamic_gasto_trabajador
+                  SET identificacion = ?, valor = ?, observaciones = ?${cambio ? ", firma = NULL, estado = 'PENDIENTE'" : ''}
+                WHERE idgasto_trabajador = ?`,
+              [numero_identificacion, valor, observaciones || null, gt.idgasto_trabajador]
+            );
+          } else {
+            await conn.execute(
+              `INSERT INTO Dynamic_gasto_trabajador
+               (idgasto_trabajador, idgasto, tipo_gasto, regional, operacion, identificacion,
+                descripcion_gasto, valor, firma, observaciones, usuario, estado)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 'PENDIENTE')`,
+              [uuidv4(), idgasto, tipo_gasto, existing.regional, existing.operacion, numero_identificacion,
+                descripcion || '', valor, observaciones || null, acceso.usuarioNombre]
+            );
+          }
+        }
 
         await conn.commit();
       } catch (err) {
@@ -1404,11 +1613,14 @@ router.put('/api/reembolsos/firmar-gasto-trabajador/:id', async (req, res) => {
     }
 
     const [rows] = await pool.execute(
-      'SELECT idgasto, identificacion FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? LIMIT 1',
+      'SELECT idgasto, identificacion, firma FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? LIMIT 1',
       [id]
     );
     if (!rows.length) {
       return res.status(404).json({ error: 'Registro no encontrado' });
+    }
+    if (rows[0].firma) {
+      return res.status(409).json({ error: 'Este egreso ya fue firmado.' });
     }
 
     const idgasto = rows[0].idgasto;
@@ -1423,197 +1635,6 @@ router.put('/api/reembolsos/firmar-gasto-trabajador/:id', async (req, res) => {
   }
 });
 
-router.put('/api/reembolsos/contacto-colaborador/:identificacion', async (req, res) => {
-  try {
-    const { identificacion } = req.params;
-    const { telefono, email, usuario } = req.body;
-
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reembolsos');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-
-    // Verify if record exists in Maestro_Segmentación
-    const [rows] = await pool.execute(
-      'SELECT Identificación FROM Maestro_Segmentación WHERE Identificación = ? LIMIT 1',
-      [identificacion]
-    );
-
-    if (rows.length) {
-      await auditoria.editarFila(auditoria.contexto(req, acceso), auditoria.metaSegmentacion(identificacion, 'Contacto (Caja operativa)'),
-        (conn) => conn.execute(
-          'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
-          [telefono || '', email || '', identificacion]
-        ));
-    } else {
-      await pool.execute(
-        'INSERT INTO Maestro_Segmentación (Identificación, Celular, Email) VALUES (?, ?, ?)',
-        [identificacion, telefono || '', email || '']
-      );
-    }
-
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.get('/api/reembolsos/pendientes', async (req, res) => {
-  try {
-    const { usuario } = req.query;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reembolsos');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-
-    let query = `
-      SELECT t.*,
-             COALESCE(
-               (SELECT 
-                  CASE 
-                    WHEN Trabajador LIKE '% ** %' THEN SUBSTRING_INDEX(Trabajador, ' ** ', -1) 
-                    ELSE Trabajador 
-                  END 
-                FROM Maestro_Vinculación 
-                WHERE Identificación = t.identificacion 
-                ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1),
-               'Colaborador no encontrado'
-             ) AS trabajador_nombre,
-             seg.Celular AS telefono, seg.Email AS email
-      FROM Dynamic_gasto_trabajador t
-      LEFT JOIN Maestro_Segmentación seg ON t.identificacion = seg.Identificación
-      WHERE t.estado = 'PENDIENTE' AND t.idgasto IS NULL
-    `;
-    const params = [];
-
-    if (!acceso.sinFiltro) {
-      if (acceso.operacionesFiltro.length > 0) {
-        const placeholders = acceso.operacionesFiltro.map(() => '?').join(',');
-        query += ` AND t.operacion IN (${placeholders})`;
-        params.push(...acceso.operacionesFiltro);
-      } else {
-        query += ` AND t.regional = ?`;
-        params.push(acceso.regional);
-      }
-    }
-
-    query += ' ORDER BY t.fecha_registro DESC';
-
-    const [rows] = await pool.execute(query, params);
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.get('/api/reembolsos/periodos-vincular', async (req, res) => {
-  try {
-    const { usuario, regional, operacion } = req.query;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reembolsos');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-    // La regional y la operación están en el responsable de la caja, no en el periodo
-    const [rows] = await pool.execute(
-      `SELECT p.idperiodo, p.quincena, p.año, r.base_autorizada, r.identificacion,
-              (SELECT SUBSTRING_INDEX(v.Trabajador, ' ** ', -1) FROM Maestro_Vinculación v
-                WHERE v.Identificación = r.identificacion ORDER BY v.\`Fecha de Ingreso\` DESC LIMIT 1) AS responsable
-       FROM Dynamic_gastos_periodo p
-       JOIN Maestro_responsablegastos r ON r.idresponsable = p.idresponsable
-       WHERE r.regional = ? AND r.operacionprincipal = ?
-       ORDER BY p.año DESC, p.fecha_registro DESC LIMIT 15`,
-      [regional, operacion]
-    );
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.get('/api/reembolsos/gastos-vincular', async (req, res) => {
-  try {
-    const { usuario, regional, operacion } = req.query;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reembolsos');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-    const query = `
-      SELECT g.idgasto, g.tipo_gasto, g.descripcion, g.valor, g.fechamovimiento,
-             COALESCE(
-               (SELECT razon_social FROM Maestro_proveedorcompra WHERE nit = g.numero_identificacion LIMIT 1),
-               (SELECT 
-                  CASE 
-                    WHEN Trabajador LIKE '% ** %' THEN SUBSTRING_INDEX(Trabajador, ' ** ', -1) 
-                    ELSE Trabajador 
-                  END 
-                FROM Maestro_Vinculación 
-                WHERE Identificación = g.numero_identificacion 
-                ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1)
-             ) AS tercero
-      FROM Dynamic_gastos g
-      WHERE g.regional = ? AND g.operacion = ?
-      ORDER BY g.fechamovimiento DESC LIMIT 30
-    `;
-    const [rows] = await pool.execute(query, [regional, operacion]);
-    res.json(rows);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-router.post('/api/reembolsos/vincular', async (req, res) => {
-  try {
-    const { idgasto_trabajador, tipo_gasto, targetId, usuario } = req.body;
-
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reembolsos');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-
-    const [tRows] = await pool.execute('SELECT * FROM Dynamic_gasto_trabajador WHERE idgasto_trabajador = ? LIMIT 1', [idgasto_trabajador]);
-    if (!tRows.length) return res.status(404).json({ error: 'Reembolso pendiente no encontrado' });
-    const orphan = tRows[0];
-
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-
-      if (tipo_gasto === 'Transporte') {
-        const idgasto = uuidv4();
-        
-        await conn.execute(
-          `INSERT INTO Dynamic_gastos 
-           (idgasto, idperiodo, regional, operacion, fechamovimiento, tipo_identificacion,
-            numero_identificacion, tipo_gasto, descripcion, valor, url_soporte,
-            observaciones, valida_operacion, valida_contable, usuario)
-           VALUES (?, ?, ?, ?, ?, 'CC', ?, 'Transporte', ?, ?, ?, ?, 'PENDIENTE', 'PENDIENTE', ?)`,
-          [
-            idgasto, targetId, orphan.regional, orphan.operacion, orphan.fecha_registro || new Date(),
-            orphan.identificacion, orphan.descripcion_gasto || 'Transporte Colaborador', orphan.valor,
-            null, orphan.observaciones || null, acceso.usuarioNombre
-          ]
-        );
-
-        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Vinculado a un gasto de transporte nuevo'),
-          (c) => c.execute('UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?', [idgasto, idgasto_trabajador]));
-
-        await conn.commit();
-        await recargarSaldosPeriodo(targetId);
-      } else {
-        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGastoTrabajador(idgasto_trabajador, 'Vinculado a un gasto existente'),
-          (c) => c.execute('UPDATE Dynamic_gasto_trabajador SET idgasto = ?, estado = "VINCULADO" WHERE idgasto_trabajador = ?', [targetId, idgasto_trabajador]));
-
-        const [gRows] = await conn.execute('SELECT idperiodo FROM Dynamic_gastos WHERE idgasto = ? LIMIT 1', [targetId]);
-        await conn.commit();
-
-        if (gRows.length) {
-          await recargarSaldosPeriodo(gRows[0].idperiodo);
-        }
-      }
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
-    }
-
-    res.json({ ok: true });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Fetch worker info by identification
 router.get('/api/trabajador/:identificacion', async (req, res) => {
   try {
     const { identificacion } = req.params;
@@ -1655,66 +1676,6 @@ router.get('/api/trabajador/:identificacion', async (req, res) => {
 });
 
 // Register public refund request
-router.post('/api/reembolsos/solicitar-publico', async (req, res) => {
-  try {
-    const {
-      identificacion, regional, operacion, telefono, email,
-      tipo_gasto, descripcion_gasto, valor, firma, observaciones
-    } = req.body;
-
-    if (!identificacion || !regional || !operacion || !valor || !firma || !tipo_gasto) {
-      return res.status(400).json({ error: 'Identificacion, regional, operacion, valor, tipo_gasto y firma requeridos.' });
-    }
-
-    const idgasto_trabajador = uuidv4();
-    const conn = await pool.getConnection();
-    try {
-      await conn.beginTransaction();
-
-      await conn.execute(
-        `INSERT INTO Dynamic_gasto_trabajador
-         (idgasto_trabajador, idgasto, tipo_gasto, regional, operacion, identificacion,
-          descripcion_gasto, valor, firma, observaciones, estado)
-         VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE')`,
-        [
-          idgasto_trabajador, tipo_gasto, regional, operacion, identificacion,
-          descripcion_gasto || '', valor, firma, observaciones || null
-        ]
-      );
-
-      // 2. Update contact details in segmentacion
-      if (telefono || email) {
-        const [existingSeg] = await conn.execute(
-          'SELECT Identificación FROM Maestro_Segmentación WHERE Identificación = ? LIMIT 1',
-          [identificacion]
-        );
-        if (existingSeg.length) {
-          await auditoria.editarFilaEn(conn, auditoria.contextoTrabajador(req, identificacion, 'Caja operativa'),
-            auditoria.metaSegmentacion(identificacion, 'Contacto (Caja operativa)'), (c) => c.execute(
-              'UPDATE Maestro_Segmentación SET Celular = ?, Email = ? WHERE Identificación = ?',
-              [telefono || '', email || '', identificacion]
-            ));
-        } else {
-          await conn.execute(
-            'INSERT INTO Maestro_Segmentación (Identificación, Celular, Email) VALUES (?, ?, ?)',
-            [identificacion, telefono || '', email || '']
-          );
-        }
-      }
-
-      await conn.commit();
-      res.json({ ok: true, idgasto_trabajador });
-    } catch (err) {
-      await conn.rollback();
-      throw err;
-    } finally {
-      conn.release();
-    }
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
 // ── 6. PROVEEDORES ENDPOINTS ──
 
 router.get('/api/proveedores', async (req, res) => {

@@ -1,6 +1,7 @@
 /**
  * Contabilidad › Caja Operativa (grupo de subpestañas en la barra lateral)
- * Flujo de Caja (gastos, validación y firmas), Reintegros, Responsables, Reembolsos y Proveedores. Usa la API de /cajaoperativa/api; el acceso de cada
+ * Responsables (cajas: se abre cada una para registrar gastos), Flujo de Caja (todos los gastos, validación y firmas),
+ * Reintegros y Proveedores. Usa la API de /cajaoperativa/api; el acceso de cada
  * subpestaña lo decide Maestro_Menu (contabilidad / Caja_Flujo, Caja_Responsables, ...).
  */
 (function () {
@@ -10,10 +11,7 @@
     acceso: {},          // por sección: respuesta de /cajaoperativa/api/acceso
     flujo: null, flujoIniciado: false,
     resp: null, respIniciado: false,
-    fFlujo: { anio: '', quincena: '', regional: '', operacion: '' },
-    fResp: { regional: '', operacion: '' },
-    ordenFlujo: { col: 'periodo', dir: 'desc' },
-    ordenResp: { col: 'usuario', dir: 'asc' },
+    ordenGastos: { col: 'fechamovimiento', dir: 'desc' },
     editando: null,
   };
 
@@ -41,10 +39,20 @@
   }
 
   // ── Utilidades de tabla: ancho de columnas y orden por encabezado ──
+  // El ancho que se le dé a cada columna se recuerda en este navegador.
+  function leerAnchos(tabla) {
+    try { return JSON.parse(localStorage.getItem('caja-anchos-' + tabla.id) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function guardarAncho(tabla, clave, w) {
+    try { const a = leerAnchos(tabla); a[clave] = w; localStorage.setItem('caja-anchos-' + tabla.id, JSON.stringify(a)); } catch (e) { /* */ }
+  }
   function tablaInteractiva(tabla, estadoOrden, alOrdenar) {
     if (!tabla || tabla.dataset.listo) return;
     tabla.dataset.listo = '1';
-    tabla.querySelectorAll('thead th').forEach(th => {
+    const anchos = leerAnchos(tabla);
+    tabla.querySelectorAll('thead th').forEach((th, idx) => {
+      const clave = th.dataset.sort || ('col' + idx);
+      if (anchos[clave]) { th.style.width = anchos[clave] + 'px'; th.style.minWidth = ''; }
       const handle = document.createElement('span');
       handle.className = 'th-resize';
       handle.title = 'Arrastra para cambiar el ancho';
@@ -55,9 +63,10 @@
         const x0 = e.clientX; const w0 = th.offsetWidth;
         handle.classList.add('resizing');
         try { handle.setPointerCapture(e.pointerId); } catch (err) { /* */ }
-        const mover = ev => { const w = Math.max(50, w0 + ev.clientX - x0); th.style.width = w + 'px'; th.style.minWidth = w + 'px'; };
+        const mover = ev => { const w = Math.max(40, w0 + ev.clientX - x0); th.style.width = w + 'px'; };
         const soltar = () => {
           handle.classList.remove('resizing');
+          guardarAncho(tabla, clave, th.offsetWidth);
           handle.removeEventListener('pointermove', mover);
           handle.removeEventListener('pointerup', soltar);
           handle.removeEventListener('pointercancel', soltar);
@@ -110,6 +119,75 @@
     b.style.display = n ? 'inline-flex' : 'none';
   }
 
+  // ── Buscador con sugerencias: escribe y elige de la lista (flechas + Enter también sirven) ──
+  // opciones: buscar(q) → Promise<items>, pintar(item) → html, elegir(item), minimo (letras),
+  // nuevo(q) → texto de la opción "＋ Nuevo..." (opcional), alCrear(q).
+  function montarSugerencias(input, lista, op) {
+    if (!input || !lista || input.dataset.sug) return;
+    input.dataset.sug = '1';
+    let items = []; let activo = -1; let turno = 0; let espera = null;
+    const cerrar = () => { lista.classList.remove('abierta'); activo = -1; };
+    const marcar = () => lista.querySelectorAll('.caja-sug-item').forEach((el, i) => el.classList.toggle('activo', i === activo));
+    const pintar = (q) => {
+      const extra = op.nuevo && q ? `<div class="caja-sug-item nuevo" data-i="nuevo">${esc(op.nuevo(q))}</div>` : '';
+      lista.innerHTML = (items.length
+        ? items.map((it, i) => `<div class="caja-sug-item" data-i="${i}">${op.pintar(it)}</div>`).join('')
+        : `<div class="caja-sug-vacio">Sin resultados para "${esc(q)}".</div>`) + extra;
+      lista.classList.add('abierta');
+      activo = -1;
+    };
+    const elegirIdx = (i) => {
+      const q = input.value.trim();
+      cerrar();
+      if (i === 'nuevo') { if (op.alCrear) op.alCrear(q); return; }
+      if (items[i]) op.elegir(items[i]);
+    };
+    const consultar = async () => {
+      const q = input.value.trim();
+      if (q.length < (op.minimo || 1)) { cerrar(); return; }
+      const mio = ++turno;
+      try {
+        const r = await op.buscar(q);
+        if (mio !== turno) return;
+        items = r || [];
+        pintar(q);
+      } catch (e) { if (mio === turno) { lista.innerHTML = `<div class="caja-sug-vacio">${esc(e.message)}</div>`; lista.classList.add('abierta'); } }
+    };
+    input.addEventListener('input', () => {
+      if (op.alEscribir) op.alEscribir();
+      clearTimeout(espera);
+      espera = setTimeout(consultar, op.demora == null ? 250 : op.demora);
+    });
+    input.addEventListener('focus', () => { if (input.value.trim().length >= (op.minimo || 1) && !input.readOnly && !input.disabled) consultar(); });
+    input.addEventListener('keydown', e => {
+      const n = lista.querySelectorAll('.caja-sug-item').length;
+      if (!lista.classList.contains('abierta') || !n) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); activo = (activo + 1) % n; marcar(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); activo = (activo - 1 + n) % n; marcar(); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        const el = lista.querySelectorAll('.caja-sug-item')[activo < 0 ? 0 : activo];
+        if (el) elegirIdx(el.dataset.i === 'nuevo' ? 'nuevo' : Number(el.dataset.i));
+      } else if (e.key === 'Escape') { e.stopPropagation(); cerrar(); }
+    });
+    lista.addEventListener('mousedown', e => {
+      e.preventDefault(); // no perder el foco antes de elegir
+      const el = e.target.closest('.caja-sug-item');
+      if (el) elegirIdx(el.dataset.i === 'nuevo' ? 'nuevo' : Number(el.dataset.i));
+    });
+    input.addEventListener('blur', () => setTimeout(cerrar, 120));
+  }
+  // Trabajadores activos (nombre o cédula) dentro del alcance del usuario
+  async function buscarTrabajadoresCaja(q, regional, seccion) {
+    const r = await fetch(`/cajaoperativa/api/trabajadores/buscar?usuario=${encodeURIComponent(usuario())}&seccion=${encodeURIComponent(seccion || 'Caja_Flujo')}&regional=${encodeURIComponent(regional || '')}&q=${encodeURIComponent(q)}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'No se pudo buscar.');
+    return d;
+  }
+  function pintarTrabajadorSug(t) {
+    return `<strong>${esc(t.trabajador)}</strong><small>C.C. ${esc(t.identificacion)} · ${esc(t.operacion || '')}${t.cargo ? ' · ' + esc(t.cargo) : ''}</small>`;
+  }
+
   window.cajaToggleFiltros = function (pref) {
     const body = document.getElementById(`${pref}FiltrosBody`);
     const abrir = body.style.display === 'none';
@@ -119,248 +197,340 @@
   window.cajaCerrarModal = function (id) { document.getElementById(id).classList.remove('active'); };
   function abrirModal(id) { document.getElementById(id).classList.add('active'); }
 
-  // ═════════════ FLUJO DE CAJA ═════════════
-  window.inicializarCajaFlujoSiAplica = async function () {
-    if (st.flujoIniciado) return;
-    st.flujoIniciado = true;
-    tablaInteractiva(document.getElementById('tablaCajaFlujo'), st.ordenFlujo, () => window.cajaRenderFlujo());
-    tablaInteractiva(document.getElementById('tablaCajaGastos'), { col: '', dir: 'asc' }, () => {});
-    await window.cargarCajaFlujo();
-  };
-
-  window.cargarCajaFlujo = async function () {
-    const body = document.getElementById('cfBody');
-    try {
-      await obtenerAcceso('Caja_Flujo');
-      const r = await fetch(`/cajaoperativa/api/periodos?usuario=${encodeURIComponent(usuario())}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudo cargar el flujo de caja.');
-      st.flujo = d.map(p => ({ ...p, _clave: clavePeriodo(p), periodo: `${p.quincena} ${p.año}` }));
-      // Por defecto: la quincena más reciente con datos
-      if (!st.fFlujo.quincena && !st.fFlujo.anio && st.flujo.length) {
-        const ult = st.flujo.reduce((a, b) => (b._clave > a._clave ? b : a));
-        st.fFlujo.anio = String(ult.año);
-        st.fFlujo.quincena = ult.quincena;
-      }
-      window.cajaRenderFlujo();
-    } catch (e) {
-      body.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  };
-
-  window.cajaCambiarFiltroFlujo = function (campo, valor) {
-    st.fFlujo[campo] = valor;
-    if (campo === 'anio') st.fFlujo.quincena = '';
-    if (campo === 'regional') st.fFlujo.operacion = '';
-    window.cajaRenderFlujo();
-  };
-  window.cajaLimpiarFiltrosFlujo = function () {
-    st.fFlujo = { anio: '', quincena: '', regional: '', operacion: '' };
-    document.getElementById('cfBuscar').value = '';
-    window.cajaRenderFlujo();
-  };
-
-  window.cajaRenderFlujo = function () {
-    if (!st.flujo) return;
-    const f = st.fFlujo;
-    const q = document.getElementById('cfBuscar').value.trim().toLowerCase();
-    const pasa = (p, excepto) =>
-      (excepto === 'anio' || !f.anio || String(p.año) === f.anio) &&
-      (excepto === 'quincena' || !f.quincena || p.quincena === f.quincena) &&
-      (excepto === 'regional' || !f.regional || p.regional === f.regional) &&
-      (excepto === 'operacion' || !f.operacion || p.operacionprincipal === f.operacion);
-    const anios = {};
-    st.flujo.filter(p => pasa(p, 'anio')).forEach(p => { anios[p.año] = (anios[p.año] || 0) + 1; });
-    llenarSelect('cfAnio', anios, f.anio, 'Todos los años');
-    const quin = {};
-    st.flujo.filter(p => pasa(p, 'quincena')).forEach(p => { quin[p.quincena] = (quin[p.quincena] || 0) + 1; });
-    llenarSelect('cfQuincena', quin, f.quincena, 'Todas las quincenas');
-    // Quincenas en orden cronológico inverso
-    const selQ = document.getElementById('cfQuincena');
-    const opts = [...selQ.options].slice(1).sort((a, b) => {
-      const n = o => { const m = o.value.match(/^(\d+)\.\s.*Q([12])/i); return m ? Number(m[1]) * 2 + Number(m[2]) : 0; };
-      return n(b) - n(a);
-    });
-    opts.forEach(o => selQ.appendChild(o));
-    llenarSelect('cfRegional', contarPor(st.flujo.filter(p => pasa(p, 'regional')), 'regional'), f.regional, 'Todas las regionales');
-    llenarSelect('cfOperacion', contarPor(st.flujo.filter(p => pasa(p, 'operacion')), 'operacionprincipal'), f.operacion, 'Todas las operaciones');
-    badge('cfFiltrosBadge', Object.values(f).filter(Boolean).length);
-
-    let lista = st.flujo.filter(p => pasa(p));
-    if (q) {
-      lista = lista.filter(p => [p.usuario, p.resp_identificacion, p.regional, p.operacionprincipal, p.quincena]
-        .some(v => String(v || '').toLowerCase().includes(q)));
-    }
-    document.getElementById('cfKpiCajas').textContent = lista.length.toLocaleString('es-CO');
-    document.getElementById('cfKpiInicial').textContent = pesos(lista.reduce((a, p) => a + num(p.saldo_inicial), 0));
-    document.getElementById('cfKpiGastos').textContent = pesos(lista.reduce((a, p) => a + num(p.total_gastos), 0));
-    document.getElementById('cfKpiFinal').textContent = pesos(lista.reduce((a, p) => a + num(p.saldo_final), 0));
-
-    const tabla = document.getElementById('tablaCajaFlujo');
-    marcarOrden(tabla, st.ordenFlujo);
-    lista = ordenar(lista, st.ordenFlujo, (p, col) => {
-      if (col === 'periodo') return p._clave;
-      if (['saldo_inicial', 'reintegros', 'total_gastos', 'total_confirmado_operacion', 'total_confirmado_contable', 'saldo_final'].includes(col)) return num(p[col]);
-      return p[col];
-    });
-    st.flujoVista = lista;
-    const body = document.getElementById('cfBody');
-    if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:var(--text-muted);">${st.flujo.length ? 'No hay periodos con estos filtros.' : 'Aún no hay cajas registradas. Los periodos se crean solos cada quincena para cada responsable.'}</td></tr>`;
-      return;
-    }
-    body.innerHTML = lista.map((p, i) => `
-      <tr onclick="cajaVerPeriodo(${i})" title="Ver los gastos del periodo">
-        <td><strong>${esc(p.quincena)}</strong><br><small style="color:var(--text-muted);">${esc(p.año)}</small></td>
-        <td><strong>${esc(p.usuario || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(p.resp_identificacion || '')}</small></td>
-        <td>${esc(p.regional || '-')}</td>
-        <td>${esc(p.operacionprincipal || '-')}</td>
-        <td style="text-align:right;">${pesos(p.saldo_inicial)}</td>
-        <td style="text-align:right;">${pesos(p.reintegros)}</td>
-        <td style="text-align:right;">${pesos(p.total_gastos)}</td>
-        <td style="text-align:right;">${pesos(p.total_confirmado_operacion)}</td>
-        <td style="text-align:right;">${pesos(p.total_confirmado_contable)}</td>
-        <td style="text-align:right;"><strong style="color:${num(p.saldo_final) < 0 ? '#ef4444' : 'var(--accent)'};">${pesos(p.saldo_final)}</strong></td>
-      </tr>`).join('');
-  };
-
+  // ═════════════ DATOS COMPARTIDOS: periodos (saldos por quincena) y responsables (cajas) ═════════════
+  async function cargarPeriodos() {
+    const r = await fetch(`/cajaoperativa/api/periodos?usuario=${encodeURIComponent(usuario())}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los periodos de caja.');
+    st.periodos = d.map(p => ({ ...p, _clave: clavePeriodo(p), periodo: `${p.quincena} ${p.año}` }));
+    return st.periodos;
+  }
+  async function cargarResponsablesDatos() {
+    const r = await fetch(`/cajaoperativa/api/responsables?usuario=${encodeURIComponent(usuario())}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los responsables.');
+    st.resp = d;
+    return d;
+  }
+  const clavePQ = p => `${p.quincena}|${p.año}`;
+  // "N° 17" con el CO de la operación debajo
+  function celdaCaja(x) {
+    const n = x.numero_caja == null || x.numero_caja === '' ? '—' : `N° ${esc(x.numero_caja)}`;
+    return `<strong>${n}</strong>${x.co_siesa ? `<br><small style="color:var(--text-muted);">CO ${esc(x.co_siesa)}</small>` : ''}`;
+  }
   function chipValidacion(v) {
     const t = String(v || 'PENDIENTE');
     const cl = /confirmado/i.test(t) ? 'ok' : /rechaz|no/i.test(t) ? 'no' : 'pend';
     return `<span class="caja-chip ${cl}">${esc(t)}</span>`;
   }
+  // Opciones de quincena en orden cronológico inverso: value "12. Diciembre Q2|2026"
+  function opcionesQuincena(periodos, actual, textoTodas) {
+    const vistos = {};
+    periodos.forEach(p => { const k = clavePQ(p); if (!vistos[k]) vistos[k] = { k, txt: `${p.quincena} ${p.año}`, orden: p._clave, n: 0 }; vistos[k].n++; });
+    const lista = Object.values(vistos).sort((a, b) => b.orden - a.orden);
+    return (textoTodas ? `<option value="">${textoTodas}</option>` : '') +
+      lista.map(o => `<option value="${esc(o.k)}"${o.k === actual ? ' selected' : ''}>${esc(o.txt)}</option>`).join('');
+  }
 
-  window.cajaVerPeriodo = async function (i) {
-    const p = st.flujoVista[i];
-    document.getElementById('cpTitulo').textContent = `${p.quincena} ${p.año} — ${p.usuario || ''} (${p.operacionprincipal || ''})`;
-    const kpi = (lbl, val) => `<div class="caja-kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div></div>`;
-    document.getElementById('cpKpis').innerHTML =
-      kpi('Saldo inicial', pesos(p.saldo_inicial)) + kpi('Reintegros', pesos(p.reintegros)) +
-      kpi('Gastos reportados', pesos(p.total_gastos)) + kpi('Saldo final', pesos(p.saldo_final));
-    const body = document.getElementById('cpGastos');
-    body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">Cargando gastos...</td></tr>';
-    abrirModal('modalCajaPeriodo');
-    try {
-      const r = await fetch(`/cajaoperativa/api/periodos/${encodeURIComponent(p.idperiodo)}/gastos?usuario=${encodeURIComponent(usuario())}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos.');
-      if (!d.length) {
-        body.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px; color:var(--text-muted);">Este periodo no tiene gastos registrados.</td></tr>';
-        return;
-      }
-      body.innerHTML = d.map(g => `
-        <tr style="cursor:default;">
-          <td>${esc(String(g.fechamovimiento || '').slice(0, 10))}</td>
-          <td>${esc(g.tipo_gasto || '-')}</td>
-          <td title="${esc(g.tercero || g.numero_identificacion || '')}">${esc(g.tercero || g.numero_identificacion || '-')}</td>
-          <td title="${esc(g.descripcion || '')}">${esc(g.descripcion || '-')}</td>
-          <td style="text-align:right;"><strong>${pesos(g.valor)}</strong></td>
-          <td>${chipValidacion(g.valida_operacion)}</td>
-          <td>${chipValidacion(g.valida_contable)}</td>
-          <td style="text-align:center;">${g.url_soporte ? `<a href="${esc(g.url_soporte)}" target="_blank" rel="noopener">📎 Ver</a>` : '—'}</td>
-        </tr>`).join('');
-    } catch (e) {
-      body.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:20px; color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  };
-
-  // ═════════════ RESPONSABLES ═════════════
+  // ═════════════ RESPONSABLES: una fila por caja con los saldos de la quincena elegida ═════════════
+  st.fCajas = { quincena: '', regional: '', operacion: '' };
+  st.ordenResp = { col: 'numero_caja', dir: 'asc' };
   window.inicializarCajaResponsablesSiAplica = async function () {
     if (st.respIniciado) return;
     st.respIniciado = true;
     tablaInteractiva(document.getElementById('tablaCajaResp'), st.ordenResp, () => window.cajaRenderResponsables());
+    tablaInteractiva(document.getElementById('tablaCajaGastos'), st.ordenGastos, () => window.cajaRenderGastos());
     await window.cargarCajaResponsables();
   };
-
   window.cargarCajaResponsables = async function () {
     const body = document.getElementById('crBody');
     try {
       const acc = await obtenerAcceso('Caja_Responsables');
-      document.getElementById('crAcciones').style.display = acc.sinFiltro ? 'flex' : 'none';
-      const r = await fetch(`/cajaoperativa/api/responsables?usuario=${encodeURIComponent(usuario())}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los responsables.');
-      st.resp = d;
+      await obtenerAcceso('Caja_Flujo').catch(() => null);
+      document.getElementById('crAcciones').style.display = acc.puedeEditarResponsables ? 'flex' : 'none';
+      await Promise.all([cargarPeriodos(), cargarResponsablesDatos()]);
+      if (!st.fCajas.quincena && st.periodos.length) {
+        const ult = st.periodos.reduce((a, b) => (b._clave > a._clave ? b : a));
+        st.fCajas.quincena = clavePQ(ult);
+      }
       window.cajaRenderResponsables();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
     }
   };
-
   window.cajaCambiarFiltroResp = function (campo, valor) {
-    st.fResp[campo] = valor;
-    if (campo === 'regional') st.fResp.operacion = '';
+    st.fCajas[campo] = valor;
+    if (campo === 'regional') st.fCajas.operacion = '';
     window.cajaRenderResponsables();
   };
   window.cajaLimpiarFiltrosResp = function () {
-    st.fResp = { regional: '', operacion: '' };
+    const q = st.fCajas.quincena;
+    st.fCajas = { quincena: q, regional: '', operacion: '' };
     document.getElementById('crBuscar').value = '';
     window.cajaRenderResponsables();
   };
-
+  function filasCajas() {
+    const k = st.fCajas.quincena;
+    return (st.resp || []).map(r => {
+      const p = (st.periodos || []).find(x => x.idresponsable === r.idresponsable && clavePQ(x) === k) || null;
+      const base = num(r.base_autorizada);
+      const final = p ? num(p.saldo_final) : base;
+      return {
+        ...r, periodoSel: p,
+        saldo_inicial: p ? num(p.saldo_inicial) : 0, reintegros: p ? num(p.reintegros) : 0,
+        total_gastos: p ? num(p.total_gastos) : 0, total_confirmado_operacion: p ? num(p.total_confirmado_operacion) : 0,
+        total_confirmado_contable: p ? num(p.total_confirmado_contable) : 0, saldo_final: final,
+        num_gastos: p ? num(p.num_gastos) : 0,
+        uso: base > 0 ? ((base - final) / base) * 100 : 0,
+      };
+    });
+  }
   window.cajaRenderResponsables = function () {
-    if (!st.resp) return;
-    const f = st.fResp;
-    const q = document.getElementById('crBuscar').value.trim().toLowerCase();
+    if (!st.resp || !st.periodos) return;
+    const f = st.fCajas;
+    document.getElementById('crQuincena').innerHTML = opcionesQuincena(st.periodos, f.quincena, '');
+    const todas = filasCajas();
     const pasa = (x, excepto) =>
       (excepto === 'regional' || !f.regional || x.regional === f.regional) &&
       (excepto === 'operacion' || !f.operacion || x.operacionprincipal === f.operacion);
-    llenarSelect('crRegional', contarPor(st.resp.filter(x => pasa(x, 'regional')), 'regional'), f.regional, 'Todas las regionales');
-    llenarSelect('crOperacion', contarPor(st.resp.filter(x => pasa(x, 'operacion')), 'operacionprincipal'), f.operacion, 'Todas las operaciones');
-    badge('crFiltrosBadge', Object.values(f).filter(Boolean).length);
-
-    let lista = st.resp.filter(x => pasa(x));
+    llenarSelect('crRegional', contarPor(todas.filter(x => pasa(x, 'regional')), 'regional'), f.regional, 'Todas las regionales');
+    llenarSelect('crOperacion', contarPor(todas.filter(x => pasa(x, 'operacion')), 'operacionprincipal'), f.operacion, 'Todas las operaciones');
+    badge('crFiltrosBadge', [f.regional, f.operacion].filter(Boolean).length);
+    const q = document.getElementById('crBuscar').value.trim().toLowerCase();
+    let lista = todas.filter(x => pasa(x));
     if (q) {
-      lista = lista.filter(x => [x.usuario, x.identificacion, x.regional, x.operacionprincipal, x.banco, x.numerocuenta]
-        .some(v => String(v || '').toLowerCase().includes(q)));
+      lista = lista.filter(x => [x.usuario, x.identificacion, x.regional, x.operacionprincipal, x.banco, x.numerocuenta, x.numero_caja, x.co_siesa]
+        .some(v => String(v == null ? '' : v).toLowerCase().includes(q)));
     }
-    const base = lista.reduce((a, x) => a + num(x.base_autorizada), 0);
-    const saldo = lista.reduce((a, x) => a + num(x.saldo), 0);
+    const suma = c => lista.reduce((a, x) => a + num(x[c]), 0);
     document.getElementById('crKpiTotal').textContent = lista.length.toLocaleString('es-CO');
-    document.getElementById('crKpiBase').textContent = pesos(base);
-    document.getElementById('crKpiSaldo').textContent = pesos(saldo);
-    document.getElementById('crKpiUso').textContent = lista.length
-      ? `${(lista.reduce((a, x) => a + num(x.porcentaje_uso), 0) / lista.length).toFixed(1).replace('.', ',')}%` : '0%';
+    document.getElementById('crKpiBase').textContent = pesos(suma('base_autorizada'));
+    document.getElementById('crKpiInicial').textContent = pesos(suma('saldo_inicial'));
+    document.getElementById('crKpiGastos').textContent = pesos(suma('total_gastos'));
+    document.getElementById('crKpiFinal').textContent = pesos(suma('saldo_final'));
 
     const tabla = document.getElementById('tablaCajaResp');
     marcarOrden(tabla, st.ordenResp);
-    lista = ordenar(lista, st.ordenResp, (x, col) => (['base_autorizada', 'saldo', 'porcentaje_uso'].includes(col) ? num(x[col]) : x[col]));
+    const numericas = ['base_autorizada', 'saldo_inicial', 'reintegros', 'total_gastos', 'total_confirmado_operacion', 'total_confirmado_contable', 'saldo_final', 'uso'];
+    lista = ordenar(lista, st.ordenResp, (x, col) => (col === 'numero_caja' ? (x.numero_caja == null ? 9999 : num(x.numero_caja))
+      : numericas.includes(col) ? num(x[col]) : x[col]));
     st.respVista = lista;
     const body = document.getElementById('crBody');
     if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--text-muted);">${st.resp.length ? 'No hay responsables con estos filtros.' : 'Aún no hay responsables de caja registrados.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:30px; color:var(--text-muted);">${st.resp.length ? 'No hay cajas con estos filtros.' : 'Aún no hay responsables de caja registrados.'}</td></tr>`;
       return;
     }
+    const editar = Boolean((st.acceso.Caja_Responsables || {}).puedeEditarResponsables);
     body.innerHTML = lista.map((x, i) => {
-      const uso = Math.max(0, num(x.porcentaje_uso));
+      const uso = Math.max(0, x.uso);
       const color = uso > 70 ? '#ef4444' : uso >= 60 ? '#f59e0b' : '#16a34a';
       return `
-      <tr onclick="cajaAbrirResponsable(${i})" title="${(st.acceso.Caja_Responsables || {}).sinFiltro ? 'Editar responsable' : 'Ver responsable'}">
+      <tr onclick="cajaAbrirCaja('${esc(x.idresponsable)}')" title="Abrir la caja: gastos de la quincena">
+        <td style="text-align:center;" onclick="event.stopPropagation()">${editar ? `<button type="button" class="caja-btn-lapiz" title="Editar responsable" onclick="cajaAbrirResponsable('${esc(x.idresponsable)}')">✏️</button>` : ''}</td>
+        <td>${celdaCaja(x)}</td>
         <td><strong>${esc(x.usuario || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(x.identificacion)}</small></td>
         <td>${esc(x.regional || '-')}</td>
         <td>${esc(x.operacionprincipal || '-')}</td>
         <td>${x.banco ? `<strong>${esc(x.banco)}</strong><br><small style="color:var(--text-muted);">${esc(x.numerocuenta || '')}</small>` : '—'}</td>
         <td style="text-align:right;">${pesos(x.base_autorizada)}</td>
-        <td style="text-align:right;"><strong style="color:${num(x.saldo) < 0 ? '#ef4444' : 'var(--accent)'};">${pesos(x.saldo)}</strong></td>
+        <td style="text-align:right;">${x.periodoSel ? pesos(x.saldo_inicial) : '—'}</td>
+        <td style="text-align:right;">${x.periodoSel ? pesos(x.reintegros) : '—'}</td>
+        <td style="text-align:right;">${x.periodoSel ? `${pesos(x.total_gastos)}<br><small style="color:var(--text-muted);">${x.num_gastos} gasto(s)</small>` : '—'}</td>
+        <td style="text-align:right;">${x.periodoSel ? pesos(x.total_confirmado_operacion) : '—'}</td>
+        <td style="text-align:right;">${x.periodoSel ? pesos(x.total_confirmado_contable) : '—'}</td>
+        <td style="text-align:right;"><strong style="color:${num(x.saldo_final) < 0 ? '#ef4444' : 'var(--accent)'};">${x.periodoSel ? pesos(x.saldo_final) : '—'}</strong></td>
         <td><div class="caja-uso"><div class="caja-uso-barra"><div style="width:${Math.min(100, uso)}%; background:${color};"></div></div><span class="caja-uso-num" style="color:${color};">${uso.toFixed(1).replace('.', ',')}%</span></div></td>
       </tr>`;
     }).join('');
   };
 
+  // ═════════════ FLUJO DE CAJA: todos los gastos ═════════════
+  st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', tipo: '', vop: '', vco: '', firma: '' };
+  st.ordenFlujo = { col: 'fechamovimiento', dir: 'desc' };
+  const selFlujo = new Set();
+  function estadoFirma(g) {
+    const t = num(g.firmas_total), h = num(g.firmas_hechas);
+    return !t ? 'Sin firmas' : h >= t ? 'Firmado' : 'Pendiente de firma';
+  }
+  window.inicializarCajaFlujoSiAplica = async function () {
+    if (st.flujoIniciado) return;
+    st.flujoIniciado = true;
+    tablaInteractiva(document.getElementById('tablaCajaFlujo'), st.ordenFlujo, () => window.cajaRenderFlujo());
+    tablaInteractiva(document.getElementById('tablaCajaGastos'), st.ordenGastos, () => window.cajaRenderGastos());
+    const todos = document.getElementById('cfSelTodos');
+    todos.addEventListener('click', e => e.stopPropagation());
+    todos.addEventListener('change', () => {
+      (st.flujoVista || []).forEach(g => { if (todos.checked) selFlujo.add(g.idgasto); else selFlujo.delete(g.idgasto); });
+      window.cajaRenderFlujo();
+    });
+    await window.cargarCajaFlujo();
+  };
+  window.cargarCajaFlujo = async function () {
+    const body = document.getElementById('cfBody');
+    try {
+      await obtenerAcceso('Caja_Flujo');
+      const r = await fetch(`/cajaoperativa/api/gastos?usuario=${encodeURIComponent(usuario())}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos.');
+      st.flujo = d.map(g => ({ ...g, _clave: clavePeriodo(g), _firma: estadoFirma(g) }));
+      [...selFlujo].forEach(id => { if (!st.flujo.some(g => g.idgasto === id)) selFlujo.delete(id); });
+      if (!st.fGas.anio && !st.fGas.quincena && st.flujo.length) st.fGas.anio = String(st.flujo.reduce((a, b) => (b._clave > a._clave ? b : a)).año);
+      window.cajaRenderFlujo();
+    } catch (e) {
+      body.innerHTML = `<tr><td colspan="13" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+    }
+  };
+  window.cajaCambiarFiltroFlujo = function (campo, valor) {
+    st.fGas[campo] = valor;
+    if (campo === 'anio') st.fGas.quincena = '';
+    if (campo === 'regional') { st.fGas.operacion = ''; st.fGas.caja = ''; }
+    if (campo === 'operacion') st.fGas.caja = '';
+    window.cajaRenderFlujo();
+  };
+  window.cajaLimpiarFiltrosFlujo = function () {
+    st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', tipo: '', vop: '', vco: '', firma: '' };
+    document.getElementById('cfBuscar').value = '';
+    window.cajaRenderFlujo();
+  };
+  window.cajaRenderFlujo = function () {
+    if (!st.flujo) return;
+    const f = st.fGas;
+    const cajaDe = g => `${g.numero_caja == null ? '—' : 'N° ' + g.numero_caja} · ${g.responsable || ''}`;
+    const pasa = (g, ex) =>
+      (ex === 'anio' || !f.anio || String(g.año) === f.anio) &&
+      (ex === 'quincena' || !f.quincena || clavePQ(g) === f.quincena) &&
+      (ex === 'regional' || !f.regional || g.resp_regional === f.regional) &&
+      (ex === 'operacion' || !f.operacion || g.operacionprincipal === f.operacion) &&
+      (ex === 'caja' || !f.caja || cajaDe(g) === f.caja) &&
+      (ex === 'tipo' || !f.tipo || (g.tipo_gasto || 'Sin dato') === f.tipo) &&
+      (ex === 'vop' || !f.vop || estadoVal(g.valida_operacion) === f.vop) &&
+      (ex === 'vco' || !f.vco || estadoVal(g.valida_contable) === f.vco) &&
+      (ex === 'firma' || !f.firma || g._firma === f.firma);
+    const anios = {};
+    st.flujo.filter(g => pasa(g, 'anio')).forEach(g => { anios[g.año] = (anios[g.año] || 0) + 1; });
+    llenarSelect('cfAnio', anios, f.anio, 'Todos los años');
+    document.getElementById('cfQuincena').innerHTML = opcionesQuincena(st.flujo.filter(g => pasa(g, 'quincena')), f.quincena, 'Todas las quincenas');
+    llenarSelect('cfRegional', contarPor(st.flujo.filter(g => pasa(g, 'regional')), 'resp_regional'), f.regional, 'Todas las regionales');
+    llenarSelect('cfOperacion', contarPor(st.flujo.filter(g => pasa(g, 'operacion')), 'operacionprincipal'), f.operacion, 'Todas las operaciones');
+    const cajas = {};
+    st.flujo.filter(g => pasa(g, 'caja')).forEach(g => { const k = cajaDe(g); cajas[k] = (cajas[k] || 0) + 1; });
+    llenarSelect('cfCaja', cajas, f.caja, 'Todas las cajas');
+    llenarSelect('cfTipo', contarPor(st.flujo.filter(g => pasa(g, 'tipo')).map(g => ({ t: g.tipo_gasto || 'Sin dato' })), 't'), f.tipo, 'Todos los tipos');
+    llenarSelect('cfVop', contarPor(st.flujo.filter(g => pasa(g, 'vop')).map(g => ({ t: estadoVal(g.valida_operacion) })), 't'), f.vop, 'Todas');
+    llenarSelect('cfVco', contarPor(st.flujo.filter(g => pasa(g, 'vco')).map(g => ({ t: estadoVal(g.valida_contable) })), 't'), f.vco, 'Todas');
+    llenarSelect('cfFirma', contarPor(st.flujo.filter(g => pasa(g, 'firma')), '_firma'), f.firma, 'Todas');
+    badge('cfFiltrosBadge', Object.values(f).filter(Boolean).length);
+
+    const q = document.getElementById('cfBuscar').value.trim().toLowerCase();
+    let lista = st.flujo.filter(g => pasa(g));
+    if (q) {
+      lista = lista.filter(g => [g.tercero, g.numero_identificacion, g.descripcion, g.observaciones, g.responsable, g.resp_identificacion, g.operacion, g.operacionprincipal, g.numero_caja, g.co_siesa, g.tipo_gasto]
+        .some(v => String(v == null ? '' : v).toLowerCase().includes(q)));
+    }
+    const suma = arr => arr.reduce((a, g) => a + num(g.valor), 0);
+    document.getElementById('cfKpiNum').textContent = lista.length.toLocaleString('es-CO');
+    document.getElementById('cfKpiValor').textContent = pesos(suma(lista));
+    document.getElementById('cfKpiOp').textContent = pesos(suma(lista.filter(g => g.valida_operacion === 'Confirmado')));
+    document.getElementById('cfKpiCo').textContent = pesos(suma(lista.filter(g => g.valida_contable === 'Confirmado')));
+    document.getElementById('cfKpiFirmas').textContent = lista.filter(g => g._firma === 'Pendiente de firma').length.toLocaleString('es-CO');
+
+    const tabla = document.getElementById('tablaCajaFlujo');
+    marcarOrden(tabla, st.ordenFlujo);
+    lista = ordenar(lista, st.ordenFlujo, (g, col) => (col === 'valor' ? num(g.valor)
+      : col === 'numero_caja' ? (g.numero_caja == null ? 9999 : num(g.numero_caja))
+      : col === 'fechamovimiento' ? String(aLocal(g.fechamovimiento))
+      : col === 'url_soporte' ? (g.url_soporte ? 1 : 0)
+      : col === 'valida_operacion' || col === 'valida_contable' ? estadoVal(g[col]) : g[col]));
+    st.flujoVista = lista;
+    const body = document.getElementById('cfBody');
+    if (!lista.length) {
+      body.innerHTML = `<tr><td colspan="13" style="text-align:center; padding:30px; color:var(--text-muted);">${st.flujo.length ? 'No hay gastos con estos filtros.' : 'Aún no hay gastos registrados. Se registran al abrir una caja en Responsables.'}</td></tr>`;
+    } else {
+      body.innerHTML = lista.map(g => {
+        const fi = g._firma === 'Firmado' ? `<span class="caja-chip ok">✓ ${num(g.firmas_hechas)}/${num(g.firmas_total)}</span>`
+          : g._firma === 'Pendiente de firma' ? `<span class="caja-chip pend">⏳ ${num(g.firmas_hechas)}/${num(g.firmas_total)}</span>` : '<span style="color:var(--text-muted);">—</span>';
+        return `
+        <tr onclick="cajaAbrirGastoFlujo('${esc(g.idgasto)}')" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}">
+          <td class="col-sel" onclick="event.stopPropagation()"><input type="checkbox" class="chk-sel" ${selFlujo.has(g.idgasto) ? 'checked' : ''} onchange="cajaSeleccionarFlujo('${esc(g.idgasto)}', this.checked)"></td>
+          <td>${esc(String(aLocal(g.fechamovimiento)).slice(0, 10))}<br><small style="color:var(--text-muted);">${esc(g.quincena)} ${esc(g.año)}</small></td>
+          <td>${celdaCaja(g)}</td>
+          <td><strong>${esc(g.responsable || '-')}</strong><br><small style="color:var(--text-muted);">${esc(g.operacion || g.operacionprincipal || '')}</small></td>
+          <td>${esc(g.tipo_gasto || '-')}</td>
+          <td><strong>${esc(g.tercero || '-')}</strong><br><small style="color:var(--text-muted);">${esc(g.tipo_identificacion || '')} ${esc(g.numero_identificacion || '')}</small></td>
+          <td>${esc(g.descripcion || '-')}${g.observaciones ? `<br><small style="color:var(--text-muted);">${esc(g.observaciones)}</small>` : ''}</td>
+          <td style="text-align:right;"><strong>${pesos(g.valor)}</strong></td>
+          <td>${celdaValidacion(g, 'operacion')}</td>
+          <td>${celdaValidacion(g, 'contable')}</td>
+          <td style="text-align:center;">${fi}</td>
+          <td style="text-align:center;" onclick="event.stopPropagation()">${g.url_soporte ? `<a href="${esc(g.url_soporte)}" target="_blank" rel="noopener">📎 Ver</a>` : '—'}</td>
+        </tr>`;
+      }).join('');
+    }
+    actualizarBarraFlujo();
+  };
+  window.cajaSeleccionarFlujo = function (id, marcado) {
+    if (marcado) selFlujo.add(id); else selFlujo.delete(id);
+    actualizarBarraFlujo();
+  };
+  window.cajaLimpiarSeleccionFlujo = function () { selFlujo.clear(); window.cajaRenderFlujo(); };
+  function actualizarBarraFlujo() {
+    document.getElementById('cfSelConteo').textContent = selFlujo.size;
+    document.getElementById('cfBarraMasiva').classList.toggle('visible', selFlujo.size > 0);
+    document.getElementById('cfBtnContable').style.display = puedeContable() ? '' : 'none';
+    const todos = document.getElementById('cfSelTodos');
+    const vis = st.flujoVista || [];
+    const marcados = vis.filter(g => selFlujo.has(g.idgasto)).length;
+    if (todos) { todos.checked = vis.length > 0 && marcados === vis.length; todos.indeterminate = marcados > 0 && marcados < vis.length; }
+  }
+  window.cajaValidarMasivoFlujo = async function (area, estado) {
+    const ids = [...selFlujo];
+    if (!ids.length) return;
+    const texto = estado === 'Confirmado' ? `confirmar (${area === 'contable' ? 'contable' : 'operación'})` : 'marcar como "No aplica"';
+    if (!confirm(`¿Desea ${texto} ${ids.length} gasto(s)?`)) return;
+    try {
+      const d = await enviarValidacionGastos(ids, area, estado);
+      selFlujo.clear();
+      await refrescarTrasCambio();
+      if (d.omitidos) alert(`${d.actualizados.length} gasto(s) actualizados · ${d.omitidos} omitido(s) (fuera de su alcance o ya confirmados por contabilidad).`);
+    } catch (e) { alert('Error: ' + e.message); }
+  };
+  // Abre el formulario de un gasto desde la lista general (carga el periodo al que pertenece)
+  window.cajaAbrirGastoFlujo = async function (idgasto) {
+    const g = (st.flujo || []).find(x => x.idgasto === idgasto);
+    if (!g) return;
+    try {
+      if (!st.periodos) await cargarPeriodos();
+      let p = st.periodos.find(x => x.idperiodo === g.idperiodo);
+      if (!p) { await cargarPeriodos(); p = st.periodos.find(x => x.idperiodo === g.idperiodo); }
+      if (!p) throw new Error('No se encontró el periodo del gasto.');
+      st.periodo = p;
+      await abrirGasto(g);
+    } catch (e) { alert('Error: ' + e.message); }
+  };
+
   // Formulario de responsable (crear / editar; solo acceso 1)
+  // CO SIESA de la operación elegida (Maestro_Operaciones)
+  window.cajaMostrarCo = async function () {
+    if (!st.coMapa) {
+      try { const r = await fetch(`/cajaoperativa/api/operaciones-co?usuario=${encodeURIComponent(usuario())}`); st.coMapa = r.ok ? await r.json() : {}; } catch (e) { st.coMapa = {}; }
+    }
+    const op = String(document.getElementById('crmOperacion').value || '').trim().toLowerCase();
+    document.getElementById('crmCo').value = op ? (st.coMapa[op] || 'Sin CO') : '';
+  };
   window.cajaLlenarOperacionesForm = function (valor) {
     const acc = st.acceso.Caja_Responsables || {};
     const reg = document.getElementById('crmRegional').value;
     const ops = (acc.opsPorRegional || {})[reg] || [];
     document.getElementById('crmOperacion').innerHTML = '<option value="">Seleccione operación...</option>' +
       ops.map(o => `<option value="${esc(o)}"${o === valor ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    window.cajaMostrarCo();
   };
 
-  window.cajaAbrirResponsable = function (i) {
+  window.cajaAbrirResponsable = function (id) {
     const acc = st.acceso.Caja_Responsables || {};
-    const x = i == null ? null : st.respVista[i];
+    const x = id == null ? null : (st.resp || []).find(r => r.idresponsable === id) || null;
     st.editando = x ? x.idresponsable : null;
-    const editable = Boolean(acc.sinFiltro);
+    const editable = Boolean(acc.puedeEditarResponsables);
     document.getElementById('crmTitulo').textContent = x ? (editable ? 'Editar Responsable de Caja' : 'Responsable de Caja') : 'Registrar Responsable de Caja';
     const regs = Object.keys(acc.opsPorRegional || {}).sort();
     if (x && x.regional && !regs.includes(x.regional)) regs.unshift(x.regional);
@@ -370,7 +540,10 @@
     if (x && x.operacionprincipal && !document.querySelector(`#crmOperacion option[value="${CSS.escape(x.operacionprincipal)}"]`)) {
       document.getElementById('crmOperacion').insertAdjacentHTML('beforeend', `<option value="${esc(x.operacionprincipal)}" selected>${esc(x.operacionprincipal)}</option>`);
     }
+    montarBuscadorResponsable();
     document.getElementById('crmCedula').value = x ? x.identificacion : '';
+    document.getElementById('crmNumeroCaja').value = x && x.numero_caja != null ? x.numero_caja : '';
+    window.cajaMostrarCo();
     document.getElementById('crmNombre').textContent = x ? x.usuario || '' : '';
     document.getElementById('crmBanco').value = x ? x.banco || '' : '';
     document.getElementById('crmCuenta').value = x ? x.numerocuenta || '' : '';
@@ -379,15 +552,35 @@
     document.getElementById('crmError').style.display = 'none';
     document.querySelectorAll('#formCajaResponsable input, #formCajaResponsable select, #formCajaResponsable textarea')
       .forEach(el => { el.disabled = !editable; });
+    document.getElementById('crmCo').disabled = false;
     document.getElementById('crmGuardar').style.display = editable ? '' : 'none';
     document.getElementById('crmEliminar').style.display = editable && x ? '' : 'none';
     abrirModal('modalCajaResponsable');
   };
 
+  function montarBuscadorResponsable() {
+    montarSugerencias(document.getElementById('crmCedula'), document.getElementById('crmSugCedula'), {
+      minimo: 2,
+      buscar: q => buscarTrabajadoresCaja(q, '', 'Caja_Responsables'),
+      pintar: pintarTrabajadorSug,
+      alEscribir: () => { document.getElementById('crmNombre').textContent = ''; },
+      elegir: t => {
+        document.getElementById('crmCedula').value = t.identificacion;
+        document.getElementById('crmNombre').textContent = `✓ ${t.trabajador} · ${t.operacion || ''}`;
+        // Prellena regional y operación si están en su alcance y aún no se eligieron
+        const reg = document.getElementById('crmRegional');
+        if (!reg.value && t.regional && [...reg.options].some(o => o.value === t.regional)) {
+          reg.value = t.regional;
+          window.cajaLlenarOperacionesForm(t.operacion);
+        }
+      },
+    });
+  }
   window.cajaBuscarNombre = async function () {
     const cc = document.getElementById('crmCedula').value.trim();
     const out = document.getElementById('crmNombre');
     if (!cc) { out.textContent = ''; return; }
+    if (!/^\d+$/.test(cc)) { out.textContent = 'Elija el trabajador de la lista para tomar su cédula.'; return; }
     try {
       const r = await fetch(`/cajaoperativa/api/trabajador/${encodeURIComponent(cc)}`);
       const d = await r.json();
@@ -406,6 +599,7 @@
       banco: document.getElementById('crmBanco').value.trim(),
       numerocuenta: document.getElementById('crmCuenta').value.trim(),
       base_autorizada: document.getElementById('crmBase').value,
+      numero_caja: document.getElementById('crmNumeroCaja').value.trim(),
       observaciones: document.getElementById('crmObs').value.trim(),
     };
     const btn = document.getElementById('crmGuardar');
@@ -444,7 +638,6 @@
   const seleccionGastos = new Set();
   let gastoActual = null;      // gasto en edición (null = nuevo)
   let proveedores = [];
-  let trabajadores = [];
 
   function accFlujo() { return st.acceso.Caja_Flujo || {}; }
   function esSistema() { return accFlujo().rol === 'Sistema'; }
@@ -492,15 +685,64 @@
       if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos.');
       st.gastos = d;
       [...seleccionGastos].forEach(id => { if (!d.some(g => g.idgasto === id)) seleccionGastos.delete(id); });
-      const total = d.reduce((a, g) => a + num(g.valor), 0);
-      const op = d.filter(g => g.valida_operacion === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
-      const co = d.filter(g => g.valida_contable === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
-      document.getElementById('cpResumenVal').innerHTML = `${d.length} gasto(s) · ${pesos(total)} · Operación ${pesos(op)} · Contable ${pesos(co)}`;
-      if (!d.length) {
+      window.cajaRenderGastos();
+    } catch (e) {
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+    }
+  }
+
+  const estadoVal = v => (v ? String(v) : 'PENDIENTE');
+  function gastosVisibles() {
+    const d = st.gastos || [];
+    const q = (document.getElementById('cpBuscar').value || '').trim().toLowerCase();
+    const fT = document.getElementById('cpFTipo').value;
+    const fO = document.getElementById('cpFOperacion').value;
+    const fC = document.getElementById('cpFContable').value;
+    return d.filter(g =>
+      (!fT || (g.tipo_gasto || 'Sin dato') === fT) &&
+      (!fO || estadoVal(g.valida_operacion) === fO) &&
+      (!fC || estadoVal(g.valida_contable) === fC) &&
+      (!q || [g.tercero, g.numero_identificacion, g.descripcion, g.observaciones, g.tipo_gasto].some(v => String(v || '').toLowerCase().includes(q))));
+  }
+  function llenarFiltroGastos(id, valores, actual, todos) {
+    const conteo = {};
+    valores.forEach(v => { conteo[v] = (conteo[v] || 0) + 1; });
+    const sel = document.getElementById(id);
+    sel.innerHTML = `<option value="">${todos}</option>` + Object.keys(conteo).sort((a, b) => a.localeCompare(b, 'es'))
+      .map(v => `<option value="${esc(v)}"${v === actual ? ' selected' : ''}>${esc(v)} (${conteo[v]})</option>`).join('');
+    if (actual && !conteo[actual]) sel.value = '';
+  }
+  window.cajaLimpiarFiltrosGastos = function () {
+    ['cpBuscar', 'cpFTipo', 'cpFOperacion', 'cpFContable'].forEach(id => { document.getElementById(id).value = ''; });
+    window.cajaRenderGastos();
+  };
+  window.cajaRenderGastos = function () {
+    const body = document.getElementById('cpGastos');
+    const todos = st.gastos || [];
+    llenarFiltroGastos('cpFTipo', todos.map(g => g.tipo_gasto || 'Sin dato'), document.getElementById('cpFTipo').value, 'Todos los tipos');
+    llenarFiltroGastos('cpFOperacion', todos.map(g => estadoVal(g.valida_operacion)), document.getElementById('cpFOperacion').value, 'Val. operación: todas');
+    llenarFiltroGastos('cpFContable', todos.map(g => estadoVal(g.valida_contable)), document.getElementById('cpFContable').value, 'Val. contable: todas');
+    const tabla = document.getElementById('tablaCajaGastos');
+    marcarOrden(tabla, st.ordenGastos);
+    const d = ordenar(gastosVisibles(), st.ordenGastos, (g, col) => (col === 'valor' ? num(g.valor)
+      : col === 'url_soporte' ? (g.url_soporte ? 1 : 0)
+      : col === 'fechamovimiento' ? String(aLocal(g.fechamovimiento))
+      : col === 'tercero' ? (g.tercero || g.numero_identificacion || '')
+      : col === 'valida_operacion' || col === 'valida_contable' ? estadoVal(g[col]) : g[col]));
+    st.gastosVista = d;
+    const total = d.reduce((a, g) => a + num(g.valor), 0);
+    const op = d.filter(g => g.valida_operacion === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
+    const co = d.filter(g => g.valida_contable === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
+    const filtrado = d.length !== todos.length ? ` de ${todos.length}` : '';
+    document.getElementById('cpResumenVal').innerHTML = `${d.length}${filtrado} gasto(s) · ${pesos(total)} · Operación ${pesos(op)} · Contable ${pesos(co)}`;
+    {
+      if (!todos.length) {
         body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Este periodo no tiene gastos registrados.</td></tr>';
+      } else if (!d.length) {
+        body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">No hay gastos con estos filtros.</td></tr>';
       } else {
-        body.innerHTML = d.map((g, i) => `
-          <tr onclick="cajaAbrirGasto(${i})" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}">
+        body.innerHTML = d.map(g => `
+          <tr onclick="cajaAbrirGasto(${todos.indexOf(g)})" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}">
             <td class="col-sel" onclick="event.stopPropagation()"><input type="checkbox" class="chk-sel" ${seleccionGastos.has(g.idgasto) ? 'checked' : ''} onchange="cajaSeleccionarGasto('${g.idgasto}', this.checked)"></td>
             <td>${esc(String(aLocal(g.fechamovimiento)).slice(0, 10))}</td>
             <td>${esc(g.tipo_gasto || '-')}</td>
@@ -513,48 +755,60 @@
           </tr>`).join('');
       }
       actualizarBarraGastos();
-    } catch (e) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:#ef4444;">${esc(e.message)}</td></tr>`;
     }
-  }
+  };
 
-  // Reemplaza la vista de solo lectura de la fase 1
-  window.cajaVerPeriodo = async function (i) {
-    const p = st.flujoVista[i];
-    st.periodo = p;
-    seleccionGastos.clear();
-    document.getElementById('cpTitulo').textContent = `${p.quincena} ${p.año} — ${p.usuario || ''} (${p.operacionprincipal || ''})`;
+  function pintarKpisPeriodo(p) {
     const kpi = (lbl, val) => `<div class="caja-kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div></div>`;
     document.getElementById('cpKpis').innerHTML =
       kpi('Saldo inicial', pesos(p.saldo_inicial)) + kpi('Reintegros', pesos(p.reintegros)) +
       kpi('Gastos reportados', pesos(p.total_gastos)) + kpi('Saldo final', pesos(p.saldo_final));
+  }
+  // Abre una caja (responsable): por defecto la quincena elegida en la lista; se puede cambiar de quincena.
+  window.cajaAbrirCaja = async function (idresponsable, idperiodo) {
+    try {
+      if (!st.periodos) await cargarPeriodos();
+      await obtenerAcceso('Caja_Flujo');
+    } catch (e) { alert('Error: ' + e.message); return; }
+    const propios = st.periodos.filter(p => p.idresponsable === idresponsable).sort((a, b) => b._clave - a._clave);
+    if (!propios.length) { alert('Esta caja todavía no tiene periodos. Se crean solos al iniciar cada quincena.'); return; }
+    const p = (idperiodo && propios.find(x => x.idperiodo === idperiodo))
+      || propios.find(x => clavePQ(x) === st.fCajas.quincena) || propios[0];
+    st.periodo = p;
+    st.gastos = [];
+    seleccionGastos.clear();
+    ['cpBuscar', 'cpFTipo', 'cpFOperacion', 'cpFContable'].forEach(id => { document.getElementById(id).value = ''; });
+    const resp = (st.resp || []).find(r => r.idresponsable === idresponsable) || {};
+    const caja = resp.numero_caja != null ? `Caja N° ${resp.numero_caja} — ` : (p.numero_caja != null ? `Caja N° ${p.numero_caja} — ` : '');
+    document.getElementById('cpTitulo').textContent = `${caja}${p.usuario || ''} (${p.operacionprincipal || ''})`;
+    document.getElementById('cpPeriodoSel').innerHTML = propios.map(x =>
+      `<option value="${esc(x.idperiodo)}"${x.idperiodo === p.idperiodo ? ' selected' : ''}>${esc(x.quincena)} ${esc(x.año)}</option>`).join('');
+    document.getElementById('cpPeriodoSel').onchange = e => window.cajaAbrirCaja(idresponsable, e.target.value);
+    pintarKpisPeriodo(p);
     document.getElementById('cpBtnContable').style.display = puedeContable() ? '' : 'none';
     const todos = document.getElementById('cpSelTodos');
     if (todos && !todos.dataset.listo) {
       todos.dataset.listo = '1';
       todos.addEventListener('click', e => e.stopPropagation());
       todos.addEventListener('change', () => {
-        (st.gastos || []).forEach(g => { if (todos.checked) seleccionGastos.add(g.idgasto); else seleccionGastos.delete(g.idgasto); });
-        pintarGastosPeriodo();
+        (st.gastosVista || []).forEach(g => { if (todos.checked) seleccionGastos.add(g.idgasto); else seleccionGastos.delete(g.idgasto); });
+        window.cajaRenderGastos();
       });
     }
     abrirModal('modalCajaPeriodo');
     await pintarGastosPeriodo();
   };
 
-  // Al cambiar gastos se recargan los saldos del periodo y la tabla del flujo
+  // Al cambiar gastos se recargan los saldos, la caja abierta y las dos listas
   async function refrescarTrasCambio() {
-    await pintarGastosPeriodo();
     const idp = st.periodo && st.periodo.idperiodo;
-    await window.cargarCajaFlujo();
-    const nuevo = (st.flujo || []).find(x => x.idperiodo === idp);
-    if (nuevo) {
-      st.periodo = nuevo;
-      const kpi = (lbl, val) => `<div class="caja-kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div></div>`;
-      document.getElementById('cpKpis').innerHTML =
-        kpi('Saldo inicial', pesos(nuevo.saldo_inicial)) + kpi('Reintegros', pesos(nuevo.reintegros)) +
-        kpi('Gastos reportados', pesos(nuevo.total_gastos)) + kpi('Saldo final', pesos(nuevo.saldo_final));
-    }
+    const modalAbierto = document.getElementById('modalCajaPeriodo').classList.contains('active');
+    if (modalAbierto) await pintarGastosPeriodo();
+    try { await cargarPeriodos(); } catch (e) { /* */ }
+    const nuevo = (st.periodos || []).find(x => x.idperiodo === idp);
+    if (nuevo) { st.periodo = nuevo; if (modalAbierto) pintarKpisPeriodo(nuevo); }
+    if (st.respIniciado) { try { await cargarResponsablesDatos(); } catch (e) { /* */ } window.cajaRenderResponsables(); }
+    if (st.flujoIniciado) await window.cargarCajaFlujo();
   }
 
   window.cajaSeleccionarGasto = function (id, marcado) {
@@ -566,8 +820,9 @@
     document.getElementById('cpSelConteo').textContent = seleccionGastos.size;
     document.getElementById('cpBarraMasiva').classList.toggle('visible', seleccionGastos.size > 0);
     const todos = document.getElementById('cpSelTodos');
-    const n = (st.gastos || []).length;
-    if (todos) { todos.checked = n > 0 && seleccionGastos.size === n; todos.indeterminate = seleccionGastos.size > 0 && seleccionGastos.size < n; }
+    const vis = st.gastosVista || [];
+    const marcados = vis.filter(g => seleccionGastos.has(g.idgasto)).length;
+    if (todos) { todos.checked = vis.length > 0 && marcados === vis.length; todos.indeterminate = marcados > 0 && marcados < vis.length; }
   }
 
   async function enviarValidacionGastos(ids, area, estado) {
@@ -600,6 +855,8 @@
   };
 
   // ── Formulario de gasto ──
+  // Tipos en los que el tercero es el trabajador que recibe el dinero y debe firmar
+  const esTipoTrabajador = t => t === 'Transporte' || t === 'Alimentación';
   function marcarSeg(id, v) { document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle('activo', b.dataset.v === v)); }
   window.cajaTipoGasto = function (tipo) {
     st.tipoGasto = tipo;
@@ -610,6 +867,7 @@
     document.getElementById('cgDescripcion').required = tipo !== 'Transporte';
     if (tipo !== 'Transporte') ['cgPlaca', 'cgOrigen', 'cgDestino'].forEach(id => { document.getElementById(id).required = false; });
     if (tipo === 'Transporte') { tipoId.value = 'CC'; tipoId.disabled = true; window.cajaConceptoTransporte(st.conceptoTransporte || 'Turno Extendido'); }
+    else if (tipo === 'Alimentación') { tipoId.value = 'CC'; tipoId.disabled = true; }
     else if (tipo === 'Compra') { tipoId.value = 'NIT'; tipoId.disabled = true; }
     else { tipoId.disabled = false; }
     window.cajaTipoIdentificacion();
@@ -627,7 +885,7 @@
     const tipo = st.tipoGasto;
     const tipoId = document.getElementById('cgTipoId').value;
     const esProveedor = tipoId === 'NIT' && tipo === 'Compra';
-    const esTrabajador = tipo === 'Transporte';
+    const esTrabajador = esTipoTrabajador(tipo);
     document.getElementById('cgCampoProveedor').style.display = esProveedor ? 'block' : 'none';
     document.getElementById('cgCampoTrabajador').style.display = esTrabajador ? 'block' : 'none';
     document.getElementById('cgLblNumId').textContent = tipoId === 'NIT' ? 'NIT *' : 'Cédula *';
@@ -640,27 +898,55 @@
       const r = await fetch(`/cajaoperativa/api/proveedores?usuario=${encodeURIComponent(usuario())}`);
       proveedores = r.ok ? await r.json() : [];
     } catch (e) { proveedores = []; }
-    window.cajaFiltrarProveedores();
-  }
-  window.cajaFiltrarProveedores = function () {
-    const q = (document.getElementById('cgBuscarProveedor').value || '').toLowerCase().trim();
+    montarBuscadoresGasto();
     const actual = document.getElementById('cgNumId').value;
-    const lista = proveedores.filter(p => !q || String(p.nit).toLowerCase().includes(q) || String(p.razon_social || '').toLowerCase().includes(q));
-    document.getElementById('cgProveedor').innerHTML = '<option value="">Seleccione proveedor...</option>' +
-      lista.map(p => `<option value="${esc(p.nit)}"${String(p.nit) === actual ? ' selected' : ''}>${esc(p.razon_social)} · NIT ${esc(p.nit)}</option>`).join('') +
-      '<option value="NUEVO">＋ Nuevo proveedor...</option>';
-  };
-  window.cajaElegirProveedor = function () {
-    const sel = document.getElementById('cgProveedor');
-    if (sel.value === 'NUEVO') {
-      sel.value = '';
-      document.getElementById('cgNuevoProveedor').style.display = 'block';
-      return;
-    }
-    const p = proveedores.find(x => String(x.nit) === sel.value);
-    document.getElementById('cgNumId').value = p ? p.nit : '';
-    document.getElementById('cgTercero').value = p ? p.razon_social : '';
-  };
+    const p = proveedores.find(x => String(x.nit) === String(actual));
+    if (p && st.tipoGasto === 'Compra') document.getElementById('cgBuscarProveedor').value = `${p.razon_social} · NIT ${p.nit}`;
+  }
+  const sinTildes = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function montarBuscadoresGasto() {
+    montarSugerencias(document.getElementById('cgBuscarProveedor'), document.getElementById('cgSugProveedor'), {
+      minimo: 1, demora: 0,
+      buscar: async q => {
+        const palabras = sinTildes(q).split(/\s+/).filter(Boolean);
+        return proveedores.filter(p => { const t = sinTildes(`${p.nit} ${p.razon_social}`); return palabras.every(w => t.includes(w)); }).slice(0, 30);
+      },
+      pintar: p => `<strong>${esc(p.razon_social)}</strong><small>NIT ${esc(p.nit)}</small>`,
+      nuevo: q => `＋ Nuevo proveedor "${q}"`,
+      alEscribir: () => { document.getElementById('cgNumId').value = ''; document.getElementById('cgTercero').value = ''; },
+      elegir: p => {
+        document.getElementById('cgBuscarProveedor').value = `${p.razon_social} · NIT ${p.nit}`;
+        document.getElementById('cgNumId').value = p.nit;
+        document.getElementById('cgTercero').value = p.razon_social;
+        document.getElementById('cgNuevoProveedor').style.display = 'none';
+      },
+      alCrear: q => {
+        const esNit = /^[\d.\-\s]+$/.test(q);
+        document.getElementById('cgNpNit').value = esNit ? q.replace(/[^\d\-]/g, '') : '';
+        document.getElementById('cgNpRazon').value = esNit ? '' : q;
+        document.getElementById('cgNuevoProveedor').style.display = 'block';
+        document.getElementById(esNit ? 'cgNpRazon' : 'cgNpNit').focus();
+      },
+    });
+    montarSugerencias(document.getElementById('cgTrabajador'), document.getElementById('cgSugTrabajador'), {
+      minimo: 2,
+      buscar: q => buscarTrabajadoresCaja(q, st.periodo ? st.periodo.regional : '', 'Caja_Flujo'),
+      pintar: pintarTrabajadorSug,
+      alEscribir: () => { document.getElementById('cgNumId').value = ''; document.getElementById('cgTercero').value = ''; },
+      elegir: t => window.cajaElegirTrabajador(t),
+    });
+    montarSugerencias(document.getElementById('cgColabBuscar'), document.getElementById('cgSugColab'), {
+      minimo: 2,
+      buscar: q => buscarTrabajadoresCaja(q, st.periodo ? st.periodo.regional : '', 'Caja_Flujo'),
+      pintar: pintarTrabajadorSug,
+      alEscribir: () => { document.getElementById('cgColabSel').value = ''; document.getElementById('cgColabElegido').textContent = ''; },
+      elegir: t => {
+        document.getElementById('cgColabBuscar').value = t.trabajador;
+        document.getElementById('cgColabSel').value = t.identificacion;
+        document.getElementById('cgColabElegido').textContent = `✓ C.C. ${t.identificacion} · ${t.operacion || ''}`;
+      },
+    });
+  }
   window.cajaCrearProveedor = async function () {
     const nit = document.getElementById('cgNpNit').value.trim();
     const razon = document.getElementById('cgNpRazon').value.trim();
@@ -670,34 +956,28 @@
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'No se pudo crear el proveedor.');
       document.getElementById('cgNuevoProveedor').style.display = 'none';
+      await cargarProveedores();
       document.getElementById('cgNumId').value = nit;
       document.getElementById('cgTercero').value = razon;
-      await cargarProveedores();
+      document.getElementById('cgBuscarProveedor').value = `${razon} · NIT ${nit}`;
     } catch (e) { alert('Error: ' + e.message); }
   };
 
+  // Antes cargaba la lista de la operación; ahora el trabajador se busca por nombre o cédula
+  // en toda la regional del periodo. Solo muestra en el buscador el trabajador ya guardado.
   window.cajaCargarTrabajadores = async function (seleccion) {
-    const op = document.getElementById('cgOperacion').value;
-    const sel = document.getElementById('cgTrabajador');
-    const regional = st.periodo ? st.periodo.regional : '';
-    if (!op) { sel.innerHTML = '<option value="">Seleccione operación...</option>'; trabajadores = []; return; }
-    sel.innerHTML = '<option value="">Cargando colaboradores...</option>';
-    try {
-      const r = await fetch(`/capacitacionsst/api/trabajadores-por-operacion?regional=${encodeURIComponent(regional)}&operacion=${encodeURIComponent(op)}`);
-      trabajadores = r.ok ? await r.json() : [];
-    } catch (e) { trabajadores = []; }
-    const nombre = t => String(t.Trabajador || t.nombre_trabajador || '').split(' ** ').pop();
-    const actual = seleccion || document.getElementById('cgNumId').value;
-    const opciones = '<option value="">Seleccione colaborador...</option>' +
-      trabajadores.map(t => `<option value="${esc(t.identificacion)}"${String(t.identificacion) === String(actual) ? ' selected' : ''}>${esc(nombre(t))} · C.C. ${esc(t.identificacion)}</option>`).join('');
-    sel.innerHTML = opciones;
-    document.getElementById('cgColabSel').innerHTML = opciones;
+    if (seleccion === undefined) return; // cambio de operación: se conserva el trabajador elegido
+    const inp = document.getElementById('cgTrabajador');
+    const tercero = document.getElementById('cgTercero').value;
+    inp.value = seleccion && esTipoTrabajador(st.tipoGasto) ? `${tercero} · C.C. ${seleccion}` : '';
   };
-  window.cajaElegirTrabajador = function () {
-    const cc = document.getElementById('cgTrabajador').value;
-    const t = trabajadores.find(x => String(x.identificacion) === cc);
-    document.getElementById('cgNumId').value = cc || '';
-    document.getElementById('cgTercero').value = t ? String(t.Trabajador || '').split(' ** ').pop() : '';
+  window.cajaElegirTrabajador = function (t) {
+    if (!t) return;
+    document.getElementById('cgTrabajador').value = `${t.trabajador} · C.C. ${t.identificacion}`;
+    document.getElementById('cgNumId').value = t.identificacion;
+    document.getElementById('cgTercero').value = t.trabajador;
+    const opSel = document.getElementById('cgOperacion');
+    if (t.operacion && [...opSel.options].some(o => o.value === t.operacion)) opSel.value = t.operacion;
   };
 
   // Zona para adjuntar el soporte (mismo diseño de Facturación y Transferencias)
@@ -758,10 +1038,10 @@
     return new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = mal; fr.readAsDataURL(file); });
   }
 
-  window.cajaAbrirGasto = async function (i) {
+  window.cajaAbrirGasto = function (i) { return abrirGasto(i == null ? null : st.gastos[i]); };
+  async function abrirGasto(g) {
     const p = st.periodo;
     if (!p) return;
-    const g = i == null ? null : st.gastos[i];
     gastoActual = g;
     const permiso = permisoEdicion(g);
     montarZonaSoporte();
@@ -805,7 +1085,7 @@
     pintarZonaSoporte();
 
     // Bloqueos según permiso
-    const campos = ['cgFecha', 'cgOperacion', 'cgBuscarProveedor', 'cgProveedor', 'cgTrabajador', 'cgTipoId', 'cgNumId', 'cgTercero', 'cgDescripcion', 'cgValor', 'cgObs', 'cgPlaca', 'cgOrigen', 'cgDestino'];
+    const campos = ['cgFecha', 'cgOperacion', 'cgBuscarProveedor', 'cgTrabajador', 'cgTipoId', 'cgNumId', 'cgTercero', 'cgDescripcion', 'cgValor', 'cgObs', 'cgPlaca', 'cgOrigen', 'cgDestino'];
     campos.forEach(id => { const el = document.getElementById(id); if (el && permiso !== 'ALL') el.disabled = true; else if (el && id !== 'cgTipoId') el.disabled = false; });
     if (permiso === 'ALL') window.cajaTipoGasto(st.tipoGasto); // reaplica el bloqueo del tipo de identificación
     document.querySelectorAll('#cgTipo button, #cgConcepto button').forEach(b => { b.disabled = permiso !== 'ALL'; });
@@ -887,10 +1167,11 @@
             ${c.firma ? '<span class="caja-chip ok">✓ Firmado</span>' : '<span class="caja-chip pend">⏳ Pendiente de firma</span>'}
           </div>
           ${c.firma ? '' : `<div class="caja-colab-acc">
+            <button type="button" class="btn-action primary" onclick="cajaColabAccion(${i}, 'presencial')">✍️ Firmar aquí</button>
             <button type="button" class="btn-action secondary" onclick="cajaColabAccion(${i}, 'copiar')">🔗 Copiar enlace</button>
             <button type="button" class="btn-action secondary" onclick="cajaColabAccion(${i}, 'whatsapp')">💬 WhatsApp</button>
             <button type="button" class="btn-action secondary" onclick="cajaColabAccion(${i}, 'correo')">✉️ Correo</button>
-            ${c.tipo_gasto !== 'Transporte' ? `<button type="button" class="btn-action secondary" style="color:#ef4444;" onclick="cajaColabAccion(${i}, 'eliminar')">🗑️ Quitar</button>` : ''}
+            ${!(esTipoTrabajador(gastoActual.tipo_gasto) && String(c.identificacion) === String(gastoActual.numero_identificacion)) ? `<button type="button" class="btn-action secondary" style="color:#ef4444;" onclick="cajaColabAccion(${i}, 'eliminar')">🗑️ Quitar</button>` : ''}
           </div>`}
         </div>`).join('');
     } catch (e) {
@@ -901,6 +1182,13 @@
     const c = st.colaboradores[i];
     const url = `${window.location.origin}/reembolso?idgt=${encodeURIComponent(c.idgasto_trabajador)}`;
     const texto = `Hola ${c.trabajador_nombre}, por favor firma el soporte del egreso por ${pesos(c.valor)} en este enlace: ${url}`;
+    if (accion === 'presencial') {
+      // El trabajador firma en este mismo equipo (celular o tablet del responsable)
+      document.getElementById('cfmTitulo').textContent = `Firma de ${c.trabajador_nombre || 'colaborador'} · ${pesos(c.valor)}`;
+      document.getElementById('cfmMarco').src = `/reembolso?idgt=${encodeURIComponent(c.idgasto_trabajador)}&presencial=1`;
+      abrirModal('modalCajaFirma');
+      return;
+    }
     if (accion === 'copiar') {
       try { await navigator.clipboard.writeText(url); alert('Enlace copiado.'); } catch (e) { prompt('Copia el enlace:', url); }
     } else if (accion === 'whatsapp') {
@@ -915,14 +1203,28 @@
       cargarColaboradores();
     }
   };
+  window.cajaCerrarFirma = function () {
+    window.cajaCerrarModal('modalCajaFirma');
+    document.getElementById('cfmMarco').src = 'about:blank';
+    if (gastoActual) cargarColaboradores();
+    if (st.flujoIniciado) window.cargarCajaFlujo();
+  };
+  window.addEventListener('message', e => {
+    if (e.origin !== window.location.origin || !e.data || e.data.tipo !== 'caja-firma-ok') return;
+    setTimeout(() => window.cajaCerrarFirma(), 1200);
+  });
   window.cajaMostrarAgregarColab = function (mostrar) {
     document.getElementById('cgAgregarColab').style.display = mostrar ? 'block' : 'none';
-    if (mostrar) { document.getElementById('cgColabValor').value = ''; document.getElementById('cgColabObs').value = ''; }
+    if (mostrar) {
+      ['cgColabValor', 'cgColabObs', 'cgColabBuscar', 'cgColabSel'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('cgColabElegido').textContent = '';
+      document.getElementById('cgColabBuscar').focus();
+    }
   };
   window.cajaAgregarColab = async function () {
     const identificacion = document.getElementById('cgColabSel').value;
     const valor = document.getElementById('cgColabValor').value;
-    if (!identificacion || !valor) return alert('Seleccione un colaborador y el valor.');
+    if (!identificacion || !valor) return alert('Busque y elija un colaborador de la lista, y escriba el valor.');
     const r = await fetch(`/cajaoperativa/api/gastos/${encodeURIComponent(gastoActual.idgasto)}/colaboradores`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ usuario: usuario(), identificacion, valor, observaciones: document.getElementById('cgColabObs').value.trim() }),
@@ -1118,150 +1420,6 @@
     }
   };
 
-
-  // ═════════════ FASE 3: REEMBOLSOS ═════════════
-  st.fReem = { tipo: '', regional: '', operacion: '' };
-  st.ordenReem = { col: 'fecha_registro', dir: 'desc' };
-  function tipoReembolso(x) { return x.tipo_gasto || (x.tipo_transporte ? 'Transporte' : 'Otro'); }
-  window.inicializarCajaReembolsosSiAplica = async function () {
-    if (st.reemIniciado) return;
-    st.reemIniciado = true;
-    document.getElementById('reEnlacePublico').textContent = `${window.location.origin}/reembolso`;
-    tablaInteractiva(document.getElementById('tablaCajaReem'), st.ordenReem, () => window.cajaRenderReembolsos());
-    await window.cargarCajaReembolsos();
-  };
-  window.cargarCajaReembolsos = async function () {
-    const body = document.getElementById('reBody');
-    try {
-      await obtenerAcceso('Caja_Reembolsos');
-      const r = await fetch(`/cajaoperativa/api/reembolsos/pendientes?usuario=${encodeURIComponent(usuario())}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los reembolsos.');
-      st.reem = d.map(x => ({ ...x, tipo: tipoReembolso(x) }));
-      window.cajaRenderReembolsos();
-    } catch (e) {
-      body.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
-    }
-  };
-  window.cajaCambiarFiltroReem = function (campo, valor) {
-    st.fReem[campo] = valor;
-    if (campo === 'regional') st.fReem.operacion = '';
-    window.cajaRenderReembolsos();
-  };
-  window.cajaLimpiarFiltrosReem = function () {
-    st.fReem = { tipo: '', regional: '', operacion: '' };
-    document.getElementById('reBuscar').value = '';
-    window.cajaRenderReembolsos();
-  };
-  window.cajaCopiarEnlaceReembolso = async function () {
-    const url = `${window.location.origin}/reembolso`;
-    try { await navigator.clipboard.writeText(url); alert('Enlace copiado: ' + url); } catch (e) { prompt('Copia el enlace:', url); }
-  };
-  window.cajaRenderReembolsos = function () {
-    if (!st.reem) return;
-    const f = st.fReem;
-    const q = document.getElementById('reBuscar').value.trim().toLowerCase();
-    const pasa = (x, ex) => (ex === 'tipo' || !f.tipo || x.tipo === f.tipo) &&
-      (ex === 'regional' || !f.regional || x.regional === f.regional) &&
-      (ex === 'operacion' || !f.operacion || x.operacion === f.operacion);
-    llenarSelect('reTipo', contarPor(st.reem.filter(x => pasa(x, 'tipo')), 'tipo'), f.tipo, 'Todos los tipos');
-    llenarSelect('reRegional', contarPor(st.reem.filter(x => pasa(x, 'regional')), 'regional'), f.regional, 'Todas las regionales');
-    llenarSelect('reOperacion', contarPor(st.reem.filter(x => pasa(x, 'operacion')), 'operacion'), f.operacion, 'Todas las operaciones');
-    badge('reFiltrosBadge', Object.values(f).filter(Boolean).length);
-    let lista = st.reem.filter(x => pasa(x));
-    if (q) lista = lista.filter(x => [x.trabajador_nombre, x.identificacion, x.descripcion_gasto, x.operacion, x.observaciones].some(v => String(v || '').toLowerCase().includes(q)));
-    document.getElementById('reKpiTotal').textContent = lista.length;
-    document.getElementById('reKpiValor').textContent = pesos(lista.reduce((a, x) => a + num(x.valor), 0));
-    document.getElementById('reKpiFirma').textContent = lista.filter(x => x.firma).length;
-    marcarOrden(document.getElementById('tablaCajaReem'), st.ordenReem);
-    lista = ordenar(lista, st.ordenReem, (x, col) => (col === 'valor' ? num(x.valor) : col === 'firma' ? (x.firma ? 1 : 0) : x[col]));
-    st.reemVista = lista;
-    const body = document.getElementById('reBody');
-    if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:var(--text-muted);">${st.reem.length ? 'No hay reembolsos con estos filtros.' : 'No hay reembolsos pendientes de vincular.'}</td></tr>`;
-      return;
-    }
-    body.innerHTML = lista.map((x, i) => `
-      <tr onclick="cajaAbrirVincular(${i})" title="Vincular a una caja">
-        <td>${fechaHora(x.fecha_registro)}</td>
-        <td><strong>${esc(x.trabajador_nombre || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(x.identificacion)}</small></td>
-        <td><small>${x.telefono ? `📱 ${esc(x.telefono)}` : '—'}${x.email ? `<br>✉️ ${esc(x.email)}` : ''}</small></td>
-        <td>${esc(x.operacion || '-')}<br><small style="color:var(--text-muted);">${esc(x.regional || '')}</small></td>
-        <td title="${esc(x.descripcion_gasto || '')}"><strong>${esc(x.tipo)}</strong>: ${esc(x.descripcion_gasto || '')}${x.observaciones ? `<br><small style="color:var(--text-muted);">${esc(x.observaciones)}</small>` : ''}</td>
-        <td style="text-align:right;"><strong>${pesos(x.valor)}</strong></td>
-        <td style="text-align:center;" onclick="event.stopPropagation()">${x.firma ? `<a href="#" onclick="event.preventDefault(); cajaVerFirma(${i})">📝 Ver</a>` : '<span class="caja-chip pend">Sin firma</span>'}</td>
-      </tr>`).join('');
-  };
-  window.cajaVerFirma = function (i) {
-    const x = st.reemVista[i];
-    if (!x || !x.firma) return;
-    const w = window.open('', '_blank');
-    if (!w) return;
-    w.document.title = `Firma - ${x.trabajador_nombre || ''}`;
-    const img = w.document.createElement('img');
-    img.src = x.firma;
-    img.style.cssText = 'max-width:90%; max-height:90vh; border:1px solid #ddd; display:block; margin:5vh auto;';
-    w.document.body.appendChild(img);
-  };
-  window.cajaAbrirVincular = async function (i) {
-    const x = st.reemVista[i];
-    st.reemVincular = x;
-    const esTransporte = x.tipo === 'Transporte';
-    document.getElementById('viResumen').innerHTML = `
-      <b>Colaborador:</b> ${esc(x.trabajador_nombre || '')} (C.C. ${esc(x.identificacion)})<br>
-      <b>Operación:</b> ${esc(x.regional || '')} — ${esc(x.operacion || '')}<br>
-      <b>Gasto:</b> ${esc(x.tipo)} · ${esc(x.descripcion_gasto || '')}<br>
-      <b>Valor:</b> ${pesos(x.valor)} · ${x.firma ? '✓ Firmado' : '⏳ Sin firma'}`;
-    document.getElementById('viLblDestino').textContent = esTransporte ? 'Caja / quincena donde se registra *' : 'Gasto existente al que se asocia *';
-    document.getElementById('viAyuda').textContent = esTransporte
-      ? 'Se crea un gasto de Transporte en esa caja con el valor del reembolso.'
-      : 'El reembolso queda como colaborador de ese gasto.';
-    document.getElementById('viError').style.display = 'none';
-    const sel = document.getElementById('viDestino');
-    sel.innerHTML = '<option value="">Cargando opciones...</option>';
-    abrirModal('modalCajaVincular');
-    try {
-      const qs = `usuario=${encodeURIComponent(usuario())}&regional=${encodeURIComponent(x.regional || '')}&operacion=${encodeURIComponent(x.operacion || '')}`;
-      const r = await fetch(`/cajaoperativa/api/reembolsos/${esTransporte ? 'periodos' : 'gastos'}-vincular?${qs}`);
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar las opciones.');
-      if (!d.length) {
-        sel.innerHTML = `<option value="">${esTransporte ? 'No hay cajas de esta operación.' : 'No hay gastos registrados en esta operación.'}</option>`;
-        return;
-      }
-      sel.innerHTML = '<option value="">Seleccione...</option>' + d.map(o => esTransporte
-        ? `<option value="${esc(o.idperiodo)}">${esc(o.quincena)} ${esc(o.año)} · ${esc(o.responsable || o.identificacion || '')} (base ${pesos(o.base_autorizada)})</option>`
-        : `<option value="${esc(o.idgasto)}">${esc(String(aLocal(o.fechamovimiento)).slice(0, 10))} · ${esc(o.tipo_gasto)} · ${esc(o.tercero || '')} · ${pesos(o.valor)}</option>`).join('');
-    } catch (e) {
-      sel.innerHTML = '<option value="">—</option>';
-      document.getElementById('viError').textContent = e.message;
-      document.getElementById('viError').style.display = 'block';
-    }
-  };
-  window.cajaVincularReembolso = async function () {
-    const x = st.reemVincular;
-    const destino = document.getElementById('viDestino').value;
-    const err = document.getElementById('viError');
-    if (!destino) { err.textContent = 'Seleccione una opción de la lista.'; err.style.display = 'block'; return; }
-    const btn = document.getElementById('viGuardar');
-    btn.disabled = true;
-    try {
-      const r = await fetch('/cajaoperativa/api/reembolsos/vincular', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario: usuario(), idgasto_trabajador: x.idgasto_trabajador, tipo_gasto: x.tipo, targetId: destino }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudo vincular.');
-      window.cajaCerrarModal('modalCajaVincular');
-      await window.cargarCajaReembolsos();
-      if (st.flujoIniciado) window.cargarCajaFlujo();
-    } catch (e) {
-      err.textContent = e.message;
-      err.style.display = 'block';
-    } finally {
-      btn.disabled = false;
-    }
-  };
 
   // ═════════════ FASE 3: PROVEEDORES ═════════════
   st.ordenProv = { col: 'razon_social', dir: 'asc' };

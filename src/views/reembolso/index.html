@@ -163,7 +163,7 @@
     <div class="card-header">
       <img src="https://storage.googleapis.com/logyser-recibo-public/logo.png" class="card-logo" alt="LOG&SER Logo">
       <div class="card-title">Solicitud de Reembolso</div>
-      <div class="card-subtitle">Registra tu solicitud y firma digitalmente para el reintegro de caja operativa</div>
+      <div class="card-subtitle">Firma digital de egresos de caja operativa</div>
     </div>
     
     <div class="card-body">
@@ -267,14 +267,23 @@
         </div>
       </form>
 
+      <!-- SIN ENLACE DE FIRMA: la solicitud directa de reembolsos se retiró (diciembre 2026) -->
+      <div class="success-panel" id="panel-sin-enlace" style="display:none;">
+        <div class="success-icon" style="background:#f1f5f9; color:#475569;">✍️</div>
+        <div class="success-title">Firma de egresos de caja</div>
+        <div class="success-desc">
+          Las solicitudes de reembolso ya no se registran aquí. Si recibiste dinero de caja operativa (transporte,
+          alimentación u otro gasto), firma con el enlace que te envió el responsable de la caja o directamente en su celular.
+        </div>
+      </div>
+
       <!-- SUCCESS PANEL -->
       <div class="success-panel" id="success-panel">
         <div class="success-icon">✓</div>
-        <div class="success-title">Solicitud Registrada</div>
+        <div class="success-title">Firma registrada</div>
         <div class="success-desc">
-          Tu solicitud de reembolso y firma digital han sido cargadas exitosamente al sistema de caja operativa. El responsable de tu regional procesará el reembolso a la brevedad.
+          Tu firma quedó guardada en el sistema de caja operativa. Ya puedes cerrar esta ventana.
         </div>
-        <button class="btn btn-secondary" onclick="resetForm()">Registrar otra Solicitud</button>
       </div>
 
     </div>
@@ -337,7 +346,8 @@
     function setTipoGasto(value) {
       document.getElementById('select-tipo-gasto').value = value;
       document.getElementById('btn-tipo-transporte').classList.toggle('active', value === 'Transporte');
-      document.getElementById('btn-tipo-otro').classList.toggle('active', value === 'Otro');
+      document.getElementById('btn-tipo-otro').classList.toggle('active', value !== 'Transporte');
+      document.getElementById('btn-tipo-otro').textContent = value && value !== 'Transporte' ? value : 'Otro';
       onTipoGastoChange();
     }
 
@@ -363,7 +373,7 @@
         descField.style.display = 'none';
         sConcept.required = true;
         iDesc.required = false;
-      } else if (type === 'Otro') {
+      } else if (type && type !== 'Transporte') {
         transSec.style.display = 'none';
         descField.style.display = 'block';
         sConcept.required = false;
@@ -524,77 +534,9 @@
           showToast('Firma guardada exitosamente');
           document.getElementById('form-reembolso').style.display = 'none';
           document.getElementById('success-panel').style.display = 'block';
-        } catch (err) {
-          showToast(err.message, 'error');
-        } finally {
-          hideLoading();
-        }
-      } else {
-        // Standard public request creation - POST payload
-        const tipoGasto = document.getElementById('select-tipo-gasto').value;
-        const tipoTransporte = document.getElementById('select-tipo-transporte').value;
-
-        // Choice-buttons don't participate in native HTML required validation
-        if (!tipoGasto) {
-          showToast('Selecciona el Tipo de Gasto', 'error');
-          return;
-        }
-        if (tipoGasto === 'Transporte' && !tipoTransporte) {
-          showToast('Selecciona el Concepto de Transporte', 'error');
-          return;
-        }
-
-        const placa = document.getElementById('input-placa').value.trim();
-        const origen = document.getElementById('input-origen').value.trim();
-        const dbDestino = document.getElementById('input-destino').value.trim();
-        const descLibre = document.getElementById('input-descripcion').value.trim();
-        
-        let descripcionGasto = '';
-        if (tipoGasto === 'Transporte') {
-          if (tipoTransporte === 'Turno Extendido') {
-            descripcionGasto = 'Transporte Turno Extendido';
-          } else if (tipoTransporte === 'Domicilio') {
-            descripcionGasto = `Transporte Domicilio ${placa}`;
-          } else if (tipoTransporte === 'Traslado') {
-            descripcionGasto = `Transporte Traslado Origen: ${origen} - Destino: ${dbDestino}`;
+          if (window.parent && window.parent !== window) {
+            try { window.parent.postMessage({ tipo: 'caja-firma-ok', idgt: idgtParam }, window.location.origin); } catch (e) { /* */ }
           }
-        } else {
-          descripcionGasto = descLibre;
-        }
-
-        const payload = {
-          identificacion: workerData.identificacion || document.getElementById('input-identificacion').value.trim(),
-          trabajador: workerData.trabajador,
-          regional: workerData.regional,
-          operacion: workerData.operacion,
-          telefono: document.getElementById('input-telefono').value.trim(),
-          email: document.getElementById('input-email').value.trim(),
-          tipo_gasto: tipoGasto,
-          tipo_transporte: tipoGasto === 'Transporte' ? tipoTransporte : null,
-          placa: tipoGasto === 'Transporte' && tipoTransporte === 'Domicilio' ? placa : null,
-          origen: tipoGasto === 'Transporte' && tipoTransporte === 'Traslado' ? origen : null,
-          destino: tipoGasto === 'Transporte' && tipoTransporte === 'Traslado' ? dbDestino : null,
-          descripcion_gasto: descripcionGasto,
-          valor: document.getElementById('input-valor').value,
-          observaciones: document.getElementById('input-observaciones').value.trim(),
-          firma: canvas.toDataURL() // Base64 image
-        };
-
-        showLoading('Registrando reembolso...');
-        try {
-          const r = await fetch('/reembolso/api/reembolsos/solicitar-publico', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          if (!r.ok) {
-            const err = await r.json();
-            throw new Error(err.error || 'Error al procesar la solicitud');
-          }
-          
-          showToast('Solicitud enviada exitosamente');
-          document.getElementById('form-reembolso').style.display = 'none';
-          document.getElementById('success-panel').style.display = 'block';
         } catch (err) {
           showToast(err.message, 'error');
         } finally {
@@ -609,6 +551,13 @@
         const r = await fetch(`/cajaoperativa/api/reembolsos/gasto-trabajador/${id}`);
         if (!r.ok) throw new Error('No se pudo obtener la información de este gasto.');
         const data = await r.json();
+        if (data.firma) {
+          document.getElementById('form-reembolso').style.display = 'none';
+          document.querySelector('#success-panel .success-title').innerText = 'Este egreso ya fue firmado';
+          document.querySelector('#success-panel .success-desc').innerText = `${data.trabajador_nombre || ''} ya firmó el egreso por $ ${Math.round(data.valor).toLocaleString('es-CO')}.`;
+          document.getElementById('success-panel').style.display = 'block';
+          return;
+        }
 
         workerData = {
           identificacion: data.identificacion,
@@ -701,6 +650,12 @@
         document.querySelector('.card-subtitle').innerText = 'Revisa los datos de tu gasto y firma digitalmente para autorizar el egreso.';
 
         loadGastoTrabajador(idgtParam);
+      } else {
+        // Sin enlace de firma: la solicitud de reembolsos ya no está disponible
+        document.getElementById('form-reembolso').style.display = 'none';
+        document.getElementById('panel-sin-enlace').style.display = 'block';
+        document.querySelector('.card-title').innerText = 'Caja Operativa';
+        document.querySelector('.card-subtitle').innerText = 'Firma de egresos';
       }
     });
 
