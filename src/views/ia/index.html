@@ -303,8 +303,10 @@
   .composer textarea {
     flex: 1;
     min-height: 46px;
-    max-height: 150px;
-    resize: vertical;
+    max-height: 180px;
+    line-height: 1.45;
+    overflow-y: auto;
+    resize: none;
     padding: 10px 14px;
     border-radius: 10px;
     border: 1.5px solid var(--border);
@@ -377,6 +379,7 @@
 
     <div class="tabs-nav">
       <button id="tab-asistente" class="tab-btn active" type="button">Asistente</button>
+      <button id="tab-fichas" class="tab-btn" type="button" style="display:none">Fichas</button>
       <button id="tab-consumo" class="tab-btn" type="button" style="display:none">Consumo</button>
     </div>
 
@@ -389,6 +392,7 @@
       <div id="usr-nombre" class="ft-rol">Cargando…</div>
       <div id="usr-alcance">Rol: —</div>
       <div id="usr-quota" class="ft-quota">Consultas hoy: —</div>
+      <button id="btn-olvidar-perfil" type="button" style="display:none;margin-top:6px;padding:4px 8px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:.73rem;cursor:pointer;text-align:left">↺ Restaurar preferencias y color</button>
     </div>
   </aside>
 
@@ -415,6 +419,60 @@
       </form>
     </section>
 
+    <section id="panel-fichas" class="panel">
+      <div class="consumo-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap">
+          <div>
+            <h3 style="font-size:1.05rem">Fichas de Conocimiento (IA_Fichas)</h3>
+            <p style="font-size:.82rem;color:var(--text-muted)">El agente IA solo responde con fichas en estado <strong>aprobada</strong>.</p>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <select id="filtro-ficha-estado" class="select-modelo">
+              <option value="">Todos los estados</option>
+              <option value="aprobada">Aprobada</option>
+              <option value="borrador">Borrador</option>
+              <option value="retirada">Retirada</option>
+            </select>
+            <button id="btn-nueva-ficha" type="button" class="btn-enviar" style="height:34px;padding:0 14px;font-size:.82rem">+ Nueva ficha</button>
+          </div>
+        </div>
+        <div id="form-ficha-card" class="card" style="display:none">
+          <h4 id="form-ficha-titulo" style="margin-bottom:10px;font-size:.94rem">Nueva ficha</h4>
+          <form id="form-ficha" style="display:grid;gap:10px">
+            <input type="hidden" id="ficha-id">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
+              <input id="ficha-clave" class="select-modelo" placeholder="Clave única (ej. nomina/asistencia)" required>
+              <input id="ficha-modulo" class="select-modelo" placeholder="Módulo (ej. nomina, facturacion, general)" required>
+              <input id="ficha-seccion" class="select-modelo" placeholder="Sección (opcional)">
+              <input id="ficha-ruta" class="select-modelo" placeholder="Ruta (ej. /nomina?tab=retiros)">
+              <select id="ficha-tipo" class="select-modelo">
+                <option value="pantalla">pantalla</option>
+                <option value="proceso">proceso</option>
+                <option value="modulo">modulo</option>
+                <option value="regla">regla</option>
+                <option value="error">error</option>
+                <option value="normativa">normativa</option>
+              </select>
+            </div>
+            <input id="ficha-titulo" class="select-modelo" placeholder="Título visible de la ficha" required>
+            <textarea id="ficha-contenido" rows="6" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit;font-size:.86rem" placeholder="Contenido claro paso a paso en Markdown..." required></textarea>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+              <label style="font-size:.84rem;display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input id="ficha-aprobar" type="checkbox" checked> Guardar directamente como aprobada
+              </label>
+              <div style="display:flex;gap:8px">
+                <button id="btn-cancelar-ficha" type="button" class="select-modelo" style="cursor:pointer">Cancelar</button>
+                <button type="submit" class="btn-enviar" style="height:34px;padding:0 16px;font-size:.84rem">Guardar ficha</button>
+              </div>
+            </div>
+          </form>
+        </div>
+        <div class="card">
+          <div id="lista-fichas">Cargando fichas…</div>
+        </div>
+      </div>
+    </section>
+
     <section id="panel-consumo" class="panel">
       <div class="consumo-wrap">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:10px;flex-wrap:wrap">
@@ -437,6 +495,6 @@
     </section>
   </main>
 
-  <script src="/js/ia-chat.js?v=1"></script>
+  <script src="/js/ia-chat.js?v=4"></script>
 </body>
 </html>

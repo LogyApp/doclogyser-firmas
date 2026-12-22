@@ -156,8 +156,10 @@
       }
       .iaw-input {
         flex: 1;
-        min-height: 38px;
-        max-height: 100px;
+        min-height: 40px;
+        max-height: 156px;
+        line-height: 1.45;
+        overflow-y: auto;
         resize: none;
         padding: 8px 10px;
         border-radius: 8px;
@@ -189,15 +191,61 @@
     document.head.appendChild(style);
   }
 
-  function agregarMensaje(bodyEl, { tipo, texto, herramientas = [], modelo = '' }) {
+  function agregarMensaje(bodyEl, { tipo, texto, herramientas = [], accionesNavegacion = [], propuestas = [], modelo = '' }) {
     const div = document.createElement('div');
     div.className = 'iaw-msg ' + tipo;
+    let propHtml = '';
+    if (tipo === 'bot' && Array.isArray(propuestas) && propuestas.length) {
+      propHtml = `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${
+        propuestas.map((p) => `
+          <div class="iaw-prop-card" data-prop-id="${p.id}" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--bg,#f8fafc)">
+            <div style="font-weight:700;font-size:12px;margin-bottom:3px">📋 ${esc(p.titulo)}</div>
+            <div style="font-size:11.5px;color:var(--text-muted,#64748b);margin-bottom:6px">${esc(p.resumen)}</div>
+            <div class="iaw-prop-actions" style="display:flex;gap:6px">
+              <button type="button" data-prop-confirm="${p.id}" style="padding:4px 10px;border:none;border-radius:6px;background:var(--primary,#1B2A5E);color:#fff;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer">Confirmar</button>
+              <button type="button" data-prop-cancel="${p.id}" style="padding:4px 10px;border:1px solid var(--border,#cbd5e1);border-radius:6px;background:var(--card-bg,#fff);color:var(--text,#0f172a);font:inherit;font-size:11.5px;cursor:pointer">Cancelar</button>
+            </div>
+          </div>`).join('')
+      }</div>`;
+    }
+    let nav = '';
+    if (tipo === 'bot' && Array.isArray(accionesNavegacion) && accionesNavegacion.length) {
+      nav = `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">${
+        accionesNavegacion.map((a) =>
+          `<a href="${esc(a.url)}" class="iaw-nav-link" style="display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:7px;background:var(--primary,#1B2A5E);color:#fff;text-decoration:none;font-size:11.5px;font-weight:600">Abrir ${esc(a.modulo)} › ${esc(a.etiqueta)} ↗</a>`
+        ).join('')
+      }</div>`;
+    }
     let meta = '';
     if (tipo === 'bot' && (herramientas.length || modelo)) {
       const tags = herramientas.map((h) => `<span class="iaw-tag">${esc(h.modulo)}: ${esc(h.nombre)}</span>`).join('');
       meta = `<div class="iaw-meta">${tags}${modelo ? `<span style="margin-left:auto">${esc(modelo)}</span>` : ''}</div>`;
     }
-    div.innerHTML = `<div>${formatear(texto)}</div>${meta}`;
+    div.innerHTML = `<div>${formatear(texto)}</div>${propHtml}${nav}${meta}`;
+    if (propHtml) {
+      div.querySelectorAll('[data-prop-confirm]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const actions = btn.closest('.iaw-prop-card').querySelector('.iaw-prop-actions');
+          actions.innerHTML = '<span style="font-size:11px">Ejecutando…</span>';
+          try {
+            const r = await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.propConfirm)}/confirmar`, { method: 'POST' });
+            const d = await r.json();
+            actions.innerHTML = d.ok
+              ? `<span style="font-size:11.5px;font-weight:700;color:#15803d">✓ ${esc(d.mensaje || 'Confirmado')}</span>`
+              : `<span style="font-size:11.5px;color:#b91c1c">✕ ${esc(d.error || 'Error')}</span>`;
+          } catch (_) {
+            actions.innerHTML = '<span style="font-size:11.5px;color:#b91c1c">Error de conexión</span>';
+          }
+        });
+      });
+      div.querySelectorAll('[data-prop-cancel]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const actions = btn.closest('.iaw-prop-card').querySelector('.iaw-prop-actions');
+          await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.propCancel)}/cancelar`, { method: 'POST' }).catch(() => {});
+          actions.innerHTML = '<span style="font-size:11px;color:var(--text-muted,#64748b)">✕ Cancelada</span>';
+        });
+      });
+    }
     bodyEl.appendChild(div);
     bodyEl.scrollTop = bodyEl.scrollHeight;
     return div;
@@ -233,9 +281,42 @@
     document.body.appendChild(fab);
     document.body.appendChild(panel);
 
+    const aplicarColorPanel = (color) => {
+      fab.style.background = color || '';
+      const hd = panel.querySelector('.iaw-hd');
+      if (hd) hd.style.background = color || '';
+    };
+    if (bootstrapData.perfil && bootstrapData.perfil.colorPanel) {
+      aplicarColorPanel(bootstrapData.perfil.colorPanel);
+    }
+
     const bodyEl = panel.querySelector('#iaw-body');
     const inputEl = panel.querySelector('#iaw-input');
     const sendBtn = panel.querySelector('#iaw-send');
+    const abrirLink = panel.querySelector('a[href="/ia"]');
+
+    const claveConv = `logyser-ia-widget-conv-${bootstrapData.usuario.id}`;
+    const claveOpen = `logyser-ia-widget-open-${bootstrapData.usuario.id}`;
+
+    const actualizarEnlaceAbrir = () => {
+      if (!abrirLink) return;
+      abrirLink.href = conversacionId ? `/ia?conv=${encodeURIComponent(conversacionId)}` : '/ia';
+    };
+
+    const guardarEstadoWidget = ({ abierto } = {}) => {
+      try {
+        if (conversacionId) sessionStorage.setItem(claveConv, String(conversacionId));
+        else sessionStorage.removeItem(claveConv);
+        if (abierto !== undefined) sessionStorage.setItem(claveOpen, abierto ? '1' : '0');
+      } catch (_) {}
+      actualizarEnlaceAbrir();
+    };
+
+    const ajustarAlturaInput = () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = `${Math.min(inputEl.scrollHeight, 156)}px`;
+    };
+    inputEl.addEventListener('input', ajustarAlturaInput);
 
     const bienvenida = () => {
       bodyEl.innerHTML = '';
@@ -244,19 +325,61 @@
         texto: `Hola ${bootstrapData.usuario.nombre.split(' ')[0]}. Puedo consultar en tiempo real tus módulos autorizados: ${(bootstrapData.modulosActivos || []).join(', ')}. ¿Qué necesitas revisar?`,
       });
     };
-    bienvenida();
+
+    const restaurarConversacionGuardada = async () => {
+      let guardada = null;
+      let estabaAbierto = false;
+      try {
+        guardada = sessionStorage.getItem(claveConv);
+        estabaAbierto = sessionStorage.getItem(claveOpen) === '1';
+      } catch (_) {}
+
+      if (guardada && Number(guardada) > 0) {
+        try {
+          const r = await fetch(`/ia/api/conversaciones/${encodeURIComponent(guardada)}`);
+          const data = await r.json();
+          if (data.ok && Array.isArray(data.mensajes) && data.mensajes.length) {
+            conversacionId = Number(guardada);
+            actualizarEnlaceAbrir();
+            bodyEl.innerHTML = '';
+            data.mensajes.forEach((m) => {
+              agregarMensaje(bodyEl, {
+                tipo: m.emisor === 'USUARIO' ? 'usr' : 'bot',
+                texto: m.contenido,
+                herramientas: m.herramientasUsadas || [],
+                modelo: m.modelo || '',
+              });
+            });
+            if (estabaAbierto) panel.classList.add('open');
+            return;
+          }
+        } catch (_) {}
+      }
+      bienvenida();
+      if (estabaAbierto) panel.classList.add('open');
+    };
+    restaurarConversacionGuardada();
+
+    bodyEl.addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.iaw-nav-link')) {
+        guardarEstadoWidget({ abierto: true });
+      }
+    });
 
     fab.addEventListener('click', () => {
       const abierto = panel.classList.toggle('open');
+      guardarEstadoWidget({ abierto });
       if (abierto) inputEl.focus();
     });
 
     panel.querySelector('#iaw-cerrar').addEventListener('click', () => {
       panel.classList.remove('open');
+      guardarEstadoWidget({ abierto: false });
     });
 
     panel.querySelector('#iaw-nueva').addEventListener('click', () => {
       conversacionId = null;
+      guardarEstadoWidget({ abierto: true });
       bienvenida();
       inputEl.focus();
     });
@@ -269,6 +392,7 @@
       enviando = true;
       sendBtn.disabled = true;
       inputEl.value = '';
+      ajustarAlturaInput();
 
       agregarMensaje(bodyEl, { tipo: 'usr', texto: mensaje });
       const pensando = agregarMensaje(bodyEl, { tipo: 'bot', texto: 'Consultando ERP con Gemini…' });
@@ -281,6 +405,7 @@
             mensaje,
             conversacionId,
             moduloContexto: moduloErp,
+            rutaActual: `${window.location.pathname}${window.location.search}`,
           }),
         });
         const data = await r.json();
@@ -289,12 +414,18 @@
           agregarMensaje(bodyEl, { tipo: 'err', texto: data.error || 'No se pudo procesar la consulta.' });
         } else {
           conversacionId = data.conversacionId;
+          guardarEstadoWidget({ abierto: true });
           agregarMensaje(bodyEl, {
             tipo: 'bot',
             texto: data.respuesta,
             herramientas: data.herramientasUsadas || [],
+            accionesNavegacion: data.accionesNavegacion || [],
+            propuestas: data.propuestas || [],
             modelo: data.modelo || '',
           });
+          if (data.cambiosUI && data.cambiosUI.perfilActualizado) {
+            aplicarColorPanel(data.cambiosUI.perfilActualizado.colorPanel);
+          }
         }
       } catch (err) {
         pensando.remove();

@@ -566,6 +566,16 @@
     if (!brand) return;
     brand.querySelectorAll('.brand-logo-app, .brand-logo-company-crop img').forEach(activarLogoComoInicio);
     sidebar?.querySelector('.sidebar-user, .talenthub-profile')?.remove();
+    // Widget flotante del Asistente IA (disponible en todos los módulos; solo se pinta
+    // si el usuario tiene permiso en Maestro_Menu Modulo='ia').
+    if (currentModule && currentModule !== 'ia' && !document.querySelector('script[src*="/js/ia-widget.js"]')) {
+      const iaScript = document.createElement('script');
+      iaScript.src = '/js/ia-widget.js?v=4';
+      iaScript.dataset.modulo = currentModule;
+      iaScript.defer = true;
+      document.body.appendChild(iaScript);
+    }
+
     if (currentModule === 'nomina') return;
     if (!document.querySelector('link[data-app-launcher-profile-style]')) {
       const style = document.createElement('link');

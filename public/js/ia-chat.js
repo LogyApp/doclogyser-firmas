@@ -1,11 +1,13 @@
 (() => {
   'use strict';
 
+  const tabUrl = new URLSearchParams(window.location.search).get('tab');
   const estado = {
     bootstrap: null,
     conversacionId: null,
     enviando: false,
-    tab: new URLSearchParams(window.location.search).get('tab') === 'consumo' ? 'consumo' : 'asistente',
+    tab: tabUrl === 'consumo' ? 'consumo' : (tabUrl === 'fichas' ? 'fichas' : 'asistente'),
+    fichasCache: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -39,6 +41,10 @@
       lista.push('¿Cuántos trabajadores activos hay actualmente por regional?');
       lista.push('Muéstrame las requisiciones de personal más recientes.');
     }
+    if (modulos.includes('nomina')) {
+      lista.push('¿Cómo funciona el proceso de retiro de un trabajador en Nómina?');
+      lista.push('Dame el resumen de asistencia de hoy por operación.');
+    }
     return lista;
   }
 
@@ -63,13 +69,81 @@
     });
   }
 
-  function agregarBurbuja({ emisor, contenido, herramientasUsadas = [], modelo = '', latenciaMs = 0, esError = false }) {
+  function aplicarAparienciaPerfil(perfil) {
+    const color = perfil && perfil.colorPanel ? perfil.colorPanel : '';
+    const sidebar = document.querySelector('.sidebar');
+    if (sidebar) sidebar.style.background = color || '';
+    const btnOlvidar = $('btn-olvidar-perfil');
+    if (btnOlvidar) {
+      const tieneAlgo = Boolean(
+        perfil && (perfil.colorPanel || perfil.trato === 'tu' || perfil.nivelDetalle !== 'equilibrado' || perfil.operacionesFrecuentes || perfil.notasPreferencia)
+      );
+      btnOlvidar.style.display = tieneAlgo ? 'inline-block' : 'none';
+    }
+  }
+
+  function renderTarjetasPropuestas(propuestas) {
+    if (!Array.isArray(propuestas) || !propuestas.length) return '';
+    return `<div class="ia-propuestas" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${
+      propuestas.map((p) => `
+        <div class="ia-prop-card" data-prop-id="${p.id}" style="padding:10px 12px;border-radius:9px;border:1.5px solid var(--border);background:var(--bg-elevated)">
+          <div style="font-weight:700;font-size:.86rem;margin-bottom:4px">📋 ${esc(p.titulo)}</div>
+          <div style="font-size:.82rem;color:var(--text-muted);margin-bottom:8px">${esc(p.resumen)}</div>
+          <div class="ia-prop-actions" style="display:flex;gap:8px;align-items:center">
+            <button type="button" class="btn-enviar" data-prop-confirm="${p.id}" style="height:32px;padding:0 14px;font-size:.8rem">Confirmar</button>
+            <button type="button" class="select-modelo" data-prop-cancel="${p.id}" style="height:32px;font-size:.8rem;cursor:pointer">Cancelar</button>
+          </div>
+        </div>`).join('')
+    }</div>`;
+  }
+
+  function enlazarBotonesPropuestas(contenedor) {
+    contenedor.querySelectorAll('[data-prop-confirm]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.propConfirm;
+        const card = btn.closest('.ia-prop-card');
+        const actions = card.querySelector('.ia-prop-actions');
+        actions.innerHTML = '<span style="font-size:.8rem;color:var(--text-muted)">Ejecutando…</span>';
+        try {
+          const r = await fetch(`/ia/api/propuestas/${encodeURIComponent(id)}/confirmar`, { method: 'POST' });
+          const data = await r.json();
+          actions.innerHTML = data.ok
+            ? `<span style="font-size:.82rem;font-weight:700;color:#15803d">✓ ${esc(data.mensaje || 'Confirmado')}</span>`
+            : `<span style="font-size:.82rem;font-weight:600;color:#b91c1c">✕ ${esc(data.error || 'No se pudo confirmar')}</span>`;
+        } catch (_) {
+          actions.innerHTML = '<span style="font-size:.82rem;color:#b91c1c">Error de conexión.</span>';
+        }
+      });
+    });
+    contenedor.querySelectorAll('[data-prop-cancel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.propCancel;
+        const card = btn.closest('.ia-prop-card');
+        const actions = card.querySelector('.ia-prop-actions');
+        await fetch(`/ia/api/propuestas/${encodeURIComponent(id)}/cancelar`, { method: 'POST' }).catch(() => {});
+        actions.innerHTML = '<span style="font-size:.8rem;color:var(--text-muted)">✕ Propuesta cancelada</span>';
+      });
+    });
+  }
+
+  function agregarBurbuja({ emisor, contenido, herramientasUsadas = [], accionesNavegacion = [], propuestas = [], modelo = '', latenciaMs = 0, esError = false }) {
     const cont = $('chat-scroll');
     const vacio = cont.querySelector('.empty-state');
     if (vacio) vacio.remove();
 
     const div = document.createElement('div');
     div.className = 'msg ' + (esError ? 'error' : (emisor === 'USUARIO' ? 'usuario' : 'asistente'));
+
+    let navHtml = '';
+    if (!esError && emisor === 'ASISTENTE' && Array.isArray(accionesNavegacion) && accionesNavegacion.length) {
+      navHtml = `<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">${
+        accionesNavegacion.map((a) =>
+          `<a href="${esc(a.url)}" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:var(--primary);color:#fff;text-decoration:none;font-size:.82rem;font-weight:600">Abrir ${esc(a.modulo)} › ${esc(a.etiqueta)} ↗</a>`
+        ).join('')
+      }</div>`;
+    }
+
+    const propHtml = !esError && emisor === 'ASISTENTE' ? renderTarjetasPropuestas(propuestas) : '';
 
     let metaHtml = '';
     if (!esError && emisor === 'ASISTENTE') {
@@ -82,7 +156,8 @@
       }
     }
 
-    div.innerHTML = `<div>${formatearContenido(contenido)}</div>${metaHtml}`;
+    div.innerHTML = `<div>${formatearContenido(contenido)}</div>${propHtml}${navHtml}${metaHtml}`;
+    if (propHtml) enlazarBotonesPropuestas(div);
     cont.appendChild(div);
     cont.scrollTop = cont.scrollHeight;
     return div;
@@ -158,6 +233,13 @@
     }
   }
 
+  const ajustarAlturaMensaje = () => {
+    const el = $('input-mensaje');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  };
+
   async function enviarMensaje() {
     if (estado.enviando) return;
     const input = $('input-mensaje');
@@ -167,6 +249,7 @@
     estado.enviando = true;
     $('btn-enviar').disabled = true;
     input.value = '';
+    ajustarAlturaMensaje();
 
     agregarBurbuja({ emisor: 'USUARIO', contenido: mensaje });
     const pensando = agregarBurbuja({ emisor: 'ASISTENTE', contenido: 'Consultando ERP con Gemini…' });
@@ -195,9 +278,14 @@
           emisor: 'ASISTENTE',
           contenido: data.respuesta,
           herramientasUsadas: data.herramientasUsadas || [],
+          accionesNavegacion: data.accionesNavegacion || [],
+          propuestas: data.propuestas || [],
           modelo: data.modelo || '',
           latenciaMs: data.latenciaMs || 0,
         });
+        if (data.cambiosUI && data.cambiosUI.perfilActualizado) {
+          aplicarAparienciaPerfil(data.cambiosUI.perfilActualizado);
+        }
         if (estado.bootstrap && estado.bootstrap.config) {
           estado.bootstrap.config.consultasHoy = Number(estado.bootstrap.config.consultasHoy || 0) + 1;
           actualizarQuotaUI();
@@ -256,13 +344,76 @@
       : '<p style="color:var(--text-muted);font-size:.85rem">Sin eventos registrados.</p>';
   }
 
+  async function cargarFichas() {
+    const est = $('filtro-ficha-estado').value;
+    const url = est ? `/ia/api/fichas?estado=${encodeURIComponent(est)}` : '/ia/api/fichas';
+    const r = await fetch(url);
+    const data = await r.json();
+    if (!data.ok) {
+      $('lista-fichas').innerHTML = `<p style="color:#991b1b">${esc(data.error || 'Sin acceso')}</p>`;
+      return;
+    }
+    estado.fichasCache = data.fichas || [];
+    if (!estado.fichasCache.length) {
+      $('lista-fichas').innerHTML = '<p style="color:var(--text-muted);font-size:.85rem">No hay fichas en este filtro.</p>';
+      return;
+    }
+    $('lista-fichas').innerHTML = `<table><thead><tr><th>Módulo</th><th>Título / Clave</th><th>Tipo</th><th>Estado</th><th>Versión</th><th>Acciones</th></tr></thead><tbody>${
+      estado.fichasCache.map((f) => `
+        <tr>
+          <td><strong>${esc(f.modulo)}</strong></td>
+          <td><div>${esc(f.titulo)}</div><div style="font-size:.75rem;color:var(--text-muted)">${esc(f.clave)}${f.ruta ? ' · ' + esc(f.ruta) : ''}</div></td>
+          <td>${esc(f.tipo)}</td>
+          <td>${esc(f.estado)}</td>
+          <td>v${f.version}</td>
+          <td style="white-space:nowrap">
+            <button type="button" class="select-modelo" style="height:28px;font-size:.76rem;cursor:pointer" data-edit-ficha="${f.id}">Editar</button>
+            ${f.estado !== 'aprobada' ? `<button type="button" class="select-modelo" style="height:28px;font-size:.76rem;cursor:pointer" data-est-ficha="${f.id}" data-est="aprobada">Aprobar</button>` : ''}
+            ${f.estado !== 'retirada' ? `<button type="button" class="select-modelo" style="height:28px;font-size:.76rem;cursor:pointer" data-est-ficha="${f.id}" data-est="retirada">Retirar</button>` : ''}
+          </td>
+        </tr>`).join('')
+    }</tbody></table>`;
+
+    $('lista-fichas').querySelectorAll('[data-edit-ficha]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const f = estado.fichasCache.find((x) => Number(x.id) === Number(btn.dataset.editFicha));
+        if (!f) return;
+        $('ficha-id').value = f.id;
+        $('ficha-clave').value = f.clave || '';
+        $('ficha-modulo').value = f.modulo || '';
+        $('ficha-seccion').value = f.seccion || '';
+        $('ficha-ruta').value = f.ruta || '';
+        $('ficha-tipo').value = f.tipo || 'proceso';
+        $('ficha-titulo').value = f.titulo || '';
+        $('ficha-contenido').value = f.contenido || '';
+        $('ficha-aprobar').checked = f.estado === 'aprobada';
+        $('form-ficha-titulo').textContent = `Editar ficha: ${f.titulo}`;
+        $('form-ficha-card').style.display = 'block';
+      });
+    });
+
+    $('lista-fichas').querySelectorAll('[data-est-ficha]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await fetch(`/ia/api/fichas/${btn.dataset.estFicha}/estado`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ estado: btn.dataset.est }),
+        });
+        cargarFichas();
+      });
+    });
+  }
+
   function cambiarTab(tab) {
     estado.tab = tab;
     $('tab-asistente').classList.toggle('active', tab === 'asistente');
+    $('tab-fichas').classList.toggle('active', tab === 'fichas');
     $('tab-consumo').classList.toggle('active', tab === 'consumo');
     $('panel-asistente').classList.toggle('active', tab === 'asistente');
+    $('panel-fichas').classList.toggle('active', tab === 'fichas');
     $('panel-consumo').classList.toggle('active', tab === 'consumo');
     if (tab === 'consumo') cargarConsumo();
+    if (tab === 'fichas') cargarFichas();
   }
 
   async function init() {
@@ -277,14 +428,18 @@
     $('usr-nombre').textContent = data.usuario.nombre || data.usuario.id;
     $('usr-alcance').textContent = `Rol: ${data.usuario.rol}${data.usuario.regional ? ' · ' + data.usuario.regional : ''}`;
     actualizarQuotaUI();
+    aplicarAparienciaPerfil(data.perfil);
 
-    const nombresMod = { home: 'Home', facturacion: 'Facturación', inventario: 'Inventario', talenthub: 'TalentHub' };
+    const nombresMod = { home: 'Home', facturacion: 'Facturación', inventario: 'Inventario', talenthub: 'TalentHub', nomina: 'Nómina' };
     $('modulos-pills').innerHTML = (data.modulosActivos || [])
       .map((m) => `<span class="pill-mod">${esc(nombresMod[m] || m)}</span>`)
       .join('');
 
     if (data.permisos && data.permisos.puedeModeloAvanzado) {
       $('select-modelo').style.display = 'inline-block';
+    }
+    if (data.permisos && data.permisos.puedeGestionarFichas) {
+      $('tab-fichas').style.display = 'inline-block';
     }
     if (data.permisos && data.permisos.puedeVerConsumo) {
       $('tab-consumo').style.display = 'inline-block';
@@ -293,8 +448,13 @@
     renderConversaciones();
     renderVacio();
 
-    if (estado.tab === 'consumo' && data.permisos && data.permisos.puedeVerConsumo) {
+    const convUrl = Number(new URLSearchParams(window.location.search).get('conv'));
+    if (convUrl > 0) {
+      cargarConversacion(convUrl);
+    } else if (estado.tab === 'consumo' && data.permisos && data.permisos.puedeVerConsumo) {
       cambiarTab('consumo');
+    } else if (estado.tab === 'fichas' && data.permisos && data.permisos.puedeGestionarFichas) {
+      cambiarTab('fichas');
     }
   }
 
@@ -306,15 +466,60 @@
     $('input-mensaje').focus();
   });
 
+  $('btn-olvidar-perfil').addEventListener('click', async () => {
+    const r = await fetch('/ia/api/perfil', { method: 'DELETE' });
+    const data = await r.json();
+    if (data.ok) aplicarAparienciaPerfil(data.perfil);
+  });
+
   $('tab-asistente').addEventListener('click', () => cambiarTab('asistente'));
+  $('tab-fichas').addEventListener('click', () => cambiarTab('fichas'));
   $('tab-consumo').addEventListener('click', () => cambiarTab('consumo'));
   $('btn-refrescar-consumo').addEventListener('click', () => cargarConsumo());
+  $('filtro-ficha-estado').addEventListener('change', () => cargarFichas());
+  $('btn-nueva-ficha').addEventListener('click', () => {
+    $('form-ficha').reset();
+    $('ficha-id').value = '';
+    $('ficha-aprobar').checked = true;
+    $('form-ficha-titulo').textContent = 'Nueva ficha';
+    $('form-ficha-card').style.display = 'block';
+  });
+  $('btn-cancelar-ficha').addEventListener('click', () => {
+    $('form-ficha-card').style.display = 'none';
+  });
+  $('form-ficha').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = $('ficha-id').value;
+    const payload = {
+      clave: $('ficha-clave').value.trim(),
+      modulo: $('ficha-modulo').value.trim(),
+      seccion: $('ficha-seccion').value.trim() || null,
+      ruta: $('ficha-ruta').value.trim() || null,
+      tipo: $('ficha-tipo').value,
+      titulo: $('ficha-titulo').value.trim(),
+      contenido: $('ficha-contenido').value.trim(),
+      aprobar: $('ficha-aprobar').checked,
+    };
+    const r = await fetch(id ? `/ia/api/fichas/${id}` : '/ia/api/fichas', {
+      method: id ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const res = await r.json();
+    if (!res.ok) {
+      alert(res.error || 'No se pudo guardar la ficha.');
+      return;
+    }
+    $('form-ficha-card').style.display = 'none';
+    cargarFichas();
+  });
 
   $('form-chat').addEventListener('submit', (e) => {
     e.preventDefault();
     enviarMensaje();
   });
 
+  $('input-mensaje').addEventListener('input', ajustarAlturaMensaje);
   $('input-mensaje').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();

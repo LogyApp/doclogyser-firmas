@@ -23,6 +23,13 @@ const P = {
   PROMPT_BASE:           'Prompt base corporativo',
   HABILITAR_CORREOS:     'Habilitar notificaciones de correo en IA',
   ALERTA_PRESUPUESTO:    'Alerta de presupuesto IA - Para:',
+  HABILITAR_NAVEGACION:  'Habilitar navegación guiada en IA',
+  ROLES_REVISORES:       'Roles revisores de fichas IA',
+  HABILITAR_SALUD:       'Habilitar salud en consultas IA',
+  SEUDONIMIZAR_PERSONAS: 'Seudonimizar personas hacia Gemini',
+  HABILITAR_ACCIONES:    'Habilitar acciones asistidas IA',
+  ROLES_ACCIONES:        'Roles con acciones asistidas IA',
+  HABILITAR_PERFIL:      'Habilitar perfil y apariencia IA',
 };
 
 const DEFAULTS_IA = {
@@ -40,6 +47,13 @@ const DEFAULTS_IA = {
     'Eres el Asistente IA interno del ERP de LOG&SER S.A.S. Responde siempre en español, de forma clara, ejecutiva y verificable. Usa únicamente las herramientas autorizadas para consultar datos reales del ERP; nunca inventes cifras ni supongas datos fuera del alcance del usuario. Si una información no está disponible para su rol o regional, indícalo con claridad.',
   [P.HABILITAR_CORREOS]:     '1',
   [P.ALERTA_PRESUPUESTO]:    'Sistema',
+  [P.HABILITAR_NAVEGACION]:  '1',
+  [P.ROLES_REVISORES]:       'Sistema',
+  [P.HABILITAR_SALUD]:       '0',
+  [P.SEUDONIMIZAR_PERSONAS]: '1',
+  [P.HABILITAR_ACCIONES]:    '1',
+  [P.ROLES_ACCIONES]:        'Sistema',
+  [P.HABILITAR_PERFIL]:      '1',
 };
 
 const CACHE_TTL_MS = 30 * 1000;
@@ -116,6 +130,13 @@ async function obtenerConfigEfectivaIA() {
     promptBase: String(valorParametro(params, P.PROMPT_BASE) || DEFAULTS_IA[P.PROMPT_BASE]).trim(),
     habilitarCorreos: parametroActivo(params, P.HABILITAR_CORREOS),
     alertaPresupuestoRoles: listaParametro(params, P.ALERTA_PRESUPUESTO),
+    habilitarNavegacion: parametroActivo(params, P.HABILITAR_NAVEGACION),
+    rolesRevisoresFichas: listaParametro(params, P.ROLES_REVISORES),
+    habilitarSalud: parametroActivo(params, P.HABILITAR_SALUD),
+    seudonimizarPersonas: parametroActivo(params, P.SEUDONIMIZAR_PERSONAS),
+    habilitarAccionesAsistidas: parametroActivo(params, P.HABILITAR_ACCIONES),
+    rolesAccionesAsistidas: listaParametro(params, P.ROLES_ACCIONES),
+    habilitarPerfilApariencia: parametroActivo(params, P.HABILITAR_PERFIL),
     paramsRaw: params,
   };
 }
@@ -126,6 +147,13 @@ function puedeUsarModeloAvanzado(config, rol) {
   return (config.rolesModeloAvanzado || []).some((r) => normalizar(r) === buscado);
 }
 
+function puedeAccionesAsistidas(config, rol) {
+  if (!config || !config.habilitarAccionesAsistidas) return false;
+  const buscado = normalizar(rol);
+  if (!buscado) return false;
+  return (config.rolesAccionesAsistidas || []).some((r) => normalizar(r) === buscado);
+}
+
 module.exports = {
   MODULO_IA,
   SECCION_IA,
@@ -134,6 +162,7 @@ module.exports = {
   obtenerParametrosIA,
   obtenerConfigEfectivaIA,
   puedeUsarModeloAvanzado,
+  puedeAccionesAsistidas,
   rolEnParametro,
   listaParametro,
   parametroActivo,

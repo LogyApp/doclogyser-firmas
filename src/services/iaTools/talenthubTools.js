@@ -12,7 +12,7 @@ function aplicarFiltroOperacion(acceso, colSql, where, params) {
   return true;
 }
 
-function crearHerramientasTalenthub({ usuarioId, accesoTalenthub, limiteFilas = 50 }) {
+function crearHerramientasTalenthub({ usuarioId, accesoTalenthub, limiteFilas = 50, seudonimizador = null }) {
   if (!accesoTalenthub) return [];
   const seccionesNorm = new Set((accesoTalenthub.secciones || []).map((s) => s.toLowerCase()));
   const tools = [];
@@ -229,7 +229,18 @@ function crearHerramientasTalenthub({ usuarioId, accesoTalenthub, limiteFilas = 
           alcance: acceso.sinFiltro ? 'Nacional' : `Restringido (${acceso.operacionesFiltro.length} operaciones)`,
           totalCoincidenciasExactas: Number(conteo?.totalCoincidencias || 0),
           totalMostrados: rows.length,
-          trabajadores: rows,
+          trabajadores: rows.map((r) => ({
+            persona: seudonimizador ? seudonimizador.alias(r.identificacion, r.nombre) : r.nombre,
+            identificacion: seudonimizador && seudonimizador.activo ? undefined : r.identificacion,
+            estado: r.estado,
+            cargo: r.cargo,
+            regional: r.regional,
+            operacion: r.operacion,
+            area: r.area,
+            tipoContrato: r.tipoContrato,
+            fechaIngreso: r.fechaIngreso,
+            fechaRetiro: r.fechaRetiro,
+          })),
         };
       },
     });

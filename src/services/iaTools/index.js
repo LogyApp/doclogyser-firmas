@@ -3,13 +3,34 @@
 // ── Registro dinámico de herramientas IA filtradas por RBAC del usuario ──────
 
 const { crearHerramientasHome } = require('./homeTools');
+const { crearHerramientasConocimiento } = require('./conocimientoTools');
 const { crearHerramientasFacturacion } = require('./facturacionTools');
 const { crearHerramientasInventario } = require('./inventarioTools');
 const { crearHerramientasTalenthub } = require('./talenthubTools');
+const { crearHerramientasNomina } = require('./nominaTools');
+const { crearHerramientasExtras } = require('./extrasTools');
 
-function construirHerramientasParaUsuario({ accesoIA, contextoModulos, limiteFilas = 50 }) {
+function construirHerramientasParaUsuario({
+  accesoIA,
+  contextoModulos,
+  limiteFilas = 50,
+  habilitarNavegacion = true,
+  habilitarSalud = false,
+  habilitarPerfilApariencia = true,
+  permitirAccionesAsistidas = false,
+  conversacionId = null,
+  seudonimizador = null,
+  accionesNavegacion = [],
+  propuestasCreadas = [],
+  cambiosUI = {},
+}) {
   const todas = [
     ...crearHerramientasHome({ accesoIA, contextoModulos }),
+    ...crearHerramientasConocimiento({
+      contextoModulos,
+      habilitarNavegacion,
+      accionesNavegacion,
+    }),
     ...crearHerramientasFacturacion({
       usuarioId: accesoIA.usuarioId,
       accesoFacturacion: contextoModulos.facturacion,
@@ -24,6 +45,23 @@ function construirHerramientasParaUsuario({ accesoIA, contextoModulos, limiteFil
       usuarioId: accesoIA.usuarioId,
       accesoTalenthub: contextoModulos.talenthub,
       limiteFilas,
+      seudonimizador,
+    }),
+    ...crearHerramientasNomina({
+      usuarioId: accesoIA.usuarioId,
+      accesoNomina: contextoModulos.nomina,
+      limiteFilas,
+      habilitarSalud,
+      seudonimizador,
+    }),
+    ...crearHerramientasExtras({
+      accesoIA,
+      conversacionId,
+      habilitarPerfilApariencia,
+      permitirAccionesAsistidas,
+      accesoNomina: contextoModulos.nomina,
+      propuestasCreadas,
+      cambiosUI,
     }),
   ];
 

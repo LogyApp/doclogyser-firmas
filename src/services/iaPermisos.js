@@ -5,10 +5,11 @@
 // Nunca duplica listas de roles en código.
 
 const pool = require('./db');
-const { seccionesDelRol, normalizar } = require('./maestroMenu');
+const { seccionesDelRol, menuDelRol, normalizar } = require('./maestroMenu');
 const { computarAccesoFacturacion } = require('./accesoFacturacion');
 const { computarAccesoInventario } = require('./accesoInventario');
 const { computarAccesoTalenthub } = require('./accesoTalenthub');
+const { computarAccesoNomina } = require('./accesoNomina');
 const { MODULO_IA } = require('./iaConfig');
 
 /**
@@ -44,6 +45,7 @@ async function computarAccesoIA(usuarioId) {
     secciones,
     puedeUsarAsistente: tieneSeccion('Asistente'),
     puedeVerConsumo: tieneSeccion('Consumo'),
+    puedeGestionarFichas: tieneSeccion('Fichas'),
   };
 }
 
@@ -52,23 +54,35 @@ async function computarAccesoIA(usuarioId) {
  * Cada módulo usa su propio `computarAcceso*` oficial para garantizar el mismo alcance
  * territorial (nacional / regional / operación) y restricción de categorías que la app.
  */
-async function resolverContextoModulosUsuario(usuarioId) {
-  const [facturacion, inventario, talenthub] = await Promise.all([
+async function resolverContextoModulosUsuario(usuarioId, rol = '') {
+  const [facturacion, inventario, talenthub, nomina, menuUsuario] = await Promise.all([
     computarAccesoFacturacion(usuarioId).catch(() => null),
     computarAccesoInventario(usuarioId).catch(() => null),
     computarAccesoTalenthub(usuarioId).catch(() => null),
+    computarAccesoNomina(usuarioId).catch(() => null),
+    rol ? menuDelRol(rol).catch(() => []) : Promise.resolve([]),
   ]);
 
   const modulosActivos = ['home'];
   if (facturacion) modulosActivos.push('facturacion');
   if (inventario) modulosActivos.push('inventario');
   if (talenthub) modulosActivos.push('talenthub');
+  if (nomina) modulosActivos.push('nomina');
+
+  const modulosVisiblesFichas = new Set(['general', 'home']);
+  modulosActivos.forEach((m) => modulosVisiblesFichas.add(normalizar(m)));
+  (menuUsuario || []).forEach((g) => {
+    if (g && g.modulo) modulosVisiblesFichas.add(normalizar(g.modulo));
+  });
 
   return {
     modulosActivos,
+    modulosVisiblesFichas: [...modulosVisiblesFichas],
+    menuUsuario: menuUsuario || [],
     facturacion,
     inventario,
     talenthub,
+    nomina,
   };
 }
 

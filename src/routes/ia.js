@@ -7,9 +7,11 @@ const express = require('express');
 const path = require('path');
 const { requerirSesion } = require('../middleware/sesion');
 const { computarAccesoIA, resolverContextoModulosUsuario } = require('../services/iaPermisos');
-const { obtenerConfigEfectivaIA, puedeUsarModeloAvanzado } = require('../services/iaConfig');
+const { obtenerConfigEfectivaIA, puedeUsarModeloAvanzado, puedeAccionesAsistidas } = require('../services/iaConfig');
 const { construirHerramientasParaUsuario } = require('../services/iaTools');
 const iaAgent = require('../services/iaAgentService');
+const iaConocimiento = require('../services/iaConocimiento');
+const iaBloqueD = require('../services/iaBloqueD');
 
 const router = express.Router();
 const HTML_VIEW = path.join(__dirname, '../views/ia/index.html');
@@ -32,9 +34,12 @@ function paginaSinAcceso(mensaje) {
 </div></body></html>`;
 }
 
-async function exigirAccesoIA(req, res, { requiereConsumo = false } = {}) {
+async function exigirAccesoIA(req, res, { requiereConsumo = false, requiereFichas = false } = {}) {
   const acceso = await computarAccesoIA(req.sesion.id);
-  if (!acceso || (!requiereConsumo && !acceso.puedeUsarAsistente) || (requiereConsumo && !acceso.puedeVerConsumo)) {
+  const okAsistente = !requiereConsumo && !requiereFichas && acceso && acceso.puedeUsarAsistente;
+  const okConsumo = requiereConsumo && acceso && acceso.puedeVerConsumo;
+  const okFichas = requiereFichas && acceso && acceso.puedeGestionarFichas;
+  if (!acceso || (!okAsistente && !okConsumo && !okFichas)) {
     res.status(403).json({ ok: false, error: 'Tu rol no tiene acceso a esta sección del Agente IA.' });
     return null;
   }
@@ -61,17 +66,22 @@ router.get('/api/bootstrap', async (req, res) => {
     const acceso = await exigirAccesoIA(req, res);
     if (!acceso) return;
 
-    const [config, contextoModulos, conversaciones, usadasHoy] = await Promise.all([
+    const [config, contextoModulos, conversaciones, usadasHoy, perfil] = await Promise.all([
       obtenerConfigEfectivaIA(),
-      resolverContextoModulosUsuario(acceso.usuarioId),
+      resolverContextoModulosUsuario(acceso.usuarioId, acceso.rol),
       iaAgent.listarConversacionesUsuario(acceso.usuarioId),
       iaAgent.contarConsultasHoyUsuario(acceso.usuarioId),
+      iaBloqueD.obtenerPerfilUsuario(acceso.usuarioId),
     ]);
 
     const { resumenDisponibles } = construirHerramientasParaUsuario({
       accesoIA: acceso,
       contextoModulos,
       limiteFilas: config.limiteFilasTool,
+      habilitarNavegacion: config.habilitarNavegacion,
+      habilitarSalud: config.habilitarSalud,
+      habilitarPerfilApariencia: config.habilitarPerfilApariencia,
+      permitirAccionesAsistidas: puedeAccionesAsistidas(config, acceso.rol),
     });
 
     return res.json({
@@ -87,8 +97,11 @@ router.get('/api/bootstrap', async (req, res) => {
       permisos: {
         puedeUsarAsistente: acceso.puedeUsarAsistente,
         puedeVerConsumo: acceso.puedeVerConsumo,
+        puedeGestionarFichas: acceso.puedeGestionarFichas,
         puedeModeloAvanzado: puedeUsarModeloAvanzado(config, acceso.rol),
+        puedeAccionesAsistidas: puedeAccionesAsistidas(config, acceso.rol),
       },
+      perfil,
       config: {
         habilitado: config.habilitado,
         regionVertex: config.regionVertex,
@@ -154,12 +167,13 @@ router.post('/api/chat', async (req, res) => {
     const acceso = await exigirAccesoIA(req, res);
     if (!acceso) return;
 
-    const { mensaje, conversacionId, moduloContexto, usarModeloAvanzado } = req.body || {};
+    const { mensaje, conversacionId, moduloContexto, rutaActual, usarModeloAvanzado } = req.body || {};
     const resultado = await iaAgent.procesarMensajeChat({
       accesoIA: acceso,
       mensaje,
       conversacionId: conversacionId || null,
       moduloContexto: moduloContexto || 'ia',
+      rutaActual: rutaActual || '',
       usarModeloAvanzado: Boolean(usarModeloAvanzado),
       ip: obtenerIp(req),
     });
@@ -184,6 +198,139 @@ router.get('/api/consumo', async (req, res) => {
   } catch (err) {
     console.error('[ia] GET /api/consumo:', err.message);
     return res.status(500).json({ ok: false, error: 'No se pudo consultar el consumo de IA.' });
+  }
+});
+
+// ── Administración de Fichas de Conocimiento (IA_Fichas) ────────────────────
+router.get('/api/fichas', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const fichas = await iaConocimiento.listarFichasAdmin({
+      modulo: req.query.modulo || '',
+      estado: req.query.estado || '',
+    });
+    return res.json({ ok: true, fichas });
+  } catch (err) {
+    console.error('[ia] GET /api/fichas:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudieron listar las fichas.' });
+  }
+});
+
+router.post('/api/fichas', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const b = req.body || {};
+    const r = await iaConocimiento.crearOActualizarFicha({
+      clave: b.clave,
+      modulo: b.modulo,
+      seccion: b.seccion,
+      ruta: b.ruta,
+      tipo: b.tipo,
+      titulo: b.titulo,
+      contenido: b.contenido,
+      revisorArea: b.revisorArea || 'sistema',
+      aprobadaPor: acceso.usuarioNombre,
+      aprobar: Boolean(b.aprobar),
+    });
+    if (!r.ok) return res.status(400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] POST /api/fichas:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo guardar la ficha.' });
+  }
+});
+
+router.put('/api/fichas/:id', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const b = req.body || {};
+    const r = await iaConocimiento.crearOActualizarFicha({
+      id: req.params.id,
+      clave: b.clave,
+      modulo: b.modulo,
+      seccion: b.seccion,
+      ruta: b.ruta,
+      tipo: b.tipo,
+      titulo: b.titulo,
+      contenido: b.contenido,
+      revisorArea: b.revisorArea || 'sistema',
+      aprobadaPor: acceso.usuarioNombre,
+      aprobar: Boolean(b.aprobar),
+    });
+    if (!r.ok) return res.status(400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] PUT /api/fichas/:id:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo actualizar la ficha.' });
+  }
+});
+
+router.post('/api/fichas/:id/estado', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const estado = String((req.body || {}).estado || '').trim().toLowerCase();
+    const r = await iaConocimiento.cambiarEstadoFicha(req.params.id, estado, acceso.usuarioNombre);
+    if (!r.ok) return res.status(400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] POST /api/fichas/:id/estado:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo cambiar el estado de la ficha.' });
+  }
+});
+
+// ── Bloque D: Perfil/Apariencia por usuario y Propuestas Confirmables ───────
+router.put('/api/perfil', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res);
+    if (!acceso) return;
+    const r = await iaBloqueD.guardarPerfilUsuario(acceso.usuarioId, req.body || {});
+    if (!r.ok) return res.status(400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] PUT /api/perfil:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudieron guardar las preferencias.' });
+  }
+});
+
+router.delete('/api/perfil', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res);
+    if (!acceso) return;
+    const r = await iaBloqueD.olvidarPerfilUsuario(acceso.usuarioId);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] DELETE /api/perfil:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudieron borrar las preferencias.' });
+  }
+});
+
+router.post('/api/propuestas/:id/confirmar', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res);
+    if (!acceso) return;
+    const r = await iaBloqueD.confirmarPropuesta(req, acceso, req.params.id);
+    if (!r.ok) return res.status(r.status || 400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] POST /api/propuestas/:id/confirmar:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo confirmar la propuesta.' });
+  }
+});
+
+router.post('/api/propuestas/:id/cancelar', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res);
+    if (!acceso) return;
+    const r = await iaBloqueD.cancelarPropuesta(acceso.usuarioId, req.params.id);
+    if (!r.ok) return res.status(400).json(r);
+    return res.json(r);
+  } catch (err) {
+    console.error('[ia] POST /api/propuestas/:id/cancelar:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudo cancelar la propuesta.' });
   }
 });
 
