@@ -76,6 +76,7 @@ const contabilidadRoutes              = require('./src/routes/contabilidad');
 const reciboPublicoRoutes             = require('./src/routes/reciboPublico');
 const ticketsRoutes                   = require('./src/routes/tickets');
 const auditoriaRoutes                 = require('./src/routes/auditoria');
+const webContenidoRoutes              = require('./src/routes/webcontenido');
 const authRoutes                      = require('./src/routes/auth');
 const homeRoutes                      = require('./src/routes/home');
 const iaRoutes                        = require('./src/routes/ia');
@@ -186,6 +187,9 @@ app.use('/facturacion', facturacionRoutes);
 app.use('/contabilidad', contabilidadRoutes);
 // Auditoría de cambios de todo el ERP (Auditoria_Cambios); cada rol ve sus módulos (Config_Parametros configuracion / Auditoria)
 app.use('/auditoria', auditoriaRoutes);
+// Información pública de logyser.com (Config_Parametros Modulo = 'web'): solo GET /web-logyser/publico.js,
+// que lee la web. Se edita en Configuración > Parámetros.
+app.use('/web-logyser', webContenidoRoutes);
 // Vistas públicas de recibo/servicio (reemplazan al servicio aparte recibo-recaudo):
 // BASE_URL/recibo/:idRecibo, BASE_URL/consecutivo/:nro, BASE_URL/servicio/:idServicio
 app.use('/', reciboPublicoRoutes);

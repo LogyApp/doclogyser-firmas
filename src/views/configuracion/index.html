@@ -1355,8 +1355,13 @@
     } else if (cond === 'hora') {
       editor.innerHTML = `<input type="time" id="parValor" value="${esc(valorActual)}" style="max-width:220px">`;
     } else {
-      const ayuda = ['lista', 'cargo', 'operacion', 'regional', 'correo'].includes(cond) ? '<small>Si son varios, sepáralos con coma.</small>' : '';
-      editor.innerHTML = `<textarea id="parValor" rows="3">${esc(valorActual)}</textarea>${ayuda}`;
+      // Módulo web: un solo valor por fila; se ve en logyser.com (validación en webContenidoService.js)
+      const esWeb = norm(document.getElementById('parModulo').value) === 'web';
+      const ayuda = esWeb
+        ? '<small>Se ve en la página logyser.com. El cambio aparece en la web en uno o dos minutos.</small>'
+        : ['lista', 'cargo', 'operacion', 'regional', 'correo'].includes(cond) ? '<small>Si son varios, sepáralos con coma.</small>' : '';
+      const filas = esWeb && cond === 'parrafo' ? 6 : 3;
+      editor.innerHTML = `<textarea id="parValor" rows="${filas}">${esc(valorActual)}</textarea>${ayuda}`;
     }
     document.getElementById('parValor').addEventListener('input', e => { p.valorTemporal = e.target.value; });
   }
