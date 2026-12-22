@@ -19,13 +19,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <title>Cloud Docs — LOG&SER</title>
   
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
 
   <style>
@@ -35,7 +35,7 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -104,7 +104,7 @@
       object-fit: contain;
     }
     .mobile-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: .92rem;
       display: flex;
@@ -318,7 +318,7 @@
     }
 
     .header-logo h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 2.1rem;
       font-weight: 700;
       letter-spacing: -0.3px;
@@ -771,7 +771,7 @@
       padding: 20px 24px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
       display: flex; align-items: center; justify-content: space-between;
     }
-    .modal-title { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 700; color: var(--text); }
+    .modal-title { font-family: var(--font-base); font-size: 1.25rem; font-weight: 700; color: var(--text); }
     .modal-close { font-size: 1.8rem; color: var(--border-strong); cursor: pointer; border: none; background: transparent; transition: var(--transition); }
     .modal-close:hover { color: var(--danger); }
     .modal-body { padding: 24px; overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; }
