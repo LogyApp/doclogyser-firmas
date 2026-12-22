@@ -20,6 +20,8 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+  <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <script src="/js/carga-suave.js?v=1"></script>
   <title>TalentHub — LOG&amp;SER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -4839,7 +4841,27 @@
     }
 
     // ── INTEGRIDAD: CARGAR HISTORIAL DE AUDITORÍA ───────────────────────────
-    async function cargarHistorialAuditoria() {
+    // ── Carga suave (componente común /js/carga-suave.js) ─────────────────────────
+    // Atenúa el contenedor de la tabla con el aviso "Cargando…" y al terminar la muestra con un
+    // fundido. Si la carga viene de escribir en un buscador, solo atenúa.
+    function cargaSuaveTabla(idElemento, tarea, mensaje) {
+      const el = document.getElementById(idElemento);
+      const cont = el ? (el.closest('.table-container, .req-table-wrapper, .socio-subtable-wrap, [data-carga-suave]') || el.closest('table')?.parentElement || el) : null;
+      if (!cont || !window.CargaSuave) return tarea();
+      const a = document.activeElement;
+      const escribiendo = !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|date|month)$/i.test(a.type)));
+      return CargaSuave.envolver(cont, tarea, mensaje || 'Cargando…', escribiendo ? { aviso: false } : undefined);
+    }
+    // ¿La tabla ya muestra datos? (filas con varias celdas, no un aviso de una sola celda)
+    function tablaTieneDatos(tbody) {
+      return !!tbody && tbody.rows.length > 0 && tbody.rows[0].cells.length > 1;
+    }
+    window.cargaSuaveTabla = cargaSuaveTabla;
+    window.tablaTieneDatos = tablaTieneDatos;
+
+    // Carga suave: la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarHistorialAuditoria(...args) { return cargaSuaveTabla('tbodyAuditoria', () => _cargarHistorialAuditoria(...args), 'Cargando historial…'); }
+    async function _cargarHistorialAuditoria() {
       const tbody = document.getElementById('tbodyAuditoria');
       try {
         const res = await fetch(`/talenthub/api/integridad/historial?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
@@ -5828,10 +5850,12 @@
       });
     }
 
-    async function cargarRequisiciones() {
+    // Carga suave: la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarRequisiciones(...args) { return cargaSuaveTabla('tbodyRequisiciones', () => _cargarRequisiciones(...args), 'Cargando requisiciones…'); }
+    async function _cargarRequisiciones() {
       const tbody = document.getElementById('tbodyRequisiciones');
       if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted); padding:28px;">Cargando requisiciones...</td></tr>';
+        if (!tablaTieneDatos(tbody)) tbody.innerHTML = '<tr><td colspan="10" style="text-align:center; color:var(--text-muted); padding:28px;">Cargando requisiciones...</td></tr>';
       }
 
       try {
@@ -7001,11 +7025,13 @@
     let _parSortCol = 'Concepto';
     let _parSortDir = 1;
 
-    async function cargarParametrosTalenthubTabla() {
+    // Carga suave: la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarParametrosTalenthubTabla(...args) { return cargaSuaveTabla('tbodyParametrosTalenthub', () => _cargarParametrosTalenthubTabla(...args), 'Cargando parámetros…'); }
+    async function _cargarParametrosTalenthubTabla() {
       const lblContador = document.getElementById('lblContadorParametros');
       const tbody = document.getElementById('tbodyParametrosTalenthub');
       if (lblContador) lblContador.textContent = 'Cargando parámetros...';
-      if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px; color:var(--text-muted);"><div class="spinner" style="margin:0 auto 10px;"></div>Cargando parámetros...</td></tr>';
+      if (tbody && !tablaTieneDatos(tbody)) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:36px; color:var(--text-muted);"><div class="spinner" style="margin:0 auto 10px;"></div>Cargando parámetros...</td></tr>';
 
       try {
         const res = await fetch(`/talenthub/api/parametros?usuario=${encodeURIComponent(CONFIG.usuarioId)}`);
@@ -7991,10 +8017,12 @@
       });
     }
 
-    async function cargarAspirantes() {
+    // Carga suave: la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarAspirantes(...args) { return cargaSuaveTabla('tbodyAspirantes', () => _cargarAspirantes(...args), 'Cargando aspirantes…'); }
+    async function _cargarAspirantes() {
       const tbody = document.getElementById('tbodyAspirantes');
       if (tbody) {
-        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:28px;">Cargando catálogo de aspirantes...</td></tr>';
+        if (!tablaTieneDatos(tbody)) tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--text-muted); padding:28px;">Cargando catálogo de aspirantes...</td></tr>';
       }
 
       try {
@@ -9612,13 +9640,15 @@
       }
     }
 
-    async function cargarDatosSociodemografica() {
+    // Carga suave: la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarDatosSociodemografica(...args) { return cargaSuaveTabla('tbodySociodemografica', () => _cargarDatosSociodemografica(...args), 'Cargando registros…'); }
+    async function _cargarDatosSociodemografica() {
       const tbody = document.getElementById('tbodySociodemografica');
       const cols = COLUMNAS_SOCIODEMOGRAFICA[_socioOpcionActiva] || COLUMNAS_SOCIODEMOGRAFICA.colaboradores;
       renderEncabezadoTablaSocio(cols);
 
       if (tbody) {
-        tbody.innerHTML = `
+        if (!tablaTieneDatos(tbody)) tbody.innerHTML = `
           <tr>
             <td colspan="${cols.length}" style="text-align:center; padding:32px; color:var(--text-muted);">
               ⏳ Cargando registros de <strong>${esc(_socioEstadoVista)}s</strong>...
@@ -12026,10 +12056,10 @@
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/boton-sync.js" defer></script>
   <script src="/js/modal-back.js" defer></script>
-  <script src="/js/talenthub-cargos.js?v=20261113a" defer></script>
-  <script src="/js/talenthub-entrevistas.js?v=20261203a" defer></script>
-  <script src="/js/talenthub-reingresos.js?v=20261214a" defer></script>
-  <script src="/js/talenthub-ans-seleccion.js?v=20261222g" defer></script>
+  <script src="/js/talenthub-cargos.js?v=20261222h" defer></script>
+  <script src="/js/talenthub-entrevistas.js?v=20261222h" defer></script>
+  <script src="/js/talenthub-reingresos.js?v=20261222h" defer></script>
+  <script src="/js/talenthub-ans-seleccion.js?v=20261222h" defer></script>
   <script src="/js/talenthub-educativo.js?v=20261207b" defer></script>
   <script src="/js/auditoria-historial.js?v=20261203a" defer></script>
   <script>

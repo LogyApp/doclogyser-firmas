@@ -259,7 +259,13 @@
   }
 
   // ── Listado ─────────────────────────────────────────────────────────────
-  async function cargar() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    return typeof window.cargaSuaveTabla === 'function'
+      ? window.cargaSuaveTabla('cfTbody', () => _cargar(...args), 'Cargando cargos…')
+      : _cargar(...args);
+  }
+  async function _cargar() {
     try {
       const d = await api('');
       st.cargos = d.cargos || [];
