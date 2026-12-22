@@ -1700,9 +1700,9 @@ router.get('/regenerar-pdfs', async (req, res) => {
   const usuario = JSON.stringify(String(req.query.usuario));
   res.send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Regenerar PDF de Participación</title>
-<style>body{font-family:Arial,sans-serif;max-width:640px;margin:30px auto;padding:0 16px;color:#222}
+<style>body{font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;max-width:640px;margin:30px auto;padding:0 16px;color:#222}
 button{background:#1B2A5E;color:#fff;border:0;border-radius:6px;padding:12px 20px;font-size:1rem;cursor:pointer}
-button:disabled{opacity:.5}#log{font-size:.85rem;margin-top:16px;max-height:340px;overflow:auto;background:#f6f7fb;padding:10px;border-radius:6px}</style></head>
+button:disabled{opacity:.5}#log{font-size:.85rem;margin-top:16px;max-height:340px;overflow:auto;background:#f6f7fb;padding:10px;border-radius:6px}</style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
 <body><h2>Regenerar PDF de Participación</h2>
 <p>Formatos con PDF anterior y asistentes sin firma. Se regeneran con la anotación de soporte por correo electrónico
 y se guardan en <code>talenthub_central/general</code> (Maestro_docEmpresa, tipo 89).</p>
@@ -1728,8 +1728,8 @@ btn.onclick=async()=>{btn.disabled=true;let ok=0,err=0;
 // Enlace con clave única: /participacion/firmar?t=<clave>
 function paginaMensaje(titulo, texto) {
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(titulo)} — LOG&SER</title></head>
-<body style="font-family:Arial,sans-serif;background:#f4f6f9;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:15px">
+<title>${esc(titulo)} — LOG&SER</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;background:#f4f6f9;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:15px">
 <div style="background:#fff;border-radius:8px;box-shadow:0 4px 15px rgba(0,0,0,.08);max-width:460px;padding:28px;border-top:5px solid #1B2A5E;text-align:center">
 <img src="https://storage.googleapis.com/logyser-recibo-public/Logyser%20sin%20Nit.png" alt="LOG&SER" style="height:44px;margin-bottom:12px">
 <h2 style="color:#1a1a2e;font-size:1.1rem">${esc(titulo)}</h2><p style="color:#555;font-size:.92rem;line-height:1.5">${esc(texto)}</p></div></body></html>`;

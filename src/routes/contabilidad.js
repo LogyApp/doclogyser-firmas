@@ -28,13 +28,13 @@ function paginaError(mensaje) {
       <title>Error de Acceso — Contabilidad</title>
       <link rel="stylesheet" href="/css/theme-tokens.css">
       <style>
-        body { font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: var(--bg, #f4f6f9); color: var(--text, #1e293b); }
+        body { font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: var(--bg, #f4f6f9); color: var(--text, #1e293b); }
         .card { background: var(--surface, #fff); padding: 2rem; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-width: 480px; text-align: center; }
         h2 { color: #ef4444; margin-bottom: 0.5rem; }
         p { margin-bottom: 1.5rem; color: var(--text-muted, #64748b); }
         a { display: inline-block; padding: 0.6rem 1.2rem; background: var(--primary, #1e40af); color: #fff; text-decoration: none; border-radius: 6px; font-weight: 500; }
       </style>
-    </head>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
     <body>
       <div class="card">
         <h2>Acceso Restringido</h2>
