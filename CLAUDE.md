@@ -117,11 +117,17 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
 - **Forma:** interfaz de tarjetas (`card`), plana y minimalista. Esquinas con `--radius-sm/md/lg`,
   sombras con `--shadow-sm/md/lg`, foco con `--focus-ring`, animaciones con `--transition`.
 - **Tablas:** las cifras ya salen alineadas (`tabular-nums` en la base). Números a la derecha.
-- **Cargas sin pantalla en blanco:** al cambiar de pestaña o filtro, atenúa el contenido y muestra un
-  aviso "Cargando…", y al terminar haz aparecer lo nuevo con un fundido corto (ver
-  `#main-table-wrap` y `mostrarCargaPanel`/`ocultarCargaPanel` en `src/views/clouddocs/index.html`).
-  Si la lista ya está cargada en el navegador, la búsqueda se filtra ahí, sin volver al servidor.
-  La pantalla de carga completa solo se usa para acciones que guardan (eliminar, validar…).
+- **Cargas sin pantalla en blanco (componente común "carga suave"):** carga
+  `<link rel="stylesheet" href="/css/carga-suave.css?v=N">` y `<script src="/js/carga-suave.js?v=N"></script>`
+  (en el `<head>`). Al cambiar de pestaña, filtro o página de una tabla, envuelve la carga:
+  `CargaSuave.mostrar(contenedor, 'Cargando…')` antes del `fetch` y `CargaSuave.ocultar(contenedor)`
+  en el `finally` (o `await CargaSuave.envolver(contenedor, () => cargar(), 'Cargando…')`). El
+  contenedor es el `div` que envuelve la tabla o el panel, no un `<tbody>`. **No vacíes la tabla
+  ni pongas una fila "Cargando…" si ya tiene datos**: deja los anteriores atenuados hasta que
+  lleguen los nuevos. Al escribir en Buscar usa `{ aviso: false }` / `{ fundido: false }`. Si la
+  lista ya está cargada en el navegador, la búsqueda se filtra ahí, sin volver al servidor. La
+  pantalla de carga completa solo se usa para acciones que guardan (eliminar, validar, generar PDF…).
+  Ejemplo: `filtrar()` en `src/views/clouddocs/index.html`.
 - **Celular** (líderes en zonas industriales y trabajadores que firman): campos de al menos
   16 px, botones de al menos 44 px, buen contraste, sin transparencias ni grises claros sobre blanco.
 - **Excepciones:** las plantillas de PDF y los correos (`src/services/email.js`) no usan la base
