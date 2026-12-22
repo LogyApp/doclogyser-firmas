@@ -163,7 +163,7 @@
     <div class="card-header">
       <img src="https://storage.googleapis.com/logyser-recibo-public/logo.png" class="card-logo" alt="LOG&SER Logo">
       <div class="card-title">Solicitud de Reembolso</div>
-      <div class="card-subtitle">Firma digital de egresos de caja operativa</div>
+      <div class="card-subtitle">Firma digital de egresos de caja chica</div>
     </div>
     
     <div class="card-body">
@@ -272,7 +272,7 @@
         <div class="success-icon" style="background:#f1f5f9; color:#475569;">✍️</div>
         <div class="success-title">Firma de egresos de caja</div>
         <div class="success-desc">
-          Las solicitudes de reembolso ya no se registran aquí. Si recibiste dinero de caja operativa (transporte,
+          Las solicitudes de reembolso ya no se registran aquí. Si recibiste dinero de caja chica (transporte,
           alimentación u otro gasto), firma con el enlace que te envió el responsable de la caja o directamente en su celular.
         </div>
       </div>
@@ -282,7 +282,7 @@
         <div class="success-icon">✓</div>
         <div class="success-title">Firma registrada</div>
         <div class="success-desc">
-          Tu firma quedó guardada en el sistema de caja operativa. Ya puedes cerrar esta ventana.
+          Tu firma quedó guardada en el sistema de caja chica. Ya puedes cerrar esta ventana.
         </div>
       </div>
 
@@ -654,7 +654,7 @@
         // Sin enlace de firma: la solicitud de reembolsos ya no está disponible
         document.getElementById('form-reembolso').style.display = 'none';
         document.getElementById('panel-sin-enlace').style.display = 'block';
-        document.querySelector('.card-title').innerText = 'Caja Operativa';
+        document.querySelector('.card-title').innerText = 'Caja Chica';
         document.querySelector('.card-subtitle').innerText = 'Firma de egresos';
       }
     });

@@ -268,6 +268,15 @@ async function mapaCoSiesa() {
   return m;
 }
 const coDe = (mapa, op) => mapa[String(op || '').trim().toLowerCase()] || '';
+// CO de la caja: el propio del responsable (co_caja) si lo tiene; si no, el de su operación.
+const coCaja = (mapa, coPropio, op) => (coPropio != null && String(coPropio).trim() !== '') ? String(coPropio).trim() : coDe(mapa, op);
+// CO propio de la caja: opcional, solo dígitos (máx. 10).
+function validarCoCaja(valor) {
+  if (valor === undefined || valor === null || String(valor).trim() === '') return { co: null };
+  const v = String(valor).trim();
+  if (!/^\d{1,10}$/.test(v)) return { error: 'El CO de la caja debe tener solo números.' };
+  return { co: v };
+}
 
 // Número de caja: entero positivo opcional y sin repetir entre responsables.
 async function validarNumeroCaja(valor, idExcluir) {
@@ -550,7 +559,7 @@ router.get('/api/responsables', async (req, res) => {
       processed.push({
         ...r,
         usuario: resolvedName,
-        co_siesa: coDe(coMapa, r.operacionprincipal),
+        co_siesa: coCaja(coMapa, r.co_caja, r.operacionprincipal),
         saldo,
         porcentaje_uso: porcentaje
       });
@@ -564,7 +573,7 @@ router.get('/api/responsables', async (req, res) => {
 
 router.post('/api/responsables/crear', async (req, res) => {
   try {
-    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja } = req.body;
+    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja, co_caja } = req.body;
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Responsables');
     if (!acceso || !(await puedeEditarResponsables(acceso.rol))) {
       return res.status(403).json({ error: 'No autorizado para crear responsables.' });
@@ -575,13 +584,15 @@ router.post('/api/responsables/crear', async (req, res) => {
     }
     const caja = await validarNumeroCaja(numero_caja, null);
     if (caja.error) return res.status(400).json({ error: caja.error });
+    const coC = validarCoCaja(co_caja);
+    if (coC.error) return res.status(400).json({ error: coC.error });
 
     const idresponsable = uuidv4();
     await pool.execute(
       `INSERT INTO Maestro_responsablegastos 
-       (idresponsable, numero_caja, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, usuario)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [idresponsable, caja.numero, identificacion, regional, operacionprincipal, banco || null, numerocuenta || null, base_autorizada, observaciones || null, acceso.usuarioNombre]
+       (idresponsable, numero_caja, co_caja, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, usuario)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [idresponsable, caja.numero, coC.co, identificacion, regional, operacionprincipal, banco || null, numerocuenta || null, base_autorizada, observaciones || null, acceso.usuarioNombre]
     );
 
     // Auto-generate quincena period for this new responsible.
@@ -598,7 +609,7 @@ router.post('/api/responsables/crear', async (req, res) => {
 router.put('/api/responsables/:idresponsable', async (req, res) => {
   try {
     const { idresponsable } = req.params;
-    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja } = req.body;
+    const { usuario, identificacion, regional, operacionprincipal, banco, numerocuenta, base_autorizada, observaciones, numero_caja, co_caja } = req.body;
 
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Responsables');
     if (!acceso || !(await puedeEditarResponsables(acceso.rol))) {
@@ -615,16 +626,24 @@ router.put('/api/responsables/:idresponsable', async (req, res) => {
       if (caja.error) return res.status(400).json({ error: caja.error });
       numeroCaja = caja.numero;
     }
+    // Igual con el CO propio de la caja.
+    let coPropio;
+    if (co_caja !== undefined) {
+      const coC = validarCoCaja(co_caja);
+      if (coC.error) return res.status(400).json({ error: coC.error });
+      coPropio = coC.co;
+    }
 
     await auditoria.editarFila(auditoria.contexto(req, acceso), metaResponsable(idresponsable), (conn) => conn.execute(
       `UPDATE Maestro_responsablegastos 
        SET identificacion = ?, regional = ?, operacionprincipal = ?, banco = ?, 
-           numerocuenta = ?, base_autorizada = ?, observaciones = ?${numeroCaja !== undefined ? ', numero_caja = ?' : ''}
+           numerocuenta = ?, base_autorizada = ?, observaciones = ?${numeroCaja !== undefined ? ', numero_caja = ?' : ''}${coPropio !== undefined ? ', co_caja = ?' : ''}
        WHERE idresponsable = ?`,
       [
         identificacion.trim(), regional, operacionprincipal, banco ? banco.trim() : null,
         numerocuenta ? numerocuenta.trim() : null, base_autorizada, observaciones ? observaciones.trim() : null,
         ...(numeroCaja !== undefined ? [numeroCaja] : []),
+        ...(coPropio !== undefined ? [coPropio] : []),
         idresponsable
       ]
     ));
@@ -841,7 +860,7 @@ router.get('/api/periodos', async (req, res) => {
     await verificarYGenerarPeriodos();
 
     let query = `
-      SELECT p.*, resp.identificacion AS resp_identificacion, resp.regional, resp.operacionprincipal, resp.numero_caja,
+      SELECT p.*, resp.identificacion AS resp_identificacion, resp.regional, resp.operacionprincipal, resp.numero_caja, resp.co_caja,
              resp.banco, resp.numerocuenta, resp.base_autorizada,
              (SELECT COUNT(*) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo) AS num_gastos,
              (SELECT COALESCE(SUM(valor), 0) FROM Dynamic_gastos WHERE idperiodo = p.idperiodo) AS total_gastos,
@@ -884,7 +903,7 @@ router.get('/api/periodos', async (req, res) => {
       const resolvedName = namesMap[r.resp_identificacion] || r.usuario;
       return {
         ...r,
-        co_siesa: coDe(coMapa, r.operacionprincipal),
+        co_siesa: coCaja(coMapa, r.co_caja, r.operacionprincipal),
         usuario: resolvedName
       };
     });
@@ -919,7 +938,7 @@ router.get('/api/gastos', async (req, res) => {
 
     const [rows] = await pool.execute(
       `SELECT g.*, p.quincena, p.año, p.idresponsable,
-              resp.identificacion AS resp_identificacion, resp.numero_caja, resp.regional AS resp_regional,
+              resp.identificacion AS resp_identificacion, resp.numero_caja, resp.co_caja, resp.regional AS resp_regional,
               resp.operacionprincipal,
               COALESCE(
                 (SELECT razon_social FROM Maestro_proveedorcompra WHERE nit = g.numero_identificacion LIMIT 1),
@@ -941,7 +960,7 @@ router.get('/api/gastos', async (req, res) => {
     res.json(rows.map(r => ({
       ...r,
       responsable: nombres[r.resp_identificacion] || r.resp_identificacion,
-      co_siesa: coDe(coMapa, r.operacionprincipal),
+      co_siesa: coCaja(coMapa, r.co_caja, r.operacionprincipal),
       url_soporte: transformUrlSoporte(r.url_soporte, usuario),
     })));
   } catch (err) {

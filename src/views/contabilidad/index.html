@@ -856,7 +856,7 @@
       .fp-vistas .fp-segmento button { flex: 1; }
     }
 
-    /* ── Grupo Caja Operativa en la barra lateral ── */
+    /* ── Grupo Caja Chica en la barra lateral ── */
     .nav-grupo { list-style: none; }
     .nav-grupo-chev { font-size: 0.8rem; opacity: 0.8; transition: transform 0.2s ease; }
     .nav-grupo.abierto .nav-grupo-chev { transform: rotate(90deg); }
@@ -865,7 +865,7 @@
     .nav-subitem { padding: 8px 12px; font-size: 0.84rem; gap: 9px; }
     .nav-subitem .nav-icon { font-size: 0.98rem; }
 
-    /* ── Caja Operativa ── */
+    /* ── Caja Chica ── */
     /* Tablas: cada columna conserva el ancho que se le dé (la tabla no se estira a todo el ancho)
        y el texto pasa a varias líneas cuando la columna es angosta. */
     table.data-table.caja-tabla { table-layout: fixed; width: max-content; min-width: 0; }
@@ -1398,11 +1398,11 @@
           <span>Informe de averías</span>
         </a>
       </li>
-      <!-- Caja Operativa: grupo con subpestañas (Maestro_Menu contabilidad / Caja_*) -->
+      <!-- Caja Chica: grupo con subpestañas (Maestro_Menu contabilidad / Caja_*) -->
       <li id="navLiCaja" class="nav-grupo" style="display:none;">
         <a class="nav-item nav-grupo-titulo" href="#" id="navGrupoCaja" onclick="event.preventDefault(); toggleGrupoCaja()">
           <span class="nav-icon">🗃️</span>
-          <span style="flex:1;">Caja Operativa</span>
+          <span style="flex:1;">Caja Chica</span>
           <span class="nav-grupo-chev" id="navGrupoCajaChev">▸</span>
         </a>
         <ul class="nav-sub" id="navSubCaja" style="display:none;">
@@ -1448,19 +1448,19 @@
         <p>Averías de mercancía y bienes por operación: productos, costo, evidencias y trabajadores implicados (formato OP-R-006)</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaFlujo" style="display:none;">
-        <h1><span>💵</span> Caja Operativa · Flujo de Caja</h1>
+        <h1><span>💵</span> Caja Chica · Flujo de Caja</h1>
         <p>Todos los gastos de las cajas: validación de la operación y contable, firmas y soportes</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaReintegros" style="display:none;">
-        <h1><span>🔁</span> Caja Operativa · Reintegros</h1>
+        <h1><span>🔁</span> Caja Chica · Reintegros</h1>
         <p>Solicitudes de reintegro de caja (desde el 60% de uso) y su aprobación</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaProveedores" style="display:none;">
-        <h1><span>🏪</span> Caja Operativa · Proveedores</h1>
+        <h1><span>🏪</span> Caja Chica · Proveedores</h1>
         <p>Proveedores de las compras de caja</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleCajaResponsables" style="display:none;">
-        <h1><span>👤</span> Caja Operativa · Responsables</h1>
+        <h1><span>👤</span> Caja Chica · Responsables</h1>
         <p>Cajas por responsable con los saldos de la quincena. Abre una caja para registrar sus gastos</p>
       </div>
       <div class="breadcrumb-title" id="headerTitleConsignaciones" style="display:none;">
@@ -1565,7 +1565,7 @@
       <!-- ── INFORME DE AVERÍAS (public/js/contabilidad-averias.js) ── -->
       <div id="vistaAverias" class="tab-pane" style="display:none;"></div>
 
-      <!-- ── CAJA OPERATIVA › FLUJO DE CAJA ─────────────────────── -->
+      <!-- ── CAJA CHICA › FLUJO DE CAJA ─────────────────────── -->
       <div id="vistaCajaFlujo" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
           <div class="mini-stat-card"><span class="mini-stat-icon">🧾</span><div class="mini-stat-info"><span class="lbl">Gastos</span><span class="val" id="cfKpiNum">0</span></div></div>
@@ -1634,7 +1634,7 @@
         </section>
       </div>
 
-      <!-- ── CAJA OPERATIVA › REINTEGROS ────────────────────────── -->
+      <!-- ── CAJA CHICA › REINTEGROS ────────────────────────── -->
       <div id="vistaCajaReintegros" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
           <div class="mini-stat-card"><span class="mini-stat-icon">⏳</span><div class="mini-stat-info"><span class="lbl">Pendientes</span><span class="val" id="riKpiPend">0</span></div></div>
@@ -1685,7 +1685,7 @@
         </section>
       </div>
 
-      <!-- ── CAJA OPERATIVA › PROVEEDORES ───────────────────────── -->
+      <!-- ── CAJA CHICA › PROVEEDORES ───────────────────────── -->
       <div id="vistaCajaProveedores" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
           <div class="mini-stat-card"><span class="mini-stat-icon">🏪</span><div class="mini-stat-info"><span class="lbl">Proveedores</span><span class="val" id="pvKpiTotal">0</span></div></div>
@@ -1715,7 +1715,7 @@
         </section>
       </div>
 
-      <!-- ── CAJA OPERATIVA › RESPONSABLES ──────────────────────── -->
+      <!-- ── CAJA CHICA › RESPONSABLES ──────────────────────── -->
       <div id="vistaCajaResponsables" class="tab-pane" style="display:none;">
         <section class="mini-stat-container">
           <div class="mini-stat-card"><span class="mini-stat-icon">🗃️</span><div class="mini-stat-info"><span class="lbl">Cajas</span><span class="val" id="crKpiTotal">0</span></div></div>
@@ -2313,7 +2313,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: detalle del periodo ── -->
+  <!-- ── CAJA CHICA: detalle del periodo ── -->
   <div class="modal-overlay" id="modalCajaPeriodo">
     <div class="modal-card" style="max-width: 1120px; max-height: 94vh;">
       <div class="modal-header">
@@ -2371,7 +2371,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: registrar / editar gasto ── -->
+  <!-- ── CAJA CHICA: registrar / editar gasto ── -->
   <div class="modal-overlay" id="modalCajaGasto">
     <div class="modal-card" style="max-width: 680px; max-height: 94vh;">
       <div class="modal-header">
@@ -2521,7 +2521,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: solicitar reintegro ── -->
+  <!-- ── CAJA CHICA: solicitar reintegro ── -->
   <div class="modal-overlay" id="modalCajaSolicitud">
     <div class="modal-card" style="max-width: 540px;">
       <div class="modal-header">
@@ -2548,7 +2548,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: aprobar reintegro ── -->
+  <!-- ── CAJA CHICA: aprobar reintegro ── -->
   <div class="modal-overlay" id="modalCajaAprobar">
     <div class="modal-card" style="max-width: 540px;">
       <div class="modal-header">
@@ -2574,7 +2574,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: firma del trabajador en este equipo ── -->
+  <!-- ── CAJA CHICA: firma del trabajador en este equipo ── -->
   <div class="modal-overlay" id="modalCajaFirma">
     <div class="modal-card" style="max-width: 560px; max-height: 96vh;">
       <div class="modal-header">
@@ -2587,7 +2587,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: proveedor ── -->
+  <!-- ── CAJA CHICA: proveedor ── -->
   <div class="modal-overlay" id="modalCajaProveedor">
     <div class="modal-card" style="max-width: 480px;">
       <div class="modal-header">
@@ -2607,7 +2607,7 @@
     </div>
   </div>
 
-  <!-- ── CAJA OPERATIVA: registrar / editar responsable ── -->
+  <!-- ── CAJA CHICA: registrar / editar responsable ── -->
   <div class="modal-overlay" id="modalCajaResponsable">
     <div class="modal-card" style="max-width: 620px;">
       <div class="modal-header">
@@ -2622,8 +2622,9 @@
               <input type="number" id="crmNumeroCaja" min="1" step="1" placeholder="Ej. 17">
             </div>
             <div class="form-group">
-              <label>CO (según la operación)</label>
-              <input type="text" id="crmCo" readonly placeholder="Se toma de la operación" tabindex="-1">
+              <label for="crmCo">CO para Caja</label>
+              <input type="text" id="crmCo" inputmode="numeric" maxlength="10" pattern="\d*" placeholder="Vacío = CO de la operación">
+              <small style="color:var(--text-muted);">Solo si la caja usa en SIESA un CO distinto al de su operación.</small>
             </div>
           </div>
           <div class="form-group">
@@ -2743,13 +2744,13 @@
       consignaciones: { seccion: 'Consignaciones', vista: 'vistaConsignaciones', header: 'headerTitleConsignaciones', nav: 'navLiConsignaciones', titulo: 'Consignaciones' },
       transferencias: { seccion: 'Transferencias', vista: 'vistaTransferencias', header: 'headerTitleTransferencias', nav: 'navLiTransferencias', titulo: 'Transferencias' },
       averias:        { seccion: 'Informe_Averias', vista: 'vistaAverias',     header: 'headerTitleAverias',        nav: 'navLiAverias',        titulo: 'Informe de averías' },
-      // Grupo Caja Operativa (subpestañas en la barra lateral)
+      // Grupo Caja Chica (subpestañas en la barra lateral)
       'caja-responsables': { seccion: 'Caja_Responsables', vista: 'vistaCajaResponsables', header: 'headerTitleCajaResponsables', nav: 'navLiCajaResponsables', titulo: 'Responsables de Caja', grupo: 'caja' },
       'caja-flujo':        { seccion: 'Caja_Flujo',        vista: 'vistaCajaFlujo',        header: 'headerTitleCajaFlujo',        nav: 'navLiCajaFlujo',        titulo: 'Flujo de Caja', grupo: 'caja' },
       'caja-reintegros':   { seccion: 'Caja_Reintegros',   vista: 'vistaCajaReintegros',   header: 'headerTitleCajaReintegros',   nav: 'navLiCajaReintegros',   titulo: 'Reintegros de Caja', grupo: 'caja' },
       'caja-proveedores':  { seccion: 'Caja_Proveedores',  vista: 'vistaCajaProveedores',  header: 'headerTitleCajaProveedores',  nav: 'navLiCajaProveedores',  titulo: 'Proveedores de Caja', grupo: 'caja' },
     };
-    // Abre o cierra el grupo Caja Operativa de la barra lateral
+    // Abre o cierra el grupo Caja Chica de la barra lateral
     function abrirGrupoCaja(abrir) {
       const li = document.getElementById('navLiCaja');
       const sub = document.getElementById('navSubCaja');
@@ -2872,7 +2873,7 @@
         const li = document.getElementById(p.nav);
         if (li) li.style.display = pestanaPermitida(k) ? '' : 'none';
       });
-      // El grupo Caja Operativa se ve si el rol tiene alguna de sus subpestañas
+      // El grupo Caja Chica se ve si el rol tiene alguna de sus subpestañas
       const liCaja = document.getElementById('navLiCaja');
       if (liCaja) liCaja.style.display = Object.keys(PESTANAS_CONTA).some(k => PESTANAS_CONTA[k].grupo === 'caja' && pestanaPermitida(k)) ? '' : 'none';
       activarPestanaContabilidad(params.get('tab'), true);
@@ -2881,7 +2882,7 @@
   <script src="/js/contabilidad-consignaciones.js?v=20261112b"></script>
   <script src="/js/contabilidad-transferencias.js?v=20261112b"></script>
   <script src="/js/contabilidad-formaspago.js?v=20261111a"></script>
-  <script src="/js/contabilidad-caja.js?v=20261222c"></script>
+  <script src="/js/contabilidad-caja.js?v=20261222e"></script>
   <script src="/js/contabilidad-averias.js?v=20261218i"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /**
- * Contabilidad › Caja Operativa (grupo de subpestañas en la barra lateral)
+ * Contabilidad › Caja Chica (grupo de subpestañas en la barra lateral)
  * Responsables (cajas: se abre cada una para registrar gastos), Flujo de Caja (todos los gastos, validación y firmas),
  * Reintegros y Proveedores. Usa la API de /cajaoperativa/api; el acceso de cada
  * subpestaña lo decide Maestro_Menu (contabilidad / Caja_Flujo, Caja_Responsables, ...).
@@ -33,7 +33,7 @@
     if (st.acceso[seccion]) return st.acceso[seccion];
     const r = await fetch(`/cajaoperativa/api/acceso?usuario=${encodeURIComponent(usuario())}&seccion=${encodeURIComponent(seccion)}`);
     const d = await r.json();
-    if (!r.ok) throw new Error(d.error || 'No autorizado para Caja Operativa.');
+    if (!r.ok) throw new Error(d.error || 'No autorizado para Caja Chica.');
     st.acceso[seccion] = d;
     return d;
   }
@@ -515,7 +515,8 @@
       try { const r = await fetch(`/cajaoperativa/api/operaciones-co?usuario=${encodeURIComponent(usuario())}`); st.coMapa = r.ok ? await r.json() : {}; } catch (e) { st.coMapa = {}; }
     }
     const op = String(document.getElementById('crmOperacion').value || '').trim().toLowerCase();
-    document.getElementById('crmCo').value = op ? (st.coMapa[op] || 'Sin CO') : '';
+    const coOp = op ? (st.coMapa[op] || '') : '';
+    document.getElementById('crmCo').placeholder = coOp ? `Vacío = CO de la operación (${coOp})` : 'Vacío = CO de la operación';
   };
   window.cajaLlenarOperacionesForm = function (valor) {
     const acc = st.acceso.Caja_Responsables || {};
@@ -543,6 +544,7 @@
     montarBuscadorResponsable();
     document.getElementById('crmCedula').value = x ? x.identificacion : '';
     document.getElementById('crmNumeroCaja').value = x && x.numero_caja != null ? x.numero_caja : '';
+    document.getElementById('crmCo').value = x && x.co_caja != null ? x.co_caja : '';
     window.cajaMostrarCo();
     document.getElementById('crmNombre').textContent = x ? x.usuario || '' : '';
     document.getElementById('crmBanco').value = x ? x.banco || '' : '';
@@ -552,7 +554,6 @@
     document.getElementById('crmError').style.display = 'none';
     document.querySelectorAll('#formCajaResponsable input, #formCajaResponsable select, #formCajaResponsable textarea')
       .forEach(el => { el.disabled = !editable; });
-    document.getElementById('crmCo').disabled = false;
     document.getElementById('crmGuardar').style.display = editable ? '' : 'none';
     document.getElementById('crmEliminar').style.display = editable && x ? '' : 'none';
     abrirModal('modalCajaResponsable');
@@ -600,6 +601,7 @@
       numerocuenta: document.getElementById('crmCuenta').value.trim(),
       base_autorizada: document.getElementById('crmBase').value,
       numero_caja: document.getElementById('crmNumeroCaja').value.trim(),
+      co_caja: document.getElementById('crmCo').value.trim(),
       observaciones: document.getElementById('crmObs').value.trim(),
     };
     const btn = document.getElementById('crmGuardar');

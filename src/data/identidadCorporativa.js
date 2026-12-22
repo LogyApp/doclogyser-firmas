@@ -327,11 +327,11 @@ const MAPA_PROCESOS = {
           id: 'compras-infraestructura',
           nombre: 'Compras e Infraestructura',
           descripcion: 'Suministra dotación, EPP, insumos, recursos financieros y soporte administrativo para garantizar la continuidad de cada operación.',
-          entregables: ['Dotación e inventario', 'Contabilidad y tesorería', 'Caja operativa y reembolsos'],
+          entregables: ['Dotación e inventario', 'Contabilidad y tesorería', 'Caja chica'],
           modulos: [
             { nombre: 'Inventario', ruta: '/inventario' },
             { nombre: 'Contabilidad', ruta: '/contabilidad' },
-            { nombre: 'Caja Operativa', ruta: '/cajaoperativa' },
+            { nombre: 'Caja Chica', ruta: '/cajaoperativa' },
           ],
         },
         {
