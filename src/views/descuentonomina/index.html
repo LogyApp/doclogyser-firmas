@@ -70,10 +70,10 @@
     .btn-primary:hover { background: #0f172a; }
     .btn-secondary { background: var(--bg-elevated, #e2e8f0); color: var(--text); border: 1px solid var(--border); }
     .btn-secondary:hover { background: var(--border); }
-    .btn-success { background: #16a34a; color: #fff; }
-    .btn-success:hover { background: #15803d; }
-    .btn-danger { background: #dc2626; color: #fff; }
-    .btn-danger:hover { background: #b91c1c; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: var(--success-dark); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: var(--danger-dark); }
     .btn-small { padding: 6px 12px; font-size: .78rem; border-radius: 6px; }
 
     .card {
@@ -202,9 +202,9 @@
       display: inline-flex; align-items: center; gap: 4px;
       padding: 3px 10px; border-radius: 20px; font-size: .75rem; font-weight: 700;
     }
-    .badge-firma-aceptada { background: #d1fae5; color: #065f46; }
-    .badge-firma-prefilled { background: #fef3c7; color: #92400e; }
-    .badge-firma-sin { background: #fee2e2; color: #991b1b; }
+    .badge-firma-aceptada { background: var(--success-soft); color: #065f46; }
+    .badge-firma-prefilled { background: var(--warning-soft); color: #92400e; }
+    .badge-firma-sin { background: var(--danger-soft); color: #991b1b; }
     .badge-no-firma { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; }
 
     /* Detail Card */
@@ -926,7 +926,7 @@
         if (!d.url_doc && d.token_expira) {
           const expDate = new Date(d.token_expira);
           const isExp = expDate < new Date();
-          expHtml = `<p><strong>Vence Enlace:</strong> <span style="color:${isExp ? '#ef4444' : '#10b981'}; font-weight:bold;">${isExp ? 'Expirado' : expDate.toLocaleString()}</span></p>`;
+          expHtml = `<p><strong>Vence Enlace:</strong> <span style="color:${isExp ? 'var(--danger)' : 'var(--success)'}; font-weight:bold;">${isExp ? 'Expirado' : expDate.toLocaleString()}</span></p>`;
         }
 
         let specHtml = '';

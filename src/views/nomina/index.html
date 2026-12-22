@@ -346,7 +346,7 @@
   .profile-signature-preview { overflow-x: auto; border: 1px solid var(--border); border-radius: 7px; padding: 12px; background: var(--bg-elevated); }
   .profile-signature-png { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-height: 110px; }
   .profile-signature-png img { max-width: 100%; height: auto; border: 1px solid var(--border); background: white; }
-  [data-theme="oscuro"] .profile-signature-preview { background: #fff; color: #1b2a5e; }
+  [data-theme="oscuro"] .profile-signature-preview { background: #fff; color: var(--primary); }
   .profile-signature-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
   .profile-signature-actions a { color: var(--text); font-size: .82rem; font-weight: 600; }
   .profile-digital-signature { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 15px; }
@@ -854,8 +854,8 @@
   .badge-dist-nocoord { background: var(--bg-elevated); color: var(--text-muted); font-weight: 500; }
 
   .badge-clas-sst { background: #e0e7ff; color: #3730a3; }
-  .badge-clas-coord { background: #dcfce7; color: #166534; }
-  .badge-clas-auxadm { background: #fef3c7; color: #92400e; }
+  .badge-clas-coord { background: var(--success-soft); color: #166534; }
+  .badge-clas-auxadm { background: var(--warning-soft); color: #92400e; }
   .badge-clas-auxlog { background: #f3e8ff; color: #6b21a8; }
   .badge-clas-apren { background: #ffedd5; color: #9a3412; }
 
@@ -1060,11 +1060,11 @@
     display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
     border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
   }
-  .badge-ces-pendiente { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .badge-ces-pendiente { background: var(--warning-soft); color: #92400e; border: 1px solid #fde68a; }
   .badge-ces-validado  { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
-  .badge-ces-aprobado  { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
+  .badge-ces-aprobado  { background: var(--success-soft); color: var(--success-dark); border: 1px solid #bbf7d0; }
   .badge-ces-tramitado { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
-  .badge-ces-rechazado { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+  .badge-ces-rechazado { background: var(--danger-soft); color: var(--danger-dark); border: 1px solid #fecaca; }
   .badge-ces-devuelto  { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
   .badge-ces-cancelado, .badge-ces-anulado { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
@@ -1081,20 +1081,20 @@
   .ces-pill[data-estado=""] { background: var(--bg-elevated); color: var(--text); border-color: var(--border); }
   .ces-pill[data-estado=""].active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-  .ces-pill[data-estado="pendiente"] { background: #fef3c7; color: #92400e; border-color: #fde68a; }
-  .ces-pill[data-estado="pendiente"].active { background: #f59e0b; color: #ffffff; border-color: #d97706; }
+  .ces-pill[data-estado="pendiente"] { background: var(--warning-soft); color: #92400e; border-color: #fde68a; }
+  .ces-pill[data-estado="pendiente"].active { background: var(--warning); color: #ffffff; border-color: var(--warning); }
 
   .ces-pill[data-estado="validado"] { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
   .ces-pill[data-estado="validado"].active { background: #0284c7; color: #ffffff; border-color: #0369a1; }
 
-  .ces-pill[data-estado="aprobado"] { background: #dcfce7; color: #15803d; border-color: #bbf7d0; }
-  .ces-pill[data-estado="aprobado"].active { background: #16a34a; color: #ffffff; border-color: #15803d; }
+  .ces-pill[data-estado="aprobado"] { background: var(--success-soft); color: var(--success-dark); border-color: #bbf7d0; }
+  .ces-pill[data-estado="aprobado"].active { background: var(--success); color: #ffffff; border-color: var(--success-dark); }
 
   .ces-pill[data-estado="tramitado"] { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
   .ces-pill[data-estado="tramitado"].active { background: #7c3aed; color: #ffffff; border-color: #6d28d9; }
 
-  .ces-pill[data-estado="rechazado"] { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
-  .ces-pill[data-estado="rechazado"].active { background: #dc2626; color: #ffffff; border-color: #b91c1c; }
+  .ces-pill[data-estado="rechazado"] { background: var(--danger-soft); color: var(--danger-dark); border-color: #fecaca; }
+  .ces-pill[data-estado="rechazado"].active { background: var(--danger); color: #ffffff; border-color: var(--danger-dark); }
 
   .ces-pill[data-estado="devuelto"] { background: #ffedd5; color: #c2410c; border-color: #fed7aa; }
   .ces-pill[data-estado="devuelto"].active { background: #ea580c; color: #ffffff; border-color: #c2410c; }
@@ -2220,7 +2220,7 @@
       <div class="bio-subnav">
         <button type="button" class="bio-subnav-btn active" id="asisSubBtnRegistros" onclick="switchAsisSubVista('registros')">Registros</button>
         <button type="button" class="bio-subnav-btn" id="asisSubBtnControl" onclick="switchAsisSubVista('control')">Control de quincena</button>
-        <button type="button" class="bio-subnav-btn" id="asisSubBtnTicketsAdmin" style="display:none;align-items:center;gap:6px" onclick="switchAsisSubVista('ticketsAdmin')">Solicitudes Administrativos <span id="asisBadgeTicketsAdmin" style="display:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:.72rem;font-weight:700">0</span></button>
+        <button type="button" class="bio-subnav-btn" id="asisSubBtnTicketsAdmin" style="display:none;align-items:center;gap:6px" onclick="switchAsisSubVista('ticketsAdmin')">Solicitudes Administrativos <span id="asisBadgeTicketsAdmin" style="display:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--danger);color:#fff;font-size:.72rem;font-weight:700">0</span></button>
       </div>
 
       <div id="asisVistaControl" style="display:none">
@@ -2361,7 +2361,7 @@
             </span>
             <div id="asisBarraAccionesLote" style="display:none; align-items:center; gap:8px;">
               <span id="asisContadorLote" style="font-size:.82rem; font-weight:600; color:var(--text);">0 seleccionados</span>
-              <button type="button" class="btn-reset" onclick="eliminarAsistenciasSeleccionadas()" style="background:#ef4444; color:#fff; border:1px solid #dc2626; padding:4px 10px; border-radius:6px; font-size:.8rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+              <button type="button" class="btn-reset" onclick="eliminarAsistenciasSeleccionadas()" style="background:var(--danger); color:#fff; border:1px solid var(--danger); padding:4px 10px; border-radius:6px; font-size:.8rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 Eliminar seleccionados
               </button>
@@ -2429,8 +2429,8 @@
 
     <div class="modal-ficha-body" style="padding: 20px; overflow-y: auto; flex: 1;">
       <!-- Mensaje de error general -->
-      <div id="asisModalErrorDiaria" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; border-radius:6px; font-size:.85rem;"></div>
-      <div id="asisModalErrorNovedad" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; border-radius:6px; font-size:.85rem;"></div>
+      <div id="asisModalErrorDiaria" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:var(--danger); border-radius:6px; font-size:.85rem;"></div>
+      <div id="asisModalErrorNovedad" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:var(--danger); border-radius:6px; font-size:.85rem;"></div>
 
       <!-- ════════ FORMULARIO: ASISTENCIA DIARIA (LOTE) ════════ -->
       <div id="asisFormDiaria">
@@ -2674,7 +2674,7 @@
       <button type="button" onclick="cerrarModalEditarAsistencia()">&#10005; Cerrar</button>
     </div>
     <div class="modal-ficha-body" style="padding: 20px; overflow-y: auto; flex: 1;">
-      <div id="asisEditModalError" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; border-radius:6px; font-size:.85rem;"></div>
+      <div id="asisEditModalError" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:var(--danger); border-radius:6px; font-size:.85rem;"></div>
       <input type="hidden" id="asisEditIdAsistencia">
       
       <div class="ficha-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
@@ -2743,7 +2743,7 @@
       <button type="button" onclick="cerrarModalRegistroRapido()">&#10005; Cerrar</button>
     </div>
     <div class="modal-ficha-body" style="padding: 20px; overflow-y: auto; flex: 1;">
-      <div id="rrError" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; border-radius:6px; font-size:.85rem; white-space:pre-line;"></div>
+      <div id="rrError" style="display:none; padding:10px 14px; margin-bottom:14px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:var(--danger); border-radius:6px; font-size:.85rem; white-space:pre-line;"></div>
       <div class="ficha-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
         <div class="filtro-field" style="grid-column: 1 / -1;">
           <label>Ticket *</label>
@@ -2940,11 +2940,11 @@
     </div>
     <div class="modal-ficha-body">
       <div id="cooFieldOperacionWrap" class="ficha-field" style="margin-bottom:12px; display:none;">
-        <label>Operación Padre <span style="color:#ef4444">*</span></label>
+        <label>Operación Padre <span style="color:var(--danger)">*</span></label>
         <select id="cooInpOperacion" style="width:100%; padding:8px 10px; border-radius:6px; border:1px solid var(--border);"></select>
       </div>
       <div id="cooFieldNombrePuntoWrap" class="ficha-field" style="margin-bottom:12px;">
-        <label>Nombre del Punto / Oficina / Bodega <span style="color:#ef4444">*</span></label>
+        <label>Nombre del Punto / Oficina / Bodega <span style="color:var(--danger)">*</span></label>
         <input type="text" id="cooInpNombrePunto" maxlength="150" placeholder="Ej: Bodega Miraflores, Oficina Tocancipá, etc.">
       </div>
       <div class="ficha-field" style="margin-bottom:12px">
@@ -2994,7 +2994,7 @@
         </div>
         <div style="margin-bottom: 12px;">
           <label style="display:block; font-size:.84rem; font-weight:600; color:var(--text); margin-bottom:5px;">
-            Buscar Colaborador por Cédula o Nombre Completo <span style="color:#ef4444;">*</span>
+            Buscar Colaborador por Cédula o Nombre Completo <span style="color:var(--danger);">*</span>
           </label>
           <div class="autocomplete-wrap" style="position:relative;">
             <input type="text" id="ces_m_busqueda_colaborador" placeholder="Escriba cédula o nombre para buscar…" autocomplete="off" oninput="onInputBuscarColaboradorCesantias(this.value)" style="width:100%; padding:10px 14px; border:1.5px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); font-size:.92rem;">
@@ -3033,12 +3033,12 @@
           </div>
           <div class="ficha-grid" style="grid-template-columns: 1fr 1fr;">
             <div class="ficha-field">
-              <label>Teléfono / Celular <span style="color:#ef4444;">*</span></label>
+              <label>Teléfono / Celular <span style="color:var(--danger);">*</span></label>
               <input type="tel" id="ces_m_celular" placeholder="Ej: 3101234567" style="width:100%;">
               <span style="font-size:.72rem; color:var(--text-muted); margin-top:2px;">Se actualizará directamente en la Sociodemografica.</span>
             </div>
             <div class="ficha-field">
-              <label>Correo Electrónico <span style="color:#ef4444;">*</span></label>
+              <label>Correo Electrónico <span style="color:var(--danger);">*</span></label>
               <input type="email" id="ces_m_email" placeholder="Ej: colaborador@empresa.com" style="width:100%;">
               <span style="font-size:.72rem; color:var(--text-muted); margin-top:2px;">Se actualizará directamente en la Sociodemografica.</span>
             </div>
@@ -3052,21 +3052,21 @@
           </div>
           <div class="ficha-grid">
             <div class="ficha-field">
-              <label>Fondo de Cesantías <span style="color:#ef4444;">*</span></label>
+              <label>Fondo de Cesantías <span style="color:var(--danger);">*</span></label>
               <select id="ces_m_fondo" style="width:100%;">
                 <option value="">-- Seleccione Fondo --</option>
               </select>
               <span style="font-size:.72rem; color:var(--text-muted); margin-top:2px;">Prellenado según la Sociodemografica.</span>
             </div>
             <div class="ficha-field">
-              <label>Ciudad de Solicitud <span style="color:#ef4444;">*</span></label>
+              <label>Ciudad de Solicitud <span style="color:var(--danger);">*</span></label>
               <select id="ces_m_ciudad" style="width:100%;">
                 <option value="">-- Seleccione Ciudad --</option>
               </select>
               <span style="font-size:.72rem; color:var(--text-muted); margin-top:2px;" id="ces_m_ciudad_hint">Prellenada según centro de costo de la operación.</span>
             </div>
             <div class="ficha-field" style="grid-column: 1 / -1;">
-              <label>Monto Solicitado (COP) <span style="color:#ef4444;">*</span></label>
+              <label>Monto Solicitado (COP) <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_monto" placeholder="Ej: 2.500.000" oninput="formatearMontoCesantiasModal(this)" style="width:100%; font-size:1.05rem; font-weight:700;">
             </div>
           </div>
@@ -3080,7 +3080,7 @@
           
           <div style="margin-bottom:14px;">
             <label style="display:block; margin-bottom:8px; font-weight:600; font-size:.85rem;">
-              Seleccione primero el Tipo de Retiro <span style="color:#ef4444;">*</span>
+              Seleccione primero el Tipo de Retiro <span style="color:var(--danger);">*</span>
             </label>
             <div style="display:flex; gap:12px; flex-wrap:wrap;">
               <label id="lblTipoVivienda" style="flex:1; min-width:220px; border:2px solid var(--border); border-radius:8px; padding:12px 16px; cursor:pointer; display:flex; align-items:center; gap:10px; background:var(--card-bg); transition:all .15s;">
@@ -3101,7 +3101,7 @@
           </div>
 
           <div class="ficha-field" style="margin-bottom:14px;">
-            <label>Motivo Específico de Retiro de Cesantias <span style="color:#ef4444;">*</span></label>
+            <label>Motivo Específico de Retiro de Cesantias <span style="color:var(--danger);">*</span></label>
             <select id="ces_m_motivo" onchange="cambiarMotivoEspecificoCesantias()" disabled style="width:100%;">
               <option value="">-- Primero elija el Tipo de Retiro arriba --</option>
             </select>
@@ -3128,24 +3128,24 @@
           </div>
           <div class="ficha-grid" style="margin-bottom:12px;">
             <div class="ficha-field">
-              <label>Institución de Educación Superior <span style="color:#ef4444;">*</span></label>
+              <label>Institución de Educación Superior <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_institucion" placeholder="Universidad, Institución tecnológica...">
             </div>
             <div class="ficha-field">
-              <label>Programa Académico <span style="color:#ef4444;">*</span></label>
+              <label>Programa Académico <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_programa" placeholder="Ej: Contaduría Pública, Ing. Industrial...">
             </div>
             <div class="ficha-field">
-              <label>Semestre / Ciclo <span style="color:#ef4444;">*</span></label>
+              <label>Semestre / Ciclo <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_semestre" placeholder="Ej: V Semestre, Nivel 3...">
             </div>
             <div class="ficha-field">
-              <label>Nombre Completo del Beneficiario <span style="color:#ef4444;">*</span></label>
+              <label>Nombre Completo del Beneficiario <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_beneficiario_nombre" placeholder="Nombre completo..." style="text-transform:uppercase;" oninput="this.value = this.value.toUpperCase()">
               <span id="ces_m_beneficiario_nombre_hint" style="font-size:.72rem; color:var(--text-muted); margin-top:2px;"></span>
             </div>
             <div class="ficha-field">
-              <label>Documento de Identidad del Beneficiario <span style="color:#ef4444;">*</span></label>
+              <label>Documento de Identidad del Beneficiario <span style="color:var(--danger);">*</span></label>
               <input type="text" id="ces_m_beneficiario_id" placeholder="Cédula o tarjeta de identidad...">
             </div>
           </div>
@@ -3274,7 +3274,7 @@
             <span style="color:var(--text-muted); display:block;">Validado Sede:</span>
             <strong id="ces_d_aud_validado">—</strong>
           </div>
-          <div style="background:var(--bg-elevated); padding:8px 10px; border-radius:6px; border-left:3px solid #10b981;">
+          <div style="background:var(--bg-elevated); padding:8px 10px; border-radius:6px; border-left:3px solid var(--success);">
             <span style="color:var(--text-muted); display:block;">Gestión Jurídica:</span>
             <strong id="ces_d_aud_gestionado">—</strong>
           </div>
@@ -3375,7 +3375,7 @@
       </div>
 
       <!-- Alerta Bloqueo Solicitud Activa en Compartir -->
-      <div id="ces_comp_alerta_activa" class="alert-box alert-warning" style="display:none; margin-bottom:14px; background:#fffbeb; border:1.5px solid #fde68a; color:#92400e; padding:12px; border-radius:8px;">
+      <div id="ces_comp_alerta_activa" class="alert-box alert-warning" style="display:none; margin-bottom:14px; background:var(--warning-soft); border:1.5px solid #fde68a; color:#92400e; padding:12px; border-radius:8px;">
         <span style="font-size:1.2rem;">⚠️</span>
         <div id="ces_comp_alerta_activa_txt" style="font-size:0.83rem; line-height:1.4;">
           El colaborador ya tiene una solicitud activa en trámite.
@@ -3389,7 +3389,7 @@
           <input type="text" id="ces_comp_link_input" readonly style="flex:1; background:var(--bg); font-family:monospace; font-size:.82rem; padding:8px 10px; border:1px solid var(--border); border-radius:6px; cursor:text; color:var(--text);">
           <button type="button" class="btn-guardar-ficha" onclick="copiarEnlaceCompartirCesantias()" id="btn_copiar_enlace_ces" style="width:auto; padding:0 14px; font-size:.84rem; margin:0; white-space:nowrap;">📋 Copiar</button>
         </div>
-        <span id="ces_comp_copiado_msg" style="display:none; color:#10b981; font-weight:700; font-size:.78rem; margin-top:4px;">✓ ¡Enlace copiado al portapapeles!</span>
+        <span id="ces_comp_copiado_msg" style="display:none; color:var(--success); font-weight:700; font-size:.78rem; margin-top:4px;">✓ ¡Enlace copiado al portapapeles!</span>
       </div>
 
       <!-- Botones de Acción Rápida (WhatsApp / Email) -->
@@ -3409,14 +3409,14 @@
 <!-- Modal: Subir Comprobante y Tramitar Cesantías -->
 <div class="modal-full-overlay" id="cesantiasModalTramitarOverlay" style="display:none; z-index:2100;">
   <div class="modal-full" style="max-width:550px; height:auto; max-height:92vh; overflow-y:auto; border-radius:12px;">
-    <div class="modal-full-header" style="background:linear-gradient(135deg, #1B2A5E 0%, #2b4594 100%); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center;">
+    <div class="modal-full-header" style="background:linear-gradient(135deg, var(--primary) 0%, #2b4594 100%); color:#fff; padding:14px 18px; display:flex; justify-content:space-between; align-items:center;">
       <span style="font-weight:700; font-size:1.02rem; display:flex; align-items:center; gap:8px;">
         💸 Registrar Pago y Trámite de Cesantías
       </span>
       <button type="button" onclick="cerrarModalTramitarCesantias()" style="background:transparent; border:none; color:#fff; font-size:1.15rem; cursor:pointer; padding:4px 8px; border-radius:4px;">&#10005;</button>
     </div>
     <div class="modal-ficha-body" style="padding: 20px;">
-      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:0.83rem; color:#1e40af; line-height:1.45;">
+      <div style="background:var(--info-soft); border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:0.83rem; color:#1e40af; line-height:1.45;">
         Adjunte el soporte o comprobante de autorización emitido por el fondo de cesantías o entidad pagadora. Al guardar, el archivo se almacenará en la carpeta del colaborador en TalentHub (Tipo 46) y la solicitud pasará a estado <strong>Tramitado</strong>.
       </div>
 
@@ -3436,7 +3436,7 @@
         <!-- Selector Medio de Pago / Entrega -->
         <div style="margin-bottom:16px;">
           <label style="display:block; font-size:0.84rem; font-weight:700; color:var(--text); margin-bottom:6px;">
-            Medio de Pago / Entrega <span style="color:#dc2626;">*</span>
+            Medio de Pago / Entrega <span style="color:var(--danger);">*</span>
           </label>
           <select id="ces_tr_medio_pago" required onchange="actualizarPreviewMensajeTramite(this.value)" style="width:100%; padding:9px 12px; border:1.5px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font-size:0.85rem; font-family:inherit;">
             <option value="">-- Seleccionar medio de pago / entrega --</option>
@@ -3444,7 +3444,7 @@
             <option value="Cheque">Cheque</option>
             <option value="Consignación en cuenta">Consignación en cuenta</option>
           </select>
-          <div id="ces_tr_medio_pago_preview" style="display:none; margin-top:8px; padding:10px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:0.77rem; color:#166534; line-height:1.45;">
+          <div id="ces_tr_medio_pago_preview" style="display:none; margin-top:8px; padding:10px 12px; background:var(--success-soft); border:1px solid #bbf7d0; border-radius:6px; font-size:0.77rem; color:#166534; line-height:1.45;">
             <!-- Texto dinámico del mensaje al trabajador -->
           </div>
         </div>
@@ -3452,7 +3452,7 @@
         <!-- Input Archivo Comprobante -->
         <div style="margin-bottom:16px;">
           <label style="display:block; font-size:0.84rem; font-weight:700; color:var(--text); margin-bottom:6px;">
-            Comprobante de Autorización / Pago <span style="color:#dc2626;">*</span>
+            Comprobante de Autorización / Pago <span style="color:var(--danger);">*</span>
           </label>
           <input type="file" id="ces_tr_file" accept=".pdf,.png,.jpg,.jpeg" required style="width:100%; padding:10px 12px; border:1.5px dashed var(--accent); border-radius:8px; background:var(--bg); color:var(--text); font-size:0.85rem; cursor:pointer;">
           <span style="display:block; font-size:0.72rem; color:var(--text-muted); margin-top:4px;">
@@ -3482,7 +3482,7 @@
 <!-- Modal: Guía y Tutorial de Cesantías -->
 <div class="modal-full-overlay" id="cesantiasModalTutorialOverlay" style="display:none" onclick="if(event.target===this) cerrarModalTutorialCesantias()">
   <div class="modal-full" style="max-width:850px; height:auto; max-height:92vh; overflow-y:auto; display:flex; flex-direction:column;">
-    <div class="modal-full-header" style="background:#1B2A5E; color:#fff; border-bottom:3px solid #e67e22;">
+    <div class="modal-full-header" style="background:var(--primary); color:#fff; border-bottom:3px solid #e67e22;">
       <div style="display:flex; align-items:center; gap:10px;">
         <span style="display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%; background:#e67e22; color:#fff; font-weight:800; font-size:16px;">?</span>
         <div>
@@ -3566,7 +3566,7 @@
               </ul>
             </div>
           </div>
-          <div style="margin-top:10px; padding:10px 12px; background:rgba(217, 119, 6, 0.1); border:1px solid rgba(217, 119, 6, 0.3); border-radius:6px; font-size:.8rem; color:#b45309;">
+          <div style="margin-top:10px; padding:10px 12px; background:rgba(217, 119, 6, 0.1); border:1px solid rgba(217, 119, 6, 0.3); border-radius:6px; font-size:.8rem; color:var(--warning-dark);">
             💡 <strong>Inmueble a nombre del Cónyuge o Compañero(a):</strong> Si el inmueble o crédito está a nombre de la pareja, se debe adjuntar además la cédula del cónyuge y el Registro Civil de Matrimonio o Acta de Unión Marital de Hecho.
           </div>
         </div>
@@ -3908,7 +3908,7 @@
         <input type="number" id="prodAreaAsignado" min="0" max="100" step="1" placeholder="Ej: 77">
         <small style="color: var(--text-muted);">Porcentaje del valor de los servicios que se reparte entre los trabajadores (se guarda como fracción: 77 % = 0.77).</small>
       </div>
-      <div id="prodAreaError" style="display:none; color: var(--danger, #dc2626); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
+      <div id="prodAreaError" style="display:none; color: var(--danger, var(--danger)); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
       <div style="display:flex; justify-content:flex-end; gap:10px; margin-top: 14px;">
         <button type="button" class="btn-reset" style="margin-top:0" onclick="cerrarModalAreaProduccion()">Cancelar</button>
         <button type="submit" class="btn-guardar-ficha" id="btnGuardarAreaProd">Guardar</button>
@@ -3934,7 +3934,7 @@
         <label>Quincena *</label>
         <select id="qeModalQuincena" required></select>
       </div>
-      <div id="qeModalError" style="display:none; color: var(--danger, #dc2626); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
+      <div id="qeModalError" style="display:none; color: var(--danger, var(--danger)); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
       <div style="display:flex; justify-content:flex-end; gap:10px; margin-top: 14px;">
         <button type="button" class="btn-reset" style="margin-top:0" onclick="cerrarModalQuincenaExcel()">Cancelar</button>
         <button type="submit" class="btn-guardar-ficha" id="btnGuardarQuincenaExcel">Guardar</button>
@@ -3975,7 +3975,7 @@
         <label>Observaciones</label>
         <input type="text" id="prodTarObservaciones" maxlength="50">
       </div>
-      <div id="prodTarError" style="display:none; color: var(--danger, #dc2626); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
+      <div id="prodTarError" style="display:none; color: var(--danger, var(--danger)); font-weight:600; font-size:.85rem; margin: 8px 0;"></div>
       <div style="display:flex; justify-content:flex-end; gap:10px; margin-top: 14px;">
         <button type="button" class="btn-reset" style="margin-top:0" onclick="cerrarModalTarifaProduccion()">Cancelar</button>
         <button type="submit" class="btn-guardar-ficha" id="btnGuardarTarifaProd">Guardar</button>
@@ -4810,7 +4810,7 @@
         .map(q => `<option value="${esc(q)}"${q === x.quincena ? ' selected' : ''}>${esc(q)}</option>`).join('');
       const acciones = _qeState.puedeAdministrar ? `<td style="text-align:center; white-space:nowrap; overflow:visible; text-overflow:clip;">
           <button type="button" class="btn-reset" style="margin:0; padding:3px 8px;" title="Editar" onclick="abrirModalQuincenaExcel(${idx})">✏️</button>
-          <button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, #dc2626);" title="Eliminar" onclick="eliminarQuincenaExcel(${idx})">🗑️</button>
+          <button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, var(--danger));" title="Eliminar" onclick="eliminarQuincenaExcel(${idx})">🗑️</button>
         </td>` : '';
       return `<tr>
         ${acciones}
@@ -5029,7 +5029,7 @@
       _prodState.cargado = true;
       renderProduccionTable();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--danger, #dc2626); padding: 22px;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="8" style="text-align:center; color: var(--danger, var(--danger)); padding: 22px;">${esc(e.message)}</td></tr>`;
     }
   }
 
@@ -5070,7 +5070,7 @@
         <td style="text-align:right; font-weight:700">${fmtPesos(x.valorDia)}</td>
         <td style="text-align:center">${x.trabajadores}</td>
         <td style="text-align:right">${fmtPesos(x.promedio)}</td>
-        <td style="text-align:right; ${x.valorSinRepartir ? 'color:#b45309; font-weight:600' : 'color: var(--text-muted)'}">${x.valorSinRepartir ? fmtPesos(x.valorSinRepartir) : '—'}</td>
+        <td style="text-align:right; ${x.valorSinRepartir ? 'color:var(--warning-dark); font-weight:600' : 'color: var(--text-muted)'}">${x.valorSinRepartir ? fmtPesos(x.valorSinRepartir) : '—'}</td>
       </tr>`;
     }).join('');
   }
@@ -5087,14 +5087,14 @@
       tarjeta('Valor día (repartido)', fmtPesos(x.valorDia)) +
       tarjeta('Trabajadores', x.trabajadores) +
       tarjeta('Promedio', fmtPesos(x.promedio)) +
-      (x.valorSinRepartir ? tarjeta('Sin repartir', `<span style="color:#b45309">${fmtPesos(x.valorSinRepartir)}</span>`) : '');
+      (x.valorSinRepartir ? tarjeta('Sin repartir', `<span style="color:var(--warning-dark)">${fmtPesos(x.valorSinRepartir)}</span>`) : '');
     document.getElementById('prodDetBolsas').innerHTML = x.bolsas.length
       ? x.bolsas.map(b => `<tr>
           <td>${esc(b.nombre)}</td><td style="text-align:center">${b.servicios}</td>
           <td style="text-align:right">${fmtPesos(b.valorServicios)}</td>
           <td style="text-align:right">${Math.round((Number(b.asignado) || 0) * 100)} %</td>
           <td style="text-align:right; font-weight:700">${fmtPesos(b.bolsa)}</td>
-          <td style="text-align:center">${b.trabajadores || '<span style="color:#b45309">0</span>'}</td></tr>`).join('')
+          <td style="text-align:center">${b.trabajadores || '<span style="color:var(--warning-dark)">0</span>'}</td></tr>`).join('')
       : '<tr><td colspan="6" style="text-align:center; color: var(--text-muted);">Esta operación no tiene áreas con destajo (DTJO).</td></tr>';
     document.getElementById('prodDetTrabajadores').innerHTML = x.detalle.length
       ? x.detalle.map(t => `<tr><td>${esc(t.cedula)}</td><td>${esc(t.nombre)}</td><td>${esc(t.area)}</td><td>${esc(t.bolsa)}</td><td style="text-align:right; font-weight:700">${fmtPesos(t.valor)}</td></tr>`).join('')
@@ -5123,7 +5123,7 @@
       llenarSelectOps(document.getElementById('areaFilterOperacion'), [...new Set(data.map(a => a.operacion))].sort((a, b) => String(a).localeCompare(String(b), 'es')), 'Todas las operaciones');
       renderAreasProduccion();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger, #dc2626); padding: 22px;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; color: var(--danger, var(--danger)); padding: 22px;">${esc(e.message)}</td></tr>`;
     }
   }
 
@@ -5138,7 +5138,7 @@
     document.getElementById('areasProduccionBody').innerHTML = filas.length ? filas.map(a => `<tr>
         <td style="text-align:center; white-space:nowrap">
           <button type="button" class="btn-reset" style="margin:0; padding:3px 8px;" title="Editar" onclick="abrirModalAreaProduccion(${a.id})">✏️</button>
-          ${puedeEliminar ? `<button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, #dc2626);" title="Eliminar" onclick="eliminarAreaProduccion(${a.id})">🗑️</button>` : ''}
+          ${puedeEliminar ? `<button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, var(--danger));" title="Eliminar" onclick="eliminarAreaProduccion(${a.id})">🗑️</button>` : ''}
         </td>
         <td>${esc(a.regional) || '—'}</td>
         <td>${esc(a.operacion)}</td>
@@ -5235,7 +5235,7 @@
       llenarSelectOps(document.getElementById('tarFilterOperacion'), [...new Set(data.map(t => t.operacion))].sort((a, b) => String(a).localeCompare(String(b), 'es')), 'Todas las operaciones');
       renderTarifasProduccion();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="12" style="text-align:center; color: var(--danger, #dc2626); padding: 22px;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="12" style="text-align:center; color: var(--danger, var(--danger)); padding: 22px;">${esc(e.message)}</td></tr>`;
     }
   }
 
@@ -5255,12 +5255,12 @@
     document.getElementById('tarifasProduccionBody').innerHTML = filas.length ? filas.map(t => `<tr>
         <td style="text-align:center; white-space:nowrap">
           ${puedeEditarTarifas ? `<button type="button" class="btn-reset" style="margin:0; padding:3px 8px;" title="Editar" onclick="abrirModalTarifaProduccion('${esc(t.id)}')">✏️</button>` : ''}
-          ${puedeEliminarTarifas ? `<button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, #dc2626);" title="Eliminar" onclick="eliminarTarifaProduccion('${esc(t.id)}')">🗑️</button>` : ''}
+          ${puedeEliminarTarifas ? `<button type="button" class="btn-reset" style="margin:0; padding:3px 8px; color: var(--danger, var(--danger));" title="Eliminar" onclick="eliminarTarifaProduccion('${esc(t.id)}')">🗑️</button>` : ''}
           ${!puedeEditarTarifas && !puedeEliminarTarifas ? '—' : ''}
         </td>
         <td>${esc(t.regional) || '—'}</td>
         <td>${esc(t.operacion)}</td>
-        <td style="font-weight:600">${esc(t.actividad) || `<span style="color:#b45309">${t.actividadId ? `ID ${esc(t.actividadId)} (no existe)` : "Sin actividad"}</span>`}</td>
+        <td style="font-weight:600">${esc(t.actividad) || `<span style="color:var(--warning-dark)">${t.actividadId ? `ID ${esc(t.actividadId)} (no existe)` : "Sin actividad"}</span>`}</td>
         <td>${esc(t.unidad) || '—'}</td>
         <td>${esc(t.vehiculo) || '—'}</td>
         <td>${esc(t.tipoCobro)}</td>
@@ -7240,7 +7240,7 @@
     L.marker([parseFloat(startWp.lat), parseFloat(startWp.lng)], {
       icon: L.divIcon({
         className: 'custom-div-icon',
-        html: "<div style='background-color:#15803d; width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(21, 128, 61, 0.6);'></div>",
+        html: "<div style='background-color:var(--success-dark); width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(21, 128, 61, 0.6);'></div>",
         iconSize: [14, 14]
       })
     }).addTo(bioMainMapLayerGroup).bindPopup(`<strong>Inicio</strong>${puntos ? '<br>Sale de: ' + esc(puntos.sale.texto) : ''}<br>${new Date(startWp.fecha_hora).toLocaleTimeString('es-CO')}`);
@@ -7249,7 +7249,7 @@
     L.marker([parseFloat(endWp.lat), parseFloat(endWp.lng)], {
       icon: L.divIcon({
         className: 'custom-div-icon',
-        html: "<div style='background-color:#b91c1c; width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(185, 28, 28, 0.6);'></div>",
+        html: "<div style='background-color:var(--danger-dark); width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(185, 28, 28, 0.6);'></div>",
         iconSize: [14, 14]
       })
     }).addTo(bioMainMapLayerGroup).bindPopup(`<strong>Fin</strong>${puntos ? '<br>Llega a: ' + esc(puntos.llega.texto) : ''}<br>${new Date(endWp.fecha_hora).toLocaleTimeString('es-CO')}`);
@@ -7259,7 +7259,7 @@
         L.marker([parseFloat(wp.lat), parseFloat(wp.lng)], {
           icon: L.divIcon({
             className: 'custom-div-icon',
-            html: "<div style='background-color:#f59e0b; width:10px; height:10px; border-radius:50%; border:1px solid white;'></div>",
+            html: "<div style='background-color:var(--warning); width:10px; height:10px; border-radius:50%; border:1px solid white;'></div>",
             iconSize: [10, 10]
           })
         }).addTo(bioMainMapLayerGroup).bindPopup(`⚠️ <strong>Alerta Velocidad: ${parseFloat(wp.velocidad_kmh).toFixed(1)} km/h</strong><br>${new Date(wp.fecha_hora).toLocaleTimeString('es-CO')}`);
@@ -7836,7 +7836,7 @@
         bioModalMarkerSede = L.marker([parseFloat(opLat), parseFloat(opLng)], {
           icon: L.divIcon({
             className: 'custom-div-icon',
-            html: "<div style='background-color:#c0392b; width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(192, 57, 43, 0.6);'></div>",
+            html: "<div style='background-color:var(--danger-dark); width:14px; height:14px; border-radius:50%; border:2px solid white; box-shadow: 0 0 10px rgba(192, 57, 43, 0.6);'></div>",
             iconSize: [14, 14]
           })
         }).addTo(bioModalMap).bindPopup(`<strong>Operación Asignada: ${opNombre}</strong><br>Coordenadas: ${opLat}, ${opLng}`);
@@ -9006,8 +9006,8 @@
       const montoFmt = esRetiroMonto ? 'Total disponible' : '$ ' + Number(r.monto_solicitado || 0).toLocaleString('es-CO');
       const badgeEstado = `<span class="badge-ces badge-ces-${r.estado}">${r.estado}</span>`;
       const firmaTag = r.firmado
-        ? '<span style="color:#10b981;font-weight:700;font-size:.78rem;">✓ Firmado</span>'
-        : '<span style="color:#d97706;font-size:.78rem;font-style:italic;">Pendiente</span>';
+        ? '<span style="color:var(--success);font-weight:700;font-size:.78rem;">✓ Firmado</span>'
+        : '<span style="color:var(--warning);font-size:.78rem;font-style:italic;">Pendiente</span>';
 
       const opNorm = String(r.operacion || '').trim().toLowerCase();
       const esOpSinVal = opsSinVal.some(o => opNorm.includes(o) || o.includes(opNorm));
@@ -9019,12 +9019,12 @@
       if (r.pdf_solicitud || r.firmado) {
         if (r.pdf_solicitud) {
           accionesHtml += `
-            <a href="${r.pdf_solicitud}" target="_blank" class="btn-icon-circle" style="background:#dc2626; color:#fff;" title="Ver PDF de la Solicitud" onclick="event.stopPropagation()">
+            <a href="${r.pdf_solicitud}" target="_blank" class="btn-icon-circle" style="background:var(--danger); color:#fff;" title="Ver PDF de la Solicitud" onclick="event.stopPropagation()">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             </a>`;
         } else {
           accionesHtml += `
-            <button type="button" class="btn-icon-circle" style="background:#dc2626; color:#fff;" onclick="event.stopPropagation(); abrirModalDetalleCesantia('${r.Id}')" title="Ver formato firmado en PDF">
+            <button type="button" class="btn-icon-circle" style="background:var(--danger); color:#fff;" onclick="event.stopPropagation(); abrirModalDetalleCesantia('${r.Id}')" title="Ver formato firmado en PDF">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
             </button>`;
         }
@@ -9041,7 +9041,7 @@
       // 3. Aprobar (si está en validado o pendiente de operación sin validación, o general, y tiene permiso de aprobar)
       if (conf.puedeAprobar && (r.estado === 'validado' || (r.estado === 'pendiente' && esOpSinVal) || r.estado === 'pendiente')) {
         accionesHtml += `
-          <button type="button" class="btn-icon-circle" style="background:#10b981; color:#fff;" onclick="event.stopPropagation(); ejecutarAccionEstadoCesantia('${r.Id}', 'aprobado')" title="Aprobar Solicitud">
+          <button type="button" class="btn-icon-circle" style="background:var(--success); color:#fff;" onclick="event.stopPropagation(); ejecutarAccionEstadoCesantia('${r.Id}', 'aprobado')" title="Aprobar Solicitud">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
           </button>`;
       }
@@ -9081,7 +9081,7 @@
       // 7. Eliminar (si tiene permiso de eliminar)
       if (conf.puedeEliminar) {
         accionesHtml += `
-          <button type="button" class="btn-icon-circle" style="background:#b91c1c; color:#fff;" onclick="event.stopPropagation(); eliminarSolicitudCesantia('${r.Id}')" title="Eliminar Registro Completamente">
+          <button type="button" class="btn-icon-circle" style="background:var(--danger-dark); color:#fff;" onclick="event.stopPropagation(); eliminarSolicitudCesantia('${r.Id}')" title="Eliminar Registro Completamente">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
           </button>`;
       }
@@ -9509,7 +9509,7 @@
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
               <div>
                 <div style="font-weight:700; font-size:.88rem; color:var(--text);">
-                  ${s.label} <span style="color:#ef4444;">*</span> <span style="font-size:.73rem; color:var(--accent); font-weight:600;">(TipoDocumento 11 - CC)</span>
+                  ${s.label} <span style="color:var(--danger);">*</span> <span style="font-size:.73rem; color:var(--accent); font-weight:600;">(TipoDocumento 11 - CC)</span>
                 </div>
                 <div style="font-size:.74rem; color:var(--text-muted); margin-top:2px;">
                   El colaborador cuenta con una cédula de ciudadanía en su expediente digital. Elija si desea usar la existente o cargar una nueva.
@@ -9555,7 +9555,7 @@
                 <div style="flex:1; min-width:200px;">
                   <div style="font-size:.82rem; font-weight:600; color:var(--text);">📁 Arrastre la nueva cédula aquí o use el botón</div>
                   <div style="font-size:.72rem; color:var(--text-muted);">PDF, JPG o PNG (máx. ${(tabs.cesantias || {}).maxSoporteMB || 15}MB)</div>
-                  <div id="slot_staged_${s.key}" style="font-size:.78rem; color:#10b981; font-weight:700; margin-top:4px; display:${fileStaged ? 'block' : 'none'};">
+                  <div id="slot_staged_${s.key}" style="font-size:.78rem; color:var(--success); font-weight:700; margin-top:4px; display:${fileStaged ? 'block' : 'none'};">
                     ✓ Archivo cargado: <span id="slot_staged_name_${s.key}">${fileStaged ? fileStaged.name : ''}</span>
                   </div>
                 </div>
@@ -9585,14 +9585,14 @@
              style="background:var(--card-bg); border:2px dashed ${fileStaged ? 'var(--accent)' : 'var(--border)'}; border-radius:8px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; transition:all .15s;">
           <div style="flex:1; min-width:220px;">
             <div style="font-weight:700; font-size:.87rem; color:var(--text);">
-              ${s.label} ${s.req ? '<span style="color:#ef4444;">*</span>' : '<span style="color:var(--text-muted); font-size:.73rem;">(Opcional)</span>'}
+              ${s.label} ${s.req ? '<span style="color:var(--danger);">*</span>' : '<span style="color:var(--text-muted); font-size:.73rem;">(Opcional)</span>'}
               ${esCedula ? '<span style="font-size:.72rem; color:var(--accent); font-weight:600;">(TipoDocumento 11 - CC)</span>' : ''}
             </div>
             <div style="font-size:.74rem; color:var(--text-muted); margin-top:2px;">${s.hint}</div>
             <div style="font-size:.72rem; color:var(--text-muted); margin-top:4px;">
               📁 Arrastre y suelte el soporte aquí o presione el botón
             </div>
-            <div id="slot_staged_${s.key}" style="font-size:.78rem; color:#10b981; font-weight:700; margin-top:4px; display:${fileStaged ? 'block' : 'none'};">
+            <div id="slot_staged_${s.key}" style="font-size:.78rem; color:var(--success); font-weight:700; margin-top:4px; display:${fileStaged ? 'block' : 'none'};">
               ✓ Archivo cargado: <span id="slot_staged_name_${s.key}">${fileStaged ? fileStaged.name : ''}</span>
             </div>
           </div>
@@ -10043,8 +10043,8 @@
       if (pdfDoc && (sol.firma_trabajador || pdfDoc.Doc)) {
         const esRetiro = sol.tipo_retiro === 'Retiro' || String(pdfDoc.TipoDocumento) === '60';
         document.getElementById('ces_d_pdf_status_info').innerHTML = esRetiro
-          ? `<span style="color:#10b981; font-weight:700;">✓ Documento de autorización CRS firmado y disponible.</span>`
-          : `<span style="color:#10b981; font-weight:700;">✓ Formato de solicitud firmado y disponible.</span>`;
+          ? `<span style="color:var(--success); font-weight:700;">✓ Documento de autorización CRS firmado y disponible.</span>`
+          : `<span style="color:var(--success); font-weight:700;">✓ Formato de solicitud firmado y disponible.</span>`;
         const btnPdf = document.getElementById('ces_d_btn_ver_pdf');
         btnPdf.style.display = 'inline-block';
         btnPdf.textContent = esRetiro ? '📄 Ver Autorización de Retiro (CRS)' : '📄 Ver Formato Firmado (PDF)';
@@ -10052,7 +10052,7 @@
       } else {
         document.getElementById('ces_d_pdf_status_info').innerHTML = sol.firma_trabajador
           ? `<span style="color:var(--text);">Firma registrada. El PDF se puede previsualizar o regenerar.</span>`
-          : `<span style="color:#d97706; font-weight:600;">⚠️ Firma del trabajador pendiente.</span>`;
+          : `<span style="color:var(--warning); font-weight:600;">⚠️ Firma del trabajador pendiente.</span>`;
         if (!sol.firma_trabajador) {
           document.getElementById('ces_d_seccion_firma_pendiente').style.display = 'block';
         }
@@ -10095,7 +10095,7 @@
     // Aprobar (si está en pendiente de op sin validación, validado, o pendiente general, y puede aprobar)
     if (conf.puedeAprobar && ['pendiente', 'validado'].includes(sol.estado)) {
       wrap.innerHTML += `
-        <button type="button" class="btn-guardar-ficha" style="background:#10b981;" onclick="ejecutarAccionEstadoCesantia('${sol.Id}', 'aprobado')">✓ Aprobar Solicitud</button>
+        <button type="button" class="btn-guardar-ficha" style="background:var(--success);" onclick="ejecutarAccionEstadoCesantia('${sol.Id}', 'aprobado')">✓ Aprobar Solicitud</button>
       `;
     }
 
@@ -10126,7 +10126,7 @@
 
     // Eliminar (Req. 4)
     if (conf.puedeEliminar) {
-      wrap.innerHTML += `<button type="button" class="ba be" style="padding:7px 12px; font-size:.82rem; background:#b91c1c;" onclick="eliminarSolicitudCesantia('${sol.Id}')">🗑 Eliminar Registro</button>`;
+      wrap.innerHTML += `<button type="button" class="ba be" style="padding:7px 12px; font-size:.82rem; background:var(--danger-dark);" onclick="eliminarSolicitudCesantia('${sol.Id}')">🗑 Eliminar Registro</button>`;
     }
   }
 

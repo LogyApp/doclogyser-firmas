@@ -4,7 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Solicitud de Reembolso - LOG&SER</title>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #0d9488;
@@ -19,7 +21,7 @@
       --red-500: #ef4444;
       --red-600: #dc2626;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Outfit', sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font-base); }
     body { background: #f1f5f9; color: var(--slate-800); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
     
     .card {

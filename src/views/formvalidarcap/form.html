@@ -8,8 +8,10 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #000b59;
@@ -34,7 +36,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
+    body { font-family: var(--font-base); background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
     
     .container { max-width: 700px; margin: 0 auto; }
 
@@ -105,7 +107,7 @@
     }
 
     .header-logo h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 800;
       font-size: 1.8rem;
       letter-spacing: -0.03em;
@@ -137,7 +139,7 @@
     }
 
     .card-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.35rem;
       font-weight: 700;
       color: var(--primary);
@@ -380,7 +382,7 @@
     }
 
     .modal-h3 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.4rem;
       font-weight: 700;
       color: var(--primary);
@@ -417,6 +419,9 @@
       border-radius: 50%; border-top-color: #fff; animation: spin 1s ease-in-out infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
+  
+    /* Estilos comunes del ERP (fase 3) */
+    @media (max-width: 600px) { input, select, textarea { font-size: 16px; } }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">

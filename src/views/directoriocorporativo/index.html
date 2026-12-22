@@ -1793,7 +1793,7 @@
     // Calificación de quien puso el ticket (1 a 5): estrellas, o "Por calificar" si ya se cerró y no ha calificado
     function tkCalificacionHtml(t) {
       const n = Number(t.satisfaccion);
-      if (n >= 1 && n <= 5) return `<span style="color:#f59e0b; letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
+      if (n >= 1 && n <= 5) return `<span style="color:var(--warning); letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
       return t.porCalificar ? '<span style="color:var(--text-muted); font-size:.8rem;">Por calificar</span>' : '—';
     }
     function tkEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

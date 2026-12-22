@@ -4,9 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Seguimiento de Participación — LOG&SER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: Arial, sans-serif; background: #f4f6f9; min-height: 100vh; color: #333; }
+    body { font-family: var(--font-base); background: #f4f6f9; min-height: 100vh; color: #333; }
     .wrapper { max-width: 1200px; margin: 0 auto; padding: 20px 16px 60px; }
 
     /* ── Header Card ── */
@@ -54,7 +59,7 @@
       width: 100%; padding: 10px 12px;
       border: 1.5px solid #ddd; border-radius: 6px;
       font-size: .93rem; color: #333; background: #fff;
-      font-family: Arial, sans-serif;
+      font-family: var(--font-base);
     }
     input:focus, select:focus {
       outline: none; border-color: #8e44ad; box-shadow: 0 0 0 3px rgba(142,68,173,.12);

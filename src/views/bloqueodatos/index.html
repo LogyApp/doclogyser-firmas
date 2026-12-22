@@ -7,8 +7,10 @@
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #000b59;
@@ -38,7 +40,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
+    body { font-family: var(--font-base); background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
     .container { max-width: 1250px; margin: 0 auto; }
 
     header {
@@ -105,7 +107,7 @@
     }
 
     .header-logo h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 2.1rem;
       font-weight: 700;
       letter-spacing: -0.3px;
@@ -155,7 +157,7 @@
     .tab-btn {
       background: none;
       border: none;
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.15rem;
       font-weight: 600;
       color: var(--text-muted);
@@ -218,7 +220,7 @@
     }
 
     .metric-info .count-val {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 2rem;
       font-weight: 700;
       color: var(--text);
@@ -292,7 +294,7 @@
       gap: 8px;
       padding: 10px 20px;
       border-radius: var(--radius-sm);
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: 0.95rem;
       cursor: pointer;
@@ -416,7 +418,7 @@
     }
 
     .modal-header {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.3rem;
       font-weight: 700;
       color: var(--primary);
