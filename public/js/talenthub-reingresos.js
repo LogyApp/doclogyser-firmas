@@ -131,7 +131,13 @@
     document.querySelectorAll('#tabContentReingresos .reing-seg button').forEach(b => b.classList.toggle('activo', b.dataset.f === st.filtro));
   }
 
-  async function cargar() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    return typeof window.cargaSuaveTabla === 'function'
+      ? window.cargaSuaveTabla('reingCuerpo', () => _cargar(...args), 'Cargando reingresos…')
+      : _cargar(...args);
+  }
+  async function _cargar() {
     pintarFiltro();
     const cuerpo = $('reingCuerpo');
     try {

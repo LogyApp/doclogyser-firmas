@@ -257,7 +257,13 @@
   }
 
   // ── Carga y filtros ──────────────────────────────────────────────────────
-  async function cargar() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    return typeof window.cargaSuaveTabla === 'function'
+      ? window.cargaSuaveTabla('evrBody', () => _cargar(...args), 'Cargando entrevistas…')
+      : _cargar(...args);
+  }
+  async function _cargar() {
     try {
       const d = await api('');
       st.datos = (d.entrevistas || []).map(r => ({ ...r, indice: r.completada ? indiceSatisfaccion(r) : null }));

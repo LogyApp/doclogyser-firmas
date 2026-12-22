@@ -1213,7 +1213,14 @@ function cambiarPaginaAsistencia(delta) {
 // CONSULTA DE REGISTROS (TABLA)
 // ══════════════════════════════════════════════════════════════════════════
 
-async function fetchAsistenciaData() {
+// Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos.
+// cargaSuaveTabla está en src/views/nomina/index.html.
+function fetchAsistenciaData(...args) {
+  return typeof cargaSuaveTabla === 'function'
+    ? cargaSuaveTabla('asistenciaTable', () => _fetchAsistenciaData(...args), 'Cargando asistencia…')
+    : _fetchAsistenciaData(...args);
+}
+async function _fetchAsistenciaData() {
   const tbody = document.getElementById('asistenciaBody');
   const contador = document.getElementById('asisContador');
   const emptyState = document.getElementById('asisEmptyState');

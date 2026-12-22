@@ -404,7 +404,13 @@
   // ──────────────────────────────────────────────────────────────────────────
   // CARGA DE DATOS DESDE LA API
   // ──────────────────────────────────────────────────────────────────────────
-  async function cargarDatosAns() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargarDatosAns(...args) {
+    return typeof window.cargaSuaveTabla === 'function'
+      ? window.cargaSuaveTabla('ansContenedorVista', () => _cargarDatosAns(...args), 'Cargando indicadores…')
+      : _cargarDatosAns(...args);
+  }
+  async function _cargarDatosAns() {
     if (_ansState.cargando) return;
     _ansState.cargando = true;
 
