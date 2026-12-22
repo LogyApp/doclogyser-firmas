@@ -12,8 +12,8 @@ router.use(requerirSesion());
 const HTML = path.join(__dirname, '../views/auditoria/index.html');
 
 function paginaError(mensaje) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Auditoría de cambios</title></head>
-<body style="font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f6fb;color:#1B2A5E">
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Auditoría de cambios</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#f4f6fb;color:#1B2A5E">
 <div style="text-align:center;padding:24px"><h2>Auditoría de cambios</h2><p>${String(mensaje).replace(/[<>&]/g, '')}</p></div></body></html>`;
 }
 

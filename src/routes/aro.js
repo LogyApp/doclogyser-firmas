@@ -51,8 +51,8 @@ async function obtenerAro(id) {
 }
 
 function paginaMensaje(titulo, texto) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${titulo}</title></head>
-<body style="font-family:Arial,sans-serif;background:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px">
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>${titulo}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;background:#f1f5f9;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px">
 <div style="background:#fff;padding:32px;border-radius:12px;box-shadow:0 4px 12px rgba(0,0,0,.06);max-width:440px;text-align:center">
 <h2 style="color:#1B2A5E;margin-top:0">${titulo}</h2><p style="color:#64748b;line-height:1.5">${texto}</p></div></body></html>`;
 }

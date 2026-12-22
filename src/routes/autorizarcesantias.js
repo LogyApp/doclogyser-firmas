@@ -28,7 +28,7 @@ async function resolverFondoCesantias(identificacion) {
 }
 
 function paginaError(mensaje) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Enlace no disponible — LOG&SER</title><style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f1f5f9;color:#334155}div{background:#fff;padding:2.5rem 2rem;border-radius:12px;text-align:center;box-shadow:0 4px 15px rgba(0,0,0,.08);max-width:440px;width:92%}h2{color:#e11d48;margin:0 0 10px;font-size:1.3rem}p{color:#64748b;margin:0 0 16px;line-height:1.5;font-size:.95rem}</style></head><body><div><h2>Enlace no disponible</h2><p>${mensaje}</p><p style="font-size:.82rem;color:#94a3b8">Si requiere asistencia, comuníquese con el área de Recursos Humanos: <a href="mailto:nomina@logyser.com" style="color:#0284c7">nomina@logyser.com</a></p></div></body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Enlace no disponible — LOG&SER</title><style>*{box-sizing:border-box}body{font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;background:#f1f5f9;color:#334155}div{background:#fff;padding:2.5rem 2rem;border-radius:12px;text-align:center;box-shadow:0 4px 15px rgba(0,0,0,.08);max-width:440px;width:92%}h2{color:#e11d48;margin:0 0 10px;font-size:1.3rem}p{color:#64748b;margin:0 0 16px;line-height:1.5;font-size:.95rem}</style><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head><body><div><h2>Enlace no disponible</h2><p>${mensaje}</p><p style="font-size:.82rem;color:#94a3b8">Si requiere asistencia, comuníquese con el área de Recursos Humanos: <a href="mailto:nomina@logyser.com" style="color:#0284c7">nomina@logyser.com</a></p></div></body></html>`;
 }
 
 // ── GET /:idVinculacion?token=... ──────────────────────────────────────────
@@ -92,7 +92,7 @@ router.get('/:idVinculacion', async (req, res) => {
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif"Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       display: flex;
@@ -259,7 +259,7 @@ router.get('/:idVinculacion', async (req, res) => {
       margin-bottom: 20px;
     }
   </style>
-</head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
 <body>
   <div class="container">
     <div class="header">
