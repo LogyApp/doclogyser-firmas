@@ -7885,7 +7885,7 @@
           const estadoBadge = s.estado === 'Green'
             ? '<span class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700;">Completado</span>'
             : (s.estado === 'Yellow' ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: var(--warning-dark); font-weight: 700;">Pendiente</span>'
-              : (s.estado === 'Blue' ? '<span class="badge" style="background: #dbeafe; color: var(--info-dark); font-weight: 700;">Prellenado cliente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`));
+              : (s.estado === 'Blue' ? '<span class="badge" style="background: var(--info-soft); color: var(--info-dark); font-weight: 700;">Prellenado cliente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`));
 
           const fpStr = s.formaDePago === 3 ? '3 - Crédito' : (s.formaDePago === 1 ? '1 - Efectivo' : (s.formaDePago === 2 ? '2 - Transf.' : (s.formaDePago || '—')));
           // ID Servicio abre el detalle del servicio (como en la pestaña Servicios) en otra pestaña del navegador

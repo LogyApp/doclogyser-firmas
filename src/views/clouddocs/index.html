@@ -1207,14 +1207,14 @@
     .fmt-tabla tbody tr:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
     .fmt-sub { display:block; font-size:.76rem; color:var(--text-muted); }
     .fmt-pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:.74rem; font-weight:700; }
-    .fmt-pill.si { background:var(--success-soft, #dcfce7); color:var(--success, var(--success)); }
-    .fmt-pill.no { background:var(--danger-soft, #fee2e2); color:var(--danger, var(--danger)); }
-    .fmt-pill.pend { background:var(--warning-soft, #fef3c7); color:var(--warning-dark, var(--warning-dark)); }
+    .fmt-pill.si { background:var(--success-soft, var(--success-soft)); color:var(--success, var(--success)); }
+    .fmt-pill.no { background:var(--danger-soft, var(--danger-soft)); color:var(--danger, var(--danger)); }
+    .fmt-pill.pend { background:var(--warning-soft, var(--warning-soft)); color:var(--warning-dark, var(--warning-dark)); }
     .fmt-pill.neutro { background:var(--bg-elevated); color:var(--text-muted); }
     .fmt-pill + .fmt-pill { margin-left:4px; }
     .fmt-bloque { border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px 14px; margin-top:14px; font-size:.85rem; color:var(--text); }
     .fmt-bloque h4 { margin:0 0 8px; font-size:.9rem; }
-    .fmt-bloque.pend { border-color:var(--warning, var(--warning)); background:var(--warning-soft, #fffbeb); }
+    .fmt-bloque.pend { border-color:var(--warning, var(--warning)); background:var(--warning-soft, var(--warning-soft)); }
     .fmt-resp { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
     .fmt-resp div span { display:block; font-size:.74rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:.03em; }
     .fmt-ver-tabla { width:100%; border-collapse:collapse; font-size:.82rem; }
@@ -2226,7 +2226,7 @@
         </div>
 
         <!-- Documentos SST habilitados para el portal (public/js/doc-sst-habilitar.js) -->
-        <div id="firmas-sec-sst" style="display: none; margin-bottom: 18px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 14px; padding: 14px;">
+        <div id="firmas-sec-sst" style="display: none; margin-bottom: 18px; background: var(--success-soft); border: 1px solid #bbf7d0; border-radius: 14px; padding: 14px;">
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
             <label style="font-weight: 700; font-size: 0.75rem; text-transform: uppercase; color: #047857; letter-spacing: 0.05em;">
               🦺 Documentos SST · <span id="firmas-sst-conteo">—</span>
@@ -2742,7 +2742,7 @@
                 </div>
               </div>
               <div>
-                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; ${d.firmado ? 'background: #dcfce7; color: var(--success-dark);' : 'background: #fef3c7; color: var(--warning-dark);'}">
+                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; ${d.firmado ? 'background: var(--success-soft); color: var(--success-dark);' : 'background: var(--warning-soft); color: var(--warning-dark);'}">
                   ${d.firmado ? 'Firmado' : 'Pendiente'}
                 </span>
               </div>
@@ -2761,7 +2761,7 @@
                   <span style="font-size: 0.9rem;">${d.cargado ? '✅' : '⏳'}</span>
                   <span style="font-weight: 600; color: #334155;">${esc(d.nombre)}</span>
                 </div>
-                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; ${d.cargado ? 'background: #dcfce7; color: var(--success-dark);' : 'background: #fef3c7; color: var(--warning-dark);'}">
+                <span style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 6px; ${d.cargado ? 'background: var(--success-soft); color: var(--success-dark);' : 'background: var(--warning-soft); color: var(--warning-dark);'}">
                   ${d.cargado ? 'Cargado' : 'Pendiente'}
                 </span>
               </div>`).join('')}`;
