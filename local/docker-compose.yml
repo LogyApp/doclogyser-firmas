@@ -1,0 +1,33 @@
+# Entorno 100 % LOCAL del asistente IA. No se conecta a producción.
+# Uso (desde la raíz del proyecto):
+#   docker compose -p logy-local --env-file .env.asistente.local -f local/docker-compose.yml up -d
+# Los puertos solo escuchan en 127.0.0.1 (este equipo).
+name: logyser-asistente-local
+
+services:
+  mysql:
+    image: mysql:8.0
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci", "--default-time-zone=-05:00"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${LOCAL_MYSQL_ROOT_PASSWORD:?falta en .env.asistente.local}
+      MYSQL_DATABASE: ${DB_NAME:?falta en .env.asistente.local}
+      MYSQL_USER: ${DB_USER:?falta en .env.asistente.local}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?falta en .env.asistente.local}
+      IA_LECTURA_PASSWORD: ${IA_LECTURA_PASSWORD:?falta en .env.asistente.local}
+      IA_REGISTRO_PASSWORD: ${IA_REGISTRO_PASSWORD:?falta en .env.asistente.local}
+      IA_SALUD_PASSWORD: ${IA_SALUD_PASSWORD:?falta en .env.asistente.local}
+    ports:
+      - "127.0.0.1:${DB_PORT:-3307}:3306"
+    volumes:
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - mysql_datos:/var/lib/mysql
+
+  # Captura todos los correos: nada sale a internet. Bandeja en http://127.0.0.1:${MAILHOG_UI_PORT} (8025 por defecto)
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILHOG_UI_PORT:-8025}:8025"
+
+volumes:
+  mysql_datos:

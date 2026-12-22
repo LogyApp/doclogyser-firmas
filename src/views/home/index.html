@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <script>
+    (function () {
+      try {
+        var p = JSON.parse(localStorage.getItem('logyser-ui-prefs') || 'null');
+        var tema = (p && (p.tema === 'claro' || p.tema === 'oscuro')) ? p.tema
+          : (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
+        document.documentElement.setAttribute('data-theme', tema);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <title>Inicio Corporativo — LOG&amp;SER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261011b">
+  <link rel="stylesheet" href="/css/home.css?v=20261215">
+  <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
+  <link rel="icon" type="image/svg+xml" href="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/logyapp-icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/img/icons/apple-touch-icon-180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#1B2A5E">
+</head>
+<body>
+  <div class="mobile-backdrop" id="mobileBackdrop"></div>
+
+  <header class="mobile-header">
+    <div class="mobile-header-left">
+      <button type="button" class="mobile-menu-btn" id="btnMobileMenu" aria-label="Abrir menú">&#9776;</button>
+      <img class="mobile-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+    </div>
+    <div class="mobile-title" id="mobileHeaderTitle">Inicio</div>
+    <button type="button" class="mobile-profile-btn" onclick="if (window.abrirPerfilCorporativo) abrirPerfilCorporativo();" aria-label="Mi perfil">
+      <img class="mobile-profile-thumb" id="mobileProfileThumb" src="https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png" alt="Perfil">
+    </button>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-lockup">
+        <img class="brand-logo-app" src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logo%20LogyApp.png" alt="LogyApp">
+        <div class="brand-divider"></div>
+        <div class="brand-logo-company-crop">
+          <img src="https://storage.googleapis.com/logyser-recursos-corporativos/Imagenes/Logyser%20sin%20Nit.png" alt="Logyser">
+        </div>
+      </div>
+    </div>
+
+    <ul class="nav-list" id="homeNav">
+      <li class="nav-group-label">Portal Corporativo</li>
+      <li>
+        <button type="button" class="nav-item active" data-vista="inicio">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>
+          <span>Inicio</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="nav-item" data-vista="identidad">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <span>Misión, Visión y Valores</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="nav-item" data-vista="politicas">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+          <span>Políticas</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="nav-item" data-vista="procesos">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Mapa de Procesos</span>
+        </button>
+      </li>
+
+      <li class="nav-group-label">Personas y Operación</li>
+      <li>
+        <a class="nav-item" id="linkDirectorioNav" href="/directorio-corporativo">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Directorio y Organigrama</span>
+        </a>
+      </li>
+      <li>
+        <button type="button" class="nav-item" data-vista="tickets">
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/></svg>
+          <span>Mis Tickets</span>
+        </button>
+      </li>
+    </ul>
+  </aside>
+
+  <main class="wrapper">
+    <div class="home-container">
+
+      <!-- ══ VISTA 1: INICIO ══ -->
+      <section class="view-panel active" id="vista-inicio">
+        <header class="hero-banner">
+          <div class="hero-top">
+            <div>
+              <div class="hero-eyebrow"><span class="hero-eyebrow-dot"></span><span>LOG&amp;SER · Apoyo Logístico y Operativo</span></div>
+              <h1 class="hero-title" id="heroSaludo">Bienvenido a LOG&amp;SER</h1>
+              <div class="hero-meta" id="heroMeta">Cargando información de tu sesión...</div>
+            </div>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-accent" id="btnPublicarNovedadHero" style="display:none">+ Publicar novedad</button>
+              <a class="btn btn-ghost-light" id="btnIrDirectorioHero" href="/directorio-corporativo">Directorio corporativo</a>
+            </div>
+          </div>
+        </header>
+
+        <div class="inicio-grid">
+          <div class="stack">
+            <!-- Accesos rápidos a módulos permitidos -->
+            <div class="card">
+              <div class="card-label">Mis módulos habilitados</div>
+              <div class="modules-grid" id="modulosGrid">
+                <div style="color:var(--text-muted);font-size:.86rem">Cargando módulos...</div>
+              </div>
+            </div>
+
+            <!-- Novedades y Noticias -->
+            <div class="card">
+              <div class="section-hd" style="margin-bottom:12px">
+                <div>
+                  <div class="card-label" style="margin-bottom:4px">Novedades y comunicados</div>
+                  <div style="font-size:.82rem;color:var(--text-muted)">Anuncios internos, actualizaciones y noticias del equipo</div>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" id="btnPublicarNovedadCard" style="display:none">+ Nueva publicación</button>
+              </div>
+              <div class="news-list" id="novedadesList">
+                <div style="color:var(--text-muted);font-size:.86rem">Cargando novedades...</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stack">
+            <!-- Resumen de Identidad y Cultura -->
+            <div class="card">
+              <div class="card-label">Identidad y cultura</div>
+              <p id="resumenMisionInicio" style="font-size:.87rem;color:var(--text-muted);margin-bottom:14px;line-height:1.55"></p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn btn-outline btn-sm" data-ir-vista="identidad">Misión, Visión y Valores</button>
+                <button type="button" class="btn btn-outline btn-sm" data-ir-vista="politicas">Políticas oficiales</button>
+                <button type="button" class="btn btn-outline btn-sm" data-ir-vista="procesos">Mapa de procesos</button>
+              </div>
+            </div>
+
+            <!-- Resumen de Personas (Directorio & Organigrama) -->
+            <div class="card">
+              <div class="card-label">Personas · Directorio</div>
+              <div class="kpi-row">
+                <div class="kpi-box"><div class="kpi-val" id="kpiColabs">—</div><div class="kpi-lbl">Colaboradores</div></div>
+                <div class="kpi-box"><div class="kpi-val" id="kpiRegionales">—</div><div class="kpi-lbl">Regionales</div></div>
+                <div class="kpi-box"><div class="kpi-val" id="kpiAreas">—</div><div class="kpi-lbl">Áreas</div></div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn btn-outline btn-sm" id="btnDirAreas" href="/directorio-corporativo">Ver Directorio</a>
+                <a class="btn btn-outline btn-sm" id="btnDirOrg" href="/directorio-corporativo#org">Organigrama</a>
+              </div>
+            </div>
+
+            <!-- Resumen Operación Diaria: Mis Tickets -->
+            <div class="card">
+              <div class="section-hd" style="margin-bottom:10px">
+                <div class="card-label" style="margin-bottom:0">Operación diaria · Mis Tickets</div>
+                <button type="button" class="btn btn-outline btn-sm" data-ir-vista="tickets">Ver todos</button>
+              </div>
+              <div class="kpi-row">
+                <div class="kpi-box"><div class="kpi-val" id="kpiTkTotal">—</div><div class="kpi-lbl">Quincena</div></div>
+                <div class="kpi-box"><div class="kpi-val" id="kpiTkAbiertos">—</div><div class="kpi-lbl">En curso</div></div>
+                <div class="kpi-box"><div class="kpi-val" id="kpiTkCalificar">—</div><div class="kpi-lbl">Por calificar</div></div>
+              </div>
+              <div class="ticket-mini-list" id="ticketsMiniList">
+                <div style="font-size:.82rem;color:var(--text-muted)">Cargando resumen de tickets...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══ VISTA 2: IDENTIDAD (MISIÓN, VISIÓN, VALORES) ══ -->
+      <section class="view-panel" id="vista-identidad">
+        <div class="section-hd">
+          <div>
+            <h2 class="section-title">Identidad y Cultura LOG&amp;SER</h2>
+            <p class="section-sub">Nuestro propósito, horizonte al 2030 y los 6 valores que guían cada operación.</p>
+          </div>
+        </div>
+
+        <div class="mv-grid" id="mvGrid"></div>
+
+        <div class="section-hd" style="margin-top:8px">
+          <div>
+            <h3 class="section-title" style="font-size:1.15rem">Valores Corporativos</h3>
+            <p class="section-sub">Haz clic en cualquier valor para ver cómo lo aplicamos en el día a día.</p>
+          </div>
+        </div>
+        <div class="valores-grid" id="valoresGrid"></div>
+      </section>
+
+      <!-- ══ VISTA 3: POLÍTICAS CORPORATIVAS ══ -->
+      <section class="view-panel" id="vista-politicas">
+        <div class="section-hd">
+          <div>
+            <h2 class="section-title">Políticas Corporativas</h2>
+            <p class="section-sub">Documentos oficiales vigentes del Sistema Integrado de Gestión (Calidad, Ambiental y SST).</p>
+          </div>
+        </div>
+
+        <div class="policy-tabs" id="policyTabs"></div>
+        <div class="card" id="policyViewer"></div>
+      </section>
+
+      <!-- ══ VISTA 4: MAPA DE PROCESOS ══ -->
+      <section class="view-panel" id="vista-procesos">
+        <div class="section-hd">
+          <div>
+            <h2 class="section-title">Mapa de Procesos LOG&amp;SER</h2>
+            <p class="section-sub" id="mapaMetaSub">GE-D-006 · Versión 02 — Selecciona cualquier proceso para ver su alcance y módulos asociados.</p>
+          </div>
+        </div>
+
+        <div class="process-diagram" id="processDiagram"></div>
+        <div class="mejora-bar">↻ MEJORA CONTINUA — Retroalimentación permanente desde la Satisfacción hacia las Necesidades del Cliente</div>
+
+        <div style="margin-top:18px" id="processInspector"></div>
+      </section>
+
+      <!-- ══ VISTA 5: MIS TICKETS ══ -->
+      <section class="view-panel" id="vista-tickets">
+        <div class="section-hd">
+          <div>
+            <h2 class="section-title">Mis Tickets</h2>
+            <p class="section-sub" id="ticketsSub">Resumen de novedades reportadas en la quincena actual y pendientes por calificar.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-outline btn-sm" id="btnTicketsPanelCompleto" href="/directorio-corporativo">Abrir historial completo</a>
+          </div>
+        </div>
+        <div class="card" id="ticketsFullContainer">
+          <div style="color:var(--text-muted);font-size:.88rem">Cargando tus tickets...</div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Modal: Leer novedad completa -->
+  <div class="home-modal-overlay" id="modalVerNovedad">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="verNovTitulo">Comunicado</h3>
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modalVerNovedad">Cerrar ×</button>
+      </div>
+      <div class="home-modal-body" id="verNovBody"></div>
+      <div class="home-modal-foot" id="verNovFoot"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Publicar / Editar novedad -->
+  <div class="home-modal-overlay" id="modalFormNovedad">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="formNovTitulo">Nueva novedad corporativa</h3>
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modalFormNovedad">Cerrar ×</button>
+      </div>
+      <form id="formNovedad">
+        <div class="home-modal-body">
+          <input type="hidden" id="novId">
+          <div class="form-group">
+            <label for="novTitulo">Título *</label>
+            <input id="novTitulo" maxlength="160" required placeholder="Ej. Actualización de Política de Calidad V04">
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="novCategoria">Categoría</label>
+              <select id="novCategoria">
+                <option value="Comunicado">Comunicado</option>
+                <option value="Novedad">Novedad</option>
+                <option value="Evento">Evento</option>
+                <option value="Importante">Importante</option>
+              </select>
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;padding-bottom:6px">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin:0">
+                <input type="checkbox" id="novFijada" style="width:auto">
+                <span>Fijar en la parte superior</span>
+              </label>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="novResumen">Resumen breve *</label>
+            <input id="novResumen" maxlength="320" required placeholder="Idea principal visible en la tarjeta del Home">
+          </div>
+          <div class="form-group">
+            <label for="novContenido">Detalle completo (opcional)</label>
+            <textarea id="novContenido" placeholder="Información ampliada del comunicado..."></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="novEnlaceUrl">Enlace opcional (URL o /ruta)</label>
+              <input id="novEnlaceUrl" maxlength="500" placeholder="Ej. /home?vista=politicas">
+            </div>
+            <div class="form-group">
+              <label for="novEnlaceTexto">Texto del enlace</label>
+              <input id="novEnlaceTexto" maxlength="80" placeholder="Ej. Ver documento">
+            </div>
+          </div>
+          <div id="novFormError" style="display:none;color:#B91C1C;font-size:.84rem;margin-top:6px"></div>
+        </div>
+        <div class="home-modal-foot">
+          <button type="button" class="btn btn-outline" data-close-modal="modalFormNovedad">Cancelar</button>
+          <button type="submit" class="btn btn-accent" id="btnGuardarNovedad">Publicar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Control de cambios de política -->
+  <div class="home-modal-overlay" id="modalControlCambios">
+    <div class="home-modal">
+      <div class="home-modal-head">
+        <h3 id="ccTitulo">Control de cambios</h3>
+        <button type="button" class="btn btn-outline btn-sm" data-close-modal="modalControlCambios">Cerrar ×</button>
+      </div>
+      <div class="home-modal-body" id="ccBody"></div>
+    </div>
+  </div>
+
+  <script src="/js/theme.js?v=1"></script>
+  <script src="/js/firma-correo.js"></script>
+  <script src="/js/app-launcher-profile.js?v=20261215"></script>
+  <script src="/js/home.js?v=20261215"></script>
+</body>
+</html>

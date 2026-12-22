@@ -1,6 +1,7 @@
 node_modules/
 .env
 env.yaml
+.env.asistente.local
 google-auth.json
 .claude/worktrees/
 scratch/

@@ -211,7 +211,7 @@ function limpiarCookieSesion(res, req) {
   res.setHeader('Set-Cookie', partes.join('; '));
 }
 
-function sanitizarDestino(next, fallback = '/directorio-corporativo') {
+function sanitizarDestino(next, fallback = '/home') {
   if (typeof next !== 'string') return fallback;
   const s = next.trim();
   if (!s.startsWith('/') || s.startsWith('//') || s.startsWith('/\\')) return fallback;

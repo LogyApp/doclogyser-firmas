@@ -75,6 +75,7 @@ const contabilidadRoutes              = require('./src/routes/contabilidad');
 const reciboPublicoRoutes             = require('./src/routes/reciboPublico');
 const ticketsRoutes                   = require('./src/routes/tickets');
 const auditoriaRoutes                 = require('./src/routes/auditoria');
+const webContenidoRoutes              = require('./src/routes/webcontenido');
 const authRoutes                      = require('./src/routes/auth');
 
 const app = express();
@@ -168,6 +169,9 @@ app.use('/facturacion', facturacionRoutes);
 app.use('/contabilidad', contabilidadRoutes);
 // Auditoría de cambios de todo el ERP (Auditoria_Cambios); cada rol ve sus módulos (Config_Parametros configuracion / Auditoria)
 app.use('/auditoria', auditoriaRoutes);
+// Información de la página web pública logyser.com (contacto, horario, misión, valores, cifras).
+// /web-logyser/publico.js es público (lo lee la web); el panel requiere sesión.
+app.use('/web-logyser', webContenidoRoutes);
 // Vistas públicas de recibo/servicio (reemplazan al servicio aparte recibo-recaudo):
 // BASE_URL/recibo/:idRecibo, BASE_URL/consecutivo/:nro, BASE_URL/servicio/:idServicio
 app.use('/', reciboPublicoRoutes);
@@ -176,6 +180,13 @@ app.use('/', reciboPublicoRoutes);
 app.use('/tickets', ticketsRoutes);
 app.use('/directorio-corporativo', directoriocorporativoRoutes);
 app.use('/perfil', perfilRoutes);
+// Logy, asistente IA (solo lectura). Apagado salvo que ASISTENTE_IA_HABILITADO=true: sin esa
+// variable la ruta /asistente no existe y el botón no aparece. Ver docs/asistente-ia/.
+const asistenteIAHabilitado = ['true', '1']
+  .includes(String(process.env.ASISTENTE_IA_HABILITADO || '').trim().toLowerCase());
+if (asistenteIAHabilitado) {
+  app.use('/asistente', require('./src/routes/asistente'));
+}
 if (process.env.NODE_ENV !== 'production') {
   const devRoutes = require('./src/routes/dev');
   app.use('/dev', devRoutes);
@@ -317,4 +328,11 @@ if (tareasDesactivadas) {
   const { verificarActasExpiradas } = require('./src/services/actasExpiryNotifier');
   verificarActasExpiradas(); // verificación inicial al arrancar
   setInterval(verificarActasExpiradas, 5 * 60 * 1000); // cada 5 minutos
+
+  // Logy: borra conversaciones y bitácora vencidas (Config_Parametros asistente / Retencion), una vez al día
+  if (asistenteIAHabilitado) {
+    const { tareaRetencion } = require('./src/services/asistente/retencion');
+    tareaRetencion();
+    setInterval(tareaRetencion, 24 * 60 * 60 * 1000);
+  }
 }

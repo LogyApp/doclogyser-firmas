@@ -30,12 +30,12 @@ test('validarPoliticaClave exige longitud, letras, números y rechaza la identif
 
 test('sanitizarDestino permite rutas internas con query y bloquea open redirects', () => {
   assert.equal(authService.sanitizarDestino('/nomina?tab=retiros&id=42'), '/nomina?tab=retiros&id=42');
-  assert.equal(authService.sanitizarDestino('//evil.com/phish'), '/directorio-corporativo');
-  assert.equal(authService.sanitizarDestino('https://evil.com'), '/directorio-corporativo');
-  assert.equal(authService.sanitizarDestino('/\\evil.com'), '/directorio-corporativo');
-  assert.equal(authService.sanitizarDestino('/login?next=/nomina'), '/directorio-corporativo');
-  assert.equal(authService.sanitizarDestino('/logout'), '/directorio-corporativo');
-  assert.equal(authService.sanitizarDestino('/nomina\r\nSet-Cookie: x=1'), '/directorio-corporativo');
+  assert.equal(authService.sanitizarDestino('//evil.com/phish'), '/home');
+  assert.equal(authService.sanitizarDestino('https://evil.com'), '/home');
+  assert.equal(authService.sanitizarDestino('/\\evil.com'), '/home');
+  assert.equal(authService.sanitizarDestino('/login?next=/nomina'), '/home');
+  assert.equal(authService.sanitizarDestino('/logout'), '/home');
+  assert.equal(authService.sanitizarDestino('/nomina\r\nSet-Cookie: x=1'), '/home');
 });
 
 test('parsearCookies extrae la cookie de sesión correctamente', () => {

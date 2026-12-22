@@ -3,8 +3,8 @@
   const usuario = params.get('usuario') || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || 'Sistema';
 
   const currentModule = window.location.pathname.split('/').filter(Boolean)[0] || '';
-  const homeModules = new Set(['nomina', 'facturacion', 'contabilidad', 'sst', 'talenthub', 'cloud-docs', 'inventario', 'directorio-corporativo', 'cajaoperativa', 'configuracion', 'auditoria']);
-  const NOMBRE_MODULO = { nomina: 'Nómina', facturacion: 'Facturación', contabilidad: 'Contabilidad', sst: 'SST', talenthub: 'TalentHub', 'cloud-docs': 'Cloud Docs', inventario: 'Inventario', 'directorio-corporativo': 'Directorio Corporativo', cajaoperativa: 'Caja Operativa', configuracion: 'Configuración', auditoria: 'Auditoría de cambios' };
+  const homeModules = new Set(['home', 'nomina', 'facturacion', 'contabilidad', 'sst', 'talenthub', 'cloud-docs', 'inventario', 'directorio-corporativo', 'cajaoperativa', 'configuracion', 'auditoria']);
+  const NOMBRE_MODULO = { home: 'Inicio Corporativo', nomina: 'Nómina', facturacion: 'Facturación', contabilidad: 'Contabilidad', sst: 'SST', talenthub: 'TalentHub', 'cloud-docs': 'Cloud Docs', inventario: 'Inventario', 'directorio-corporativo': 'Directorio Corporativo', cajaoperativa: 'Caja Operativa', configuracion: 'Configuración', auditoria: 'Auditoría de cambios' };
   const defaultPhoto = 'https://storage.googleapis.com/logyser-recursos-corporativos/firmas-corporativas/fotos-empleados/usuario.png';
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   let profile = null;
@@ -453,6 +453,16 @@
   }
 
   function init() {
+    // Logy, asistente IA: el panel solo muestra su botón si /asistente/api/disponible lo permite
+    // (si la ruta no está activa en el servidor, no aparece nada).
+    if (!document.querySelector('script[data-asistente-ia]')) {
+      const asistente = document.createElement('script');
+      asistente.src = '/js/asistente-panel.js?v=20261216f'; // subir en cada cambio del panel
+      asistente.defer = true;
+      asistente.dataset.asistenteIa = 'true';
+      document.body.appendChild(asistente);
+    }
+
     // Logo del header móvil (.mobile-header, separado del sidebar de escritorio):
     // se activa aparte y sin depender de que exista `brand` más abajo, para que
     // recargue al inicio del módulo igual que el logo de escritorio en los 6 módulos.

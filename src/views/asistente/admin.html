@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Logy · Revisión de fichas</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; background: #f3f4f6; color: #1f2937; }
+  header { background: #1B2A5E; color: #fff; padding: 16px 24px; }
+  header h1 { margin: 0; font-size: 1.2rem; }
+  header p { margin: 4px 0 0; font-size: .85rem; opacity: .85; }
+  main { max-width: 980px; margin: 0 auto; padding: 18px; }
+  .filtros { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  .filtros select { padding: 8px; border-radius: 8px; border: 1px solid #d1d5db; }
+  .ficha { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; margin-bottom: 12px; }
+  .ficha summary { cursor: pointer; padding: 12px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .ficha summary strong { flex: 1; min-width: 220px; }
+  .etq { font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: #eef1f8; color: #1B2A5E; }
+  .etq.borrador { background: #fef3c7; color: #92400e; }
+  .etq.aprobada { background: #dcfce7; color: #166534; }
+  .etq.retirada { background: #e5e7eb; color: #4b5563; }
+  .contenido { white-space: pre-wrap; padding: 0 14px 12px; line-height: 1.5; font-size: .9rem; border-top: 1px solid #f3f4f6; }
+  .meta { padding: 0 14px; font-size: .8rem; color: #6b7280; }
+  .acciones { padding: 10px 14px 14px; display: flex; gap: 8px; }
+  button { background: #1B2A5E; color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; }
+  button.sec { background: #fff; color: #1B2A5E; border: 1px solid #1B2A5E; }
+  .aviso { background: #fff; border-radius: 12px; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Logy · Revisión de fichas de conocimiento</h1>
+  <p>Logy solo usa las fichas aprobadas. Revise que cada ficha sea correcta y completa antes de aprobarla.</p>
+</header>
+<main id="app"><div class="aviso">Cargando…</div></main>
+<script>
+(() => {
+  const app = document.getElementById('app');
+  let csrf = '';
+  let datos = { fichas: [], areas: [] };
+  const filtro = { estado: 'borrador', area: '' };
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  async function cargar() {
+    const e = await fetch('/asistente/api/estado', { credentials: 'same-origin' });
+    if (e.status === 401) {
+      app.innerHTML = '<div class="aviso">Primero active el asistente con el enlace enviado a su correo y vuelva a abrir esta página.</div>';
+      return;
+    }
+    csrf = (await e.json()).csrf;
+    const r = await fetch('/asistente/api/admin/fichas', { credentials: 'same-origin' });
+    const d = await r.json();
+    if (!r.ok) { app.innerHTML = `<div class="aviso">${esc(d.error || 'No tiene permiso para revisar fichas.')}</div>`; return; }
+    datos = d;
+    pintar();
+  }
+
+  function pintar() {
+    const visibles = datos.fichas.filter((f) => (!filtro.estado || f.estado === filtro.estado) && (!filtro.area || f.revisor_area === filtro.area));
+    app.innerHTML = `
+      <div class="filtros">
+        <select id="fEstado" aria-label="Estado">
+          ${[['', 'Todos los estados'], ['borrador', 'Borradores'], ['aprobada', 'Aprobadas'], ['retirada', 'Retiradas']]
+            .map(([v, t]) => `<option value="${v}" ${filtro.estado === v ? 'selected' : ''}>${t}</option>`).join('')}
+        </select>
+        <select id="fArea" aria-label="Área">
+          <option value="">Todas mis áreas</option>
+          ${datos.areas.map((a) => `<option value="${esc(a)}" ${filtro.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}
+        </select>
+        <span class="etq">${visibles.length} fichas</span>
+      </div>
+      ${visibles.map((f) => `
+        <details class="ficha">
+          <summary><strong>${esc(f.titulo)}</strong>
+            <span class="etq">${esc(f.modulo)}${f.seccion ? ' · ' + esc(f.seccion) : ''}</span>
+            <span class="etq">${esc(f.tipo)}</span>
+            <span class="etq ${esc(f.estado)}">${esc(f.estado)} · v${Number(f.version)}</span></summary>
+          <p class="meta">Clave: ${esc(f.clave)} · Área revisora: ${esc(f.revisor_area)}
+            ${f.aprobada_por ? ` · Aprobada por ${esc(f.aprobada_por)} el ${esc(new Date(f.fecha_aprobacion).toLocaleString('es-CO'))}` : ''}</p>
+          <div class="contenido">${esc(f.contenido)}</div>
+          <div class="acciones">
+            ${f.estado === 'borrador' ? `<button type="button" data-id="${Number(f.id)}" data-accion="aprobar">Aprobar</button>` : ''}
+            ${f.estado === 'aprobada' ? `<button type="button" class="sec" data-id="${Number(f.id)}" data-accion="devolver">Devolver a borrador</button>` : ''}
+          </div>
+        </details>`).join('') || '<div class="aviso">No hay fichas con este filtro.</div>'}`;
+    app.querySelector('#fEstado').addEventListener('change', (e) => { filtro.estado = e.target.value; pintar(); });
+    app.querySelector('#fArea').addEventListener('change', (e) => { filtro.area = e.target.value; pintar(); });
+    app.querySelectorAll('button[data-accion]').forEach((b) => b.addEventListener('click', () => accion(b)));
+  }
+
+  async function accion(boton) {
+    const { id, accion: a } = boton.dataset;
+    if (a === 'aprobar' && !confirm('¿Confirma que esta ficha es correcta? El asistente empezará a usarla.')) return;
+    boton.disabled = true;
+    const r = await fetch(`/asistente/api/admin/fichas/${id}/${a}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { alert(d.error || 'No se pudo completar la acción.'); boton.disabled = false; return; }
+    await cargar();
+  }
+
+  cargar().catch(() => { app.innerHTML = '<div class="aviso">No pude cargar las fichas. Intente de nuevo.</div>'; });
+})();
+</script>
+</body>
+</html>

@@ -69,7 +69,7 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
   return async (req, res, next) => {
     const continuar = () => {
       if (!req.sesion) {
-        const destino = authService.sanitizarDestino(req.originalUrl, '/directorio-corporativo');
+        const destino = authService.sanitizarDestino(req.originalUrl, '/home');
         const loginUrl = `/login?next=${encodeURIComponent(destino)}`;
         if (esPeticionApi(req)) {
           return res.status(401).json({ ok: false, error: 'Debes iniciar sesión.', loginUrl });
@@ -78,7 +78,7 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
       }
 
       if (req.sesion.debeCambiarClave && !permitirCambioPendiente) {
-        const destino = authService.sanitizarDestino(req.originalUrl, '/directorio-corporativo');
+        const destino = authService.sanitizarDestino(req.originalUrl, '/home');
         const cambiarUrl = `/cambiar-clave?next=${encodeURIComponent(destino)}`;
         if (esPeticionApi(req)) {
           return res.status(403).json({

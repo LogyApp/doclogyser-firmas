@@ -1,0 +1,105 @@
+/* Panel lateral del Asistente IA (Logy). Colores corporativos por defecto: azul #1B2A5E.
+   Todos los colores salen de variables --ia-*: Logy puede cambiarlas a pedido del usuario
+   (herramienta cambiar_apariencia). El panel las pone en <html> y las recuerda por usuario. */
+:root {
+  --ia-primario: #1B2A5E;
+  --ia-sobre-primario: #fff;
+  --ia-fondo: #fff;
+  --ia-fondo-cuerpo: #f7f8fb;
+  --ia-burbuja: #fff;
+  --ia-texto: #1f2937;
+  --ia-texto-suave: #6b7280;
+  --ia-borde: #e5e7eb;
+  --ia-campo: #fff;
+  --ia-tarjeta: #f7f8fc;
+  --ia-enlace: var(--ia-primario);
+}
+/* Oscuro: automático según el sistema, salvo que el usuario haya pedido claro; o forzado si pidió oscuro. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-ia-modo="claro"]) {
+    --ia-fondo: #111827; --ia-fondo-cuerpo: #0b1220; --ia-burbuja: #1f2937; --ia-texto: #e5e7eb;
+    --ia-texto-suave: #9ca3af; --ia-borde: #374151; --ia-campo: #1f2937; --ia-tarjeta: #1a2236; --ia-enlace: #93c5fd;
+  }
+}
+html[data-ia-modo="oscuro"] {
+  --ia-fondo: #111827; --ia-fondo-cuerpo: #0b1220; --ia-burbuja: #1f2937; --ia-texto: #e5e7eb;
+  --ia-texto-suave: #9ca3af; --ia-borde: #374151; --ia-campo: #1f2937; --ia-tarjeta: #1a2236; --ia-enlace: #93c5fd;
+}
+
+.ia-trigger {
+  display: flex; align-items: center; gap: 8px; width: calc(100% - 24px); margin: 8px 12px;
+  padding: 9px 12px; border: 1px solid rgba(27, 42, 94, .25); border-radius: 10px;
+  background: #eef1f8; color: var(--ia-primario); font: 600 .9rem/1.2 inherit; cursor: pointer;
+}
+.ia-trigger:hover, .ia-trigger:focus-visible { background: var(--ia-primario); color: var(--ia-sobre-primario); outline: none; }
+.ia-trigger-flotante {
+  position: fixed; right: 0; top: 40%; z-index: 9998; width: auto; margin: 0;
+  writing-mode: vertical-rl; transform: rotate(180deg); border-radius: 0 10px 10px 0; padding: 14px 8px;
+  background: var(--ia-primario); color: var(--ia-sobre-primario); box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-ia-modo="claro"]) .ia-trigger:not(.ia-trigger-flotante) { background: #1f2937; color: #e5e7eb; border-color: #374151; }
+}
+
+.ia-panel {
+  position: fixed; top: 0; right: 0; z-index: 9999; width: 420px; max-width: 100vw; height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column; background: var(--ia-fondo); color: var(--ia-texto);
+  box-shadow: -8px 0 28px rgba(0, 0, 0, .18); transform: translateX(105%); transition: transform .22s ease;
+  font-family: inherit; font-size: .92rem;
+}
+.ia-panel.ia-abierto { transform: translateX(0); }
+@media (max-width: 640px) { .ia-panel { width: 100vw; } }
+
+/* Con el panel abierto en pantallas anchas, la página se encoge a la izquierda en vez de quedar tapada.
+   En celulares y pantallas angostas el panel sigue encima (no hay espacio para los dos). */
+@media (min-width: 1000px) {
+  html body { transition: padding-right .22s ease; }
+  html.ia-con-panel body { padding-right: 420px !important; box-sizing: border-box; }
+  html.ia-con-panel .ia-panel { box-shadow: -2px 0 10px rgba(0, 0, 0, .10); }
+}
+@media (min-width: 1000px) and (prefers-reduced-motion: reduce) { html body { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ia-panel { transition: none; } }
+
+.ia-cabecera { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: var(--ia-primario); color: var(--ia-sobre-primario); }
+.ia-cabecera h2 { flex: 1; margin: 0; font-size: 1rem; color: inherit; }
+.ia-cabecera button { background: transparent; border: 0; color: inherit; font-size: 1.1rem; cursor: pointer; padding: 4px 8px; border-radius: 6px; }
+.ia-cabecera button:hover, .ia-cabecera button:focus-visible { background: rgba(127, 127, 127, .25); outline: none; }
+
+.ia-cuerpo { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--ia-fondo-cuerpo); }
+.ia-msj { max-width: 92%; padding: 10px 12px; border-radius: 12px; line-height: 1.5; word-wrap: break-word; }
+.ia-msj p { margin: 0 0 6px; } .ia-msj p:last-child { margin-bottom: 0; }
+.ia-msj ul, .ia-msj ol { margin: 4px 0 6px; padding-left: 20px; }
+.ia-msj-usuario { align-self: flex-end; background: var(--ia-primario); color: var(--ia-sobre-primario); border-bottom-right-radius: 4px; white-space: pre-wrap; }
+.ia-msj-asistente { align-self: flex-start; background: var(--ia-burbuja); color: var(--ia-texto); border: 1px solid var(--ia-borde); border-bottom-left-radius: 4px; }
+.ia-msj-asistente a { color: var(--ia-enlace); }
+.ia-msj-error { align-self: stretch; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.ia-escribiendo::after { content: '▍'; animation: ia-parpadeo 1s steps(2) infinite; }
+@keyframes ia-parpadeo { 50% { opacity: 0; } }
+
+.ia-pie { border-top: 1px solid var(--ia-borde); padding: 10px 12px; background: var(--ia-fondo); }
+.ia-form { display: flex; gap: 8px; align-items: flex-end; }
+.ia-form textarea { flex: 1; resize: none; min-height: 42px; max-height: 140px; padding: 10px; border: 1px solid var(--ia-borde); border-radius: 10px; font: inherit; background: var(--ia-campo); color: var(--ia-texto); }
+.ia-form textarea:focus { outline: 2px solid var(--ia-primario); outline-offset: 0; }
+.ia-btn { background: var(--ia-primario); color: var(--ia-sobre-primario); border: 0; border-radius: 10px; padding: 10px 14px; cursor: pointer; font: 600 .9rem inherit; }
+.ia-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ia-btn-sec { background: var(--ia-fondo); color: var(--ia-enlace); border: 1px solid var(--ia-primario); }
+.ia-nota { margin: 6px 0 0; font-size: .75rem; color: var(--ia-texto-suave); }
+.ia-nota a { color: var(--ia-enlace); }
+
+.ia-centro { margin: auto 0; text-align: center; padding: 18px; color: var(--ia-texto); line-height: 1.5; }
+.ia-centro .ia-btn { margin-top: 10px; }
+.ia-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ia-lista button { width: 100%; text-align: left; background: var(--ia-burbuja); color: var(--ia-texto); border: 1px solid var(--ia-borde); border-radius: 10px; padding: 10px; cursor: pointer; font: inherit; }
+.ia-lista small { display: block; color: var(--ia-texto-suave); margin-top: 2px; }
+
+/* Tarjeta de operación propuesta por Logy (Confirmar / Cancelar) y perfil del usuario */
+.ia-tarjeta { margin: 8px 0; padding: 12px 14px; border: 1px solid var(--ia-borde); border-left: 4px solid var(--ia-primario); border-radius: 10px; background: var(--ia-tarjeta); color: var(--ia-texto); font-size: .88rem; }
+.ia-tarjeta ul { margin: 6px 0; padding-left: 18px; }
+.ia-tarjeta p { margin: 6px 0; }
+.ia-tarjeta-acciones { display: flex; gap: 8px; margin-top: 8px; }
+.ia-tarjeta-estado { font-weight: 600; }
+.ia-tarjeta-ok { border-left-color: #15803d; }
+.ia-tarjeta-error { border-left-color: #b91c1c; }
+.ia-tarjeta-peligro { border-left-color: #b91c1c; }
+.ia-aviso-peligro { color: #b91c1c; font-weight: 600; }
+.ia-tarjeta-cancelada { border-left-color: #9ca3af; opacity: .85; }

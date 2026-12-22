@@ -165,7 +165,7 @@
       </form>
 
       <div class="footer-links">
-        <a id="linkVolver" href="/directorio-corporativo">Volver</a>
+        <a id="linkVolver" href="/home">Volver</a>
         <a href="/logout">Cerrar sesión</a>
       </div>
     </section>
@@ -234,7 +234,7 @@
             btnSubmit.textContent = 'Guardar contraseña';
             return;
           }
-          window.location.assign(data.redirectTo || '/directorio-corporativo');
+          window.location.assign(data.redirectTo || '/home');
         } catch {
           errAlert.textContent = 'Error de conexión con el servidor.';
           errAlert.style.display = 'block';
