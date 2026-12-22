@@ -270,7 +270,7 @@ test('notificacionEducativo: lotes BCC, parámetros en Config_Parametros, HTML c
   assert.equal(lotes[0].length, 40);
   assert.equal(lotes[23].length, 8);
 
-  // HTML corporativo con logo azul #1B2A5E y URL digital.logyser.com/empleado
+  // HTML corporativo con logo azul #000b59 y URL digital.logyser.com/empleado
   const html = construirHtmlCorreoCurso({
     curso: {
       titulo: 'Gestión de Emociones en el CEDI',
@@ -283,7 +283,7 @@ test('notificacionEducativo: lotes BCC, parámetros en Config_Parametros, HTML c
     urlPortal: cfg.urlPortalEmpleado,
     notaAdicional: 'Plazo máximo: viernes 6 p.m.',
   });
-  assert.match(html, /#1B2A5E/);
+  assert.match(html, /#000b59/);
   assert.match(html, /cid:logo-logyser-header/);
   assert.match(html, /https:\/\/digital\.logyser\.com\/empleado/);
   assert.match(html, /Plazo máximo: viernes 6 p\.m\./);

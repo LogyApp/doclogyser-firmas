@@ -16,7 +16,7 @@ const fakePool = {
 const correos = [];
 const fakeEmail = {
   transporter: { sendMail: async (m) => { correos.push(m); } },
-  EMAIL_FROM: 'noreply@test', encabezadoLogo: () => '<div></div>', LOGO_HEADER_ATTACHMENT: {}, COLOR_ENCABEZADO_AZUL: '#1B2A5E',
+  EMAIL_FROM: 'noreply@test', encabezadoLogo: () => '<div></div>', LOGO_HEADER_ATTACHMENT: {}, COLOR_ENCABEZADO_AZUL: '#000b59',
 };
 const cachear = (ruta, exports) => { require.cache[ruta] = { id: ruta, filename: ruta, loaded: true, exports }; };
 cachear(rutaDb, fakePool);
