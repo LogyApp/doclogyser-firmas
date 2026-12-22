@@ -73,14 +73,14 @@
   // Lista de los documentos ya habilitados
   function htmlLista(estado) {
     const habilitados = (estado && estado.opciones || []).filter(o => o.estado);
-    if (!habilitados.length) return '<div style="padding:10px;text-align:center;color:#94a3b8;font-size:.8rem">Aún no se han habilitado documentos SST.</div>';
+    if (!habilitados.length) return '<div style="padding:10px;text-align:center;color:var(--text-muted, #94a3b8);font-size:.8rem">Aún no se han habilitado documentos SST.</div>';
     return habilitados.map(o => `
       <div class="dsst-lista-row">
         <span style="display:flex;align-items:center;gap:8px;min-width:0">
           <span>${o.estado === 'firmado' ? '✅' : '⏳'}</span>
           <span style="min-width:0">
-            <span style="font-weight:600;color:#334155">${esc(o.nombre)}</span>
-            <span style="display:block;font-size:.7rem;color:#94a3b8">${o.estado === 'firmado' ? `Firmado ${fecha(o.fechaFirma)}` : `Habilitado ${fecha(o.fechaCreacion)}`}</span>
+            <span style="font-weight:600;color:var(--text, #334155)">${esc(o.nombre)}</span>
+            <span style="display:block;font-size:.7rem;color:var(--text-muted, #94a3b8)">${o.estado === 'firmado' ? `Firmado ${fecha(o.fechaFirma)}` : `Habilitado ${fecha(o.fechaCreacion)}`}</span>
           </span>
         </span>
         <span style="display:flex;align-items:center;gap:6px;flex-shrink:0">
@@ -140,7 +140,7 @@
           <div><h3 id="dsst-titulo">🦺 Habilitar Doc. SST</h3><p>Encienda los documentos que el aspirante debe firmar desde su portal</p></div>
           <button type="button" class="dsst-x" aria-label="Cerrar">&times;</button>
         </div>
-        <div class="dsst-body"><div style="padding:16px;text-align:center;color:#64748b;font-size:.85rem">Consultando...</div></div>
+        <div class="dsst-body"><div style="padding:16px;text-align:center;color:var(--text-muted, #64748b);font-size:.85rem">Consultando...</div></div>
         <div class="dsst-foot">
           <button type="button" class="dsst-btn sec" data-accion="cerrar">Cerrar</button>
           <button type="button" class="dsst-btn prim" data-accion="habilitar" disabled>Guardar cambios</button>

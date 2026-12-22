@@ -170,7 +170,7 @@
 
   <div class="loading-overlay" id="loading">
     <div class="spinner"></div>
-    <div style="font-weight: bold; color: #475569;" id="loading-text">Cargando...</div>
+    <div style="font-weight: bold; color: var(--text-muted);" id="loading-text">Cargando...</div>
   </div>
 
   <div class="wrapper" id="form-container">
@@ -218,7 +218,7 @@
           
           <input type="text" id="checklist-search-input" placeholder="🔍 Filtrar por nombre o CC..." style="margin-top: 8px; margin-bottom: 6px; padding: 8px 12px; font-size: 0.85rem;">
           
-          <div id="checklist-empty" style="padding: 20px; text-align: center; border: 1.5px dashed var(--border); border-radius: 8px; color: #64748b; font-size: 0.9rem;">
+          <div id="checklist-empty" style="padding: 20px; text-align: center; border: 1.5px dashed var(--border); border-radius: 8px; color: var(--text-muted); font-size: 0.9rem;">
             Seleccione Regional y Operación para cargar los colaboradores.
           </div>
           
@@ -251,7 +251,7 @@
         </div>
 
         <!-- Conditional fields for Específica -->
-        <div id="grp-especifica" style="display: none; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-top: 15px;">
+        <div id="grp-especifica" style="display: none; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-top: 15px;">
           <div class="grid-2">
             <div class="field">
               <label for="input-cuotas">Cuotas <span class="req">*</span></label>
@@ -295,7 +295,7 @@
       </div>
       
       <div id="single-link-wrap" style="display: none;">
-        <div style="font-size: 0.85rem; font-weight: 600; color: #475569; margin-bottom: 8px; text-align: left;">
+        <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 8px; text-align: left;">
           Enlace de firma digital para el colaborador:
         </div>
         <div class="link-box" id="success-link"></div>
@@ -308,7 +308,7 @@
         </div>
       </div>
 
-      <div style="border-top: 1px solid #e2e8f0; padding-top: 24px; display: flex; gap: 12px; justify-content: center;">
+      <div style="border-top: 1px solid var(--border); padding-top: 24px; display: flex; gap: 12px; justify-content: center;">
         <button class="btn btn-secondary" onclick="resetForm()">Crear Otra Autorización</button>
         <a class="btn btn-primary" id="success-btn-volver" href="#" target="_top">Ir al Historial</a>
       </div>
@@ -566,7 +566,7 @@
 
           div.innerHTML = `
             <input type="checkbox" id="${idCheckbox}" value="${t.identificacion}">
-            <label for="${idCheckbox}">${nombreLimpio} <span style="color:#64748b; font-size:.8rem; margin-left: 8px;">(${t.Cargo || 'Sin Cargo'})</span></label>
+            <label for="${idCheckbox}">${nombreLimpio} <span style="color:var(--text-muted); font-size:.8rem; margin-left: 8px;">(${t.Cargo || 'Sin Cargo'})</span></label>
           `;
 
           const checkbox = div.querySelector('input[type="checkbox"]');

@@ -45,11 +45,11 @@
 .alp-avatar{width:40px;height:40px;flex:0 0 auto;object-fit:cover;border:2px solid rgba(255,255,255,.78);border-radius:50%;background:#fff}
 .alp-profile-meta{min-width:0;flex:1}
 .alp-profile-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:700 12px/1.35 Arial,sans-serif}
-.alp-profile-caption{display:block;color:rgba(255,255,255,.7);font:11px/1.35 Arial,sans-serif}
+.alp-profile-caption{display:block;color:rgba(255,255,255,.7);font:11px/1.35 var(--font-base,sans-serif)}
 .alp-profile-chevron{color:var(--accent-light,#78e3d6);font-size:18px}
 .alp-overlay{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;padding:18px;background:var(--overlay,rgba(15,23,42,.58))}
 .alp-overlay.alp-visible{display:flex}
-.alp-modal{width:min(100%,560px);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;background:var(--card-bg,#fff);border-radius:10px;box-shadow:var(--shadow-lg,0 24px 60px rgba(0,0,0,.28));font-family:Arial,sans-serif;color:var(--text,#1f2937)}
+.alp-modal{width:min(100%,560px);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;background:var(--card-bg,#fff);border-radius:10px;box-shadow:var(--shadow-lg,0 24px 60px rgba(0,0,0,.28));font-family:var(--font-base,sans-serif);color:var(--text,#1f2937)}
 .alp-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 17px;background:var(--primary,#0f766e);color:#fff;font-size:14px;font-weight:700}
 .alp-modal-head button{border:0;background:rgba(255,255,255,.15);color:#fff;padding:6px 10px;border-radius:5px;cursor:pointer}
 .alp-modal-body{overflow:auto;padding:20px}

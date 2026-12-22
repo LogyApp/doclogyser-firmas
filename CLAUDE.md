@@ -133,8 +133,9 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   `var(--warning-soft)`, `var(--info-soft)`, no `#fee2e2`, `#dcfce7`, `#fef3c7`…
 - **No repitas las variables del tema** en el `:root` de una página: solo define las que sean
   propias de esa página (alias o tonos distintos), como hace `src/views/empleado/index.html`.
-- **Pendiente:** algunas páginas aún tienen grises propios (`#64748b`, `#e2e8f0`…). En código
-  nuevo usa `--text-muted`, `--border`, `--bg`, `--bg-elevated`.
+- **Grises:** texto con `--text` / `--text-muted`, bordes con `--border` / `--border-strong`,
+  fondos con `--bg` / `--bg-elevated`. No uses `#64748b`, `#e2e8f0`, `#f8fafc`… Si un JS también
+  se carga en una página sin la base común, usa la variable con respaldo: `var(--border, #e2e8f0)`.
 
 ## 7. Idioma
 Explica los cambios a William en español, en lenguaje claro.

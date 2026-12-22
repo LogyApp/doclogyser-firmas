@@ -24,7 +24,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
+  <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261222g">
   <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261207b">
   <style>
     /* :root propio eliminado: todas las variables de tema vienen de
@@ -938,7 +938,7 @@
     }
     .btn-notif-bell:hover {
       background: var(--bg);
-      border-color: var(--border-strong, #cbd5e1);
+      border-color: var(--border-strong, var(--border-strong));
       color: var(--text);
       transform: translateY(-1px);
     }
@@ -1051,7 +1051,7 @@
     }
     .notif-dropdown-body::-webkit-scrollbar { width: 5px; }
     .notif-dropdown-body::-webkit-scrollbar-thumb {
-      background: var(--border-strong, #cbd5e1);
+      background: var(--border-strong, var(--border-strong));
       border-radius: 3px;
     }
     .notif-item {
@@ -2317,10 +2317,10 @@
           <h2 id="aspAdminTitulo" style="font-size:1.1rem; font-weight:700; color:var(--text); margin:0;">Panel Admin del Aspirante</h2>
           <button type="button" class="btn btn-outline" style="padding:6px 12px; font-size:0.8rem; font-weight:600;" onclick="cerrarAdminAspirante()">⬅️ Volver al listado</button>
         </div>
-        <div id="aspAdminLoader" style="display:none; padding:60px 20px; text-align:center; background:var(--card-bg, #fff); border-radius:var(--radius-sm, 10px); border:1px solid var(--border, #e2e8f0); margin-bottom:16px;">
+        <div id="aspAdminLoader" style="display:none; padding:60px 20px; text-align:center; background:var(--card-bg, #fff); border-radius:var(--radius-sm, 10px); border:1px solid var(--border, var(--border)); margin-bottom:16px;">
           <div style="width:38px; height:38px; border:3.5px solid rgba(37,99,235,0.18); border-top-color:var(--info); border-radius:50%; animation:thSpinAdmin 0.75s linear infinite; margin:0 auto 16px;"></div>
-          <div id="aspAdminLoaderTxt" style="font-size:0.95rem; font-weight:700; color:var(--text, #1e293b);">Cargando panel del aspirante...</div>
-          <div style="font-size:0.82rem; color:var(--text-muted, #64748b); margin-top:6px;">Consultando documentos, requisiciones y firmas</div>
+          <div id="aspAdminLoaderTxt" style="font-size:0.95rem; font-weight:700; color:var(--text, var(--text));">Cargando panel del aspirante...</div>
+          <div style="font-size:0.82rem; color:var(--text-muted, var(--text-muted)); margin-top:6px;">Consultando documentos, requisiciones y firmas</div>
         </div>
         <iframe id="frameAdminAspirante" class="asp-admin-frame" title="Panel Admin del aspirante"></iframe>
       </div>
@@ -12024,7 +12024,7 @@
   <script src="/js/talenthub-cargos.js?v=20261113a" defer></script>
   <script src="/js/talenthub-entrevistas.js?v=20261203a" defer></script>
   <script src="/js/talenthub-reingresos.js?v=20261214a" defer></script>
-  <script src="/js/talenthub-ans-seleccion.js?v=20261127j" defer></script>
+  <script src="/js/talenthub-ans-seleccion.js?v=20261222g" defer></script>
   <script src="/js/talenthub-educativo.js?v=20261207b" defer></script>
   <script src="/js/auditoria-historial.js?v=20261203a" defer></script>
   <script>
