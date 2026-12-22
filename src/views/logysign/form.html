@@ -17,11 +17,11 @@
       try { if (window.self !== window.top) document.documentElement.classList.add('embebido'); } catch (e) { document.documentElement.classList.add('embebido'); }
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- PDF.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
   <script>
@@ -38,7 +38,7 @@
     }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -126,7 +126,7 @@
     }
 
     .header-logo h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 2.1rem;
       font-weight: 700;
       letter-spacing: -0.3px;
@@ -213,7 +213,7 @@
     }
 
     .card-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.15rem;
       font-weight: 600;
       color: var(--text);

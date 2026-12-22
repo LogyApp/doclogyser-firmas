@@ -353,7 +353,7 @@
       <div class="home-policy-head">
         <div>
           <span class="home-policy-code">${esc(p.codigo)} · ${esc(p.version)} · ${esc(p.fecha)}</span>
-          <h3 style="font-family:'Outfit',sans-serif;font-size:1.22rem;margin-top:8px">${esc(p.titulo)}</h3>
+          <h3 style="font-family: var(--font-base, 'Inter', sans-serif);font-size:1.22rem;margin-top:8px">${esc(p.titulo)}</h3>
           <p style="font-size:.86rem;color:var(--text-muted);margin-top:4px;max-width:780px">${esc(p.introduccion)}</p>
         </div>
         <button type="button" class="home-btn home-btn-outline home-btn-sm" id="btnVerControlCambios">Control de cambios</button>
@@ -456,7 +456,7 @@
       <div class="home-proc-inspector">
         <div>
           <div class="home-card-label">${esc(activo.nivelTitulo)}</div>
-          <h3 style="font-family:'Outfit',sans-serif;font-size:1.2rem;margin-bottom:8px">${esc(activo.nombre)}</h3>
+          <h3 style="font-family: var(--font-base, 'Inter', sans-serif);font-size:1.2rem;margin-bottom:8px">${esc(activo.nombre)}</h3>
           <p style="font-size:.88rem;color:var(--text-muted);line-height:1.56">${esc(activo.descripcion)}</p>
         </div>
         <div>

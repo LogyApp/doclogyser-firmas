@@ -19,13 +19,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <title>Módulo de Facturación — LOG&SER</title>
 
-  <!-- Google Fonts: Outfit (títulos) + Inter (datos) -->
+  <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
   <script src="/js/servicio-anulacion.js?v=20261124a"></script>
 
@@ -38,7 +38,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -217,7 +217,7 @@
     }
 
     .page-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.45rem;
       font-weight: 700;
       color: var(--text);
@@ -267,7 +267,7 @@
     }
 
     .metric-val {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.7rem;
       font-weight: 700;
       color: var(--text);
@@ -712,7 +712,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: 1.05rem;
     }
@@ -891,7 +891,7 @@
     }
     .mobile-logo-app { height: 24px; max-height: 24px; width: auto; object-fit: contain; }
     .mobile-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: .92rem;
       display: flex;
