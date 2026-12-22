@@ -74,7 +74,7 @@
     .field { margin-bottom: 16px; }
     .field:last-child { margin-bottom: 0; }
     label { display: block; font-size: .82rem; font-weight: 600; color: var(--text); margin-bottom: 5px; }
-    label .req { color: #e74c3c; margin-left: 2px; }
+    label .req { color: var(--danger); margin-left: 2px; }
     
     input[type="text"], input[type="date"], select, textarea {
       width: 100%; padding: 9px 12px;
@@ -103,9 +103,9 @@
       border: 1px solid var(--border);
       box-shadow: 0 2px 8px rgba(0, 0, 0, .08);
       padding: 32px 24px; text-align: center;
-      border-top: 4px solid #16a34a;
+      border-top: 4px solid var(--success);
     }
-    .success-icon { font-size: 2.8rem; color: #16a34a; margin-bottom: 14px; }
+    .success-icon { font-size: 2.8rem; color: var(--success); margin-bottom: 14px; }
     .success-title { font-family: var(--font-base); font-size: 1.25rem; font-weight: 700; color: var(--text); margin-bottom: 6px; }
     .success-text { font-size: .9rem; color: var(--text-muted); margin-bottom: 20px; }
     
@@ -122,8 +122,8 @@
     }
     .btn-secondary { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border); }
     .btn-secondary:hover { background: var(--border); }
-    .btn-success { background: #16a34a; color: #fff; }
-    .btn-success:hover { background: #15803d; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-success:hover { background: var(--success-dark); }
 
     /* Checklist selection */
     .checklist-container {

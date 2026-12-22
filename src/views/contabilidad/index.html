@@ -659,12 +659,12 @@
 
     .fase-badge.green {
       background: rgba(22, 163, 74, 0.12);
-      color: #16a34a;
+      color: var(--success);
     }
 
     .fase-badge.red {
       background: rgba(239, 68, 68, 0.12);
-      color: #ef4444;
+      color: var(--danger);
     }
 
     .fase-dot {
@@ -673,8 +673,8 @@
       border-radius: 50%;
     }
 
-    .fase-badge.green .fase-dot { background: #16a34a; }
-    .fase-badge.red .fase-dot { background: #ef4444; }
+    .fase-badge.green .fase-dot { background: var(--success); }
+    .fase-badge.red .fase-dot { background: var(--danger); }
 
     .currency-text {
       font-family: var(--font-base);
@@ -682,9 +682,9 @@
       font-size: 0.88rem;
     }
 
-    .diferencia-text.ok { color: #16a34a; font-weight: 600; }
-    .diferencia-text.warn { color: #d97706; font-weight: 600; }
-    .diferencia-text.danger { color: #ef4444; font-weight: 600; }
+    .diferencia-text.ok { color: var(--success); font-weight: 600; }
+    .diferencia-text.warn { color: var(--warning); font-weight: 600; }
+    .diferencia-text.danger { color: var(--danger); font-weight: 600; }
 
     /* Badge clickable para ver servicios asociados */
     .servicios-btn-badge {
@@ -828,8 +828,8 @@
     .fp-pct-num { font-family: var(--font-base); font-size: 1.35rem; font-weight: 800; color: var(--text); line-height: 1.1; }
     .fp-pct-lbl { font-size: .66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
     .fp-var { font-size: .72rem; font-weight: 800; }
-    .fp-var.sube { color: #16a34a; }
-    .fp-var.baja { color: #dc2626; }
+    .fp-var.sube { color: var(--success); }
+    .fp-var.baja { color: var(--danger); }
     .fp-var.igual { color: var(--text-muted); }
     .fp-separador { padding: 10px 16px 4px; font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); border-top: 1px solid var(--border); }
     .fp-vacio { padding: 34px 16px; text-align: center; color: var(--text-muted); font-size: .88rem; }
@@ -896,7 +896,7 @@
     .caja-val { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .caja-val button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 6px; width: 24px; height: 22px; cursor: pointer; font-size: .78rem; line-height: 1; padding: 0; }
     .caja-val button:hover { border-color: var(--accent); }
-    .caja-val button.no { color: #ef4444; }
+    .caja-val button.no { color: var(--danger); }
     .caja-colab-lista { display: flex; flex-direction: column; gap: 8px; }
     .caja-colab { border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; background: var(--card-bg); }
     .caja-colab-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -912,9 +912,9 @@
     .caja-uso-barra > div { height: 100%; border-radius: 999px; }
     .caja-uso-num { font-size: 0.78rem; font-weight: 800; min-width: 44px; text-align: right; }
     .caja-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; white-space: nowrap; }
-    .caja-chip.ok { background: rgba(22, 163, 74, 0.12); color: #15803d; }
-    .caja-chip.pend { background: rgba(245, 158, 11, 0.14); color: #b45309; }
-    .caja-chip.no { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+    .caja-chip.ok { background: rgba(22, 163, 74, 0.12); color: var(--success-dark); }
+    .caja-chip.pend { background: rgba(245, 158, 11, 0.14); color: var(--warning-dark); }
+    .caja-chip.no { background: rgba(239, 68, 68, 0.12); color: var(--danger-dark); }
     :root[data-theme="oscuro"] .caja-chip.ok { color: #4ade80; }
     :root[data-theme="oscuro"] .caja-chip.pend { color: #fbbf24; }
     :root[data-theme="oscuro"] .caja-chip.no { color: #f87171; }
@@ -2147,7 +2147,7 @@
             <input type="file" id="formFotoCamara" accept="image/*" capture="environment" style="display:none;" onchange="onFotoCamaraConsignacion(this)">
             <div id="contenedorFotoActual" style="display:none; align-items:center; justify-content:space-between; margin-top:6px; padding:7px 10px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:6px; font-size:0.76rem;">
               <span id="formFotoActualTexto" style="color:var(--text-muted);"></span>
-              <button type="button" id="btnEliminarFotoModal" style="display:none; background:none; border:none; color:#ef4444; font-weight:700; cursor:pointer;" onclick="eliminarFotoDesdeModal()">🗑️ Eliminar soporte actual</button>
+              <button type="button" id="btnEliminarFotoModal" style="display:none; background:none; border:none; color:var(--danger); font-weight:700; cursor:pointer;" onclick="eliminarFotoDesdeModal()">🗑️ Eliminar soporte actual</button>
             </div>
           </div>
 
@@ -2166,7 +2166,7 @@
             <div id="infoValidadoPrevio" style="font-size:0.74rem; color:var(--text-muted); margin-top:4px; padding-left:26px;"></div>
           </div>
 
-          <div id="modalErrorMsg" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+          <div id="modalErrorMsg" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
         </div>
 
         <div class="modal-footer">
@@ -2216,7 +2216,7 @@
           <button type="button" class="btn-action" id="btnVisorValidar" style="display:none;" onclick="toggleValidarDesdeVisor()">
             Validar
           </button>
-          <button type="button" class="btn-action" id="btnVisorEliminarFoto" style="display:none; background:rgba(239, 68, 68, 0.15); border-color:#ef4444; color:#ef4444;" onclick="eliminarFotoDesdeVisor()">
+          <button type="button" class="btn-action" id="btnVisorEliminarFoto" style="display:none; background:rgba(239, 68, 68, 0.15); border-color:var(--danger); color:var(--danger);" onclick="eliminarFotoDesdeVisor()">
             🗑️ Eliminar Soporte
           </button>
         </div>
@@ -2295,7 +2295,7 @@
           </div>
         </div>
 
-        <div id="mtError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+        <div id="mtError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
       </div>
 
       <div class="modal-footer" style="justify-content: space-between; flex-wrap: wrap; gap: 8px;">
@@ -2511,7 +2511,7 @@
             <div id="cgListaColab" class="caja-colab-lista"></div>
           </div>
 
-          <div id="cgError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+          <div id="cgError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaGasto')">Cancelar</button>
@@ -2539,7 +2539,7 @@
           <label for="rsObs">Observaciones</label>
           <textarea id="rsObs" rows="2" placeholder="Motivo o detalle de la solicitud..."></textarea>
         </div>
-        <div id="rsError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+        <div id="rsError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaSolicitud')">Cancelar</button>
@@ -2565,7 +2565,7 @@
           <label for="raObs">Observaciones</label>
           <textarea id="raObs" rows="2"></textarea>
         </div>
-        <div id="raError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+        <div id="raError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaAprobar')">Cancelar</button>
@@ -2598,7 +2598,7 @@
         <div class="form-group"><label for="pvmNit">NIT *</label><input type="text" id="pvmNit" placeholder="900123456"></div>
         <div class="form-group"><label for="pvmRazon">Razón social *</label><input type="text" id="pvmRazon" placeholder="Ferretería El Tornillo"></div>
         <div class="caja-nota" id="pvmNota" style="display:none;">Si cambias el NIT, también se actualiza en los gastos ya registrados con ese proveedor.</div>
-        <div id="pvmError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+        <div id="pvmError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaProveedor')">Cancelar</button>
@@ -2663,10 +2663,10 @@
             <label for="crmObs">Observaciones</label>
             <textarea id="crmObs" rows="2" placeholder="Notas sobre el responsable..."></textarea>
           </div>
-          <div id="crmError" style="display:none; color:#ef4444; font-size:0.8rem; font-weight:600;"></div>
+          <div id="crmError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
         </div>
         <div class="modal-footer" style="justify-content: space-between;">
-          <button type="button" class="btn-action secondary" id="crmEliminar" style="display:none; color:#ef4444; border-color:#ef4444;" onclick="cajaEliminarResponsable()">Eliminar</button>
+          <button type="button" class="btn-action secondary" id="crmEliminar" style="display:none; color:var(--danger); border-color:var(--danger);" onclick="cajaEliminarResponsable()">Eliminar</button>
           <div style="display:flex; gap:8px; margin-left:auto;">
             <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaResponsable')">Cancelar</button>
             <button type="submit" class="btn-action primary" id="crmGuardar">Guardar</button>
