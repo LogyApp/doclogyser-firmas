@@ -23,7 +23,7 @@
   function formatear(texto) {
     return esc(texto)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code style="background:var(--bg-elevated,#f1f5f9);padding:1px 4px;border-radius:4px;font-size:.86em">$1</code>');
+      .replace(/`([^`]+)`/g, '<code style="background:var(--bg-elevated,var(--bg-elevated));padding:1px 4px;border-radius:4px;font-size:.86em">$1</code>');
   }
 
   function inyectarEstilos() {
@@ -198,12 +198,12 @@
     if (tipo === 'bot' && Array.isArray(propuestas) && propuestas.length) {
       propHtml = `<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${
         propuestas.map((p) => `
-          <div class="iaw-prop-card" data-prop-id="${p.id}" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border,#cbd5e1);background:var(--bg,#f8fafc)">
+          <div class="iaw-prop-card" data-prop-id="${p.id}" style="padding:8px 10px;border-radius:8px;border:1px solid var(--border,var(--border-strong));background:var(--bg,var(--bg))">
             <div style="font-weight:700;font-size:12px;margin-bottom:3px">📋 ${esc(p.titulo)}</div>
-            <div style="font-size:11.5px;color:var(--text-muted,#64748b);margin-bottom:6px">${esc(p.resumen)}</div>
+            <div style="font-size:11.5px;color:var(--text-muted,var(--text-muted));margin-bottom:6px">${esc(p.resumen)}</div>
             <div class="iaw-prop-actions" style="display:flex;gap:6px">
               <button type="button" data-prop-confirm="${p.id}" style="padding:4px 10px;border:none;border-radius:6px;background:var(--primary,#1B2A5E);color:#fff;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer">Confirmar</button>
-              <button type="button" data-prop-cancel="${p.id}" style="padding:4px 10px;border:1px solid var(--border,#cbd5e1);border-radius:6px;background:var(--card-bg,#fff);color:var(--text,#0f172a);font:inherit;font-size:11.5px;cursor:pointer">Cancelar</button>
+              <button type="button" data-prop-cancel="${p.id}" style="padding:4px 10px;border:1px solid var(--border,var(--border-strong));border-radius:6px;background:var(--card-bg,#fff);color:var(--text,var(--text));font:inherit;font-size:11.5px;cursor:pointer">Cancelar</button>
             </div>
           </div>`).join('')
       }</div>`;
@@ -242,7 +242,7 @@
         btn.addEventListener('click', async () => {
           const actions = btn.closest('.iaw-prop-card').querySelector('.iaw-prop-actions');
           await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.propCancel)}/cancelar`, { method: 'POST' }).catch(() => {});
-          actions.innerHTML = '<span style="font-size:11px;color:var(--text-muted,#64748b)">✕ Cancelada</span>';
+          actions.innerHTML = '<span style="font-size:11px;color:var(--text-muted,var(--text-muted))">✕ Cancelada</span>';
         });
       });
     }

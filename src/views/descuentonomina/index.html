@@ -68,7 +68,7 @@
     .btn-crear:hover { background: var(--accent-dark); transform: translateY(-1px); }
     .btn-primary { background: #1a1a2e; color: #fff; }
     .btn-primary:hover { background: #0f172a; }
-    .btn-secondary { background: var(--bg-elevated, #e2e8f0); color: var(--text); border: 1px solid var(--border); }
+    .btn-secondary { background: var(--bg-elevated, var(--border)); color: var(--text); border: 1px solid var(--border); }
     .btn-secondary:hover { background: var(--border); }
     .btn-success { background: var(--success); color: #fff; }
     .btn-success:hover { background: var(--success-dark); }
@@ -187,16 +187,16 @@
     #discount-filters-card { position: sticky; top: 0; z-index: 40; background: var(--card-bg); }
     .table-container { width: 100%; max-height: calc(100vh - 280px); min-height: 320px; overflow: auto; background: var(--card-bg); border-radius: 8px; }
     #table-pruebas { width: 100%; min-width: 960px; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; font-size: .92rem; }
-    #table-pruebas th { position: sticky; top: 0; z-index: 8; background: #f8fafc; color: #475569; font-weight: 700; padding: 12px 16px; border-bottom: 1.5px solid #e2e8f0; user-select: none; }
+    #table-pruebas th { position: sticky; top: 0; z-index: 8; background: var(--bg); color: var(--text-muted); font-weight: 700; padding: 12px 16px; border-bottom: 1.5px solid var(--border); user-select: none; }
     #table-pruebas th.sortable { cursor: pointer; }
     #table-pruebas th.sortable:hover { color: var(--primary); background: #eef6fb; }
     #table-pruebas th .th-content { display: flex; align-items: center; justify-content: space-between; gap: 8px; white-space: nowrap; }
-    #table-pruebas .sort-icon { color: #94a3b8; font-size: .72rem; }
+    #table-pruebas .sort-icon { color: var(--text-muted); font-size: .72rem; }
     #table-pruebas th.sorted .sort-icon { color: var(--primary); }
     #table-pruebas th .column-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; touch-action: none; z-index: 12; }
     #table-pruebas th .column-resizer:hover, #table-pruebas th .column-resizer.resizing { background: rgba(41,128,185,.3); }
-    #table-pruebas td { padding: 14px 16px; border-bottom: 1px solid #e2e8f0; color: #334155; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
-    tr:hover td { background: #f8fafc; cursor: pointer; }
+    #table-pruebas td { padding: 14px 16px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: middle; overflow: hidden; text-overflow: ellipsis; }
+    tr:hover td { background: var(--bg); cursor: pointer; }
 
     .status-badge {
       display: inline-flex; align-items: center; gap: 4px;
@@ -215,7 +215,7 @@
       align-self: start;
       max-height: calc(100vh - 40px);
       overflow-y: auto;
-      border: 1px solid #cbd5e1;
+      border: 1px solid var(--border-strong);
     }
 
     @media (max-width: 900px) {
@@ -225,8 +225,8 @@
         z-index: 1400; border-radius: 0; max-height: 100vh; margin: 0; align-self: stretch;
       }
     }
-    .detail-info-box p { margin-bottom: 8px; font-size: .88rem; border-bottom: 1px dashed #f1f5f9; padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
-    .detail-info-box p strong { color: #475569; min-width: 120px; display: inline-block; }
+    .detail-info-box p { margin-bottom: 8px; font-size: .88rem; border-bottom: 1px dashed var(--border); padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .detail-info-box p strong { color: var(--text-muted); min-width: 120px; display: inline-block; }
     .detail-info-box p span { text-align: right; font-weight: 500; }
 
     .loading-overlay {
@@ -346,7 +346,7 @@
 
   <div class="loading-overlay" id="loading">
     <div class="spinner"></div>
-    <div style="font-weight: bold; color: #475569;" id="loading-text">Cargando...</div>
+    <div style="font-weight: bold; color: var(--text-muted);" id="loading-text">Cargando...</div>
   </div>
 
   <div id="toast" class="toast">Mensaje...</div>
@@ -391,7 +391,7 @@
       
       <div class="field">
         <label for="edit-observaciones">Observaciones</label>
-        <textarea id="edit-observaciones" style="width:100%; height:70px; padding:8px 12px; border: 1.5px solid #cbd5e1; border-radius: 8px; resize: vertical; font-family: inherit; font-size: .95rem;"></textarea>
+        <textarea id="edit-observaciones" style="width:100%; height:70px; padding:8px 12px; border: 1.5px solid var(--border-strong); border-radius: 8px; resize: vertical; font-family: inherit; font-size: .95rem;"></textarea>
       </div>
       
       <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px;">
@@ -506,7 +506,7 @@
 
       <!-- Detalle Lateral -->
       <div class="detail-card" id="detail-card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid #f1f5f9; padding-bottom: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 2px solid var(--border); padding-bottom: 10px;">
           <h3 style="color: var(--primary); font-size: 1.1rem; font-weight: 700; margin: 0;">Detalle de la Autorización</h3>
           <button class="btn btn-secondary btn-small" onclick="cerrarDetalleUI()">Cerrar</button>
         </div>
@@ -517,13 +517,13 @@
 
         <!-- Editar contacto -->
         <div id="opciones-contacto" style="margin-top: 20px; display: none;">
-          <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 4px;">Actualizar Datos de Contacto</div>
+          <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; border-bottom: 1.5px solid var(--border); padding-bottom: 4px;">Actualizar Datos de Contacto</div>
           <div class="field" style="margin-bottom: 12px;">
-            <label style="font-size: 0.8rem; font-weight: 600; color: #475569;">Correo Electrónico</label>
+            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">Correo Electrónico</label>
             <input type="email" id="contacto-email" placeholder="correo@ejemplo.com" style="width: 100%; padding: 8px; border: 1.5px solid var(--border); border-radius: 6px;">
           </div>
           <div class="field" style="margin-bottom: 16px;">
-            <label style="font-size: 0.8rem; font-weight: 600; color: #475569;">Celular (WhatsApp)</label>
+            <label style="font-size: 0.8rem; font-weight: 600; color: var(--text-muted);">Celular (WhatsApp)</label>
             <input type="text" id="contacto-celular" placeholder="3XXXXXXXXX" style="width: 100%; padding: 8px; border: 1.5px solid var(--border); border-radius: 6px;">
           </div>
           <button class="btn btn-secondary" onclick="actualizarContacto()" style="width: 100%; border: 1.5px solid var(--border); font-size: .85rem; padding: 8px 12px;">Actualizar Contacto</button>
@@ -863,14 +863,14 @@
 
         let detailStr = '—';
         if (item.tipo_descuento === 'Específica') {
-          detailStr = `<strong>${item.cuotas || '—'} Cuotas</strong> de <strong>${item.valor || '—'}</strong><br><span style="font-size:0.75rem; color:#64748b;">Motivo: ${item.motivo || '—'}</span>`;
+          detailStr = `<strong>${item.cuotas || '—'} Cuotas</strong> de <strong>${item.valor || '—'}</strong><br><span style="font-size:0.75rem; color:var(--text-muted);">Motivo: ${item.motivo || '—'}</span>`;
         }
 
         tr.innerHTML = `
           <td><div class="celda-acciones">${accionesDescuento(item)}</div></td>
           <td>
             <strong>${item.nombre_trabajador}</strong><br>
-            <span style="font-size:0.8rem; color:#64748b;">C.C. ${item.identificacion}</span>
+            <span style="font-size:0.8rem; color:var(--text-muted);">C.C. ${item.identificacion}</span>
           </td>
           <td>${item.fecha ? item.fecha.slice(0,10) : '—'}</td>
           <td><span style="font-weight:600; color:var(--primary);">${item.tipo_descuento}</span></td>
@@ -904,7 +904,7 @@
       if (PERMISOS_DN.puedeEliminar) {
         html += iconoDescuento('eliminar', '#b91c1c', 'Eliminar autorización y PDF', `eliminarPrueba('${item.id_descuento}')`);
       }
-      return html || '<span style="color:#94a3b8">—</span>';
+      return html || '<span style="color:var(--text-muted)">—</span>';
     }
 
     // View detail logic
@@ -975,7 +975,7 @@
           const waUrl = `https://wa.me/${phoneParam}?text=${msgWaText}`;
 
           ctrlHtml += `
-            <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 25px; margin-bottom: 12px; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 4px;">Acciones de Control</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 25px; margin-bottom: 12px; border-bottom: 1.5px solid var(--border); padding-bottom: 4px;">Acciones de Control</div>
             <button class="btn btn-primary" onclick="notificarCorreo()" style="width:100%; margin-bottom: 8px; font-size:.85rem; padding: 10px;">Enviar Recordatorio Correo</button>
             <a href="${waUrl}" target="_blank" class="btn btn-success" id="btn-whatsapp-detalle" style="width:100%; margin-bottom: 8px; font-size:.85rem; padding: 10px; background: #25d366; border-color: #25d366; color: #fff;">Enviar WhatsApp</a>
             <button class="btn btn-secondary" onclick="copiarAlPortapapeles('${urlFirmaLink}')" style="width:100%; margin-bottom: 8px; font-size:.85rem; padding: 10px; background: #2980b9; color: #fff;">📋 Copiar Enlace de Firma</button>
@@ -986,7 +986,7 @@
           }
         } else {
           ctrlHtml += `
-            <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 25px; margin-bottom: 12px; border-bottom: 1.5px solid #f1f5f9; padding-bottom: 4px;">Acciones de Control</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.5px; margin-top: 25px; margin-bottom: 12px; border-bottom: 1.5px solid var(--border); padding-bottom: 4px;">Acciones de Control</div>
             <a href="${d.url_doc}" target="_blank" class="btn btn-success" style="width:100%; margin-bottom: 8px; font-size:.85rem; padding: 10px;">📄 Abrir PDF Firmado</a>
             ${d.no_firma ? '<div class="status-badge badge-no-firma" style="justify-content:center;margin-bottom:8px;">El PDF conserva el soporte de No firma</div>' : (PERMISOS_DN.puedeRegenerar ? '<button class="btn btn-secondary" onclick="forzarRegenerarPDF()" style="width:100%; margin-bottom: 8px; font-size:.85rem; padding: 10px;">Forzar Regenerar PDF</button>' : '')}
           `;

@@ -461,7 +461,7 @@
         : `Servicios para el recibo ${esc(p.cliente || p.idReciboServidor || '')}`;
       return `<div class="fop-item">
         <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">
-          <div><strong>${titulo}</strong><div style="color:var(--text-muted,#64748b); font-size:.78rem;">Guardado: ${esc(p.creado)}</div></div>
+          <div><strong>${titulo}</strong><div style="color:var(--text-muted,var(--text-muted)); font-size:.78rem;">Guardado: ${esc(p.creado)}</div></div>
           <button type="button" data-descartar="${esc(p.id)}" title="Borrar del celular">🗑️</button>
         </div>
         ${p.error ? `<div class="fop-err">${esc(p.error)}</div>` : ''}
@@ -474,7 +474,7 @@
         <h3 style="margin:0; font-size:1.05rem;">Registros guardados en el celular</h3>
         <button type="button" data-cerrar="1">✕</button>
       </div>
-      <p style="font-size:.8rem; color:var(--text-muted,#64748b); margin:8px 0 0;">
+      <p style="font-size:.8rem; color:var(--text-muted,var(--text-muted)); margin:8px 0 0;">
         ${navigator.onLine ? 'Hay conexión.' : 'Sin conexión.'} Se suben solos cuando vuelve la señal.
         No borres los datos del navegador ni desinstales la app mientras haya pendientes.
         ${cat ? `<br>Catálogos para trabajar sin señal: ${esc(cat)}.` : ''}
