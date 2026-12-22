@@ -91,8 +91,8 @@ async function antecedentes(identificacion, excluirId) {
 }
 
 function htmlError(msg) {
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Informe disciplinario</title></head>
-<body style="font-family:Arial,sans-serif;background:#f0f0f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Informe disciplinario</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"></head>
+<body style="font-family:'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;background:#f0f0f0;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0">
 <div style="background:#fff;padding:32px;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);max-width:420px;text-align:center">
 <h2 style="color:#1a1a2e;margin-top:0">Informe disciplinario</h2><p style="color:#666">${String(msg).replace(/</g, '&lt;')}</p></div></body></html>`;
 }

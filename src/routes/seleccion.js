@@ -3899,7 +3899,7 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
       </div>
     </div>
 
-    <script src="/js/doc-sst-habilitar.js?v=20261127a"></script>
+    <script src="/js/doc-sst-habilitar.js?v=20261222g"></script>
     <script>
       // Habilitar Doc. SST: el botón solo sale a los roles del parámetro sst / General
       const ID_ASPIRANTE_SST = ${JSON.stringify(uuid)};
