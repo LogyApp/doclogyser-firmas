@@ -97,8 +97,9 @@
             <th style="width:220px" data-col="tipoFalta">Tipo de falta<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fechaHechos">Hechos<span class="sort-indicator"></span></th>
             <th style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
+            <th style="width:105px;display:none" id="idisThAcciones">Acciones</th>
           </tr></thead>
-          <tbody id="idisBody"><tr><td colspan="8" class="empty-state">Cargando informes...</td></tr></tbody>
+          <tbody id="idisBody"><tr><td colspan="9" class="empty-state">Cargando informes...</td></tr></tbody>
         </table>
       </div>
 
@@ -140,6 +141,7 @@
       ? 'Todos los informes disciplinarios registrados y sus borradores propios (formato OP-R-010)'
       : 'Informes disciplinarios que usted registró (formato OP-R-010)';
     $('idisThReporta').style.display = st.permisos.verTodos ? '' : 'none';
+    if ($('idisThAcciones')) $('idisThAcciones').style.display = (st.permisos.puedeAnular || st.permisos.puedeEliminar) ? '' : 'none';
     const faltas = [...new Set(st.informes.map(i => i.tipoFalta).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
     const sel = $('idisFalta');
     const actual = sel.value;
@@ -150,6 +152,7 @@
   function pintarChips() {
     const n = (e) => st.informes.filter(i => i.estado === e).length;
     const chips = [['', 'Todos', st.informes.length], ['Borrador', 'Borradores', n('Borrador')], ['Recibido', 'Recibidos', n('Recibido')], ['Cerrado', 'Cerrados', n('Cerrado')]];
+    if (n('Anulado')) chips.push(['Anulado', 'Anulados', n('Anulado')]);
     $('idisChips').innerHTML = chips.map(([e, l, c]) => `<button type="button" class="idis-chip ${st.estado === e ? 'activo' : ''}" onclick="idisChip('${e}')"><strong>${c}</strong><span>${l}</span></button>`).join('');
   }
 
@@ -167,6 +170,10 @@
     $('idisBadge').style.display = filtros ? 'inline-flex' : 'none';
     $('idisContador').textContent = `${lista.length} informe${lista.length === 1 ? '' : 's'}`;
     const verReporta = st.permisos.verTodos;
+    const verAnular = Boolean(st.permisos.puedeAnular);
+    const verEliminar = Boolean(st.permisos.puedeEliminar);
+    const verAcciones = verAnular || verEliminar;
+    const totalCols = 7 + (verReporta ? 1 : 0) + (verAcciones ? 1 : 0);
     $('idisBody').innerHTML = lista.length ? lista.map(i => `
       <tr onclick="idisAbrir('${esc(i.id)}')">
         <td><span class="idis-badge ${ESTADOS[i.estado] || ''}">${esc(i.estado)}</span>${i.resultado ? `<div class="celda-fecha-hora" title="${esc(i.resultado)}">${esc(i.resultado)}</div>` : ''}</td>
@@ -177,7 +184,11 @@
         <td title="${esc(i.tipoFalta)}">${esc(i.tipoFalta) || '—'}</td>
         <td>${fecha(i.fechaHechos)}</td>
         <td style="${verReporta ? '' : 'display:none'}" title="${esc(i.reporta)}">${esc(i.reporta)}<div class="celda-fecha-hora">${esc(i.cargoReporta)}</div></td>
-      </tr>`).join('') : `<tr><td colspan="8" class="empty-state">${st.informes.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes disciplinarios. Use «+ Nuevo informe» para registrar uno.'}</td></tr>`;
+        <td style="${verAcciones ? 'text-align:center;white-space:nowrap' : 'display:none'}" onclick="event.stopPropagation()">
+          ${verAnular && i.estado !== 'Borrador' && i.estado !== 'Anulado' ? `<button type="button" class="idis-btn" style="padding:4px 8px;font-size:.76rem;border-color:#d97706;color:#b45309" title="Anular informe ${esc(i.radicado)}" onclick="idisAnularFila(this, '${esc(i.id)}', '${esc(i.radicado)}', '${esc(i.trabajador || '')}')">&#8856;</button>` : ''}
+          ${verEliminar && i.estado !== 'Borrador' ? `<button type="button" class="idis-btn peligro" style="padding:4px 8px;font-size:.76rem;margin-left:4px" title="Eliminar definitivamente ${esc(i.radicado)}" onclick="idisEliminarFila(this, '${esc(i.id)}', '${esc(i.radicado)}', '${esc(i.trabajador || '')}')">&#128465;</button>` : ''}
+        </td>
+      </tr>`).join('') : `<tr><td colspan="${totalCols}" class="empty-state">${st.informes.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes disciplinarios. Use «+ Nuevo informe» para registrar uno.'}</td></tr>`;
   }
 
   // ── Formulario ───────────────────────────────────────────────────────────
@@ -269,7 +280,10 @@
       </div>
       ${documentos && documentos.length ? `<div class="idis-sec"><h4>Documentos del proceso disciplinario</h4>${documentos.map(d => `<div class="idis-linea"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.observaciones || 'Documento')}</a><small>${fechaHora(d.fecha)}${d.usuario ? ' · ' + esc(d.usuario) : ''}</small></div>`).join('')}</div>` : ''}
       ${acciones}
-      ${permisos.puedeEliminar && i.estado !== 'Borrador' ? `<div class="idis-sec" style="text-align:right"><button type="button" class="idis-btn" style="color:#dc2626;border-color:#dc2626" onclick="idisEliminar(this)">&#128465; Eliminar informe</button></div>` : ''}`;
+      ${(permisos.puedeAnular && i.estado !== 'Borrador' && i.estado !== 'Anulado') || (permisos.puedeEliminar && i.estado !== 'Borrador') ? `<div class="idis-sec" style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+        ${permisos.puedeAnular && i.estado !== 'Borrador' && i.estado !== 'Anulado' ? `<button type="button" class="idis-btn" style="color:#b45309;border-color:#d97706" onclick="idisAnular(this)">&#8856; Anular informe</button>` : ''}
+        ${permisos.puedeEliminar && i.estado !== 'Borrador' ? `<button type="button" class="idis-btn" style="color:#dc2626;border-color:#dc2626" onclick="idisEliminar(this)">&#128465; Eliminar informe</button>` : ''}
+      </div>` : ''}`;
   }
 
   async function accionDetalle(ruta, cuerpo, boton) {
@@ -313,20 +327,44 @@
     if (!confirm(`¿Cerrar el informe con resultado «${resultado}»?`)) return;
     accionDetalle('cerrar', { resultado, nota: $('idisNotaCierre').value.trim() });
   };
-  window.idisEliminar = async (btn) => {
-    const i = st.detalle.informe;
-    const conf = prompt(`ELIMINAR DEFINITIVAMENTE el informe disciplinario ${i.radicado} de ${i.trabajador}: se borran el informe, sus evidencias, su historial, su documento en Cloud Docs y su PDF. No se puede deshacer (queda en la Auditoría de cambios).\n\nPara confirmar escriba ${i.radicado}:`);
+  async function ejecutarAnulacion(btn, id, radicado, trabajador, desdeDetalle) {
+    const conf = prompt(`ANULAR el informe disciplinario ${radicado}${trabajador ? ' de ' + trabajador : ''}: el registro queda visible en estado «Anulado» (no contará como antecedente y se marca en Auditoría).\n\nPara confirmar escriba ${radicado}:`);
     if (conf === null) return;
-    if (conf.trim().toUpperCase() !== i.radicado.toUpperCase()) { alert('El texto no coincide. No se eliminó nada.'); return; }
-    const motivo = prompt('Motivo de la eliminación (queda en la auditoría):') || '';
-    btn.disabled = true;
+    if (conf.trim().toUpperCase() !== String(radicado || '').toUpperCase()) { alert('El texto no coincide. No se anuló nada.'); return; }
+    const motivo = (prompt('Motivo de la anulación (obligatorio):') || '').trim();
+    if (!motivo) { alert('Debe indicar el motivo de la anulación.'); return; }
+    if (btn) btn.disabled = true;
     try {
-      await api(`/api/informe/${encodeURIComponent(i.id)}/eliminar`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
-      alert(`Informe ${i.radicado} eliminado.`);
-      cerrarDetalle();
+      await api(`/api/informe/${encodeURIComponent(id)}/anular`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
+      alert(`Informe ${radicado} anulado.`);
+      if (desdeDetalle) await abrirDetalle(id);
       cargar();
-    } catch (e) { alert(e.message); btn.disabled = false; }
+    } catch (e) { alert(e.message); if (btn) btn.disabled = false; }
+  }
+  window.idisAnular = (btn) => {
+    const i = st.detalle.informe;
+    return ejecutarAnulacion(btn, i.id, i.radicado, i.trabajador, true);
   };
+  window.idisAnularFila = (btn, id, radicado, trabajador) => ejecutarAnulacion(btn, id, radicado, trabajador, false);
+
+  async function ejecutarEliminacion(btn, id, radicado, trabajador, desdeDetalle) {
+    const conf = prompt(`ELIMINAR DEFINITIVAMENTE el informe disciplinario ${radicado}${trabajador ? ' de ' + trabajador : ''}: se borran el informe, sus evidencias, su historial, su documento en Cloud Docs y su PDF. No se puede deshacer (queda en la Auditoría de cambios).\n\nPara confirmar escriba ${radicado}:`);
+    if (conf === null) return;
+    if (conf.trim().toUpperCase() !== String(radicado || '').toUpperCase()) { alert('El texto no coincide. No se eliminó nada.'); return; }
+    const motivo = prompt('Motivo de la eliminación (queda en la auditoría):') || '';
+    if (btn) btn.disabled = true;
+    try {
+      await api(`/api/informe/${encodeURIComponent(id)}/eliminar`, { method: 'POST', body: JSON.stringify({ confirmacion: conf.trim(), motivo }) });
+      alert(`Informe ${radicado} eliminado.`);
+      if (desdeDetalle) cerrarDetalle();
+      cargar();
+    } catch (e) { alert(e.message); if (btn) btn.disabled = false; }
+  }
+  window.idisEliminar = (btn) => {
+    const i = st.detalle.informe;
+    return ejecutarEliminacion(btn, i.id, i.radicado, i.trabajador, true);
+  };
+  window.idisEliminarFila = (btn, id, radicado, trabajador) => ejecutarEliminacion(btn, id, radicado, trabajador, false);
   window.idisRegenerar = (btn) => { if (confirm('¿Regenerar el PDF con la plantilla vigente?')) accionDetalle('regenerar', {}, btn); };
   window.recargarInformesDisciplinarios = () => (st.iniciado ? cargar() : null);
 

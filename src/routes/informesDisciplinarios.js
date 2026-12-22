@@ -80,7 +80,7 @@ async function antecedentes(identificacion, excluirId) {
   const [rows] = await pool.execute(
     `SELECT id_informe, fecha_hechos, tipo_falta, tipo_falta_otro, estado, resultado_cierre
        FROM Dynamic_Informe_Disciplinario
-      WHERE identificacion = ? AND estado <> 'Borrador' AND id_informe <> ?
+      WHERE identificacion = ? AND estado <> 'Borrador' AND COALESCE(anulado, 0) = 0 AND id_informe <> ?
       ORDER BY fecha_hechos DESC`,
     [identificacion, excluirId || '']
   );
@@ -377,7 +377,7 @@ router.get('/api/informes', async (req, res) => {
         fechaHechos: idis.fechaIso(r.fecha_hechos), tipoFalta: r.tipo_falta ? idis.textoFalta(r) : '',
         urlDoc: r.url_doc || '', resultado: r.resultado_cierre || '', fechaCierre: r.fecha_cierre ? idis.fechaIso(r.fecha_cierre) : '',
       })),
-      permisos: { verTodos: a.verTodos, puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre },
+      permisos: { verTodos: a.verTodos, puedeCerrar: a.puedeCerrar, puedeAnular: a.puedeAnular, puedeEliminar: a.puedeEliminar, resultadosCierre: a.resultadosCierre },
     });
   } catch (err) {
     console.error('[informesDisciplinarios] GET /api/informes:', err);
@@ -433,11 +433,61 @@ router.get('/api/informe/:id', async (req, res) => {
       seguimiento,
       documentos,
       antecedentes: a.verTodos && inf.identificacion ? await antecedentes(inf.identificacion, inf.id_informe) : null,
-      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre, puedeEliminar: a.puedeEliminar },
+      permisos: { puedeCerrar: a.puedeCerrar, resultadosCierre: a.resultadosCierre, puedeAnular: a.puedeAnular, puedeEliminar: a.puedeEliminar },
     });
   } catch (err) {
     console.error('[informesDisciplinarios] GET /api/informe/:id:', err);
     res.status(500).json({ error: 'No se pudo cargar el informe' });
+  }
+});
+
+// Anular un informe registrado (roles de 'Roles que pueden anular informes disciplinarios', Sistema y Juridica).
+// Exige confirmar escribiendo el radicado y motivo obligatorio. Conserva el registro visible en estado Anulado,
+// deja traza en seguimiento, en Auditoría de cambios y marca ANULADO en la observación del documento en Cloud Docs.
+router.post('/api/informe/:id/anular', async (req, res) => {
+  try {
+    const a = await accesoInformes(req.query.usuario);
+    if (!a) return res.status(403).json({ error: 'No autorizado' });
+    if (!a.puedeAnular) return res.status(403).json({ error: 'Su rol no puede anular informes disciplinarios.' });
+    const inf = await obtenerInforme(req.params.id);
+    if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe ya se encuentra anulado.' });
+    const rad = idis.radicado(inf.id_informe);
+    if (String((req.body && req.body.confirmacion) || '').trim().toUpperCase() !== rad) {
+      return res.status(400).json({ error: `Para confirmar escriba exactamente ${rad}.` });
+    }
+    const motivo = String((req.body && req.body.motivo) || '').trim().slice(0, 480);
+    if (!motivo) return res.status(400).json({ error: 'Escriba el motivo de la anulación.' });
+
+    const ahora = ahoraBogota();
+    const auditoria = require('../services/auditoria');
+    const ctx = auditoria.contexto(req, a);
+    const meta = {
+      modulo: 'nomina', seccion: SECCION_MENU, tabla: 'Dynamic_Informe_Disciplinario',
+      llave: 'id_informe', registroId: inf.id_informe, referencia: rad,
+      motivo: `Anulación del informe disciplinario ${rad}: ${motivo}`.slice(0, 255),
+    };
+
+    await auditoria.editarFila(ctx, meta, async (conn) => {
+      await conn.execute(
+        'UPDATE Dynamic_Informe_Disciplinario SET anulado = 1, motivo_anulacion = ?, anulado_por = ?, fecha_anulacion = ? WHERE id_informe = ?',
+        [motivo, a.usuarioId, ahora, inf.id_informe]
+      );
+      await conn.execute(
+        'INSERT INTO Dynamic_Informe_Disciplinario_Seguimiento (id_informe, usuario, tipo, nota, fecha) VALUES (?, ?, ?, ?, ?)',
+        [inf.id_informe, a.usuarioId, 'Anulación', motivo, ahora]
+      );
+      if (inf.url_doc) {
+        await conn.execute(
+          'UPDATE Maestro_docTrabajador SET Observaciones = LEFT(CONCAT(?, IF(Observaciones IS NULL OR Observaciones = "", "", CONCAT(" · ", Observaciones))), 500) WHERE `Identificación` = ? AND Prefijo = ? AND Doc = ?',
+          [`ANULADO: ${motivo}`, inf.identificacion, idis.PREFIJO_DOC, inf.url_doc]
+        );
+      }
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[informesDisciplinarios] POST /api/informe/:id/anular:', err);
+    res.status(500).json({ error: 'No se pudo anular el informe' });
   }
 });
 
@@ -516,7 +566,7 @@ router.post('/api/informe/:id/seguimiento', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede anotar el seguimiento.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
-    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe se encuentra anulado.' });
     const nota = String((req.body && req.body.nota) || '').trim().slice(0, 4000);
     if (!nota) return res.status(400).json({ error: 'Escriba la anotación.' });
     await pool.execute('INSERT INTO Dynamic_Informe_Disciplinario_Seguimiento (id_informe, usuario, tipo, nota, fecha) VALUES (?, ?, ?, ?, ?)',
@@ -536,7 +586,7 @@ router.post('/api/informe/:id/cerrar', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede cerrar informes.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
-    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe se encuentra anulado.' });
     if (inf.estado === 'Cerrado') return res.status(409).json({ error: 'El informe ya está cerrado.' });
     const resultado = String((req.body && req.body.resultado) || '').trim().slice(0, 150);
     const nota = String((req.body && req.body.nota) || '').trim().slice(0, 4000) || null;
@@ -563,7 +613,7 @@ router.post('/api/informe/:id/regenerar', async (req, res) => {
     if (!a.puedeCerrar) return res.status(403).json({ error: 'Su rol no puede regenerar el documento.' });
     const inf = await obtenerInforme(req.params.id);
     if (!inf || inf.estado === 'Borrador') return res.status(404).json({ error: 'No se encontró el informe.' });
-    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe fue anulado junto con su informe de averías.' });
+    if (Number(inf.anulado)) return res.status(409).json({ error: 'Este informe se encuentra anulado.' });
     const urlDoc = await idis.generarPdfInforme(inf);
     await pool.execute('UPDATE Dynamic_Informe_Disciplinario SET url_doc = ? WHERE id_informe = ?', [urlDoc, inf.id_informe]);
     await idis.registrarDocumentoTrabajador(inf, urlDoc, inf.url_doc);

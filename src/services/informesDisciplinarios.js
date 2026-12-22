@@ -18,6 +18,7 @@ const PREFIJO_DOC = 'PDIS';
 const P = {
   VER_TODOS:   'Roles que ven todos los informes disciplinarios',
   CERRAR:      'Roles que pueden cerrar informes disciplinarios',
+  ANULAR:      'Roles que pueden anular informes disciplinarios',
   ELIMINAR:    'Roles que pueden eliminar informes disciplinarios',
   TIPOS_FALTA: 'Tipos de falta',
   RESULTADOS:  'Resultados de cierre',
@@ -30,6 +31,7 @@ const P = {
 const DEFAULTS = {
   [P.VER_TODOS]:   'Juridica, Directorth, Sistema',
   [P.CERRAR]:      'Juridica, Sistema',
+  [P.ANULAR]:      'Sistema, Juridica',
   [P.ELIMINAR]:    'Sistema',
   [P.TIPOS_FALTA]: 'INASISTENCIA A TRABAJAR, LLEGADAS TARDE, AVERÍAS GENERADAS, FALTA DE RESPETO A LOS COMPAÑEROS O SUPERIORES, HURTO, PRESENTARSE AL TRABAJO BAJO LOS EFECTOS DE SUSTANCIAS, INCUMPLIMIENTO DE LAS ÓRDENES ASIGNADAS, BAJO RENDIMIENTO EN LA OPERACIÓN, TERMINACIÓN DE CONTRATO POR PERIODO DE PRUEBA, OTRO',
   [P.RESULTADOS]:  'LLAMADO DE ATENCIÓN, SUSPENSIÓN, TERMINACIÓN DE CONTRATO, ARCHIVADO SIN SANCIÓN',
@@ -79,6 +81,7 @@ async function configuracionDelRol(rol) {
   return {
     verTodos: enLista(p, P.VER_TODOS, rol),
     puedeCerrar: enLista(p, P.CERRAR, rol),
+    puedeAnular: enLista(p, P.ANULAR, rol),
     puedeEliminar: enLista(p, P.ELIMINAR, rol),
     tiposFalta: lista(p, P.TIPOS_FALTA),
     resultadosCierre: lista(p, P.RESULTADOS),
