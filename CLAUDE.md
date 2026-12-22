@@ -89,7 +89,7 @@ Se trabaja **por ramas**, nunca directo en `main`.
   trabajador (`resolverResponsablesRetiro` en `configRetiro.js`).
 - Quien registra o ejecuta la acción va en copia.
 - Encabezado: `encabezadoLogo(color)` con `attachments: [LOGO_HEADER_ATTACHMENT]`
-  (azul corporativo `#1B2A5E` = `COLOR_ENCABEZADO_AZUL`).
+  (azul corporativo oficial `#000b59` = `COLOR_ENCABEZADO_AZUL`).
 - En correos internos (que no van al trabajador) se muestra el cargo del trabajador.
 - Cada módulo tiene un interruptor `Habilitar notificaciones de correo en ...`.
 
@@ -126,8 +126,11 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   16 px, botones de al menos 44 px, buen contraste, sin transparencias ni grises claros sobre blanco.
 - **Excepciones:** las plantillas de PDF y los correos (`src/services/email.js`) no usan la base
   común. En las páginas de firma, la vista previa `.documento` conserva la letra del PDF.
-- **Pendiente (fase 4):** colores escritos a mano en algunas páginas y el azul `#1B2A5E`
-  (`COLOR_ENCABEZADO_AZUL`) se irán cambiando por las variables y por `#000b59`. No agregues más.
+- **Rojos, verdes, amarillos y azules de estado** van siempre con `var(--danger)`,
+  `var(--success)`, `var(--warning)`, `var(--info)` (o `-dark`) dentro de CSS y de `style="..."`.
+  Las gráficas (Chart.js) y los SVG no leen variables CSS: ahí sí va el HEX.
+- **Pendiente (fase 5):** Empleado repite variables del tema en su propio `:root`. Los fondos
+  suaves (`#fee2e2`, `#dcfce7`…) y los grises propios de algunas páginas siguen fijos.
 
 ## 7. Idioma
 Explica los cambios a William en español, en lenguaje claro.

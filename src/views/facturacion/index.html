@@ -994,8 +994,8 @@
     }
     .color-circulo:hover { transform: scale(1.12); }
     .color-circulo.active { box-shadow: 0 0 0 2px var(--accent); transform: scale(1.12); }
-    .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 90deg, var(--warning) 90deg 180deg, var(--danger) 180deg 270deg, #2563eb 270deg 360deg); }
-    .color-circulo[data-color="Blue"] { background: #2563eb; }
+    .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 90deg, var(--warning) 90deg 180deg, var(--danger) 180deg 270deg, var(--info) 270deg 360deg); }
+    .color-circulo[data-color="Blue"] { background: var(--info); }
     /* Sin operaciones habilitadas para el enlace del cliente: no hay círculo Azul */
     body.sin-filtro-azul .color-circulo[data-color="Blue"] { display: none; }
     body.sin-filtro-azul .color-circulo[data-color=""] { background: conic-gradient(var(--success) 0 120deg, var(--warning) 120deg 240deg, var(--danger) 240deg 360deg); }
@@ -1992,7 +1992,7 @@
           </div>
 
           <div id="det-serv-acciones-row" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
-            <a id="btn-ver-servicio-cliente" href="#" target="_blank" rel="noopener" title="Ver Servicio / Firma del Cliente" aria-label="Ver Servicio / Firma del Cliente" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:1.5px solid #2563eb; background:rgba(37, 99, 235, 0.12); color:#2563eb; text-decoration:none;">
+            <a id="btn-ver-servicio-cliente" href="#" target="_blank" rel="noopener" title="Ver Servicio / Firma del Cliente" aria-label="Ver Servicio / Firma del Cliente" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:1.5px solid var(--info); background:rgba(37, 99, 235, 0.12); color:var(--info); text-decoration:none;">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><path d="M8 17c1.2-1.6 2-1.6 2.6 0 .5 1.3 1.2 1.3 2 .2.6-.8 1.3-.9 2.4-.2"></path></svg>
             </a>
             <a id="btn-whatsapp-servicio" href="#" target="_blank" rel="noopener" title="Enviar el servicio por WhatsApp" aria-label="Enviar el servicio por WhatsApp" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:none; color:#ffffff; text-decoration:none;">
@@ -2262,7 +2262,7 @@
           </div>
 
           <div id="det-recib-acciones-row" style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
-            <a id="btn-ver-recibo-cliente" href="#" target="_blank" rel="noopener" title="Ver Recibo del Cliente" aria-label="Ver Recibo del Cliente" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:1.5px solid #2563eb; background:rgba(37, 99, 235, 0.12); color:#2563eb; text-decoration:none;">
+            <a id="btn-ver-recibo-cliente" href="#" target="_blank" rel="noopener" title="Ver Recibo del Cliente" aria-label="Ver Recibo del Cliente" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:1.5px solid var(--info); background:rgba(37, 99, 235, 0.12); color:var(--info); text-decoration:none;">
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
             </a>
             <a id="btn-whatsapp-recibo" href="#" target="_blank" rel="noopener" title="Enviar por WhatsApp" aria-label="Enviar por WhatsApp" style="display:none; align-items:center; justify-content:center; gap:8px; padding: 9px 12px; font-weight:700; font-size:0.85rem; border-radius:8px; border:none; color:#ffffff; text-decoration:none;">
@@ -2783,9 +2783,9 @@
               <span>➕</span> Agregar Transportadora
             </button>
             <button type="button" class="btn-secondary" id="btn-duplicados-transportadora" onclick="abrirModalDuplicados('transportadora')" style="font-weight: 600;">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-transportadora" style="background: rgba(239,68,68,0.15); color: #dc2626; margin-left: 4px; display: none;">0</span>
+              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-transportadora" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-normalizar-transportadora" onclick="abrirModalNormalizar('transportadora')" style="display: none; border-color: rgba(16,185,129,0.4); color: #059669; font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
+            <button type="button" class="btn-secondary" id="btn-normalizar-transportadora" onclick="abrirModalNormalizar('transportadora')" style="display: none; border-color: rgba(16,185,129,0.4); color: var(--success); font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
               <span>🧹</span> Normalizar Textos en Servicios
             </button>
             <button type="button" class="btn-secondary" id="btn-mayus-transportadora" data-btn-mayus="1" onclick="convertirMayusculas('transportadora')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
@@ -2801,7 +2801,7 @@
             <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: #dc2626; border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('transportadora')">
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('transportadora')">
               🗑️ Eliminar masivo (Dejar servicios en blanco)
             </button>
             <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('transportadora')">
@@ -2887,9 +2887,9 @@
               <span>➕</span> Agregar Proveedor
             </button>
             <button type="button" class="btn-secondary" id="btn-duplicados-proveedor" onclick="abrirModalDuplicados('proveedor')" style="font-weight: 600;">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-proveedor" style="background: rgba(239,68,68,0.15); color: #dc2626; margin-left: 4px; display: none;">0</span>
+              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-proveedor" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-normalizar-proveedor" onclick="abrirModalNormalizar('proveedor')" style="display: none; border-color: rgba(16,185,129,0.4); color: #059669; font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
+            <button type="button" class="btn-secondary" id="btn-normalizar-proveedor" onclick="abrirModalNormalizar('proveedor')" style="display: none; border-color: rgba(16,185,129,0.4); color: var(--success); font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
               <span>🧹</span> Normalizar Textos en Servicios
             </button>
             <button type="button" class="btn-secondary" id="btn-mayus-proveedor" data-btn-mayus="1" onclick="convertirMayusculas('proveedor')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
@@ -2905,7 +2905,7 @@
             <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: #dc2626; border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('proveedor')">
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('proveedor')">
               🗑️ Eliminar masivo (Dejar servicios en blanco)
             </button>
             <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('proveedor')">
@@ -2991,10 +2991,10 @@
               <span>➕</span> Agregar Placa
             </button>
             <button type="button" class="btn-secondary" id="btn-duplicados-placa" onclick="abrirModalDuplicados('placa')" style="font-weight: 600;" title="Misma Placa y Nit">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-placa" style="background: rgba(239,68,68,0.15); color: #dc2626; margin-left: 4px; display: none;">0</span>
+              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-placa" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-longitud-placa" onclick="verPlacasLongitudDistinta()" style="font-weight: 600; border-color: rgba(245,158,11,0.45); color: #b45309;" title="Provisional: placas con menos o más de 6 caracteres">
-              <span>📏</span> Placas ≠ 6 <span class="badge" id="badge-longitud-placa" style="background: rgba(245,158,11,0.16); color: #b45309; margin-left: 4px;">0</span>
+            <button type="button" class="btn-secondary" id="btn-longitud-placa" onclick="verPlacasLongitudDistinta()" style="font-weight: 600; border-color: rgba(245,158,11,0.45); color: var(--warning-dark);" title="Provisional: placas con menos o más de 6 caracteres">
+              <span>📏</span> Placas ≠ 6 <span class="badge" id="badge-longitud-placa" style="background: rgba(245,158,11,0.16); color: var(--warning-dark); margin-left: 4px;">0</span>
             </button>
             <button type="button" class="btn-secondary" id="btn-mayus-placa" data-btn-mayus="1" onclick="convertirMayusculas('placa')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
               <span>🔠</span> A Mayúsculas
@@ -3009,7 +3009,7 @@
             <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: #dc2626; border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('placa')">
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('placa')">
               🗑️ Eliminar
             </button>
             <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('placa')">
@@ -3584,7 +3584,7 @@
             <input type="text" id="magcat-nombre" required placeholder="Escriba el nombre..." style="text-transform: uppercase;" oninput="this.value = this.value.toUpperCase()">
             <small style="color: var(--text-muted); font-size: 0.78rem;">Se guarda en mayúsculas. No se permite repetir un nombre que ya exista. El ID, el usuario y la fecha se llenan solos.</small>
           </div>
-          <div id="magcat-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
+          <div id="magcat-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
         </form>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
@@ -3639,7 +3639,7 @@
             <div id="magpl-nit-lista" style="display: none; position: absolute; left: 0; right: 0; z-index: 30; max-height: 220px; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.12);"></div>
           </div>
 
-          <div id="magpl-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
+          <div id="magpl-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
         </form>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
@@ -3695,7 +3695,7 @@
             <div id="medpl-nit-lista" style="display: none; position: absolute; left: 0; right: 0; z-index: 30; max-height: 220px; overflow-y: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.12);"></div>
           </div>
 
-          <div id="medpl-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
+          <div id="medpl-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-top: 8px;"></div>
         </form>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap:10px;">
@@ -3723,7 +3723,7 @@
             </div>
             <div>
               <label style="display:block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;">Condición de Pago</label>
-              <input type="text" value="CONTADO" readonly style="width: 100%; padding: 9px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg-elevated); font-weight: 700; color: #059669;">
+              <input type="text" value="CONTADO" readonly style="width: 100%; padding: 9px; border: 1.5px solid var(--border); border-radius: 8px; background: var(--bg-elevated); font-weight: 700; color: var(--success);">
             </div>
           </div>
           <div style="margin-bottom: 14px;">
@@ -3800,7 +3800,7 @@
             <label style="display:block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;">Observaciones (Opcional)</label>
             <textarea id="mcli-nuevo-observaciones" rows="2" style="width: 100%; padding: 8px; border: 1.5px solid var(--border); border-radius: 8px; font-family: inherit; font-size: 0.85rem;" placeholder="Notas adicionales sobre el cliente..."></textarea>
           </div>
-          <div id="mcli-nuevo-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
+          <div id="mcli-nuevo-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
           <div class="modal-footer" style="display:flex; justify-content:flex-end; gap: 8px; padding-top: 10px;">
             <button type="button" class="btn-reset" onclick="cerrarModalCrearCliente()">Cancelar</button>
             <button type="submit" class="btn-primary" id="btn-submit-crear-cliente">💾 Guardar Cliente</button>
@@ -3895,11 +3895,11 @@
             <label style="display:block; font-size: 0.78rem; font-weight: 700; text-transform: uppercase; margin-bottom: 4px;">Adjuntar Rut Cliente (jpg, png o pdf; reemplaza el actual)</label>
             <input type="file" id="mcli-edit-documento" accept=".jpg,.jpeg,.png,.pdf" style="width: 100%; padding: 8px; border: 1.5px dashed var(--border); border-radius: 8px; font-size: 0.82rem; background: var(--bg-surface);">
           </div>
-          <div id="mcli-edit-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
+          <div id="mcli-edit-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
           <div class="modal-footer" style="display:flex; justify-content:space-between; flex-wrap: wrap; gap: 8px; padding-top: 10px;">
             <div id="mcli-edit-acciones-nit" style="display: none; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" style="color: #dc2626; border-color: rgba(239,68,68,0.35); font-weight: 600;" onclick="abrirModalNitCliente('eliminar')">🗑️ Eliminar Cliente</button>
-              <button type="button" class="btn-secondary" style="border-color: rgba(245,158,11,0.45); color: #b45309; font-weight: 600;" onclick="abrirModalNitCliente('corregir')">🔢 Corregir Nit</button>
+              <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.35); font-weight: 600;" onclick="abrirModalNitCliente('eliminar')">🗑️ Eliminar Cliente</button>
+              <button type="button" class="btn-secondary" style="border-color: rgba(245,158,11,0.45); color: var(--warning-dark); font-weight: 600;" onclick="abrirModalNitCliente('corregir')">🔢 Corregir Nit</button>
             </div>
             <div style="display: flex; gap: 8px; margin-left: auto;">
               <button type="button" class="btn-reset" onclick="cerrarModalEditarMaestroCliente()">Cancelar</button>
@@ -3949,12 +3949,12 @@
           <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 4px;">Se cambia en el cliente, sus recibos (Dynamic_Recibos), sus placas (Maestro_Placas) y Clientes Crédito.</div>
         </div>
 
-        <div id="mnit-error" style="display: none; color: #dc2626; font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
+        <div id="mnit-error" style="display: none; color: var(--danger); font-size: 0.85rem; font-weight: 600; margin-bottom: 10px;"></div>
         <div id="mnit-resumen" style="display: none; background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.35); border-radius: 8px; padding: 12px 14px; font-size: 0.86rem;"></div>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:flex-end; gap: 8px;">
         <button type="button" class="btn-reset" style="margin-top:0" id="mnit-btn-cancelar" onclick="cerrarModalNitCliente()">Cancelar</button>
-        <button type="button" class="btn-primary" id="mnit-btn-ejecutar" style="background: #dc2626; border-color: #dc2626;" onclick="ejecutarNitCliente()" disabled>Eliminar</button>
+        <button type="button" class="btn-primary" id="mnit-btn-ejecutar" style="background: var(--danger); border-color: var(--danger);" onclick="ejecutarNitCliente()" disabled>Eliminar</button>
       </div>
     </div>
   </div>
@@ -3987,7 +3987,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center; flex-wrap: wrap; gap: 10px;">
-        <button type="button" class="btn-primary" id="btn-unificar-todos-duplicados" onclick="unificarTodosDuplicados()" style="background: #059669; border-color: #059669;">
+        <button type="button" class="btn-primary" id="btn-unificar-todos-duplicados" onclick="unificarTodosDuplicados()" style="background: var(--success); border-color: var(--success);">
           ⚡ Unificar Todos los Grupos con la Selección Actual
         </button>
         <button type="button" class="btn-reset" style="margin-top:0" onclick="cerrarModalDuplicados()">Cerrar</button>
@@ -4043,7 +4043,7 @@
           <div style="display: flex; gap: 20px; align-items: center;">
             <div style="text-align: right;">
               <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Total Servicios</span>
-              <div id="mserv-total-cnt" style="font-size: 1.1rem; font-weight: 700; color: #059669;">0</div>
+              <div id="mserv-total-cnt" style="font-size: 1.1rem; font-weight: 700; color: var(--success);">0</div>
             </div>
             <div style="text-align: right;">
               <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase;">Subtotal Facturado</span>
@@ -4090,12 +4090,12 @@
   ══════════════════════════════════════════════════════════ -->
   <div class="modal-overlay" id="modal-eliminar-reemplazar-cat-overlay">
     <div class="modal-card" style="max-width: 580px;">
-      <div class="modal-header" style="background: #dc2626;">
+      <div class="modal-header" style="background: var(--danger);">
         <span id="melim-modal-titulo">🔄 Eliminar y Reemplazar</span>
         <button type="button" class="modal-close-btn" onclick="cerrarModalEliminarReemplazar()">&times;</button>
       </div>
       <div class="modal-body" style="padding: 20px;">
-        <div style="background: rgba(239,68,68,0.08); border-left: 4px solid #dc2626; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.85rem; color: var(--text);">
+        <div style="background: rgba(239,68,68,0.08); border-left: 4px solid var(--danger); padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.85rem; color: var(--text);">
           <strong>⚠️ Acción Definitiva (Rol Sistema):</strong>
           Todos los servicios en <code>Dynamic_Servicios</code> vinculados a los registros que vas a eliminar serán reasignados al registro de reemplazo seleccionado. Posteriormente, los registros a eliminar se borrarán definitivamente de la tabla maestra.
         </div>
@@ -4105,7 +4105,7 @@
           <div id="melim-lista-a-eliminar" style="max-height: 140px; overflow-y: auto; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
             <!-- Lista inyectada dinámicamente -->
           </div>
-          <small id="melim-info-servicios-afectados" style="display: block; margin-top: 4px; font-size: 0.78rem; font-weight: 600; color: #dc2626;">0 servicios asociados serán reasignados.</small>
+          <small id="melim-info-servicios-afectados" style="display: block; margin-top: 4px; font-size: 0.78rem; font-weight: 600; color: var(--danger);">0 servicios asociados serán reasignados.</small>
         </div>
 
         <div class="form-group" style="margin-bottom: 0;">
@@ -4118,14 +4118,14 @@
             <!-- Opciones sugeridas -->
           </div>
           <input type="hidden" id="melim-id-destino-seleccionado">
-          <div id="melim-seleccionado-banner" style="display: none; margin-top: 8px; padding: 8px 12px; background: rgba(16,185,129,0.12); border: 1px solid #10b981; border-radius: 6px; font-size: 0.85rem; color: #047857;">
+          <div id="melim-seleccionado-banner" style="display: none; margin-top: 8px; padding: 8px 12px; background: rgba(16,185,129,0.12); border: 1px solid var(--success); border-radius: 6px; font-size: 0.85rem; color: #047857;">
             Destino seleccionado: <strong id="melim-seleccionado-nombre">—</strong> (<span id="melim-seleccionado-id">—</span>)
           </div>
         </div>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
         <button type="button" class="btn-reset" style="margin-top:0;" onclick="cerrarModalEliminarReemplazar()">Cancelar</button>
-        <button type="button" class="btn-primary" id="btn-submit-eliminar-reemplazar" onclick="submitEliminarReemplazar()" style="background: #dc2626; border-color: #dc2626;" disabled>
+        <button type="button" class="btn-primary" id="btn-submit-eliminar-reemplazar" onclick="submitEliminarReemplazar()" style="background: var(--danger); border-color: var(--danger);" disabled>
           🔄 Reemplazar Servicios y Eliminar
         </button>
       </div>
@@ -4137,12 +4137,12 @@
   ══════════════════════════════════════════════════════════ -->
   <div class="modal-overlay" id="modal-normalizar-cat-overlay">
     <div class="modal-card" style="max-width: 900px; max-height: 90vh;">
-      <div class="modal-header" style="background: #059669;">
+      <div class="modal-header" style="background: var(--success);">
         <span id="mnorm-modal-titulo">🧹 Normalización de Textos en Dynamic_Servicios</span>
         <button type="button" class="modal-close-btn" onclick="cerrarModalNormalizar()">&times;</button>
       </div>
       <div class="modal-body" style="overflow-y: auto; padding: 20px;">
-        <div style="background: rgba(16,185,129,0.08); border-left: 4px solid #059669; padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.85rem; color: var(--text);">
+        <div style="background: rgba(16,185,129,0.08); border-left: 4px solid var(--success); padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 0.85rem; color: var(--text);">
           <strong>ℹ️ Saneamiento de Datos Históricos:</strong>
           Busca en la columna <code>Transportadora</code> o <code>Proveedor</code> de <code>Dynamic_Servicios</code> los registros donde quedó guardado el nombre en texto o con saltos de línea en lugar del ID oficial. El sistema los empareja automáticamente con su ID de la tabla maestra para dejar la base de datos limpia y consistente.
         </div>
@@ -4155,7 +4155,7 @@
           </div>
           <div style="padding: 12px; background: rgba(16,185,129,0.1); border-radius: 8px; border: 1px solid rgba(16,185,129,0.3);">
             <span style="font-size: 0.75rem; color: #047857; font-weight: 700; text-transform: uppercase;">Listos para Normalizar</span>
-            <div id="mnorm-stat-matches" style="font-size: 1.25rem; font-weight: 800; color: #059669;">0</div>
+            <div id="mnorm-stat-matches" style="font-size: 1.25rem; font-weight: 800; color: var(--success);">0</div>
             <small style="color: #047857; font-size: 0.75rem;">coinciden con la tabla maestra</small>
           </div>
           <div style="padding: 12px; background: var(--bg-elevated); border-radius: 8px; border: 1px solid var(--border);">
@@ -4192,7 +4192,7 @@
         </div>
       </div>
       <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center;">
-        <button type="button" class="btn-primary" id="btn-ejecutar-normalizacion" onclick="ejecutarNormalizacionTextos()" style="background: #059669; border-color: #059669;" disabled>
+        <button type="button" class="btn-primary" id="btn-ejecutar-normalizacion" onclick="ejecutarNormalizacionTextos()" style="background: var(--success); border-color: var(--success);" disabled>
           ⚡ Ejecutar Normalización: Reemplazar Nombres por IDs
         </button>
         <button type="button" class="btn-reset" style="margin-top:0;" onclick="cerrarModalNormalizar()">Cerrar</button>
@@ -4324,7 +4324,7 @@
                 <div id="mr-clientes-sugeridos" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
               </div>
               <div class="form-group autocomplete-wrapper">
-                <label>Cliente <span style="color: var(--danger, #DC2626);">*</span></label>
+                <label>Cliente <span style="color: var(--danger, var(--danger));">*</span></label>
                 <input type="text" id="mr-nit" placeholder="Buscar por nombre o NIT..." autocomplete="off" oninput="buscarClienteNitRecibo(this.value)">
                 <div class="autocomplete-list" id="mr-nit-autocomplete-list"></div>
                 <small id="mr-nit-razon-social" style="color: var(--text-muted); font-size: 0.78rem;"></small>
@@ -4616,7 +4616,7 @@
             </div>
             <!-- Rojo no se escoge aquí: para quitar un servicio está el botón ⛔ Anular -->
             <small id="ms-estado-rojo-nota" style="display:none; color: var(--danger); font-size: 0.78rem;">🔴 Este servicio está en rojo (anulado o bloqueado).</small>
-            <small id="ms-estado-azul-nota" style="display:none; color: #1d4ed8; font-size: 0.78rem; font-weight: 600;">🔵 Prellenado por el cliente: complete los datos y escoja 🟢 Verde o 🟡 Amarillo para guardar.</small>
+            <small id="ms-estado-azul-nota" style="display:none; color: var(--info-dark); font-size: 0.78rem; font-weight: 600;">🔵 Prellenado por el cliente: complete los datos y escoja 🟢 Verde o 🟡 Amarillo para guardar.</small>
           </div>
 
           <div class="form-group">
@@ -4873,7 +4873,7 @@
             <label>Observaciones</label>
             <textarea id="mcr-observaciones" rows="2" maxlength="255" style="width:100%; padding:9px 12px; border:1.5px solid var(--border); border-radius:6px; font-size:0.9rem; font-family:inherit; color:var(--text); resize:vertical;"></textarea>
           </div>
-          <div id="mcr-error" style="display:none; color: var(--danger-dark, #b91c1c); font-size: 0.85rem; font-weight: 600;"></div>
+          <div id="mcr-error" style="display:none; color: var(--danger-dark, var(--danger-dark)); font-size: 0.85rem; font-weight: 600;"></div>
         </form>
       </div>
       <div class="modal-footer">
@@ -5939,12 +5939,12 @@
           const msg = resp.status === 404
             ? 'Para cargar esta pestaña, reinicia el servidor local (Ctrl + C y vuelve a ejecutar node app.js).'
             : 'Error al cargar clientes. Por favor recarga la página.';
-          if (tbody) tbody.innerHTML = `<tr><td colspan="17" style="text-align: center; color: #ef4444; padding: 24px; font-weight: 600;">${msg}</td></tr>`;
+          if (tbody) tbody.innerHTML = `<tr><td colspan="17" style="text-align: center; color: var(--danger); padding: 24px; font-weight: 600;">${msg}</td></tr>`;
         }
       } catch (e) {
         console.error('Error cargando Maestro_Clientes:', e);
         const tbody = document.getElementById('tabla-maestro-clientes-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align: center; color: #ef4444; padding: 24px;">Error de conexión al cargar clientes.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="17" style="text-align: center; color: var(--danger); padding: 24px;">Error de conexión al cargar clientes.</td></tr>';
       }
     }
 
@@ -6154,7 +6154,7 @@
         visibles.forEach(c => {
           const tr = document.createElement('tr');
           const actBadge = (c.solicitarActualizacion || '').trim().toUpperCase() === 'NUEVO'
-            ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: #b45309; font-weight: 700;">NUEVO</span>'
+            ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: var(--warning-dark); font-weight: 700;">NUEVO</span>'
             : (c.solicitarActualizacion ? `<span class="badge">${esc(c.solicitarActualizacion)}</span>` : '<span style="color:var(--text-muted)">—</span>');
           const rtBadge = (v) => String(v || '').trim().toUpperCase() === 'V'
             ? '<span class="badge badge-desbloq" style="font-weight:700;">V</span>'
@@ -6167,7 +6167,7 @@
           }
           const cntServ = Number(c.totalServicios) || 0;
           const badgeServicios = cntServ > 0
-            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cntServ} servicios relacionados" onclick="event.stopPropagation(); verServiciosCliente('${esc(c.codigo)}')">📊 ${cntServ.toLocaleString('es-CO')} serv.</button>`
+            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cntServ} servicios relacionados" onclick="event.stopPropagation(); verServiciosCliente('${esc(c.codigo)}')">📊 ${cntServ.toLocaleString('es-CO')} serv.</button>`
             : `<span class="badge" style="background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 12px; font-size: 0.78rem;">0 serv.</span>`;
           tr.innerHTML = `
             <td>${actBadge}</td>
@@ -6560,7 +6560,7 @@
       }
       if (r.accion === 'corregir') li.push(`Clientes Crédito actualizados: <b>${n(r.clientesCredito)}</b>`);
       const el = document.getElementById('mnit-resumen');
-      el.innerHTML = '<div style="font-weight: 800; color: #059669; margin-bottom: 6px;">✅ Cambio realizado</div>• ' + li.join('<br>• ');
+      el.innerHTML = '<div style="font-weight: 800; color: var(--success); margin-bottom: 6px;">✅ Cambio realizado</div>• ' + li.join('<br>• ');
       el.style.display = 'block';
       document.getElementById('mnit-wrap-reemplazo').style.display = 'none';
       document.getElementById('mnit-wrap-corregir').style.display = 'none';
@@ -6677,12 +6677,12 @@
           const msg = resp.status === 404
             ? 'Para cargar esta pestaña, reinicia el servidor local (Ctrl + C y vuelve a ejecutar node app.js).'
             : 'Error al cargar transportadoras. Por favor recarga la página.';
-          if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #ef4444; padding: 24px; font-weight: 600;">${msg}</td></tr>`;
+          if (tbody) tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--danger); padding: 24px; font-weight: 600;">${msg}</td></tr>`;
         }
       } catch (e) {
         console.error('Error cargando Maestro_Transportadora:', e);
         const tbody = document.getElementById('tabla-transportadoras-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #ef4444; padding: 24px;">Error de conexión al cargar transportadoras.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--danger); padding: 24px;">Error de conexión al cargar transportadoras.</td></tr>';
       }
     }
 
@@ -6822,11 +6822,11 @@
           const isChecked = selectedTransportadorasIds.has(String(t.id));
           const cnt = Number(t.totalServicios) || 0;
           const badgeServicios = cnt > 0
-            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px; transition: transform 0.15s;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('transportadora', '${esc(t.id)}', '${esc(t.transportadora)}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
+            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px; transition: transform 0.15s;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('transportadora', '${esc(t.id)}', '${esc(t.transportadora)}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
             : `<span class="badge" style="background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 12px; font-size: 0.78rem;">0 serv.</span>`;
 
           const btnEliminar = esSistema
-            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: #dc2626; border-color: rgba(239,68,68,0.25);" title="Eliminar registro (Solo Sistema)" onclick="abrirMenuEliminarFila('transportadora', '${esc(t.id)}')">🗑️</button>`
+            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: var(--danger); border-color: rgba(239,68,68,0.25);" title="Eliminar registro (Solo Sistema)" onclick="abrirMenuEliminarFila('transportadora', '${esc(t.id)}')">🗑️</button>`
             : '';
 
           tr.innerHTML = `
@@ -6881,12 +6881,12 @@
           const msg = resp.status === 404
             ? 'Para cargar esta pestaña, reinicia el servidor local (Ctrl + C y vuelve a ejecutar node app.js).'
             : 'Error al cargar proveedores. Por favor recarga la página.';
-          if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #ef4444; padding: 24px; font-weight: 600;">${msg}</td></tr>`;
+          if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: var(--danger); padding: 24px; font-weight: 600;">${msg}</td></tr>`;
         }
       } catch (e) {
         console.error('Error cargando Maestro_Proveedor:', e);
         const tbody = document.getElementById('tabla-proveedores-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #ef4444; padding: 24px;">Error de conexión al cargar proveedores.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--danger); padding: 24px;">Error de conexión al cargar proveedores.</td></tr>';
       }
     }
 
@@ -7026,11 +7026,11 @@
           const isChecked = selectedProveedoresIds.has(String(p.id));
           const cnt = Number(p.totalServicios) || 0;
           const badgeServicios = cnt > 0
-            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px; transition: transform 0.15s;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('proveedor', '${esc(p.id)}', '${esc(p.proveedor)}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
+            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px; transition: transform 0.15s;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('proveedor', '${esc(p.id)}', '${esc(p.proveedor)}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
             : `<span class="badge" style="background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 12px; font-size: 0.78rem;">0 serv.</span>`;
 
           const btnEliminar = esSistema
-            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: #dc2626; border-color: rgba(239,68,68,0.25);" title="Eliminar registro (Solo Sistema)" onclick="abrirMenuEliminarFila('proveedor', '${esc(p.id)}')">🗑️</button>`
+            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: var(--danger); border-color: rgba(239,68,68,0.25);" title="Eliminar registro (Solo Sistema)" onclick="abrirMenuEliminarFila('proveedor', '${esc(p.id)}')">🗑️</button>`
             : '';
 
           tr.innerHTML = `
@@ -7236,7 +7236,7 @@
         const cnt = Number(it.totalServicios || 0);
         return `<div style="display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed var(--border);">
           <span><strong>${esc(d.nombre(it))}</strong> <small style="color:var(--text-muted); font-family:monospace;">(${esc(it.id)})</small></span>
-          <span style="font-size:0.78rem; color:${cnt > 0 ? '#059669' : 'var(--text-muted)'}; font-weight:600;">${cnt} servicios</span>
+          <span style="font-size:0.78rem; color:${cnt > 0 ? 'var(--success)' : 'var(--text-muted)'}; font-weight:600;">${cnt} servicios</span>
         </div>`;
       }).join('');
 
@@ -7295,7 +7295,7 @@
                onmouseover="this.style.background='var(--bg-elevated)'" onmouseout="this.style.background='transparent'"
                onclick="seleccionarDestinoReemplazo('${esc(it.id)}', '${esc(nom)}')">
             <span><strong>${esc(nom)}</strong> <small style="font-family:monospace; color:var(--text-muted);">(${esc(it.id)})</small></span>
-            <span class="badge" style="background: rgba(16,185,129,0.12); color:#059669; font-size:0.75rem;">${Number(it.totalServicios||0)} serv.</span>
+            <span class="badge" style="background: rgba(16,185,129,0.12); color:var(--success); font-size:0.75rem;">${Number(it.totalServicios||0)} serv.</span>
           </div>
         `;
       }).join('');
@@ -7405,9 +7405,9 @@
         } else {
           tbody.innerHTML = muestras.map(m => `
             <tr>
-              <td style="font-weight: 600; color: #dc2626;">${esc(m.textoOriginal)}</td>
+              <td style="font-weight: 600; color: var(--danger);">${esc(m.textoOriginal)}</td>
               <td style="font-family: monospace; font-weight: 700; color: var(--accent);">${esc(m.idDestino)}</td>
-              <td style="font-weight: 600; color: #059669;">${esc(m.nombreDestino)}</td>
+              <td style="font-weight: 600; color: var(--success);">${esc(m.nombreDestino)}</td>
               <td style="text-align: right; font-weight: 700;">${Number(m.filas).toLocaleString('es-CO')}</td>
             </tr>
           `).join('');
@@ -7415,7 +7415,7 @@
         }
       } catch (e) {
         console.error('Error en análisis de textos:', e);
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 24px; color: #ef4444;">Error al consultar el análisis de textos.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 24px; color: var(--danger);">Error al consultar el análisis de textos.</td></tr>';
       }
     }
 
@@ -7660,7 +7660,7 @@
           const isSelected = it.id === g.idConservar;
           const sCnt = Number(it.totalServicios || 0);
           const sBadge = sCnt > 0
-            ? `<span class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700;">📊 ${sCnt} serv.</span>`
+            ? `<span class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700;">📊 ${sCnt} serv.</span>`
             : `<span class="badge" style="background: var(--border); color: var(--text-muted);">0 serv.</span>`;
 
           const nombreVal = tipo === 'placa' ? `${it.placa} · ${it.cliente || it.clienteCredito || 'Sin cliente'}` : d.nombre(it);
@@ -7670,7 +7670,7 @@
                 <input type="radio" name="dup-radio-${realIdx}" value="${esc(it.id)}" ${isSelected ? 'checked' : ''} onchange="seleccionarConservarDuplicado(${realIdx}, '${esc(it.id)}')">
               </td>
               <td style="font-family: monospace; font-weight: 700; color: ${isSelected ? 'var(--accent)' : 'var(--text-muted)'}; width: 110px;">${esc(it.id)}</td>
-              <td>${esc(nombreVal)} ${isSelected ? '<span class="badge" style="background: var(--accent); color: #fff; margin-left: 6px; font-size: 0.72rem;">CONSERVAR</span>' : '<span style="color: #ef4444; font-size: 0.75rem; margin-left: 6px;">(eliminar)</span>'}</td>
+              <td>${esc(nombreVal)} ${isSelected ? '<span class="badge" style="background: var(--accent); color: #fff; margin-left: 6px; font-size: 0.72rem;">CONSERVAR</span>' : '<span style="color: var(--danger); font-size: 0.75rem; margin-left: 6px;">(eliminar)</span>'}</td>
               <td style="text-align: center; width: 110px;">${sBadge}</td>
               <td style="font-size: 0.8rem; color: var(--text-muted); width: 160px;">${esc(it.usuario) || '—'}</td>
               <td style="font-size: 0.8rem; color: var(--text-muted); width: 150px;">${esc(it.fechaIngreso || it.fechaRegistro) || '—'}</td>
@@ -7683,9 +7683,9 @@
             <div style="display: flex; align-items: center; gap: 8px;">
               <span style="font-size: 1.1rem;">${d.icono}</span>
               <strong style="font-size: 0.95rem; color: var(--text);">${esc(g.nombreNorm)}</strong>
-              <span class="badge" style="background: rgba(239,68,68,0.12); color: #dc2626; font-weight: 700;">${g.items.length} duplicados</span>
+              <span class="badge" style="background: rgba(239,68,68,0.12); color: var(--danger); font-weight: 700;">${g.items.length} duplicados</span>
             </div>
-            ${puedeUnificar ? `<button type="button" class="btn-primary" style="padding: 5px 12px; font-size: 0.82rem; background: #059669; border-color: #059669;" onclick="unificarGrupoDuplicado(${realIdx})">
+            ${puedeUnificar ? `<button type="button" class="btn-primary" style="padding: 5px 12px; font-size: 0.82rem; background: var(--success); border-color: var(--success);" onclick="unificarGrupoDuplicado(${realIdx})">
               ⚡ Unificar este grupo
             </button>` : ''}
           </div>
@@ -7883,9 +7883,9 @@
         data.forEach(s => {
           const tr = document.createElement('tr');
           const estadoBadge = s.estado === 'Green'
-            ? '<span class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700;">Completado</span>'
-            : (s.estado === 'Yellow' ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: #b45309; font-weight: 700;">Pendiente</span>'
-              : (s.estado === 'Blue' ? '<span class="badge" style="background: #dbeafe; color: #1d4ed8; font-weight: 700;">Prellenado cliente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`));
+            ? '<span class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700;">Completado</span>'
+            : (s.estado === 'Yellow' ? '<span class="badge" style="background: rgba(245,158,11,0.16); color: var(--warning-dark); font-weight: 700;">Pendiente</span>'
+              : (s.estado === 'Blue' ? '<span class="badge" style="background: #dbeafe; color: var(--info-dark); font-weight: 700;">Prellenado cliente</span>' : `<span class="badge">${esc(s.estado || '—')}</span>`));
 
           const fpStr = s.formaDePago === 3 ? '3 - Crédito' : (s.formaDePago === 1 ? '1 - Efectivo' : (s.formaDePago === 2 ? '2 - Transf.' : (s.formaDePago || '—')));
           // ID Servicio abre el detalle del servicio (como en la pestaña Servicios) en otra pestaña del navegador
@@ -7917,7 +7917,7 @@
         tbody.appendChild(frag);
       } catch (e) {
         console.error('Error cargando servicios asociados:', e);
-        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center; padding: 24px; color: #ef4444;">Error al cargar servicios asociados.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="15" style="text-align:center; padding: 24px; color: var(--danger);">Error al cargar servicios asociados.</td></tr>';
       }
     }
 
@@ -7951,12 +7951,12 @@
           const msg = resp.status === 404
             ? 'Para cargar esta pestaña, reinicia el servidor local (Ctrl + C y vuelve a ejecutar node app.js).'
             : 'Error al cargar placas. Por favor recarga la página.';
-          if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; color: #ef4444; padding: 24px; font-weight: 600;">${msg}</td></tr>`;
+          if (tbody) tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; color: var(--danger); padding: 24px; font-weight: 600;">${msg}</td></tr>`;
         }
       } catch (e) {
         console.error('Error cargando Maestro_Placas:', e);
         const tbody = document.getElementById('tabla-placas-body');
-        if (tbody) tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: #ef4444; padding: 24px;">Error de conexión al cargar placas.</td></tr>';
+        if (tbody) tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: var(--danger); padding: 24px;">Error de conexión al cargar placas.</td></tr>';
       }
     }
 
@@ -8143,15 +8143,15 @@
           const isChecked = selectedPlacasIds.has(String(p.id));
           const cnt = Number(p.totalServicios) || 0;
           const badgeServicios = cnt > 0
-            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('placa', '${esc(p.id)}', '${esc(nombrePlacaCat(p))}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
+            ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cnt} servicios relacionados" onclick="verServiciosAsociados('placa', '${esc(p.id)}', '${esc(nombrePlacaCat(p))}')">📊 ${cnt.toLocaleString('es-CO')} serv.</button>`
             : `<span class="badge" style="background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 12px; font-size: 0.78rem;">0 serv.</span>`;
           const largo = longitudPlaca(p);
-          const avisoLargo = largo !== 6 ? ` <span title="La placa tiene ${largo} caracteres" style="font-size: 0.72rem; color: #b45309; font-weight: 700;">(${largo})</span>` : '';
+          const avisoLargo = largo !== 6 ? ` <span title="La placa tiene ${largo} caracteres" style="font-size: 0.72rem; color: var(--warning-dark); font-weight: 700;">(${largo})</span>` : '';
           const btnEditar = PUEDE_GESTIONAR_MAESTROS
             ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; margin-right: 4px;" title="Editar placa" onclick="abrirModalEditarPlaca('${esc(p.id)}')">✏️</button>`
             : '';
           const btnEliminar = PUEDE_DEPURAR_MAESTROS
-            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: #dc2626; border-color: rgba(239,68,68,0.25);" title="Eliminar placa" onclick="abrirMenuEliminarFila('placa', '${esc(p.id)}')">🗑️</button>`
+            ? `<button type="button" class="btn-secondary" style="padding: 4px 8px; font-size: 0.8rem; color: var(--danger); border-color: rgba(239,68,68,0.25);" title="Eliminar placa" onclick="abrirMenuEliminarFila('placa', '${esc(p.id)}')">🗑️</button>`
             : '';
           tr.innerHTML = `
             <td style="text-align: center;">
@@ -8900,7 +8900,7 @@
         const disabledAttr = puedeGestionar ? '' : 'disabled title="Solo los roles Facturación y Sistema pueden modificar el bloqueo"';
         const cntServ = Number(c.totalServicios) || 0;
         const badgeServicios = cntServ > 0
-          ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: #059669; font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cntServ} servicios relacionados" onclick="event.stopPropagation(); verServiciosClienteCredito('${esc(c.id)}')">📊 ${cntServ.toLocaleString('es-CO')} serv.</button>`
+          ? `<button type="button" class="badge" style="background: rgba(16,185,129,0.14); color: var(--success); font-weight: 700; border: none; cursor: pointer; padding: 4px 10px; border-radius: 12px;" title="Ver los ${cntServ} servicios relacionados" onclick="event.stopPropagation(); verServiciosClienteCredito('${esc(c.id)}')">📊 ${cntServ.toLocaleString('es-CO')} serv.</button>`
           : `<span class="badge" style="background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); padding: 3px 8px; border-radius: 12px; font-size: 0.78rem;">0 serv.</span>`;
 
         tr.innerHTML = `
@@ -11699,7 +11699,7 @@
     // Calificación de quien puso el ticket (1 a 5): estrellas, o "Por calificar" si ya se cerró y no ha calificado
     function calificacionTicketHtml(t) {
       const n = Number(t.satisfaccion);
-      if (n >= 1 && n <= 5) return `<span style="color:#f59e0b; letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
+      if (n >= 1 && n <= 5) return `<span style="color:var(--warning); letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
       return Number(t.porCalificar) ? '<span style="color:var(--text-muted); font-size:.8rem;">Por calificar</span>' : '-';
     }
 
@@ -14271,7 +14271,7 @@
       if (bloquear) {
         const quien = existente?.['Usuario Valida Transferencia'] ? ` por ${esc(existente['Usuario Valida Transferencia'])}` : '';
         document.getElementById('ms-foto-transferencia-actual').innerHTML +=
-          `<div style="margin-top:4px; color: var(--success-dark, #15803d); font-weight:700;">✓ Validada por Contabilidad${quien}: no se puede cambiar.</div>`;
+          `<div style="margin-top:4px; color: var(--success-dark, var(--success-dark)); font-weight:700;">✓ Validada por Contabilidad${quien}: no se puede cambiar.</div>`;
       }
     }
 
@@ -17026,7 +17026,7 @@
         if (ev.consecutivoRecibo) {
           recNuevoBadge.innerHTML = '<span style="color:var(--text-muted);">Usa existente</span>';
         } else if (ev.reciboNuevoGrupo) {
-          recNuevoBadge.innerHTML = `<span style="color:#16a34a; font-weight:700;">✨ Recibo #${esc(ev.reciboNuevoGrupo)}</span>`;
+          recNuevoBadge.innerHTML = `<span style="color:var(--success); font-weight:700;">✨ Recibo #${esc(ev.reciboNuevoGrupo)}</span>`;
         } else {
           recNuevoBadge.innerHTML = '';
         }
@@ -17062,9 +17062,9 @@
         if (!limpiarCeldaExcel(f.transportadora)) {
           transpBadge.innerHTML = '';
         } else if (ev.transpNueva) {
-          transpBadge.innerHTML = '<span style="color:#d97706; font-weight:700;">✨ Se creará en maestro</span>';
+          transpBadge.innerHTML = '<span style="color:var(--warning); font-weight:700;">✨ Se creará en maestro</span>';
         } else {
-          transpBadge.innerHTML = '<span style="color:#16a34a;">✓ En maestro</span>';
+          transpBadge.innerHTML = '<span style="color:var(--success);">✓ En maestro</span>';
         }
       }
 
@@ -17077,7 +17077,7 @@
         } else if (ev.auxInfo.noEncontrados.length) {
           auxBadge.innerHTML = `<span style="color:var(--danger); font-weight:700;" title="${esc(ev.auxInfo.noEncontrados.join(', '))}">❌ ${ev.auxInfo.noEncontrados.length} no activo(s) en la operación</span>`;
         } else {
-          auxBadge.innerHTML = `<span style="color:#16a34a;" title="${esc(ev.auxInfo.lista.join(', '))}">✓ ${ev.auxInfo.lista.length} auxiliar(es) activo(s)</span>`;
+          auxBadge.innerHTML = `<span style="color:var(--success);" title="${esc(ev.auxInfo.lista.join(', '))}">✓ ${ev.auxInfo.lista.length} auxiliar(es) activo(s)</span>`;
         }
       }
 
@@ -17086,9 +17086,9 @@
         if (!limpiarCeldaExcel(f.proveedor)) {
           provBadge.innerHTML = '';
         } else if (ev.provNuevo) {
-          provBadge.innerHTML = '<span style="color:#d97706; font-weight:700;">✨ Se creará en maestro</span>';
+          provBadge.innerHTML = '<span style="color:var(--warning); font-weight:700;">✨ Se creará en maestro</span>';
         } else {
-          provBadge.innerHTML = '<span style="color:#16a34a;">✓ En maestro</span>';
+          provBadge.innerHTML = '<span style="color:var(--success);">✓ En maestro</span>';
         }
       }
 
@@ -17100,9 +17100,9 @@
         } else if (pl.length !== 6) {
           placaBadge.innerHTML = '<span style="color:var(--text-muted);">No es de 6 car.</span>';
         } else if (ev.placaNueva) {
-          placaBadge.innerHTML = '<span style="color:#d97706; font-weight:700;">✨ Placa nueva (6 car.)</span>';
+          placaBadge.innerHTML = '<span style="color:var(--warning); font-weight:700;">✨ Placa nueva (6 car.)</span>';
         } else {
-          placaBadge.innerHTML = '<span style="color:#16a34a;">✓ Placa registrada</span>';
+          placaBadge.innerHTML = '<span style="color:var(--success);">✓ Placa registrada</span>';
         }
       }
 
@@ -17123,11 +17123,11 @@
           const faltanDatos = !limpiarCeldaExcel(f.nombres) || !limpiarCeldaExcel(f.telefono) || !limpiarCeldaExcel(f.email);
           nitBadge.innerHTML = faltanDatos
             ? '<span style="color:var(--danger); font-weight:700;">⚠️ Nuevo: llene Nombres, Tel. y Email</span>'
-            : '<span style="color:#d97706; font-weight:700;">✨ Cliente nuevo (se creará)</span>';
+            : '<span style="color:var(--warning); font-weight:700;">✨ Cliente nuevo (se creará)</span>';
         } else if (ev.clienteModificado) {
           nitBadge.innerHTML = '<span style="color:#0284c7; font-weight:700;">✏️ Se actualizará en Maestro</span>';
         } else {
-          nitBadge.innerHTML = '<span style="color:#16a34a;">✓ En Maestro_Clientes</span>';
+          nitBadge.innerHTML = '<span style="color:var(--success);">✓ En Maestro_Clientes</span>';
         }
       }
     }

@@ -2306,9 +2306,9 @@
     }
 
     .emp-qa-icon.c-indigo { background: rgba(79, 70, 229, 0.11); color: #4f46e5; }
-    .emp-qa-icon.c-emerald { background: rgba(16, 185, 129, 0.12); color: #059669; }
-    .emp-qa-icon.c-blue { background: rgba(37, 99, 235, 0.11); color: #2563eb; }
-    .emp-qa-icon.c-amber { background: rgba(245, 158, 11, 0.14); color: #d97706; }
+    .emp-qa-icon.c-emerald { background: rgba(16, 185, 129, 0.12); color: var(--success); }
+    .emp-qa-icon.c-blue { background: rgba(37, 99, 235, 0.11); color: var(--info); }
+    .emp-qa-icon.c-amber { background: rgba(245, 158, 11, 0.14); color: var(--warning); }
     .emp-qa-icon.c-orange { background: rgba(245, 84, 0, 0.11); color: #F55400; }
     .emp-qa-icon.c-muted { background: var(--bg-elevated); color: var(--text-muted); }
 
@@ -2611,7 +2611,7 @@
       </div>
 
       <div class="login-card-body">
-        <div id="login-alert-ok" class="alert-box" style="display: none; background: rgba(22,163,74,.1); color: #15803d; border: 1px solid rgba(22,163,74,.3);">
+        <div id="login-alert-ok" class="alert-box" style="display: none; background: rgba(22,163,74,.1); color: var(--success-dark); border: 1px solid rgba(22,163,74,.3);">
           <span>✅</span>
           <div id="login-alert-ok-text"></div>
         </div>
@@ -2647,7 +2647,7 @@
                 autocomplete="current-password"
                 required
               >
-              <button type="button" id="btn-toggle-clave-emp" onclick="toggleClaveLoginEmp()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--primary,#000b59);font-weight:700;font-size:.78rem;cursor:pointer;padding:4px 6px;">Mostrar</button>
+              <button type="button" id="btn-toggle-clave-emp" onclick="toggleClaveLoginEmp()" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);border:none;background:transparent;color:var(--primary,var(--primary));font-weight:700;font-size:.78rem;cursor:pointer;padding:4px 6px;">Mostrar</button>
             </div>
             <span class="login-hint"><b>¿Primer ingreso?</b> Tu contraseña inicial es tu número de identificación. Si ya tienes cuenta en LogyApp (ERP), usa esa misma contraseña.</span>
           </div>
@@ -2657,7 +2657,7 @@
           </button>
 
           <div style="text-align:center; margin-top: 14px;">
-            <button type="button" onclick="mostrarModoAuthEmp('recuperar')" style="border:none;background:transparent;color:var(--primary,#000b59);font-weight:600;font-size:.85rem;cursor:pointer;text-decoration:underline;">¿Olvidaste tu contraseña?</button>
+            <button type="button" onclick="mostrarModoAuthEmp('recuperar')" style="border:none;background:transparent;color:var(--primary,var(--primary));font-weight:600;font-size:.85rem;cursor:pointer;text-decoration:underline;">¿Olvidaste tu contraseña?</button>
           </div>
         </form>
 
@@ -2697,7 +2697,7 @@
           </div>
           <button type="submit" class="btn btn-primary" id="btn-rec-submit" style="width: 100%; height: 46px;">Enviar enlace de recuperación</button>
           <div style="text-align:center; margin-top: 14px;">
-            <button type="button" onclick="mostrarModoAuthEmp('login')" style="border:none;background:transparent;color:var(--primary,#000b59);font-weight:600;font-size:.85rem;cursor:pointer;">← Volver a iniciar sesión</button>
+            <button type="button" onclick="mostrarModoAuthEmp('login')" style="border:none;background:transparent;color:var(--primary,var(--primary));font-weight:600;font-size:.85rem;cursor:pointer;">← Volver a iniciar sesión</button>
           </div>
         </form>
 
@@ -2717,7 +2717,7 @@
           </div>
           <button type="submit" class="btn btn-primary" id="btn-rest-submit" style="width: 100%; height: 46px;">Guardar nueva contraseña</button>
           <div style="text-align:center; margin-top: 14px;">
-            <a href="/empleado" style="color:var(--primary,#000b59);font-weight:600;font-size:.85rem;text-decoration:none;">← Volver a iniciar sesión</a>
+            <a href="/empleado" style="color:var(--primary,var(--primary));font-weight:600;font-size:.85rem;text-decoration:none;">← Volver a iniciar sesión</a>
           </div>
         </form>
 

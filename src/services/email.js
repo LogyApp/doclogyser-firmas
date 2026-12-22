@@ -71,7 +71,8 @@ const LOGO_HEADER_ATTACHMENT = {
   contentDisposition: 'inline',
 };
 // Azul corporativo del encabezado de las notificaciones de Traslados y Cesantías.
-const COLOR_ENCABEZADO_AZUL = '#1B2A5E';
+// Azul corporativo oficial (igual a --primary de theme-tokens.css). Antes era #1B2A5E.
+const COLOR_ENCABEZADO_AZUL = '#000b59';
 
 function encabezadoLogo(color) {
   return `
@@ -1109,14 +1110,14 @@ async function notificarDocumentoRetiroTrabajador({
 
   const cuerpo = `
     <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;background:#f4f4f4;padding:24px">
-${encabezadoLogo('#1B2A5E')}
+${encabezadoLogo('#000b59')}
       <div style="background:#fff;padding:32px 28px;border-radius:0 0 8px 8px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
         <p style="color:#555;margin:0 0 6px;font-size:.95rem">Cordial saludo, <strong>${nombreTrabajador}</strong></p>
         <p style="color:#555;margin:0 0 18px;font-size:.93rem;line-height:1.6">
           Por medio del presente, en representación de <strong>LOG&SER - Apoyo Logístico y Operativo S.A.S.</strong>,
           le hacemos entrega de los documentos correspondientes a la finalización de su vínculo laboral:
         </p>
-        <div style="background:#f8f9fb;border-left:4px solid #1B2A5E;padding:10px 14px;font-size:.88rem;color:#444;margin:0 0 16px">
+        <div style="background:#f8f9fb;border-left:4px solid #000b59;padding:10px 14px;font-size:.88rem;color:#444;margin:0 0 16px">
           Motivo de retiro: <strong>${detalleMotivo}</strong>
         </div>
         <ul style="color:#333;font-size:.92rem;line-height:2;padding-left:18px;margin:0 0 18px">
@@ -1199,7 +1200,7 @@ async function notificarAutorizacionCesantiasNomina({
 
   const cuerpo = `
     <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;background:#f4f4f4;padding:24px">
-${encabezadoLogo('#1B2A5E')}
+${encabezadoLogo('#000b59')}
       <div style="background:#fff;padding:32px 28px;border-radius:0 0 8px 8px;box-shadow:0 2px 8px rgba(0,0,0,.08)">
         <div style="display:inline-block;background:#e0f2fe;border:1px solid #7dd3fc;border-radius:6px;padding:6px 14px;margin-bottom:18px">
           <span style="color:#0369a1;font-weight:700;font-size:.88rem">🏦 Autorización de Retiro de Cesantías</span>
@@ -1209,14 +1210,14 @@ ${encabezadoLogo('#1B2A5E')}
           Se informa al área de Nómina que el/la extrabajador(a) <strong>${trabajador}</strong> ha confirmado digitalmente su autorización para tramitar el retiro definitivo de cesantías ante su fondo.
         </p>
         <table style="width:100%;border-collapse:collapse;margin:0 0 20px;font-size:.9rem">
-          <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888;width:140px">Radicado:</td><td style="padding:8px 0;font-weight:700;color:#1B2A5E">${radicadoId}</td></tr>
+          <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888;width:140px">Radicado:</td><td style="padding:8px 0;font-weight:700;color:#000b59">${radicadoId}</td></tr>
           <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888">Extrabajador:</td><td style="padding:8px 0;font-weight:700">${trabajador}</td></tr>
           <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888">Identificación:</td><td style="padding:8px 0">${identificacion}</td></tr>
           <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888">Fondo Cesantías:</td><td style="padding:8px 0;font-weight:700;color:#0284c7">${fondoCesantias || '—'}</td></tr>
           <tr style="border-bottom:1px solid #eee"><td style="padding:8px 0;color:#888">Operación / Regional:</td><td style="padding:8px 0">${operacion || '—'} / ${regional || '—'}</td></tr>
           <tr><td style="padding:8px 0;color:#888">Estado actual:</td><td style="padding:8px 0"><span style="background:#dcfce7;color:#15803d;padding:3px 10px;border-radius:12px;font-weight:700;font-size:.82rem">Aprobado (Listo para tramitar)</span></td></tr>
         </table>
-        <div style="background:#f8f9fb;border-left:4px solid #1B2A5E;padding:12px 16px;font-size:.85rem;color:#555;margin-bottom:20px">
+        <div style="background:#f8f9fb;border-left:4px solid #000b59;padding:12px 16px;font-size:.85rem;color:#555;margin-bottom:20px">
           La solicitud ya se encuentra disponible en la pestaña <strong>Cesantías</strong> del módulo de Nómina, junto con la carta informativa (Tipo 60) y la cédula (Tipo 11).
         </div>
         ${botonEnlaceApp('/nomina?tab=cesantias', 'Ir a Nómina · Cesantías')}
@@ -2643,7 +2644,7 @@ async function notificarConsignacionesAtrasadasOperacion({ destinatarios, copia 
   const totalGeneral = operaciones.reduce((s, o) => s + o.totalAtrasado, 0);
 
   const tablaOperacion = (o) => `
-        ${varias ? `<h3 style="color:#1B2A5E;font-size:.95rem;margin:18px 0 4px">${escConsig(o.operacion)}</h3>` : ''}
+        ${varias ? `<h3 style="color:#000b59;font-size:.95rem;margin:18px 0 4px">${escConsig(o.operacion)}</h3>` : ''}
         <table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:.85rem;border:1px solid #ddd">
           <thead>
             <tr style="background:#f8f9fb">
@@ -2677,7 +2678,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
             : `Le recordamos que en la operación <strong>${escConsig(operaciones[0].operacion)}</strong> hay días con efectivo que aún no tienen consignación registrada.`}
           Lo recaudado cada día debe consignarse al día siguiente.
         </p>
-        <div style="margin:16px 0;padding:12px;background:#eef3fb;border-left:4px solid #1B2A5E;font-size:.88rem;color:#1B2A5E">
+        <div style="margin:16px 0;padding:12px;background:#eef3fb;border-left:4px solid #000b59;font-size:.88rem;color:#000b59">
           Este mensaje es informativo. Le pedimos registrar las consignaciones pendientes en
           <strong>Contabilidad › Consignaciones</strong> para que no se acumulen más días.
         </div>
@@ -3005,7 +3006,7 @@ async function enviarCorreoPortalAspirante({ correo, nombreAspirante, portalUrl,
     <div style="font-family:'Plus Jakarta Sans',Arial,sans-serif;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
 ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:32px 24px;color:#0F172A;line-height:1.6">
-        <h2 style="color:#1B2A5E;margin-top:0;font-size:20px;font-weight:800">¡Hola, ${nombreAspirante}!</h2>
+        <h2 style="color:#000b59;margin-top:0;font-size:20px;font-weight:800">¡Hola, ${nombreAspirante}!</h2>
         <p style="font-size:14px;color:#475569">
           Te damos la bienvenida al proceso de vinculación y contratación de <strong>LOG&SER S.A.S.</strong>
         </p>
@@ -3688,7 +3689,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <div style="display:inline-block;background:${colorBadge}15;border:1px solid ${colorBadge}50;border-radius:6px;padding:6px 14px;margin-bottom:18px">
             <span style="color:${colorBadge};font-weight:700;font-size:0.82rem;letter-spacing:0.02em">${tituloBadge}</span>
           </div>
-          <h2 style="color:#1B2A5E;margin:0 0 12px;font-size:1.25rem;font-weight:800">Actualización de Solicitud de Cesantías</h2>
+          <h2 style="color:#000b59;margin:0 0 12px;font-size:1.25rem;font-weight:800">Actualización de Solicitud de Cesantías</h2>
           <p style="font-size:0.92rem;color:#334155;margin:0 0 18px">
             ${mensajePrincipal}
           </p>
@@ -3787,7 +3788,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr><td style="padding:10px 14px;color:#888">Operación</td><td style="padding:10px 14px">${e(operacion) || '—'}</td></tr>
         </table>
         <div style="text-align:center;margin-bottom:26px">
-          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Leer y firmar la declaración</a>
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Leer y firmar la declaración</a>
         </div>
         <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">
           Si el botón no funciona, copie y pegue este enlace en su navegador:<br>
@@ -3824,7 +3825,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr><td style="padding:10px 14px;color:#888">Operación</td><td style="padding:10px 14px">${e(operacion) || '—'}</td></tr>
         </table>
         <div style="text-align:center;margin-bottom:26px">
-          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Leer y firmar el ARO</a>
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Leer y firmar el ARO</a>
         </div>
         <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">
           Si el botón no funciona, copie y pegue este enlace en su navegador:<br>
@@ -3861,7 +3862,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr><td style="padding:10px 14px;color:#888">Operación</td><td style="padding:10px 14px">${e(operacion) || '—'}</td></tr>
         </table>
         <div style="text-align:center;margin-bottom:26px">
-          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Responder la evaluación</a>
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Responder la evaluación</a>
         </div>
         <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">
           Si el botón no funciona, copie y pegue este enlace en su navegador:<br>
@@ -3898,7 +3899,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr><td style="padding:10px 14px;color:#888">Operación</td><td style="padding:10px 14px">${e(operacion) || '—'}</td></tr>
         </table>
         <div style="text-align:center;margin-bottom:26px">
-          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Diligenciar el comprobante</a>
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Diligenciar el comprobante</a>
         </div>
         <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">
           Si el botón no funciona, copie y pegue este enlace en su navegador:<br>
@@ -3943,7 +3944,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <div style="text-align:center;margin-bottom:8px">${estrellas}</div>
         <p style="text-align:center;color:#888;font-size:.8rem;margin:0 0 20px">Toque las estrellas para calificar</p>
         <div style="text-align:center;margin-bottom:26px">
-          <a href="${e(urlCalificar)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Calificar atención</a>
+          <a href="${e(urlCalificar)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Calificar atención</a>
         </div>
         <p style="color:#aaa;font-size:.78rem;margin:0;line-height:1.6">
           También puede calificarlo desde el botón Ticket de LogyApp, en Mis tickets.<br>
@@ -3985,9 +3986,9 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Fecha de los hechos</td><td style="padding:8px 12px">${e(fechaHechos)}</td></tr>
           <tr><td style="padding:8px 12px;color:#888">Reportado por</td><td style="padding:8px 12px">${e(reporta)}${cargoReporta ? `<br><span style="color:#888">${e(cargoReporta)}</span>` : ''}</td></tr>
         </table>
-        ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #1B2A5E;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
+        ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #000b59;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
         <div style="margin-top:22px;text-align:center">
-          ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
+          ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
         </div>
         <div style="margin-top:22px;padding:12px 16px;background:#fffbea;border-left:4px solid #f0d060;color:#7a6000;font-size:.88rem">
           Estado: <strong>Recibido</strong>. Este informe es confidencial y no se envía al trabajador.
@@ -4033,7 +4034,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Concepto</td><td style="padding:8px 12px">${e(motivo)}</td></tr>
         </table>
         <div style="text-align:center;margin-bottom:24px">
-          <a href="${e(urlFirma)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Revisar y firmar la autorización</a>
+          <a href="${e(urlFirma)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:14px 36px;border-radius:7px;font-size:1rem;font-weight:700">Revisar y firmar la autorización</a>
         </div>
         <div style="background:#fffbea;border-left:4px solid #f0d060;padding:12px 16px;font-size:.83rem;color:#7a6000;margin-bottom:18px">
           El enlace es válido por <strong>${e(horasEnlace)} horas</strong>. El descuento solo se aplica si usted firma la autorización.
@@ -4076,19 +4077,19 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#888">Registrado por</td><td style="padding:8px 12px">${e(registra)}${cargoRegistra ? `<br><span style="color:#888">${e(cargoRegistra)}</span>` : ''}</td></tr>
         </table>
         ${filasProd ? `<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:.86rem;border:1px solid #eee">
-          <tr style="background:#1B2A5E;color:#fff"><th style="padding:6px 10px;text-align:left">Producto</th><th style="padding:6px 10px;text-align:right">Cant.</th><th style="padding:6px 10px;text-align:right">Valor unit.</th><th style="padding:6px 10px;text-align:right">Total</th></tr>${filasProd}
+          <tr style="background:#000b59;color:#fff"><th style="padding:6px 10px;text-align:left">Producto</th><th style="padding:6px 10px;text-align:right">Cant.</th><th style="padding:6px 10px;text-align:right">Valor unit.</th><th style="padding:6px 10px;text-align:right">Total</th></tr>${filasProd}
         </table>` : ''}
         ${descuentos.length ? `<h3 style="color:#1a1a2e;font-size:.95rem;margin:20px 0 6px">Autorizaciones de descuento</h3>
         <table style="width:100%;border-collapse:collapse;font-size:.86rem;border:1px solid #eee">
-          <tr style="background:#1B2A5E;color:#fff"><th style="padding:6px 10px;text-align:left">Trabajador</th><th style="padding:6px 10px;text-align:right">Valor</th><th style="padding:6px 10px;text-align:right">Cuotas</th><th style="padding:6px 10px;text-align:left">Autorización</th></tr>
+          <tr style="background:#000b59;color:#fff"><th style="padding:6px 10px;text-align:left">Trabajador</th><th style="padding:6px 10px;text-align:right">Valor</th><th style="padding:6px 10px;text-align:right">Cuotas</th><th style="padding:6px 10px;text-align:left">Autorización</th></tr>
           ${descuentos.map((d, i) => `<tr style="${i % 2 ? '' : 'background:#f8f9fb'}"><td style="padding:6px 10px">${e(d.trabajador)}</td><td style="padding:6px 10px;text-align:right;font-weight:bold">${e(d.valor)}</td><td style="padding:6px 10px;text-align:right">${e(d.cuotas)}</td><td style="padding:6px 10px">${d.urlDoc ? `<a href="${e(d.urlDoc)}">${e(d.estado)}</a>` : e(d.estado)}</td></tr>`).join('')}
           <tr><td style="padding:6px 10px;font-weight:bold">Valor recuperado</td><td style="padding:6px 10px;text-align:right;font-weight:bold;color:#166534">${e(valorRecuperado)}</td><td colspan="2"></td></tr>
         </table>` : ''}
-        ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #1B2A5E;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
+        ${resumen ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f9fb;border-left:4px solid #000b59;color:#333;font-size:.88rem;white-space:pre-line">${e(resumen.length > 600 ? resumen.slice(0, 600) + '…' : resumen)}</div>` : ''}
         ${adjuntos.length ? `<p style="color:#555;font-size:.85rem;margin-top:16px">Se adjuntan el PDF del informe${descuentos.length ? ' y los PDF de las autorizaciones de descuento' : ''}.</p>` : ''}
         <div style="margin-top:22px;text-align:center">
-          ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#1B2A5E;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
-          ${urlFactura ? `<a href="${e(urlFactura)}" style="display:inline-block;background:#fff;color:#1B2A5E;border:2px solid #1B2A5E;text-decoration:none;padding:8px 18px;border-radius:6px;font-weight:bold;margin:4px">Ver factura del cliente</a>` : ''}
+          ${urlDoc ? `<a href="${e(urlDoc)}" style="display:inline-block;background:#000b59;color:#fff;text-decoration:none;padding:10px 20px;border-radius:6px;font-weight:bold;margin:4px">Ver informe (PDF)</a>` : ''}
+          ${urlFactura ? `<a href="${e(urlFactura)}" style="display:inline-block;background:#fff;color:#000b59;border:2px solid #000b59;text-decoration:none;padding:8px 18px;border-radius:6px;font-weight:bold;margin:4px">Ver factura del cliente</a>` : ''}
         </div>
         ${botonEnlaceApp('/contabilidad?tab=averias', 'Abrir Informe de averías en LogyApp')}
       </div>
@@ -4199,7 +4200,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr style="background:#f8f9fb"><td style="padding:9px 12px;color:#888">Documentos firmados</td><td style="padding:9px 12px">${totalDocumentos}</td></tr>
         </table>
         ${adminUrl ? `<div style="text-align:center;margin:10px 0 4px">
-          <a href="${adminUrl}" target="_blank" style="background:#1B2A5E;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:bold;font-size:13px;display:inline-block">Abrir Panel Admin del aspirante</a>
+          <a href="${adminUrl}" target="_blank" style="background:#000b59;color:#fff;text-decoration:none;padding:11px 26px;border-radius:8px;font-weight:bold;font-size:13px;display:inline-block">Abrir Panel Admin del aspirante</a>
         </div>` : ''}
       </div>
       ${FOOTER}

@@ -367,7 +367,7 @@ function construirHtmlCorreoCurso({ curso, urlPortal, notaAdicional }) {
          <span style="color:#b91c1c;font-weight:bold;font-size:.82rem">&#9679; FORMACIÓN OBLIGATORIA ASIGNADA</span>
        </div>`
     : `<div style="display:inline-block;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:5px 14px;margin-bottom:14px">
-         <span style="color:#1B2A5E;font-weight:bold;font-size:.82rem">&#9679; NUEVA CAPACITACIÓN DISPONIBLE</span>
+         <span style="color:#000b59;font-weight:bold;font-size:.82rem">&#9679; NUEVA CAPACITACIÓN DISPONIBLE</span>
        </div>`;
 
   const notaBloque = notaEsc
@@ -381,7 +381,7 @@ function construirHtmlCorreoCurso({ curso, urlPortal, notaAdicional }) {
 ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:26px 24px;background:#ffffff;border:1px solid #e5e7eb">
         ${badgeHtml}
-        <h2 style="color:#1B2A5E;margin:0 0 8px;font-size:1.25rem;line-height:1.3">${tituloEsc}</h2>
+        <h2 style="color:#000b59;margin:0 0 8px;font-size:1.25rem;line-height:1.3">${tituloEsc}</h2>
         <p style="color:#4b5563;margin:0 0 18px;font-size:.94rem;line-height:1.55">
           Hola, tienes disponible una nueva formación en <strong>Logyser Educativo</strong>. Puedes realizarla desde tu celular o computador ingresando al Portal del Empleado.
         </p>
@@ -402,7 +402,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           ${fechaProg ? `
           <tr>
             <td style="padding:9px 12px;color:#6b7280">Disponible desde</td>
-            <td style="padding:9px 12px;font-weight:bold;color:#1B2A5E">${escaparHtml(fechaProg)}</td>
+            <td style="padding:9px 12px;font-weight:bold;color:#000b59">${escaparHtml(fechaProg)}</td>
           </tr>` : ''}
           ${curso.emite_certificado ? `
           <tr style="background:#f8f9fb">
@@ -414,20 +414,20 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         ${notaBloque}
 
         <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:14px 16px;margin:16px 0 22px;font-size:.88rem;color:#334155;line-height:1.6">
-          <strong style="color:#1B2A5E;display:block;margin-bottom:4px">¿Cómo ingresar a tu capacitación?</strong>
+          <strong style="color:#000b59;display:block;margin-bottom:4px">¿Cómo ingresar a tu capacitación?</strong>
           1. Haz clic en el botón de abajo o entra a <strong>${urlEsc.replace(/^https?:\/\//, '')}</strong><br>
           2. Escribe tu <strong>número de identificación (cédula)</strong><br>
           3. Abre la pestaña <strong>Capacitaciones</strong> e inicia tu curso
         </div>
 
         <div style="text-align:center;margin:20px 0 8px">
-          <a href="${urlEsc}" target="_blank" rel="noopener" style="background:#1B2A5E;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:8px;font-weight:bold;font-size:14px;display:inline-block">
+          <a href="${urlEsc}" target="_blank" rel="noopener" style="background:#000b59;color:#ffffff;text-decoration:none;padding:13px 30px;border-radius:8px;font-weight:bold;font-size:14px;display:inline-block">
             Ingresar al Portal del Empleado
           </a>
         </div>
         <p style="text-align:center;font-size:.78rem;color:#9ca3af;margin:10px 0 0">
           Si el botón no funciona, copia y pega este enlace en tu navegador:<br>
-          <a href="${urlEsc}" style="color:#1B2A5E">${urlEsc}</a>
+          <a href="${urlEsc}" style="color:#000b59">${urlEsc}</a>
         </p>
       </div>
       ${FOOTER}
@@ -448,7 +448,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <div style="display:inline-block;background:${badgeBg};border-radius:6px;padding:5px 14px;margin-bottom:14px">
           <span style="color:${badgeColor};font-weight:bold;font-size:.82rem">&#9679; RESUMEN DE NOTIFICACIÓN — ${escaparHtml(estadoFinal)}</span>
         </div>
-        <h2 style="color:#1B2A5E;margin:0 0 8px;font-size:1.18rem">${escaparHtml(curso.titulo)}</h2>
+        <h2 style="color:#000b59;margin:0 0 8px;font-size:1.18rem">${escaparHtml(curso.titulo)}</h2>
         <p style="color:#4b5563;margin:0 0 16px;font-size:.9rem;line-height:1.5">
           Constancia del envío de aviso por correo realizado desde <strong>Logyser Educativo</strong> (lotes en copia oculta).
         </p>
@@ -458,7 +458,7 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
           <tr style="background:#f8f9fb"><td style="padding:8px 12px;color:#6b7280">Sin correo registrado en base</td><td style="padding:8px 12px">${sinCorreo}</td></tr>
           <tr><td style="padding:8px 12px;color:#6b7280">Lotes BCC enviados</td><td style="padding:8px 12px">${lotesEnviados} de ${totalLotes}${lotesFallidos ? ` (${lotesFallidos} con error)` : ''}</td></tr>
         </table>
-        ${notaAdicional ? `<div style="background:#f8fafc;border-left:3px solid #1B2A5E;padding:10px 12px;font-size:.85rem;color:#334155;margin-bottom:14px"><strong>Nota enviada:</strong> ${escaparHtml(notaAdicional)}</div>` : ''}
+        ${notaAdicional ? `<div style="background:#f8fafc;border-left:3px solid #000b59;padding:10px 12px;font-size:.85rem;color:#334155;margin-bottom:14px"><strong>Nota enviada:</strong> ${escaparHtml(notaAdicional)}</div>` : ''}
         ${errores && errores.length ? `<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;font-size:.82rem;color:#991b1b"><strong>Detalle de errores:</strong><br>${errores.map(escaparHtml).join('<br>')}</div>` : ''}
       </div>
       ${FOOTER}

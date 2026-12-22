@@ -351,7 +351,7 @@
     .rol-opt.sel { background: var(--primary); color: var(--text-inverse, #fff); border-color: var(--primary); font-weight: 700; }
     .rol-opt:disabled { cursor: not-allowed; opacity: .85; }
     .roles-acciones { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: .76rem; }
-    .roles-acciones button { background: none; border: none; color: var(--accent, #000b59); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+    .roles-acciones button { background: none; border: none; color: var(--accent, var(--primary)); font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
     .btn-grupo { display: flex; gap: 8px; flex-wrap: wrap; }
     .btn-grupo-opt { padding: 8px 16px; border-radius: 6px; border: 1.5px solid var(--border); background: var(--card-bg); color: var(--text-muted); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; transition: all .15s ease; }
     .btn-grupo-opt.sel { border-color: var(--accent, var(--primary)); background: var(--accent-soft, rgba(0,11,89,0.08)); color: var(--accent-dark, var(--primary)); }
@@ -4145,7 +4145,7 @@
                 <div class="results-count" id="acta-results-text">Mostrando 0 actas</div>
                 <span class="badge badge-estado" id="acta-badge-total" style="background: var(--info-soft); border: 1px solid var(--info); color: var(--info-dark); font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem;">Total: 0</span>
                 <span class="badge badge-estado" style="background: var(--warning-soft); border: 1px solid var(--warning-soft); color: var(--warning-dark); font-weight: 600; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem;">⏳ Pendientes: <span id="acta-stat-pendientes">0</span></span>
-                <button type="button" class="badge badge-estado" id="acta-stat-alerta-btn" onclick="toggleFiltroAlertaActas()" title="Clic para filtrar actas con 2ª o más entregas en el mismo mes (auditoría)" style="display: none; background: #fff7ed; border: 1px solid #f59e0b; color: #b45309; font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; cursor: pointer; align-items: center; gap: 4px; transition: all 0.15s;">
+                <button type="button" class="badge badge-estado" id="acta-stat-alerta-btn" onclick="toggleFiltroAlertaActas()" title="Clic para filtrar actas con 2ª o más entregas en el mismo mes (auditoría)" style="display: none; background: #fff7ed; border: 1px solid var(--warning); color: var(--warning-dark); font-weight: 700; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; cursor: pointer; align-items: center; gap: 4px; transition: all 0.15s;">
                   ⚠️ <span id="acta-stat-alerta-label">2ª+ mes (GUANTES)</span>: <span id="acta-stat-alerta-mes">0</span>
                 </button>
               </div>
@@ -4405,7 +4405,7 @@
               <div class="card" style="background: var(--card-bg); padding: 20px; border-radius: 8px; border-left: 4px solid var(--primary); box-shadow: var(--shadow-sm);">
                 <div class="section-title" style="font-size: 0.75rem; font-weight: 700; color: var(--text); border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 16px; text-transform: uppercase;">2. Artículos Entregados</div>
 
-                <div id="acta-alerta-entregas-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-size: 0.8rem; line-height: 1.45;"></div>
+                <div id="acta-alerta-entregas-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid var(--warning); color: #92400e; font-size: 0.8rem; line-height: 1.45;"></div>
 
                 <div id="acta-add-item-wrap" style="margin-bottom: 16px;">
                   <button type="button" class="btn" id="acta-btn-agregar-articulo" style="background: var(--primary); color: var(--text-inverse); padding: 8px 16px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
@@ -5691,12 +5691,12 @@
           </div>
 
           <!-- Alert / Warning Banner for Retirados -->
-          <div id="gridactas-warn-retirados" style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: #d97706; padding: 8px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 0.8rem; font-weight: 600;">
+          <div id="gridactas-warn-retirados" style="display: none; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: var(--warning); padding: 8px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 0.8rem; font-weight: 600;">
             ⚠️ Hay <span id="gridactas-warn-retirados-cnt">0</span> trabajador(es) en estado RETIRADO seleccionado(s). Se generará el acta normalmente sin envío de correo al trabajador.
           </div>
 
           <!-- Error Banner for Stock or Validation -->
-          <div id="gridactas-err-banner" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: #dc2626; padding: 8px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 0.8rem; font-weight: 600;">
+          <div id="gridactas-err-banner" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.4); color: var(--danger); padding: 8px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 0.8rem; font-weight: 600;">
           </div>
 
           <!-- Grid Table Container -->
@@ -17205,7 +17205,7 @@
                   const nombreCorto = partes.length > 1 ? partes[1].trim() : w.Trabajador;
                   const esRetirado = String(w.Estado || '').trim().toLowerCase() === 'retirado';
                   const badgeRetirado = esRetirado
-                    ? '<span style="background: #fee2e2; color: #dc2626; font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 6px; letter-spacing: 0.5px;">RETIRADO</span>'
+                    ? '<span style="background: #fee2e2; color: var(--danger); font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 6px; letter-spacing: 0.5px;">RETIRADO</span>'
                     : '';
                   const div = document.createElement('div');
                   div.className = 'ac-item-row';
@@ -18127,7 +18127,7 @@
           alertasHtml = alertasMes.map(al => {
             const listaActas = (al.actasMes || []).map(x => `#${x.idActa} (${x.fechaEntrega}, x${x.cantidad})`).join(' · ');
             const tooltip = `${al.totalEntregasMes} entregas de ${al.clasificacion} en ${al.mes} (${al.totalUnidadesMes} uds total): ${listaActas}`.replace(/"/g, '&quot;');
-            return `<div title="${tooltip}" style="margin-top:4px; display:inline-flex; align-items:center; gap:3px; background:#fff7ed; color:#b45309; border:1px solid #f59e0b; border-radius:10px; padding:1px 7px; font-size:0.68rem; font-weight:700; white-space:nowrap;">⚠️ ${al.nroEntrega}ª entrega mes (${al.clasificacion})</div>`;
+            return `<div title="${tooltip}" style="margin-top:4px; display:inline-flex; align-items:center; gap:3px; background:#fff7ed; color:var(--warning-dark); border:1px solid var(--warning); border-radius:10px; padding:1px 7px; font-size:0.68rem; font-weight:700; white-space:nowrap;">⚠️ ${al.nroEntrega}ª entrega mes (${al.clasificacion})</div>`;
           }).join('');
         }
 
@@ -18919,14 +18919,14 @@
 
       const bloques = resumenes.map(r => {
         const badgePos = r.nroEntrega >= 2
-          ? `<span style="background:#d97706; color:#fff; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega}ª entrega del mes</span>`
-          : `<span style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega || 1}ª de ${r.totalEntregasMes} en el mes</span>`;
+          ? `<span style="background:var(--warning); color:#fff; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega}ª entrega del mes</span>`
+          : `<span style="background:#fef3c7; color:#92400e; border:1px solid var(--warning); padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega || 1}ª de ${r.totalEntregasMes} en el mes</span>`;
 
         const filas = (r.actasMes || []).map(x => {
-          const actualTag = x.esActual ? ' <strong style="color:#b45309;">(esta acta)</strong>' : '';
+          const actualTag = x.esActual ? ' <strong style="color:var(--warning-dark);">(esta acta)</strong>' : '';
           const enlace = x.esActual
             ? `<strong>#${x.idActa}</strong>`
-            : `<a href="javascript:void(0)" onclick="loadActaDetail(${x.idActa})" style="color:#b45309; font-weight:700; text-decoration:underline;">#${x.idActa}</a>`;
+            : `<a href="javascript:void(0)" onclick="loadActaDetail(${x.idActa})" style="color:var(--warning-dark); font-weight:700; text-decoration:underline;">#${x.idActa}</a>`;
           return `<li style="margin:3px 0;">${enlace} · ${formatearFechaCortaActa(x.fechaEntrega)} · <strong>${x.cantidad} ud(s)</strong> · ${escHtmlActa(x.estado)} · <span style="color:#78350f;">${escHtmlActa(x.usuario || '')}</span>${actualTag}</li>`;
         }).join('');
 
@@ -18941,7 +18941,7 @@
             <ul style="margin:5px 0 0 18px; padding:0; font-size:0.76rem;">${filas}</ul>
           </div>
         `;
-      }).join('<hr style="border:none; border-top:1px dashed #f59e0b; margin:8px 0;">');
+      }).join('<hr style="border:none; border-top:1px dashed var(--warning); margin:8px 0;">');
 
       box.innerHTML = bloques;
       box.style.display = 'block';
@@ -18987,7 +18987,7 @@
         }).join('');
         partes.push(`
           <div style="margin-bottom:6px;">
-            <div style="font-weight:700; color:#b91c1c;">⚠️ Posible duplicado en la misma fecha de entrega</div>
+            <div style="font-weight:700; color:var(--danger-dark);">⚠️ Posible duplicado en la misma fecha de entrega</div>
             <div style="font-size:0.77rem;">Este trabajador ya tiene entrega(s) registrada(s) ese día con artículos coincidentes:</div>
             <ul style="margin:4px 0 0 18px; padding:0; font-size:0.75rem;">${lis}</ul>
           </div>
@@ -19009,7 +19009,7 @@
         });
       }
 
-      box.innerHTML = partes.join('<hr style="border:none; border-top:1px dashed #f59e0b; margin:8px 0;">');
+      box.innerHTML = partes.join('<hr style="border:none; border-top:1px dashed var(--warning); margin:8px 0;">');
       box.style.display = 'block';
     }
 
@@ -20371,9 +20371,9 @@
             const disp = Number(row.stockInfo.disponible || 0);
             if (esDefinitivo) {
               if (disp > 0) {
-                stockHtml = `<span style="color:#10b981; font-weight:700;">📦 ${disp}</span>`;
+                stockHtml = `<span style="color:var(--success); font-weight:700;">📦 ${disp}</span>`;
               } else {
-                stockHtml = `<span style="color:#ef4444; font-weight:700;">❌ 0</span>`;
+                stockHtml = `<span style="color:var(--danger); font-weight:700;">❌ 0</span>`;
               }
             } else {
               stockHtml = `<span style="color:var(--info); font-weight:600;" title="Condición ${condObj ? condObj.Condicion : 'No aplica'}">ℹ️ ${disp}</span>`;
@@ -20388,7 +20388,7 @@
         const trabajadorSub = row.identificacion
           ? `<div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px; display:flex; align-items:center; justify-content:space-between; gap:4px;">
                <span>🏢 ${row.operacion || 'Sin op asignada'}</span>
-               ${esRetirado ? '<span style="background:rgba(239,68,68,0.15); color:#ef4444; padding:1px 5px; border-radius:4px; font-weight:700; font-size:0.67rem;">⚠️ RETIRADO</span>' : ''}
+               ${esRetirado ? '<span style="background:rgba(239,68,68,0.15); color:var(--danger); padding:1px 5px; border-radius:4px; font-weight:700; font-size:0.67rem;">⚠️ RETIRADO</span>' : ''}
              </div>`
           : '<div style="font-size:0.71rem; color:var(--text-muted); margin-top:2px;">Escriba o elija un trabajador</div>';
 
@@ -20427,7 +20427,7 @@
               <input type="text" class="gridactas-in-notes" data-idx="${idx}" value="${escapeHtml(row.notas || '')}" placeholder="Opcional..." style="width: 100%; padding: 6px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 0.75rem; background: var(--card-bg); color: var(--text);">
             </td>
             <td style="padding: 6px 8px; text-align: center;">
-              <button type="button" class="btn-gridactas-del" data-idx="${idx}" style="background: none; border: none; color: #ef4444; cursor: pointer; font-size: 1rem; padding: 4px;" title="Eliminar fila">🗑️</button>
+              <button type="button" class="btn-gridactas-del" data-idx="${idx}" style="background: none; border: none; color: var(--danger); cursor: pointer; font-size: 1rem; padding: 4px;" title="Eliminar fila">🗑️</button>
             </td>
           </tr>
         `;
@@ -20454,9 +20454,9 @@
         const disp = Number(row.stockInfo.disponible || 0);
         if (esDefinitivo) {
           if (disp > 0) {
-            td.innerHTML = `<span style="color:#10b981; font-weight:700;">📦 ${disp}</span>`;
+            td.innerHTML = `<span style="color:var(--success); font-weight:700;">📦 ${disp}</span>`;
           } else {
-            td.innerHTML = `<span style="color:#ef4444; font-weight:700;">❌ 0</span>`;
+            td.innerHTML = `<span style="color:var(--danger); font-weight:700;">❌ 0</span>`;
           }
         } else {
           td.innerHTML = `<span style="color:var(--info); font-weight:600;" title="Condición ${condObj ? condObj.Condicion : 'No aplica'}">ℹ️ ${disp}</span>`;
@@ -20660,7 +20660,7 @@
           previewItems.innerHTML = '<span style="color:var(--text-muted);">Agrega filas válidas para ver la agrupación de actas resultante.</span>';
         } else {
           previewItems.innerHTML = [...gruposMap.values()].map(g => {
-            const retBadge = String(g.estado).toLowerCase() === 'retirado' ? ' <span style="color:#ef4444; font-weight:700;">[⚠️ Retirado]</span>' : '';
+            const retBadge = String(g.estado).toLowerCase() === 'retirado' ? ' <span style="color:var(--danger); font-weight:700;">[⚠️ Retirado]</span>' : '';
             return `
               <div style="background:var(--card-bg); border:1px solid var(--border); padding:6px 12px; border-radius:6px; font-size:0.75rem; display:inline-flex; align-items:center; gap:6px;">
                 <span>📄 <strong>${escapeHtml(g.trabajador)}</strong> (${g.operacion || '—'}) • <span style="color:var(--primary); font-weight:700;">${g.categoria}</span> (${g.itemsCount} ítem${g.itemsCount !== 1 ? 's' : ''}) ${retBadge}</span>
@@ -22725,7 +22725,7 @@
     // Calificación de quien puso el ticket (1 a 5): estrellas, o "Por calificar" si ya se cerró y no ha calificado
     function calificacionTicketInvHtml(t) {
       const n = Number(t.satisfaccion);
-      if (n >= 1 && n <= 5) return `<span style="color:#f59e0b; letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
+      if (n >= 1 && n <= 5) return `<span style="color:var(--warning); letter-spacing:1px;" title="${n} de 5">${'★'.repeat(n)}<span style="color:var(--border)">${'★'.repeat(5 - n)}</span></span>`;
       return Number(t.porCalificar) ? '<span style="color:var(--text-muted); font-size:.8rem;">Por calificar</span>' : '-';
     }
 
