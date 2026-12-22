@@ -5,8 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Actualización de Datos — LOG&SER</title>
   <!-- Google Fonts: Inter -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #1a1a2e;
@@ -28,7 +30,7 @@
     }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -336,6 +338,9 @@
       from { opacity: 0; transform: translateY(5px); }
       to { opacity: 1; transform: translateY(0); }
     }
+  
+    /* Estilos comunes del ERP (fase 3) */
+    @media (max-width: 600px) { input, select, textarea { font-size: 16px; } }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">

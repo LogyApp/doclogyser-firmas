@@ -6,7 +6,9 @@
   <title>Solicitud de Retiro de Cesantías | Logyser</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #1e3a8a;
@@ -39,7 +41,7 @@
     }
 
     body {
-      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -760,6 +762,9 @@
         max-height: calc(98vh - 140px);
       }
     }
+  
+    /* Estilos comunes del ERP (fase 3) */
+    @media (max-width: 600px) { input, select, textarea { font-size: 16px; } }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">

@@ -99,5 +99,35 @@ Se trabaja **por ramas**, nunca directo en `main`.
   de usuario, sobre todo en Cesantías). No la mezcles con otros cambios sin que
   William lo pida.
 
-## 6. Idioma
+## 6. Estilos: iguales en todo el ERP
+Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `src/views/ia`,
+`public/js/ia-chat.js`, `public/js/ia-widget.js`) sigue estas reglas. **No inventes estilos propios.**
+- **Base común:** carga `<link rel="stylesheet" href="/css/theme-tokens.css?v=N">` **antes** del
+  `<style>` de la página (usa el mismo `?v=` que las demás páginas). Ahí están los colores, las
+  sombras, los radios, el modo claro/oscuro (`data-theme`) y la fuente. Si cambias
+  `theme-tokens.css`, sube el `?v=` en todas las páginas que lo cargan.
+- **Letra:** solo **Inter**. Carga
+  `https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap` y usa
+  `font-family: var(--font-base)`. No uses Arial, Segoe UI, Outfit ni Plus Jakarta Sans. Para
+  códigos o cifras en monoespaciado usa `var(--font-mono)`.
+- **Colores por variable, no HEX fijos:** `--primary` (azul corporativo oficial **#000b59**),
+  `--accent` (naranja, solo para la acción principal), `--success`, `--danger`, `--warning`,
+  `--info` (y sus versiones `-soft`/`-dark`), `--bg`, `--card-bg`, `--bg-elevated`, `--text`,
+  `--text-muted`, `--border`. Así funcionan el modo oscuro y el color que cada usuario elige.
+- **Forma:** interfaz de tarjetas (`card`), plana y minimalista. Esquinas con `--radius-sm/md/lg`,
+  sombras con `--shadow-sm/md/lg`, foco con `--focus-ring`, animaciones con `--transition`.
+- **Tablas:** las cifras ya salen alineadas (`tabular-nums` en la base). Números a la derecha.
+- **Cargas sin pantalla en blanco:** al cambiar de pestaña o filtro, atenúa el contenido y muestra un
+  aviso "Cargando…", y al terminar haz aparecer lo nuevo con un fundido corto (ver
+  `#main-table-wrap` y `mostrarCargaPanel`/`ocultarCargaPanel` en `src/views/clouddocs/index.html`).
+  Si la lista ya está cargada en el navegador, la búsqueda se filtra ahí, sin volver al servidor.
+  La pantalla de carga completa solo se usa para acciones que guardan (eliminar, validar…).
+- **Celular** (líderes en zonas industriales y trabajadores que firman): campos de al menos
+  16 px, botones de al menos 44 px, buen contraste, sin transparencias ni grises claros sobre blanco.
+- **Excepciones:** las plantillas de PDF y los correos (`src/services/email.js`) no usan la base
+  común. En las páginas de firma, la vista previa `.documento` conserva la letra del PDF.
+- **Pendiente (fase 4):** colores escritos a mano en algunas páginas y el azul `#1B2A5E`
+  (`COLOR_ENCABEZADO_AZUL`) se irán cambiando por las variables y por `#000b59`. No agregues más.
+
+## 7. Idioma
 Explica los cambios a William en español, en lenguaje claro.

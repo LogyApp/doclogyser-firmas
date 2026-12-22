@@ -7,13 +7,15 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- PDF.js CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
   </script>
 
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #000b59;
@@ -46,7 +48,7 @@
     }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -124,7 +126,7 @@
     }
 
     .header-title h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 2rem;
       font-weight: 700;
       letter-spacing: -0.3px;
@@ -224,7 +226,7 @@
     }
 
     .card-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.15rem;
       font-weight: 600;
       color: var(--primary);
@@ -540,7 +542,7 @@
     }
 
     .success-panel h2 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.55rem;
       font-weight: 700;
       color: var(--primary);
@@ -625,6 +627,9 @@
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
+  
+    /* Estilos comunes del ERP (fase 3) */
+    @media (max-width: 600px) { input, select, textarea { font-size: 16px; } }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -652,7 +657,7 @@
         </div>
       </div>
       <div class="header-title">
-        <h1 style="font-family: 'Outfit', sans-serif;">Firma de Documento</h1>
+        <h1 style="font-family: var(--font-base);">Firma de Documento</h1>
         <p id="document-nombre" style="margin-top: 4px; font-weight: 500; opacity: 0.9;">Cargando documento...</p>
       </div>
       <div class="worker-badge" id="worker-name-badge">

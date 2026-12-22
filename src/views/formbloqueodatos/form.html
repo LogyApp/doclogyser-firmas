@@ -8,8 +8,10 @@
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
+  <!-- Base común de estilos del ERP (colores, sombras y fuente Inter: --font-base) -->
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <style>
     :root {
       --primary: #000b59;
@@ -37,7 +39,7 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
+    body { font-family: var(--font-base); background-color: var(--bg); color: var(--text); line-height: 1.5; padding: 24px; }
     
     .container { max-width: 720px; margin: 40px auto; }
 
@@ -100,7 +102,7 @@
     }
 
     .header-logo h2 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.5rem;
       font-weight: 700;
       color: #fff;
@@ -120,7 +122,7 @@
     }
 
     .form-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.35rem;
       font-weight: 700;
       color: var(--primary);
@@ -260,7 +262,7 @@
       gap: 8px;
       padding: 12px 28px;
       border-radius: var(--radius-sm);
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: 0.95rem;
       cursor: pointer;
@@ -329,7 +331,7 @@
     }
 
     .modal-header {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.25rem;
       font-weight: 700;
       color: var(--primary);
@@ -359,6 +361,9 @@
       justify-content: flex-end;
       gap: 10px;
     }
+  
+    /* Estilos comunes del ERP (fase 3) */
+    @media (max-width: 600px) { input, select, textarea { font-size: 16px; } }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -497,7 +502,7 @@
 <!-- Modal Éxito / Resultados -->
 <div class="modal-overlay" id="success-modal-overlay">
   <div class="modal">
-    <div class="modal-header" style="color: var(--success); font-family: 'Outfit', sans-serif;">
+    <div class="modal-header" style="color: var(--success); font-family: var(--font-base);">
       ✅ Registro Guardado Exitosamente
     </div>
     <div class="modal-body" id="success-modal-body">
