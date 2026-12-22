@@ -61,7 +61,7 @@ async function cargarSesionOpcional(req, res, next) {
 const RUTAS_MODULOS_RAIZ = new Set([
   '/', '/home', '/nomina', '/facturacion', '/contabilidad', '/sst',
   '/talenthub', '/cloud-docs', '/clouddocs', '/inventario',
-  '/configuracion', '/auditoria', '/directorio', '/directoriocorporativo',
+  '/configuracion', '/auditoria', '/directorio', '/directoriocorporativo', '/ia',
 ]);
 
 function esAtajoLegadoConUsuario(req) {

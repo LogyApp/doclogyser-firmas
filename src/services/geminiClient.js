@@ -1,0 +1,158 @@
+'use strict';
+
+// ── Cliente oficial de Gemini en Google Cloud Vertex AI (@google/genai) ──────
+// En Cloud Run autentica automáticamente con la Service Account del servicio (ADC).
+// En local usa GOOGLE_APPLICATION_CREDENTIALS o GCS_KEYFILE.
+
+const fs = require('fs');
+const path = require('path');
+const { GoogleGenAI } = require('@google/genai');
+const { GoogleAuth } = require('google-auth-library');
+
+// Tarifas aproximadas USD por millón de tokens (referencia para presupuesto interno)
+const TARIFAS_USD_POR_MILLON = {
+  'gemini-3-flash-preview': { in: 0.15, out: 0.60 },
+  'gemini-3.1-flash-lite':  { in: 0.075, out: 0.30 },
+  'gemini-3.1-pro-preview': { in: 1.25, out: 10.00 },
+  'gemini-2.5-flash':       { in: 0.15, out: 0.60 },
+  'gemini-2.5-flash-lite':  { in: 0.075, out: 0.30 },
+  'gemini-2.5-pro':         { in: 1.25, out: 10.00 },
+};
+
+const clientesPorRegion = new Map();
+
+let projectIdCache = '';
+
+function resolverProjectId() {
+  if (projectIdCache) return projectIdCache;
+  if (process.env.VERTEX_PROJECT_ID) return (projectIdCache = process.env.VERTEX_PROJECT_ID.trim());
+  if (process.env.GOOGLE_CLOUD_PROJECT) return (projectIdCache = process.env.GOOGLE_CLOUD_PROJECT.trim());
+  if (process.env.GCLOUD_PROJECT) return (projectIdCache = process.env.GCLOUD_PROJECT.trim());
+
+  const keyPath = process.env.VERTEX_KEYFILE || process.env.GCS_KEYFILE || process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (keyPath) {
+    try {
+      const resolved = path.resolve(keyPath);
+      if (fs.existsSync(resolved)) {
+        const json = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+        if (json.project_id) return (projectIdCache = String(json.project_id).trim());
+      }
+    } catch (err) {
+      console.warn('[geminiClient] No se pudo leer project_id del keyfile:', err.message);
+    }
+  }
+  if (process.env.DOCAI_PROJECT_ID) return (projectIdCache = process.env.DOCAI_PROJECT_ID.trim());
+  return '';
+}
+
+async function resolverProjectIdAsync() {
+  const local = resolverProjectId();
+  if (local) return local;
+  try {
+    const auth = new GoogleAuth({ scopes: 'https://www.googleapis.com/auth/cloud-platform' });
+    const detected = await auth.getProjectId();
+    if (detected) {
+      projectIdCache = String(detected).trim();
+      return projectIdCache;
+    }
+  } catch (err) {
+    console.warn('[geminiClient] No se pudo autodetectar project_id vía ADC/Metadata:', err.message);
+  }
+  return '';
+}
+
+async function obtenerClienteVertex(location = 'global') {
+  const region = String(location || 'global').trim() || 'global';
+  if (clientesPorRegion.has(region)) return clientesPorRegion.get(region);
+
+  const project = await resolverProjectIdAsync();
+  if (!project) {
+    throw new Error(
+      'No se pudo determinar el Project ID de Google Cloud para Vertex AI (define VERTEX_PROJECT_ID o GOOGLE_CLOUD_PROJECT).'
+    );
+  }
+
+  // Mismo patrón que storage.js y documentClassifier.js:
+  // En local prioriza VERTEX_KEYFILE o GCS_KEYFILE; en Cloud Run (sin keyfile) usa ADC.
+  const authOptions = {};
+  const keyfile = process.env.VERTEX_KEYFILE || process.env.GCS_KEYFILE;
+  if (keyfile) {
+    authOptions.keyFilename = path.resolve(keyfile);
+  }
+
+  const client = new GoogleGenAI({
+    vertexai: true,
+    project,
+    location: region,
+    googleAuthOptions: Object.keys(authOptions).length ? authOptions : undefined,
+  });
+
+  clientesPorRegion.set(region, client);
+  return client;
+}
+
+function estimarCostoUsd(modelo, tokensEntrada = 0, tokensSalida = 0) {
+  const key = Object.keys(TARIFAS_USD_POR_MILLON).find((k) =>
+    String(modelo || '').toLowerCase().startsWith(k)
+  );
+  const tarifa = key ? TARIFAS_USD_POR_MILLON[key] : { in: 0.15, out: 0.60 };
+  const costo = (Number(tokensEntrada) / 1_000_000) * tarifa.in + (Number(tokensSalida) / 1_000_000) * tarifa.out;
+  return Number(costo.toFixed(6));
+}
+
+/**
+ * Invoca Gemini (Vertex AI) con soporte de Function Calling.
+ */
+async function generarConGemini({
+  region = 'global',
+  modelo = 'gemini-3-flash-preview',
+  systemInstruction = '',
+  contents = [],
+  functionDeclarations = [],
+  temperatura = 0.2,
+  maxOutputTokens = 2048,
+}) {
+  const ai = await obtenerClienteVertex(region);
+  const config = {
+    temperature: temperatura,
+    maxOutputTokens,
+  };
+  if (systemInstruction) {
+    config.systemInstruction = systemInstruction;
+  }
+  if (functionDeclarations && functionDeclarations.length) {
+    config.tools = [{ functionDeclarations }];
+  }
+
+  const response = await ai.models.generateContent({
+    model: modelo,
+    contents,
+    config,
+  });
+
+  const usage = response.usageMetadata || {};
+  const tokensEntrada = Number(usage.promptTokenCount || 0);
+  const tokensSalida = Number(usage.candidatesTokenCount || 0);
+  const functionCalls = Array.isArray(response.functionCalls) ? response.functionCalls : [];
+  const text = typeof response.text === 'string' ? response.text : '';
+  const candidateContent =
+    response.candidates && response.candidates[0] && response.candidates[0].content
+      ? response.candidates[0].content
+      : null;
+
+  return {
+    text,
+    functionCalls,
+    candidateContent,
+    tokensEntrada,
+    tokensSalida,
+    costoEstimadoUsd: estimarCostoUsd(modelo, tokensEntrada, tokensSalida),
+  };
+}
+
+module.exports = {
+  resolverProjectId,
+  obtenerClienteVertex,
+  estimarCostoUsd,
+  generarConGemini,
+};

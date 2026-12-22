@@ -82,6 +82,7 @@ const MODULOS_MENU = [
   ['inventario', 'Inventario'],
   ['configuracion', 'Configuración'],
   ['auditoria', 'Auditoría'],
+  ['ia', 'Asistente IA'],
 ];
 
 // Módulos y enlaces del menú OTROS para un rol: [{ modulo, nombre, icono, items: [{ etiqueta, url }] }]

@@ -78,6 +78,7 @@ const ticketsRoutes                   = require('./src/routes/tickets');
 const auditoriaRoutes                 = require('./src/routes/auditoria');
 const authRoutes                      = require('./src/routes/auth');
 const homeRoutes                      = require('./src/routes/home');
+const iaRoutes                        = require('./src/routes/ia');
 const { cargarSesionOpcional }        = require('./src/middleware/sesion');
 
 const app = express();
@@ -109,6 +110,8 @@ app.get('/', cargarSesionOpcional, (req, res) => {
 
 // Home Corporativo (Fase 2): 100% con sesión firmada
 app.use('/home', homeRoutes);
+// Agente IA Gemini por roles (100% con sesión firmada + Maestro_Menu Modulo='ia')
+app.use('/ia', iaRoutes);
 
 app.use('/reportes', reportesRoutes);
 app.use('/admin', adminRoutes);
@@ -334,4 +337,8 @@ if (tareasDesactivadas) {
   const { verificarActasExpiradas } = require('./src/services/actasExpiryNotifier');
   verificarActasExpiradas(); // verificación inicial al arrancar
   setInterval(verificarActasExpiradas, 5 * 60 * 1000); // cada 5 minutos
+
+  // Agente IA: archiva conversaciones inactivas según Config_Parametros (ia / General / Días de retención)
+  const { archivarConversacionesAntiguas } = require('./src/services/iaAgentService');
+  setInterval(archivarConversacionesAntiguas, 24 * 60 * 60 * 1000); // cada 24 horas
 }
