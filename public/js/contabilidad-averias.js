@@ -155,7 +155,11 @@
     };
   }
 
-  async function cargar() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('aveBody', () => _cargar(...args), 'Cargando averías…') : _cargar(...args);
+  }
+  async function _cargar() {
     // Periodo por fecha de registro: el año escogido y, si hay, el mes
     const { desde, hasta } = periodo();
     try {

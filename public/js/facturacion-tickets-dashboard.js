@@ -178,9 +178,14 @@
     $('tkd-hasta').value = st.hasta;
   }
 
-  async function cargar(desde, hasta) {
+  // Carga suave (componente común): atenúa el tablero actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    const cont = $('tkd-kpis') && $('tkd-kpis').parentElement;
+    return window.CargaSuave && cont ? CargaSuave.envolver(cont, () => _cargar(...args), 'Cargando tickets…') : _cargar(...args);
+  }
+  async function _cargar(desde, hasta) {
     const carga = ++st.cargando;
-    $('tkd-kpis').innerHTML = '<div class="tkd-vacio" style="grid-column:1/-1;">Cargando tickets...</div>';
+    if (!$('tkd-kpis').querySelector('.tkd-kpi, [class*="kpi-"]') ) $('tkd-kpis').innerHTML = '<div class="tkd-vacio" style="grid-column:1/-1;">Cargando tickets...</div>';
     try {
       const params = new URLSearchParams({ usuario: CONFIG.usuario });
       if (desde) params.set('desde', desde);

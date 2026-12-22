@@ -242,7 +242,11 @@
     tablaInteractiva(document.getElementById('tablaCajaGastos'), st.ordenGastos, () => window.cajaRenderGastos());
     await window.cargarCajaResponsables();
   };
-  window.cargarCajaResponsables = async function () {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarCajaResponsables = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('crBody', () => _cargarCajaResponsables(...args), 'Cargando responsables…') : _cargarCajaResponsables(...args);
+  };
+  async function _cargarCajaResponsables() {
     const body = document.getElementById('crBody');
     try {
       const acc = await obtenerAcceso('Caja_Responsables');
@@ -365,7 +369,11 @@
     });
     await window.cargarCajaFlujo();
   };
-  window.cargarCajaFlujo = async function () {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarCajaFlujo = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('cfBody', () => _cargarCajaFlujo(...args), 'Cargando gastos…') : _cargarCajaFlujo(...args);
+  };
+  async function _cargarCajaFlujo() {
     const body = document.getElementById('cfBody');
     try {
       await obtenerAcceso('Caja_Flujo');
@@ -677,10 +685,14 @@
     return `<div class="caja-val">${chipValidacion(valor)}${botones}</div>`;
   }
 
-  async function pintarGastosPeriodo() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function pintarGastosPeriodo(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('cpGastos', () => _pintarGastosPeriodo(...args), 'Cargando gastos…') : _pintarGastosPeriodo(...args);
+  }
+  async function _pintarGastosPeriodo() {
     const p = st.periodo;
     const body = document.getElementById('cpGastos');
-    body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Cargando gastos...</td></tr>';
+    if (!(window.CargaSuave && CargaSuave.tieneDatos(body))) body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Cargando gastos...</td></tr>';
     try {
       const r = await fetch(`/cajaoperativa/api/periodos/${encodeURIComponent(p.idperiodo)}/gastos?usuario=${encodeURIComponent(usuario())}`);
       const d = await r.json();
@@ -1153,9 +1165,13 @@
   };
 
   // ── Colaboradores y firmas del gasto ──
-  async function cargarColaboradores() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargarColaboradores(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('cgListaColab', () => _cargarColaboradores(...args), 'Cargando colaboradores…') : _cargarColaboradores(...args);
+  }
+  async function _cargarColaboradores() {
     const cont = document.getElementById('cgListaColab');
-    cont.innerHTML = '<div class="caja-nota">Cargando colaboradores...</div>';
+    if (!(window.CargaSuave && CargaSuave.tieneDatos(cont))) cont.innerHTML = '<div class="caja-nota">Cargando colaboradores...</div>';
     try {
       const r = await fetch(`/cajaoperativa/api/gastos/${encodeURIComponent(gastoActual.idgasto)}/colaboradores?usuario=${encodeURIComponent(usuario())}`);
       const d = await r.json();
@@ -1246,7 +1262,11 @@
     tablaInteractiva(document.getElementById('tablaCajaRein'), st.ordenRein, () => window.cajaRenderReintegros());
     await window.cargarCajaReintegros();
   };
-  window.cargarCajaReintegros = async function () {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarCajaReintegros = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('riBody', () => _cargarCajaReintegros(...args), 'Cargando reintegros…') : _cargarCajaReintegros(...args);
+  };
+  async function _cargarCajaReintegros() {
     const body = document.getElementById('riBody');
     try {
       await obtenerAcceso('Caja_Reintegros');
@@ -1431,7 +1451,11 @@
     tablaInteractiva(document.getElementById('tablaCajaProv'), st.ordenProv, () => window.cajaRenderProveedores());
     await window.cargarCajaProveedores();
   };
-  window.cargarCajaProveedores = async function () {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarCajaProveedores = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('pvBody', () => _cargarCajaProveedores(...args), 'Cargando proveedores…') : _cargarCajaProveedores(...args);
+  };
+  async function _cargarCajaProveedores() {
     const body = document.getElementById('pvBody');
     try {
       await obtenerAcceso('Caja_Proveedores');

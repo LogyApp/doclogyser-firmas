@@ -331,7 +331,11 @@
     llenar('res-filtro-dia', conQuincena ? st.filas.map(f => f.dia).filter(Boolean).sort() : [], 'Todos los días', nombreDia);
   }
 
-  async function cargar() {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargar(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('res-body', () => _cargar(...args), 'Cargando resumen…') : _cargar(...args);
+  }
+  async function _cargar() {
     pintarNavQuincena();
     // Otra quincena: el día escogido ya no aplica
     if (st.quincenaCargada !== `${$('res-filtro-anio').value}|${$('res-filtro-quincena').value}`) $('res-filtro-dia').value = '';
@@ -345,7 +349,7 @@
     if (st.porArea) params.set('area', '1');
     if (st.porBodega) params.set('bodega', '1');
     const carga = ++st.carga;
-    mensaje('Cargando resumen...');
+    if (!(window.CargaSuave && CargaSuave.tieneDatos($('res-body')))) mensaje('Cargando resumen...');
     try {
       const resp = await fetch(`/facturacion/api/resumen?${params}`);
       const data = await resp.json();

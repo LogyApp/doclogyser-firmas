@@ -20,6 +20,8 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+  <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <script src="/js/carga-suave.js?v=2"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -5922,7 +5924,9 @@
     // ──────────────────────────────────────────────────────────
     // SUBPESTAÑA 1: CLIENTES (Maestro_Clientes)
     // ──────────────────────────────────────────────────────────
-    async function cargarMaestroClientes() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarMaestroClientes(...args) { return CargaSuave.tabla('tabla-maestro-clientes', () => _cargarMaestroClientes(...args), 'Cargando clientes…'); }
+    async function _cargarMaestroClientes() {
       try {
         const resp = await fetch(`/facturacion/api/maestro-clientes?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -6661,7 +6665,9 @@
     // ──────────────────────────────────────────────────────────
     // SUBPESTAÑA 3: TRANSPORTADORAS (Maestro_Transportadora)
     // ──────────────────────────────────────────────────────────
-    async function cargarTransportadoras() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarTransportadoras(...args) { return CargaSuave.tabla('tabla-transportadoras', () => _cargarTransportadoras(...args), 'Cargando transportadoras…'); }
+    async function _cargarTransportadoras() {
       try {
         const resp = await fetch(`/facturacion/api/maestro-transportadoras?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -6865,7 +6871,9 @@
     // ──────────────────────────────────────────────────────────
     // SUBPESTAÑA 4: PROVEEDORES (Maestro_Proveedor)
     // ──────────────────────────────────────────────────────────
-    async function cargarProveedores() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarProveedores(...args) { return CargaSuave.tabla('tabla-proveedores', () => _cargarProveedores(...args), 'Cargando proveedores…'); }
+    async function _cargarProveedores() {
       try {
         const resp = await fetch(`/facturacion/api/maestro-proveedores?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -7933,7 +7941,9 @@
     // ──────────────────────────────────────────────────────────
     // SUBPESTAÑA 5: PLACAS (Maestro_Placas)
     // ──────────────────────────────────────────────────────────
-    async function cargarPlacas() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarPlacas(...args) { return CargaSuave.tabla('tabla-placas', () => _cargarPlacas(...args), 'Cargando placas…'); }
+    async function _cargarPlacas() {
       try {
         const resp = await fetch(`/facturacion/api/maestro-placas?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -8634,7 +8644,9 @@
     // ──────────────────────────────────────────────────────────
     // BLOQUEOS (SERVICIOS)
     // ──────────────────────────────────────────────────────────
-    async function cargarBloqueos() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarBloqueos(...args) { return CargaSuave.tabla('tabla-bloqueos', () => _cargarBloqueos(...args), 'Cargando bloqueos…'); }
+    async function _cargarBloqueos() {
       try {
         const resp = await fetch(`/facturacion/api/bloqueos?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -8757,7 +8769,9 @@
     // ──────────────────────────────────────────────────────────
     // SUBPESTAÑA 2: CLIENTES CRÉDITO (Maestro_Clientes_Credito)
     // ──────────────────────────────────────────────────────────
-    async function cargarClientes() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarClientes(...args) { return CargaSuave.tabla('tabla-clientes', () => _cargarClientes(...args), 'Cargando clientes…'); }
+    async function _cargarClientes() {
       try {
         const resp = await fetch(`/facturacion/api/clientes-credito?usuario=${encodeURIComponent(CONFIG.usuario)}`);
         if (resp.ok) {
@@ -9919,12 +9933,14 @@
       }
     }
 
-    async function cargarServicios() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarServicios(...args) { return CargaSuave.tabla('tabla-servicios-body', () => _cargarServicios(...args), 'Cargando servicios…'); }
+    async function _cargarServicios() {
       const tbody = document.getElementById('tabla-servicios-body');
       await asegurarVista('servicios');
       SERV_SELECCION.clear(); // al cambiar filtros no se anula nada que ya no se vea
       pintarBarraSeleccionServicios();
-      tbody.innerHTML = `<tr><td colspan="${colspanServicios()}" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando servicios...</td></tr>`;
+      if (!CargaSuave.tieneDatos(tbody)) tbody.innerHTML = `<tr><td colspan="${colspanServicios()}" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando servicios...</td></tr>`;
 
       try {
         const params = new URLSearchParams({
@@ -11015,14 +11031,16 @@
     }
 
     let _ctrlRecibos = null;
-    async function cargarRecibos() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarRecibos(...args) { return CargaSuave.tabla('tabla-recibos-body', () => _cargarRecibos(...args), 'Cargando recibos…'); }
+    async function _cargarRecibos() {
       if (_ctrlRecibos) _ctrlRecibos.abort();
       _ctrlRecibos = new AbortController();
       const { signal } = _ctrlRecibos;
 
       const tbody = document.getElementById('tabla-recibos-body');
       await asegurarVista('recibos');
-      tbody.innerHTML = `<tr><td colspan="${colsVista('recibos').length}" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando recibos...</td></tr>`;
+      if (!CargaSuave.tieneDatos(tbody)) tbody.innerHTML = `<tr><td colspan="${colsVista('recibos').length}" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando recibos...</td></tr>`;
 
       try {
         const params = new URLSearchParams({
@@ -11464,7 +11482,9 @@
       filtrarServiciosRecibo();
     }
 
-    async function cargarServiciosRecibo(idRecibo, cantidad) {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarServiciosRecibo(...args) { return CargaSuave.tabla('det-recib-servicios-tbody', () => _cargarServiciosRecibo(...args), 'Cargando servicios…'); }
+    async function _cargarServiciosRecibo(idRecibo, cantidad) {
       const tbody = document.getElementById('det-recib-servicios-tbody');
       await asegurarVista('servicios');
       if (reciboDetalleActual?.recibo?.IdRecibo !== idRecibo) return; // ya se abrió otro recibo
@@ -11620,9 +11640,11 @@
       cargarMetricasTickets();
     }
 
-    async function cargarTickets() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarTickets(...args) { return CargaSuave.tabla('tabla-tickets-body', () => _cargarTickets(...args), 'Cargando tickets…'); }
+    async function _cargarTickets() {
       const tbody = document.getElementById('tabla-tickets-body');
-      tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando tickets...</td></tr>';
+      if (!CargaSuave.tieneDatos(tbody)) tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; color: var(--text-muted); padding: 24px;">Cargando tickets...</td></tr>';
 
       try {
         const params = new URLSearchParams({
@@ -12789,7 +12811,9 @@
     const impUrl = (ruta = '') => `/facturacion/api/impuestos${ruta}?${new URLSearchParams({ usuario: CONFIG.usuario })}`;
     const impPorcentajeTxt = (p) => p == null ? '' : String(Number((p * 100).toPrecision(6)));
 
-    async function cargarImpuestos() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarImpuestos(...args) { return CargaSuave.tabla('tabla-impuestos-body', () => _cargarImpuestos(...args), 'Cargando impuestos…'); }
+    async function _cargarImpuestos() {
       try {
         const resp = await fetch(impUrl());
         const data = await resp.json();
@@ -12905,7 +12929,9 @@
     const ajUrl = (ruta, params = {}) => `/facturacion/api/ajustes-servicios${ruta}?${new URLSearchParams({ usuario: CONFIG.usuario, ...params })}`;
     const ajCampo = (seccion, columna) => ((CONFIG.camposServicios || {})[seccion] || []).find(c => c.columna === columna) || null;
 
-    async function cargarAjustes() {
+    // Carga suave (componente común): la tabla actual se atenúa con "Cargando…" mientras llegan los datos
+    function cargarAjustes(...args) { return CargaSuave.tabla('tabla-ajustes-body', () => _cargarAjustes(...args), 'Cargando ajustes…'); }
+    async function _cargarAjustes() {
       document.querySelectorAll('.aj-editar').forEach(b => { b.style.display = ajPuede('editar') ? '' : 'none'; });
       try {
         if (!ajOpciones) {
@@ -17519,8 +17545,8 @@
   <script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
-  <script src="/js/facturacion-resumen.js?v=20261119c" defer></script>
-  <script src="/js/facturacion-tickets-dashboard.js?v=20261203a" defer></script>
+  <script src="/js/facturacion-resumen.js?v=20261222i" defer></script>
+  <script src="/js/facturacion-tickets-dashboard.js?v=20261222i" defer></script>
   <script src="/js/facturacion-tarifas.js?v=20261203c" defer></script>
   <script src="/js/facturacion-offline.js?v=20261222g" defer></script>
   <script src="/js/auditoria-historial.js?v=20261202b" defer></script>
