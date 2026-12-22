@@ -854,8 +854,8 @@
   .badge-dist-nocoord { background: var(--bg-elevated); color: var(--text-muted); font-weight: 500; }
 
   .badge-clas-sst { background: #e0e7ff; color: #3730a3; }
-  .badge-clas-coord { background: #dcfce7; color: #166534; }
-  .badge-clas-auxadm { background: #fef3c7; color: #92400e; }
+  .badge-clas-coord { background: var(--success-soft); color: #166534; }
+  .badge-clas-auxadm { background: var(--warning-soft); color: #92400e; }
   .badge-clas-auxlog { background: #f3e8ff; color: #6b21a8; }
   .badge-clas-apren { background: #ffedd5; color: #9a3412; }
 
@@ -1060,11 +1060,11 @@
     display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
     border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .3px; text-transform: uppercase;
   }
-  .badge-ces-pendiente { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .badge-ces-pendiente { background: var(--warning-soft); color: #92400e; border: 1px solid #fde68a; }
   .badge-ces-validado  { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
-  .badge-ces-aprobado  { background: #dcfce7; color: var(--success-dark); border: 1px solid #bbf7d0; }
+  .badge-ces-aprobado  { background: var(--success-soft); color: var(--success-dark); border: 1px solid #bbf7d0; }
   .badge-ces-tramitado { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
-  .badge-ces-rechazado { background: #fee2e2; color: var(--danger-dark); border: 1px solid #fecaca; }
+  .badge-ces-rechazado { background: var(--danger-soft); color: var(--danger-dark); border: 1px solid #fecaca; }
   .badge-ces-devuelto  { background: #ffedd5; color: #c2410c; border: 1px solid #fed7aa; }
   .badge-ces-cancelado, .badge-ces-anulado { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
@@ -1081,19 +1081,19 @@
   .ces-pill[data-estado=""] { background: var(--bg-elevated); color: var(--text); border-color: var(--border); }
   .ces-pill[data-estado=""].active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
-  .ces-pill[data-estado="pendiente"] { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+  .ces-pill[data-estado="pendiente"] { background: var(--warning-soft); color: #92400e; border-color: #fde68a; }
   .ces-pill[data-estado="pendiente"].active { background: var(--warning); color: #ffffff; border-color: var(--warning); }
 
   .ces-pill[data-estado="validado"] { background: #e0f2fe; color: #0369a1; border-color: #bae6fd; }
   .ces-pill[data-estado="validado"].active { background: #0284c7; color: #ffffff; border-color: #0369a1; }
 
-  .ces-pill[data-estado="aprobado"] { background: #dcfce7; color: var(--success-dark); border-color: #bbf7d0; }
+  .ces-pill[data-estado="aprobado"] { background: var(--success-soft); color: var(--success-dark); border-color: #bbf7d0; }
   .ces-pill[data-estado="aprobado"].active { background: var(--success); color: #ffffff; border-color: var(--success-dark); }
 
   .ces-pill[data-estado="tramitado"] { background: #ede9fe; color: #5b21b6; border-color: #ddd6fe; }
   .ces-pill[data-estado="tramitado"].active { background: #7c3aed; color: #ffffff; border-color: #6d28d9; }
 
-  .ces-pill[data-estado="rechazado"] { background: #fee2e2; color: var(--danger-dark); border-color: #fecaca; }
+  .ces-pill[data-estado="rechazado"] { background: var(--danger-soft); color: var(--danger-dark); border-color: #fecaca; }
   .ces-pill[data-estado="rechazado"].active { background: var(--danger); color: #ffffff; border-color: var(--danger-dark); }
 
   .ces-pill[data-estado="devuelto"] { background: #ffedd5; color: #c2410c; border-color: #fed7aa; }
@@ -3375,7 +3375,7 @@
       </div>
 
       <!-- Alerta Bloqueo Solicitud Activa en Compartir -->
-      <div id="ces_comp_alerta_activa" class="alert-box alert-warning" style="display:none; margin-bottom:14px; background:#fffbeb; border:1.5px solid #fde68a; color:#92400e; padding:12px; border-radius:8px;">
+      <div id="ces_comp_alerta_activa" class="alert-box alert-warning" style="display:none; margin-bottom:14px; background:var(--warning-soft); border:1.5px solid #fde68a; color:#92400e; padding:12px; border-radius:8px;">
         <span style="font-size:1.2rem;">⚠️</span>
         <div id="ces_comp_alerta_activa_txt" style="font-size:0.83rem; line-height:1.4;">
           El colaborador ya tiene una solicitud activa en trámite.
@@ -3416,7 +3416,7 @@
       <button type="button" onclick="cerrarModalTramitarCesantias()" style="background:transparent; border:none; color:#fff; font-size:1.15rem; cursor:pointer; padding:4px 8px; border-radius:4px;">&#10005;</button>
     </div>
     <div class="modal-ficha-body" style="padding: 20px;">
-      <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:0.83rem; color:#1e40af; line-height:1.45;">
+      <div style="background:var(--info-soft); border:1px solid #bfdbfe; border-radius:8px; padding:12px 14px; margin-bottom:16px; font-size:0.83rem; color:#1e40af; line-height:1.45;">
         Adjunte el soporte o comprobante de autorización emitido por el fondo de cesantías o entidad pagadora. Al guardar, el archivo se almacenará en la carpeta del colaborador en TalentHub (Tipo 46) y la solicitud pasará a estado <strong>Tramitado</strong>.
       </div>
 
@@ -3444,7 +3444,7 @@
             <option value="Cheque">Cheque</option>
             <option value="Consignación en cuenta">Consignación en cuenta</option>
           </select>
-          <div id="ces_tr_medio_pago_preview" style="display:none; margin-top:8px; padding:10px 12px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:6px; font-size:0.77rem; color:#166534; line-height:1.45;">
+          <div id="ces_tr_medio_pago_preview" style="display:none; margin-top:8px; padding:10px 12px; background:var(--success-soft); border:1px solid #bbf7d0; border-radius:6px; font-size:0.77rem; color:#166534; line-height:1.45;">
             <!-- Texto dinámico del mensaje al trabajador -->
           </div>
         </div>

@@ -129,8 +129,12 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
 - **Rojos, verdes, amarillos y azules de estado** van siempre con `var(--danger)`,
   `var(--success)`, `var(--warning)`, `var(--info)` (o `-dark`) dentro de CSS y de `style="..."`.
   Las gráficas (Chart.js) y los SVG no leen variables CSS: ahí sí va el HEX.
-- **Pendiente (fase 5):** Empleado repite variables del tema en su propio `:root`. Los fondos
-  suaves (`#fee2e2`, `#dcfce7`…) y los grises propios de algunas páginas siguen fijos.
+- **Fondos suaves de avisos y etiquetas:** `var(--danger-soft)`, `var(--success-soft)`,
+  `var(--warning-soft)`, `var(--info-soft)`, no `#fee2e2`, `#dcfce7`, `#fef3c7`…
+- **No repitas las variables del tema** en el `:root` de una página: solo define las que sean
+  propias de esa página (alias o tonos distintos), como hace `src/views/empleado/index.html`.
+- **Pendiente:** algunas páginas aún tienen grises propios (`#64748b`, `#e2e8f0`…). En código
+  nuevo usa `--text-muted`, `--border`, `--bg`, `--bg-elevated`.
 
 ## 7. Idioma
 Explica los cambios a William en español, en lenguaje claro.

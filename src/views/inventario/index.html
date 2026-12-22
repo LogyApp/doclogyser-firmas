@@ -4303,7 +4303,7 @@
                       <input type="hidden" id="acta-form-trabajador-id">
                       <div class="ac-list" id="acta-trabajador-ac-list" style="position: absolute; top: 100%; left: 0; right: 0; background: var(--card-bg); border: 1px solid var(--border); border-radius: 6px; max-height: 180px; overflow-y: auto; z-index: 1000; display: none;"></div>
                     </div>
-                    <div id="acta-trabajador-retirado-hint" style="display: none; margin-top: 6px; padding: 6px 10px; background: #fef3c7; border: 1px solid #fde68a; border-radius: 6px; color: #92400e; font-size: 0.75rem; font-weight: 500;">
+                    <div id="acta-trabajador-retirado-hint" style="display: none; margin-top: 6px; padding: 6px 10px; background: var(--warning-soft); border: 1px solid #fde68a; border-radius: 6px; color: #92400e; font-size: 0.75rem; font-weight: 500;">
                       ⚠️ <strong>Colaborador Retirado:</strong> Verifique o seleccione la Regional y Operación desde la cual se entrega el material.
                     </div>
                   </div>
@@ -4405,7 +4405,7 @@
               <div class="card" style="background: var(--card-bg); padding: 20px; border-radius: 8px; border-left: 4px solid var(--primary); box-shadow: var(--shadow-sm);">
                 <div class="section-title" style="font-size: 0.75rem; font-weight: 700; color: var(--text); border-bottom: 2px solid var(--border); padding-bottom: 8px; margin-bottom: 16px; text-transform: uppercase;">2. Artículos Entregados</div>
 
-                <div id="acta-alerta-entregas-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: #fffbeb; border: 1px solid var(--warning); color: #92400e; font-size: 0.8rem; line-height: 1.45;"></div>
+                <div id="acta-alerta-entregas-box" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 8px; background: var(--warning-soft); border: 1px solid var(--warning); color: #92400e; font-size: 0.8rem; line-height: 1.45;"></div>
 
                 <div id="acta-add-item-wrap" style="margin-bottom: 16px;">
                   <button type="button" class="btn" id="acta-btn-agregar-articulo" style="background: var(--primary); color: var(--text-inverse); padding: 8px 16px; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem;">
@@ -17205,7 +17205,7 @@
                   const nombreCorto = partes.length > 1 ? partes[1].trim() : w.Trabajador;
                   const esRetirado = String(w.Estado || '').trim().toLowerCase() === 'retirado';
                   const badgeRetirado = esRetirado
-                    ? '<span style="background: #fee2e2; color: var(--danger); font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 6px; letter-spacing: 0.5px;">RETIRADO</span>'
+                    ? '<span style="background: var(--danger-soft); color: var(--danger); font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 4px; margin-left: 6px; letter-spacing: 0.5px;">RETIRADO</span>'
                     : '';
                   const div = document.createElement('div');
                   div.className = 'ac-item-row';
@@ -18920,7 +18920,7 @@
       const bloques = resumenes.map(r => {
         const badgePos = r.nroEntrega >= 2
           ? `<span style="background:var(--warning); color:#fff; padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega}ª entrega del mes</span>`
-          : `<span style="background:#fef3c7; color:#92400e; border:1px solid var(--warning); padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega || 1}ª de ${r.totalEntregasMes} en el mes</span>`;
+          : `<span style="background:var(--warning-soft); color:#92400e; border:1px solid var(--warning); padding:1px 7px; border-radius:10px; font-size:0.7rem; font-weight:700; margin-left:6px;">${r.nroEntrega || 1}ª de ${r.totalEntregasMes} en el mes</span>`;
 
         const filas = (r.actasMes || []).map(x => {
           const actualTag = x.esActual ? ' <strong style="color:var(--warning-dark);">(esta acta)</strong>' : '';
