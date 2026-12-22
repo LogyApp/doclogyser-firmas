@@ -44,7 +44,7 @@
         border: 1px solid rgba(255,255,255,.18);
         background: var(--primary, #1B2A5E);
         color: #fff;
-        font-family: 'Outfit', 'Inter', sans-serif;
+        font-family: var(--font-base, 'Inter', sans-serif);
         font-size: 13.5px;
         font-weight: 700;
         cursor: pointer;
@@ -67,7 +67,7 @@
         display: none;
         flex-direction: column;
         overflow: hidden;
-        font-family: 'Outfit', 'Inter', sans-serif;
+        font-family: var(--font-base, 'Inter', sans-serif);
       }
       .iaw-panel.open { display: flex; }
       .iaw-hd {

@@ -15,13 +15,13 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <title>Inicio Corporativo — LOG&amp;SER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
-  <link rel="stylesheet" href="/css/home.css?v=20261217a">
+  <link rel="stylesheet" href="/css/home.css?v=20261222a">
   <style>
     :root {
       /* Marcas de terceros (Outlook/WhatsApp), fijas, no parte del tema */
@@ -31,7 +31,7 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -56,7 +56,7 @@
       display: flex; align-items: center; justify-content: center; padding: 2px 4px; line-height: 1;
     }
     .mobile-logo-app { height: 24px; max-height: 24px; width: auto; object-fit: contain; }
-    .mobile-title { font-family: 'Outfit', sans-serif; font-weight: 700; font-size: .92rem; display: flex; align-items: center; gap: 6px; letter-spacing: .2px; white-space: nowrap; }
+    .mobile-title { font-family: var(--font-base); font-weight: 700; font-size: .92rem; display: flex; align-items: center; gap: 6px; letter-spacing: .2px; white-space: nowrap; }
     .mobile-header-right { display: flex; align-items: center; gap: 10px; }
     .mobile-profile-btn {
       background: transparent; border: none; padding: 0; margin: 0; cursor: pointer;
@@ -100,7 +100,7 @@
     .wrapper { margin-left: 280px; flex: 1; min-width: 0; padding: 26px 30px; height: 100vh; overflow-y: auto; }
 
     .page-hd { margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; }
-    .page-title { font-family: 'Outfit', sans-serif; font-size: 1.45rem; font-weight: 700; color: var(--text); letter-spacing: -0.2px; }
+    .page-title { font-family: var(--font-base); font-size: 1.45rem; font-weight: 700; color: var(--text); letter-spacing: -0.2px; }
     .page-sub { font-size: 0.86rem; color: var(--text-muted); margin-top: 3px; }
     .page-hd-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
@@ -120,7 +120,7 @@
       padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
     }
     .metric-label { font-size: 0.68rem; text-transform: uppercase; font-weight: 700; color: var(--text-muted); letter-spacing: 0.4px; }
-    .metric-val { font-family: 'Outfit', sans-serif; font-size: 1.1rem; font-weight: 700; color: var(--text); }
+    .metric-val { font-family: var(--font-base); font-size: 1.1rem; font-weight: 700; color: var(--text); }
     .metric-icon { font-size: 1.1rem; opacity: 0.6; }
 
     /* Filtros plegables con búsqueda siempre visible */
@@ -1065,7 +1065,7 @@
     .tk-modal { display: none; position: fixed; inset: 0; background: var(--overlay, rgba(15, 23, 42, .6)); z-index: 1500; align-items: center; justify-content: center; padding: 16px; }
     .tk-modal.abierto { display: flex; }
     .tk-modal-card { background: var(--card-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
-    .tk-modal-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; background: var(--primary); color: var(--text-inverse); font-weight: 800; font-family: 'Outfit', sans-serif; }
+    .tk-modal-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 18px; background: var(--primary); color: var(--text-inverse); font-weight: 800; font-family: var(--font-base); }
     .tk-modal-x { background: rgba(255,255,255,.15); border: none; color: #fff; width: 30px; height: 30px; border-radius: 8px; font-size: 1.1rem; cursor: pointer; }
     .tk-modal-body { padding: 16px 18px; overflow-y: auto; }
     .tk-det-fila { display: grid; grid-template-columns: 120px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .86rem; }
@@ -3435,7 +3435,7 @@
   <script src="/js/firma-correo.js?v=20261120b" defer></script>
   <script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
-  <script src="/js/ia-widget.js?v=1" data-modulo="home" defer></script>
-  <script src="/js/home.js?v=20261217a" defer></script>
+  <script src="/js/ia-widget.js?v=2" data-modulo="home" defer></script>
+  <script src="/js/home.js?v=20261222a" defer></script>
 </body>
 </html>

@@ -21,10 +21,10 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
 
   <script src="/js/theme.js" defer></script>
@@ -38,7 +38,7 @@
     :root[data-theme="oscuro"] { color-scheme: dark; }
 
     body {
-      font-family: 'Inter', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -80,7 +80,7 @@
     }
     .mobile-logo-app { height: 24px; max-height: 24px; width: auto; object-fit: contain; }
     .mobile-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: .95rem;
       display: flex;
@@ -257,7 +257,7 @@
     }
 
     .breadcrumb-title h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.35rem;
       font-weight: 700;
       color: var(--text);
@@ -368,7 +368,7 @@
       color: var(--text);
       font-weight: 700;
       font-size: 0.92rem;
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       margin-top: 1px;
     }
 
@@ -677,7 +677,7 @@
     .fase-badge.red .fase-dot { background: #ef4444; }
 
     .currency-text {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 600;
       font-size: 0.88rem;
     }
@@ -792,7 +792,7 @@
     .fp-kpi { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; position: relative; overflow: hidden; }
     .fp-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--fp-c, var(--accent)); }
     .fp-kpi-lbl { font-size: .7rem; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--text-muted); }
-    .fp-kpi-val { font-family: 'Outfit', sans-serif; font-size: 1.55rem; font-weight: 800; color: var(--text); line-height: 1.15; margin-top: 2px; }
+    .fp-kpi-val { font-family: var(--font-base); font-size: 1.55rem; font-weight: 800; color: var(--text); line-height: 1.15; margin-top: 2px; }
     .fp-kpi-sub { font-size: .76rem; color: var(--text-muted); margin-top: 2px; }
     .fp-kpi.destacado { border-color: var(--accent); background: var(--accent-soft, rgba(245, 84, 0, .07)); }
 
@@ -810,7 +810,7 @@
     .fp-fila:hover { background: var(--bg-elevated, rgba(0,0,0,.03)); }
     .fp-fila.mia { background: var(--accent-soft, rgba(245, 84, 0, .07)); box-shadow: inset 4px 0 0 var(--accent); }
     .fp-fila.sin-dato { opacity: .62; }
-    .fp-puesto { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 1.05rem; color: var(--text-muted); text-align: center; }
+    .fp-puesto { font-family: var(--font-base); font-weight: 800; font-size: 1.05rem; color: var(--text-muted); text-align: center; }
     .fp-puesto.medalla { font-size: 1.45rem; }
     .fp-op { min-width: 0; }
     .fp-op-nombre { font-weight: 700; color: var(--text); font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -825,7 +825,7 @@
     .fp-valores { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: .74rem; color: var(--text-muted); }
     .fp-valores b { color: var(--text); font-weight: 700; }
     .fp-pct { text-align: right; }
-    .fp-pct-num { font-family: 'Outfit', sans-serif; font-size: 1.35rem; font-weight: 800; color: var(--text); line-height: 1.1; }
+    .fp-pct-num { font-family: var(--font-base); font-size: 1.35rem; font-weight: 800; color: var(--text); line-height: 1.1; }
     .fp-pct-lbl { font-size: .66rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; }
     .fp-var { font-size: .72rem; font-weight: 800; }
     .fp-var.sube { color: #16a34a; }
@@ -905,7 +905,7 @@
     .caja-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
     .caja-kpi { background: var(--bg-elevated, rgba(0,0,0,.03)); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; }
     .caja-kpi .lbl { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; color: var(--text-muted); letter-spacing: .3px; }
-    .caja-kpi .val { font-family: 'Outfit', sans-serif; font-size: 1.1rem; font-weight: 800; color: var(--text); }
+    .caja-kpi .val { font-family: var(--font-base); font-size: 1.1rem; font-weight: 800; color: var(--text); }
     .caja-nota { font-size: 0.76rem; color: var(--text-muted); }
     .caja-uso { display: flex; align-items: center; gap: 8px; }
     .caja-uso-barra { flex: 1; height: 8px; border-radius: 999px; background: var(--bg-elevated, #eef2f7); overflow: hidden; }
@@ -1037,7 +1037,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: 1.02rem;
     }
@@ -1158,7 +1158,7 @@
     }
 
     .info-banner-val {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.1rem;
       font-weight: 700;
       color: var(--accent);

@@ -100,12 +100,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-family: var(--font-base);
   font-weight: 800;
   font-size: 1.2rem;
 }
 .home-hero-title {
-  font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+  font-family: var(--font-base);
   font-size: 1.48rem;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -258,7 +258,7 @@
 .home-badge-importante { background: var(--danger-soft); color: var(--danger); }
 .home-badge-neutral { background: var(--bg-elevated); color: var(--text-muted); }
 
-.home-news-title { font-family: 'Outfit', sans-serif; font-size: 0.98rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.home-news-title { font-family: var(--font-base); font-size: 0.98rem; font-weight: 700; color: var(--text); margin-bottom: 4px; }
 .home-news-summary { font-size: 0.85rem; color: var(--text-muted); line-height: 1.5; }
 .home-news-img-wrap {
   margin-top: 10px;
@@ -310,7 +310,7 @@
   background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
   padding: 12px 8px; text-align: center;
 }
-.home-kpi-val { font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif; font-size: 1.28rem; font-weight: 800; color: var(--text); }
+.home-kpi-val { font-family: var(--font-base); font-size: 1.28rem; font-weight: 800; color: var(--text); }
 .home-kpi-lbl { font-size: 0.71rem; color: var(--text-muted); margin-top: 2px; }
 
 .home-tk-mini-list { display: flex; flex-direction: column; gap: 7px; }
@@ -340,7 +340,7 @@
 .home-mv-card.vision .home-mv-text, .home-mv-card.vision .home-mv-meta { color: rgba(255, 255, 255, 0.85); }
 .home-mv-card.vision .home-pill { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.18); }
 .home-mv-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-.home-mv-title { font-family: 'Outfit', sans-serif; font-size: 1.25rem; font-weight: 800; }
+.home-mv-title { font-family: var(--font-base); font-size: 1.25rem; font-weight: 800; }
 .home-mv-meta { font-size: 0.73rem; color: var(--text-muted); font-weight: 600; }
 .home-mv-text { font-size: 0.92rem; line-height: 1.6; color: var(--text); margin-bottom: 14px; }
 .home-pills { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -366,7 +366,7 @@
   box-shadow: var(--shadow-md);
 }
 .home-valor-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
-.home-valor-name { font-family: 'Outfit', sans-serif; font-size: 1.02rem; font-weight: 800; color: var(--text); }
+.home-valor-name { font-family: var(--font-base); font-size: 1.02rem; font-weight: 800; color: var(--text); }
 .home-valor-lema { font-size: 0.78rem; font-weight: 600; color: var(--accent); margin-bottom: 7px; }
 .home-valor-desc { font-size: 0.84rem; color: var(--text-muted); line-height: 1.5; }
 .home-valor-practica {
@@ -422,11 +422,11 @@
   border-radius: var(--radius-md);
   padding: 16px 12px;
   display: flex; flex-direction: column; justify-content: center; align-items: center;
-  text-align: center; gap: 7px; font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 0.88rem;
+  text-align: center; gap: 7px; font-family: var(--font-base); font-weight: 700; font-size: 0.88rem;
 }
 .home-proc-side.entrada { background: var(--primary); color: var(--text-inverse); }
 .home-proc-side.salida { background: var(--accent); color: var(--accent-contrast); }
-.home-proc-side small { font-family: 'Inter', sans-serif; font-weight: 400; font-size: 0.72rem; opacity: 0.88; line-height: 1.35; }
+.home-proc-side small { font-family: var(--font-base); font-weight: 400; font-size: 0.72rem; opacity: 0.88; line-height: 1.35; }
 
 .home-proc-lanes { display: flex; flex-direction: column; gap: 10px; }
 .home-proc-lane {
@@ -440,7 +440,7 @@
 .home-proc-lane.apoyo { border-left-color: var(--border-strong); }
 
 .home-lane-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 9px; flex-wrap: wrap; }
-.home-lane-title { font-family: 'Outfit', sans-serif; font-size: 0.88rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); }
+.home-lane-title { font-family: var(--font-base); font-size: 0.88rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text); }
 .home-lane-sub { font-size: 0.74rem; color: var(--text-muted); }
 
 .home-proc-nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 9px; }
@@ -481,7 +481,7 @@
   padding: 15px 18px; border-bottom: 1px solid var(--border);
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
 }
-.home-modal-head h3 { font-family: 'Outfit', sans-serif; font-size: 1.05rem; }
+.home-modal-head h3 { font-family: var(--font-base); font-size: 1.05rem; }
 .home-modal-body { padding: 18px; }
 .home-modal-foot {
   padding: 13px 18px; border-top: 1px solid var(--border);

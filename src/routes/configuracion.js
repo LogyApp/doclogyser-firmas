@@ -9,6 +9,8 @@ const { computarAccesoConfiguracion, puedeGestionarPortalEmpleado, listaRoles, r
 const { requerirSesion, requerirRol } = require('../middleware/sesion');
 const usuariosAdmin = require('../services/usuariosAdmin');
 const empleadosAccesosAdmin = require('../services/empleadosAccesosAdmin');
+// Módulo "web": información de logyser.com (validación por tipo y caché de /web-logyser/publico.js)
+const webContenido = require('../services/webContenidoService');
 
 // Módulo Configuración: Parámetros (Config_Parametros), Visual (Maestro_Menu) y Accesos (Auth_Usuarios).
 // Ver cada pestaña: Maestro_Menu (configuracion). Crear, editar y eliminar: Config_Parametros
@@ -213,7 +215,8 @@ function leerParametro(body) {
     } else if (cond === 'regional' || cond === 'regionales') {
       p.condicion = 'Regional';
     }
-    return p;
+    // Módulo web: solo los datos que conoce logyser.com, con su tipo y validación (src/data/webContenidoCampos.js)
+    return webContenido.validarParametroWeb(p);
   });
 }
 
@@ -247,6 +250,7 @@ router.post('/api/parametros', async (req, res) => {
       await auditoria.registrarCreacionEn(conn, auditoria.contexto(req, acceso), metaParametro(r.insertId));
       return r.insertId;
     }, verificarParametrosSistema);
+    webContenido.invalidarCache();
     console.log(`[configuracion] ${acceso.usuarioId} creó Config_Parametros ${id}: ${p.modulo} / ${p.seccion} / ${p.concepto}`);
     res.json({ ok: true, id });
   } catch (err) {
@@ -268,6 +272,7 @@ router.put('/api/parametros/:id', async (req, res) => {
       return r.affectedRows;
     }, verificarParametrosSistema);
     if (!filas) return res.status(404).json({ error: 'El parámetro ya no existe.' });
+    webContenido.invalidarCache();
     console.log(`[configuracion] ${acceso.usuarioId} editó Config_Parametros ${req.params.id}: ${p.modulo} / ${p.seccion} / ${p.concepto} = ${p.parametro}`);
     res.json({ ok: true });
   } catch (err) {
@@ -284,6 +289,7 @@ router.delete('/api/parametros/:id', async (req, res) => {
     if (!fila) return res.status(404).json({ error: 'El parámetro ya no existe.' });
     await auditoria.eliminarFila(auditoria.contexto(req, acceso), metaParametro(req.params.id),
       (conn) => conn.execute('DELETE FROM Config_Parametros WHERE id = ?', [req.params.id]));
+    webContenido.invalidarCache();
     console.log(`[configuracion] ${acceso.usuarioId} eliminó Config_Parametros ${req.params.id}: ${fila.Modulo} / ${fila.Seccion} / ${fila.Concepto} = ${fila.Parametro}`);
     res.json({ ok: true });
   } catch (err) {

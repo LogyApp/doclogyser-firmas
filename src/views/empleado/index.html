@@ -14,15 +14,15 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <link rel="stylesheet" href="/css/logyser-educativo.css?v=20261207b">
-  <link rel="stylesheet" href="/css/home.css?v=20261215c">
+  <link rel="stylesheet" href="/css/home.css?v=20261222a">
   <title>Mi Portal — Colaborador | LOG&SER</title>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
   <style>
     :root,
@@ -93,7 +93,7 @@
     }
 
     body {
-      font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -570,7 +570,7 @@
     }
 
     .mobile-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: 0.92rem;
       display: flex;
@@ -1952,11 +1952,11 @@
     }
 
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-family: var(--font-base);
     }
 
     h1, h2, h3, .emp-welcome-name, .emp-sec-title, .tab-title, .card-title, .emp-qa-title, .emp-cult-title {
-      font-family: 'Plus Jakarta Sans', 'Outfit', sans-serif;
+      font-family: var(--font-base);
     }
 
     .sidebar {
@@ -2099,7 +2099,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: var(--font-base);
       font-weight: 800;
       font-size: 1.45rem;
       letter-spacing: -0.5px;
@@ -2399,7 +2399,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: var(--font-base);
       font-size: 0.98rem;
       font-weight: 800;
       color: var(--text);
@@ -2460,7 +2460,7 @@
     }
 
     .emp-stat-num {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-family: var(--font-base);
       font-size: 1.3rem;
       font-weight: 800;
       color: var(--text);
@@ -3866,7 +3866,7 @@
 
         <div id="emp-sub-identidad">
           <div class="home-mv-grid" id="empMvGrid"></div>
-          <h3 style="font-family:'Outfit',sans-serif;font-size:1.15rem;margin:8px 0 4px;">Valores Corporativos</h3>
+          <h3 style="font-family: var(--font-base);font-size:1.15rem;margin:8px 0 4px;">Valores Corporativos</h3>
           <p style="font-size:.84rem;color:var(--text-muted);margin-bottom:14px;">Haz clic en cualquier valor para ver cómo lo aplicamos en el día a día.</p>
           <div class="home-valores-grid" id="empValoresGrid"></div>
         </div>
@@ -4823,7 +4823,7 @@
         <div class="home-policy-head">
           <div>
             <span class="home-policy-code">${empEsc(p.codigo)} · ${empEsc(p.version)} · ${empEsc(p.fecha)}</span>
-            <h3 style="font-family:'Outfit',sans-serif;font-size:1.22rem;margin-top:8px">${empEsc(p.titulo)}</h3>
+            <h3 style="font-family: var(--font-base);font-size:1.22rem;margin-top:8px">${empEsc(p.titulo)}</h3>
             <p style="font-size:.86rem;color:var(--text-muted);margin-top:4px;max-width:780px">${empEsc(p.introduccion)}</p>
           </div>
           <button type="button" class="home-btn home-btn-outline home-btn-sm" id="btnEmpCC">Control de cambios</button>
@@ -4878,7 +4878,7 @@
         <div class="home-proc-inspector">
           <div>
             <div class="home-card-label">${empEsc(activo.nivelTitulo)}</div>
-            <h3 style="font-family:'Outfit',sans-serif;font-size:1.18rem;margin-bottom:8px">${empEsc(activo.nombre)}</h3>
+            <h3 style="font-family: var(--font-base);font-size:1.18rem;margin-bottom:8px">${empEsc(activo.nombre)}</h3>
             <p style="font-size:.88rem;color:var(--text-muted);line-height:1.56">${empEsc(activo.descripcion)}</p>
           </div>
           <div>

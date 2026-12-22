@@ -14,16 +14,16 @@
     } catch (e) {}
   })();
 </script>
-<link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+<link rel="stylesheet" href="/css/theme-tokens.css?v=2">
 <title>Configuración — LOG&amp;SER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root { --radius: var(--radius-md); }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: 'Outfit', sans-serif; background-color: var(--bg); color: var(--text);
+    font-family: var(--font-base); background-color: var(--bg); color: var(--text);
     line-height: 1.5; display: flex; min-height: 100vh; overflow: hidden;
   }
 
@@ -1355,8 +1355,13 @@
     } else if (cond === 'hora') {
       editor.innerHTML = `<input type="time" id="parValor" value="${esc(valorActual)}" style="max-width:220px">`;
     } else {
-      const ayuda = ['lista', 'cargo', 'operacion', 'regional', 'correo'].includes(cond) ? '<small>Si son varios, sepáralos con coma.</small>' : '';
-      editor.innerHTML = `<textarea id="parValor" rows="3">${esc(valorActual)}</textarea>${ayuda}`;
+      // Módulo web: un solo valor por fila; se ve en logyser.com (validación en webContenidoService.js)
+      const esWeb = norm(document.getElementById('parModulo').value) === 'web';
+      const ayuda = esWeb
+        ? '<small>Se ve en la página logyser.com. El cambio aparece en la web en uno o dos minutos.</small>'
+        : ['lista', 'cargo', 'operacion', 'regional', 'correo'].includes(cond) ? '<small>Si son varios, sepáralos con coma.</small>' : '';
+      const filas = esWeb && cond === 'parrafo' ? 6 : 3;
+      editor.innerHTML = `<textarea id="parValor" rows="${filas}">${esc(valorActual)}</textarea>${ayuda}`;
     }
     document.getElementById('parValor').addEventListener('input', e => { p.valorTemporal = e.target.value; });
   }

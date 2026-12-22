@@ -19,11 +19,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=1">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <title>Inventario — LOG&SER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/app-launcher-profile.css?v=20261218a">
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
@@ -121,7 +121,7 @@
     }
 
     body {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       background-color: var(--bg);
       color: var(--text);
       line-height: 1.5;
@@ -1894,7 +1894,7 @@
       object-fit: contain;
     }
     .mobile-title {
-      font-family: 'Outfit', sans-serif;
+      font-family: var(--font-base);
       font-weight: 700;
       font-size: .92rem;
       color: var(--text-inverse) !important;
@@ -22123,7 +22123,7 @@
               },
               y: {
                 grid: { display: false },
-                ticks: { font: { size: 11, family: 'Outfit' } }
+                ticks: { font: { size: 11, family: 'Inter' } }
               }
             },
             onClick: (evt, elements) => {
@@ -22171,7 +22171,7 @@
             plugins: {
               legend: {
                 position: 'right',
-                labels: { boxWidth: 12, padding: 12, font: { family: 'Outfit', size: 11 } }
+                labels: { boxWidth: 12, padding: 12, font: { family: 'Inter', size: 11 } }
               },
               tooltip: {
                 callbacks: {
@@ -22241,7 +22241,7 @@
             scales: {
               x: {
                 grid: { display: false },
-                ticks: { font: { size: 10, family: 'Outfit' }, maxRotation: 45, minRotation: 20 }
+                ticks: { font: { size: 10, family: 'Inter' }, maxRotation: 45, minRotation: 20 }
               },
               y: {
                 grid: { color: 'var(--bg-elevated)' },
@@ -22325,7 +22325,7 @@
             },
             scales: {
               x: { grid: { color: 'var(--bg-elevated)' }, ticks: { callback: (v) => repFormatNum(v) } },
-              y: { grid: { display: false }, ticks: { font: { size: 10, family: 'Outfit' } } }
+              y: { grid: { display: false }, ticks: { font: { size: 10, family: 'Inter' } } }
             }
           }
         });
