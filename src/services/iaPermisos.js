@@ -10,6 +10,9 @@ const { computarAccesoFacturacion } = require('./accesoFacturacion');
 const { computarAccesoInventario } = require('./accesoInventario');
 const { computarAccesoTalenthub } = require('./accesoTalenthub');
 const { computarAccesoNomina } = require('./accesoNomina');
+const { computarAccesoSst } = require('./accesoSst');
+const { computarAccesoCloudDocs } = require('./clouddocsAccess');
+const { computarAccesoContabilidad } = require('./accesoContabilidad');
 const { MODULO_IA } = require('./iaConfig');
 
 /**
@@ -55,11 +58,14 @@ async function computarAccesoIA(usuarioId) {
  * territorial (nacional / regional / operación) y restricción de categorías que la app.
  */
 async function resolverContextoModulosUsuario(usuarioId, rol = '') {
-  const [facturacion, inventario, talenthub, nomina, menuUsuario] = await Promise.all([
+  const [facturacion, inventario, talenthub, nomina, sst, clouddocs, contabilidad, menuUsuario] = await Promise.all([
     computarAccesoFacturacion(usuarioId).catch(() => null),
     computarAccesoInventario(usuarioId).catch(() => null),
     computarAccesoTalenthub(usuarioId).catch(() => null),
     computarAccesoNomina(usuarioId).catch(() => null),
+    computarAccesoSst(usuarioId).catch(() => null),
+    computarAccesoCloudDocs(pool, usuarioId).catch(() => null),
+    computarAccesoContabilidad(usuarioId).catch(() => null),
     rol ? menuDelRol(rol).catch(() => []) : Promise.resolve([]),
   ]);
 
@@ -68,6 +74,9 @@ async function resolverContextoModulosUsuario(usuarioId, rol = '') {
   if (inventario) modulosActivos.push('inventario');
   if (talenthub) modulosActivos.push('talenthub');
   if (nomina) modulosActivos.push('nomina');
+  if (sst) modulosActivos.push('sst');
+  if (clouddocs) modulosActivos.push('clouddocs');
+  if (contabilidad) modulosActivos.push('contabilidad');
 
   const modulosVisiblesFichas = new Set(['general', 'home']);
   modulosActivos.forEach((m) => modulosVisiblesFichas.add(normalizar(m)));
@@ -83,6 +92,9 @@ async function resolverContextoModulosUsuario(usuarioId, rol = '') {
     inventario,
     talenthub,
     nomina,
+    sst,
+    clouddocs,
+    contabilidad,
   };
 }
 

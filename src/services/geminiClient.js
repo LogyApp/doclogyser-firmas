@@ -124,11 +124,29 @@ async function generarConGemini({
     config.tools = [{ functionDeclarations }];
   }
 
-  const response = await ai.models.generateContent({
-    model: modelo,
-    contents,
-    config,
-  });
+  let response;
+  let ultimoError;
+  for (let intento = 1; intento <= 2; intento++) {
+    try {
+      response = await ai.models.generateContent({
+        model: modelo,
+        contents,
+        config,
+      });
+      break;
+    } catch (err) {
+      ultimoError = err;
+      const msg = String(err?.message || '') + ' ' + String(err?.cause?.code || '');
+      const esTransitorio = /fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|503|429/i.test(msg);
+      if (intento < 2 && esTransitorio) {
+        console.warn(`[geminiClient] Error transitorio de red (${msg.trim()}), reintentando en 800ms...`);
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (!response) throw ultimoError;
 
   const usage = response.usageMetadata || {};
   const tokensEntrada = Number(usage.promptTokenCount || 0);

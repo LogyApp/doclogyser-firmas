@@ -8,6 +8,9 @@ const { crearHerramientasFacturacion } = require('./facturacionTools');
 const { crearHerramientasInventario } = require('./inventarioTools');
 const { crearHerramientasTalenthub } = require('./talenthubTools');
 const { crearHerramientasNomina } = require('./nominaTools');
+const { crearHerramientasSst } = require('./sstTools');
+const { crearHerramientasClouddocs } = require('./clouddocsTools');
+const { crearHerramientasContabilidad } = require('./contabilidadTools');
 const { crearHerramientasExtras } = require('./extrasTools');
 
 function construirHerramientasParaUsuario({
@@ -53,6 +56,21 @@ function construirHerramientasParaUsuario({
       limiteFilas,
       habilitarSalud,
       seudonimizador,
+    }),
+    ...crearHerramientasSst({
+      usuarioId: accesoIA.usuarioId,
+      accesoSst: contextoModulos.sst,
+      limiteFilas,
+    }),
+    ...crearHerramientasClouddocs({
+      usuarioId: accesoIA.usuarioId,
+      accesoClouddocs: contextoModulos.clouddocs,
+      limiteFilas,
+    }),
+    ...crearHerramientasContabilidad({
+      usuarioId: accesoIA.usuarioId,
+      accesoContabilidad: contextoModulos.contabilidad,
+      limiteFilas,
     }),
     ...crearHerramientasExtras({
       accesoIA,
