@@ -6761,6 +6761,7 @@
             const ciudad = esc(a.ciudad || 'Ciudad no registrada');
             const tel = esc(a.telefono || 'Sin teléfono');
             const estado = esc(a.estado_proceso || 'En proceso');
+            const bloqueo = a.motivo_no_vinculable || '';
 
             return `
               <div style="background: var(--card-bg); border:1px solid var(--border); border-radius:7px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px; transition:border-color 0.15s ease;">
@@ -6775,10 +6776,14 @@
                     <span>🏷️ <strong>Estado:</strong> ${estado}</span>
                   </div>
                 </div>
+                ${bloqueo ? `
+                <span title="${esc(bloqueo)}" style="font-size:0.72rem; font-weight:700; color:#92400e; background:#fef3c7; border:1px solid #fcd34d; padding:4px 8px; border-radius:6px; flex-shrink:0; max-width:190px; text-align:center; line-height:1.25;">
+                  🔁 ${/no apto/i.test(a.estado_proceso || '') ? 'No apto: ver Reingresos' : 'Reingreso: iniciar desde su Admin'}
+                </span>` : `
                 <button type="button" class="btn btn-primary" style="padding:5px 12px; font-size:0.78rem; flex-shrink:0;" 
                         onclick="vincularAspiranteARequisicion('${esc(a.id_aspirante)}')">
                   <span>➕ Vincular</span>
-                </button>
+                </button>`}
               </div>
             `;
           }).join('');

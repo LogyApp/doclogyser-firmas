@@ -1087,7 +1087,7 @@ router.get('/api/requisiciones/catalogos', async (req, res) => {
     const puedeVerSalario = rolPermitidoEnParametro(rol, paramsConfig['Editar y ver Salario en Requisición']);
     const puedeModificarSalario = puedeVerSalario;
     const tiempoLimiteRequisicion = parseInt(paramsConfig['Tiempo limite de Requisición']) || 8;
-    const puedeVincularAspirante = rolPermitidoEnParametro(rol, paramsConfig['Responsables area de Selección']);
+    const puedeVincularAspirante = esRolSistema(rol) || rolPermitidoEnParametro(rol, paramsConfig['Responsables area de Selección']);
     const puedeEscogerResponsableVacio = rolPermitidoEnParametro(rol, paramsConfig['Escoger responsables area de Selección en Requisición']);
     const puedeEditarResponsableAsignado = rolPermitidoEnParametro(rol, paramsConfig['Editar responsables area de Selección en Requisición']);
     const puedeAgregarIntegridad = rolPermitidoEnParametro(rol, paramsConfig['Agregar Registros a Integridad']);
@@ -1876,6 +1876,17 @@ router.get('/api/requisiciones/:id', async (req, res) => {
   }
 });
 
+// Sistema siempre puede vincular aspirantes (sin figurar como responsable de Selección).
+const esRolSistema = (rol) => String(rol || '').trim().toLowerCase() === 'sistema';
+
+// Aspirantes que no se pueden vincular desde Requisiciones (deben pasar por su Admin).
+function motivoNoVinculable(estado) {
+  const e = String(estado || '').trim().toLowerCase();
+  if (e === 'contratado') return 'Este aspirante ya fue contratado antes: es un reingreso. Ábrelo en Aspirantes › Admin y usa "Iniciar reingreso" con esta requisición, para que pase por Jurídica.';
+  if (e === 'no apto') return 'Jurídica marcó a este aspirante como No apto. Solo un rol autorizado puede reabrirlo desde TalentHub › Reingresos.';
+  return '';
+}
+
 // 3.1 GET /api/aspirantes-disponibles
 // Consulta aspirantes sin requisición asignada (IdRequisicion IS NULL OR 0) con búsqueda en vivo
 router.get('/api/aspirantes-disponibles', async (req, res) => {
@@ -1903,6 +1914,7 @@ router.get('/api/aspirantes-disponibles', async (req, res) => {
     sql += ` ORDER BY \`fecha_registro\` DESC LIMIT 50`;
 
     const [rows] = await pool.execute(sql, params);
+    rows.forEach(r => { r.motivo_no_vinculable = motivoNoVinculable(r.estado_proceso) || null; });
     res.json({ ok: true, aspirantes: rows });
   } catch (err) {
     console.error('[talenthub] GET /api/aspirantes-disponibles:', err);
@@ -1922,7 +1934,7 @@ router.post('/api/requisiciones/:id/vincular-aspirante', async (req, res) => {
     }
 
     const paramsConfig = await obtenerParametrosTalenthub();
-    const puedeVincular = rolPermitidoEnParametro(acceso.rol, paramsConfig['Responsables area de Selección']);
+    const puedeVincular = esRolSistema(acceso.rol) || rolPermitidoEnParametro(acceso.rol, paramsConfig['Responsables area de Selección']);
     if (!puedeVincular) {
       return res.status(403).json({ error: 'Solo los usuarios con rol en "Responsables area de Selección" pueden vincular aspirantes.' });
     }
@@ -1931,9 +1943,28 @@ router.post('/api/requisiciones/:id/vincular-aspirante', async (req, res) => {
       return res.status(400).json({ error: 'id_aspirante es obligatorio.' });
     }
 
+    // Un contratado (o No apto) no se vincula aquí: vincularlo cambiaría la requisición sin cerrar su
+    // proceso anterior ni pasar por Jurídica. Eso se hace con "Iniciar reingreso" en su Admin.
+    const [[asp]] = await pool.execute(
+      'SELECT estado_proceso, IdRequisicion FROM `Dynamic_hv_aspirante` WHERE `id_aspirante` = ? LIMIT 1',
+      [id_aspirante]
+    );
+    if (!asp) {
+      return res.status(404).json({ error: 'Aspirante no encontrado.' });
+    }
+    const motivoBloqueo = motivoNoVinculable(asp.estado_proceso);
+    if (motivoBloqueo) {
+      return res.status(400).json({ error: motivoBloqueo });
+    }
+    if (asp.IdRequisicion && Number(asp.IdRequisicion) !== 0 && String(asp.IdRequisicion) !== String(id)) {
+      return res.status(400).json({ error: 'El aspirante ya está en otra requisición. Cámbiala desde su Admin en Aspirantes.' });
+    }
+
     const [result] = await pool.execute(
-      'UPDATE `Dynamic_hv_aspirante` SET `IdRequisicion` = ?, `fecha_actualizacion` = NOW() WHERE `id_aspirante` = ?',
-      [id, id_aspirante]
+      `UPDATE \`Dynamic_hv_aspirante\` SET \`IdRequisicion\` = ?, \`fecha_actualizacion\` = NOW()
+        WHERE \`id_aspirante\` = ? AND (\`IdRequisicion\` IS NULL OR \`IdRequisicion\` = 0 OR \`IdRequisicion\` = ?)
+          AND LOWER(TRIM(COALESCE(estado_proceso, ''))) NOT IN ('contratado', 'no apto')`,
+      [id, id_aspirante, id]
     );
 
     if (result.affectedRows === 0) {
