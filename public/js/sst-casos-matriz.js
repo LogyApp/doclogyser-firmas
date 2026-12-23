@@ -561,10 +561,16 @@
     return `<span class="badge badge-warning" style="font-size:0.7rem;">${esc(txt)}</span>`;
   }
 
-  async function cargarTablero() {
+  // Carga suave (componente común): si el tablero ya tiene datos, se atenúa con "Cargando…" en vez de vaciarse
+  function cargarTablero(...args) {
+    const cont = document.getElementById('cm-tablero-container');
+    const conDatos = !!(cont && cont.children.length && !cont.querySelector('.spinner'));
+    return window.CargaSuave && conDatos ? CargaSuave.envolver(cont, () => _cargarTablero(...args), 'Calculando indicadores…') : _cargarTablero(...args);
+  }
+  async function _cargarTablero() {
     const cont = document.getElementById('cm-tablero-container');
     if (!cont) return;
-    cont.innerHTML = '<div style="text-align:center; padding:32px; color:var(--text-muted);"><div class="spinner" style="margin:0 auto 10px;"></div>Calculando indicadores, alertas y actas...</div>';
+    if (!(window.CargaSuave && cont.classList.contains('cs-cargando'))) cont.innerHTML = '<div style="text-align:center; padding:32px; color:var(--text-muted);"><div class="spinner" style="margin:0 auto 10px;"></div>Calculando indicadores, alertas y actas...</div>';
     try {
       const reg = (document.getElementById('filtro-cm-regional') || {}).value || '';
       const op = (document.getElementById('filtro-cm-operacion') || {}).value || '';
