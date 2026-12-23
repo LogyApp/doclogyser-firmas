@@ -440,7 +440,7 @@ async function documentosPortal(idAspirante, idRenovacion) {
 
 async function documentosSstPortal(idAspirante, filas, req) {
   const renovados = filas.filter((f) => f.origen === 'SST');
-  const habilitados = await docSst.enlacesPortal(idAspirante, req);
+  const habilitados = await docSst.enlacesPortal(idAspirante, req, true);
   const resultado = [];
   for (const f of renovados) {
     const def = docSst.DOCS.find((d) => d.clave === f.documento);

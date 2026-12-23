@@ -5,6 +5,7 @@ const { computarAccesoSst } = require('../services/accesoSst');
 const { permisosSstDelRol, puedeProcesarRetiradosSst, nombrePestanaDocInicial } = require('../services/configSst');
 const { permisosParticipacion } = require('../services/configParticipacion');
 const { gestionarContacto } = require('../services/contactoEnlaceSst');
+const recordatorios = require('../services/recordatoriosSst');
 const {
   obtenerConfigInspeccionesSST,
   obtenerLimitesInspeccion,
@@ -47,6 +48,41 @@ async function contactoEnlace(req, res) {
 }
 router.get('/api/contacto-enlace/:tipo/:id', contactoEnlace);
 router.put('/api/contacto-enlace/:tipo/:id', contactoEnlace);
+
+router.get('/api/recordatorios-pendientes', async (req, res) => {
+  try {
+    const acceso = await computarAccesoSst(req.sesion.id);
+    if (!acceso) return res.status(403).json({ error: 'No tiene acceso a SST.' });
+    const cfg = await recordatorios.configuracion(acceso.rol);
+    if (!cfg.puede) return res.status(403).json({ error: 'Su rol no puede enviar recordatorios masivos de SST.' });
+    acceso.puedeRetirados = await puedeProcesarRetiradosSst(acceso.rol);
+    const tipos = Array.isArray(req.query.tipos) ? req.query.tipos : String(req.query.tipos || '').split(',').filter(Boolean);
+    const trabajadores = await recordatorios.listar(acceso, cfg, { tipos, operacion: String(req.query.operacion || '') });
+    res.json({ trabajadores, tipos: recordatorios.tiposVisibles(acceso), ...cfg });
+  } catch (err) {
+    console.error('[sst] GET recordatorios pendientes:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los pendientes de SST.' });
+  }
+});
+
+router.post('/api/recordatorios-pendientes/enviar', express.json({ limit: '1mb' }), async (req, res) => {
+  try {
+    const acceso = await computarAccesoSst(req.sesion.id);
+    if (!acceso) return res.status(403).json({ error: 'No tiene acceso a SST.' });
+    const cfg = await recordatorios.configuracion(acceso.rol);
+    if (!cfg.puede) return res.status(403).json({ error: 'Su rol no puede enviar recordatorios masivos de SST.' });
+    acceso.puedeRetirados = await puedeProcesarRetiradosSst(acceso.rol);
+    const b = req.body || {};
+    if (!Array.isArray(b.identificaciones)) return res.status(400).json({ error: 'Seleccione los trabajadores.' });
+    const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
+    const resultado = await recordatorios.enviar(acceso, cfg, { identificaciones: b.identificaciones, forzar: b.forzar === true, baseUrl });
+    if (resultado.status) return res.status(resultado.status).json({ error: resultado.error });
+    res.json(resultado);
+  } catch (err) {
+    console.error('[sst] POST enviar recordatorios:', err);
+    res.status(500).json({ error: 'No se pudieron enviar los recordatorios de SST.' });
+  }
+});
 
 // El acceso de los roles al módulo SST y a cada una de sus pestañas funciona
 // exclusivamente con lo registrado en Maestro_Menu (Modulo 'sst'; igual que Nómina).
@@ -346,6 +382,7 @@ router.get(['/', '/:tab'], async (req, res) => {
       permisosParticipacion: await permisosParticipacion(acceso.rol), // Config_Parametros sst / Participación
       puedeProcesarRetirados: await puedeProcesarRetiradosSst(acceso.rol),
       nombreDocInicial: await nombrePestanaDocInicial(), // Config_Parametros sst / General
+      recordatoriosSst: await recordatorios.configuracion(acceso.rol),
     }).replace(/<\/script>/gi, '<\\/script>');
 
     res.send(html.replace('__CONFIG__', config));

@@ -172,17 +172,18 @@ function htmlVolverPortal(req, fila) {
 }
 
 // Último registro de cada documento habilitado desde el portal de este aspirante
-async function registros(idAspirante) {
+async function registros(idAspirante, priorizarPendientes = false) {
   const consulta = (sql) => pool.execute(sql, [idAspirante]).then(([rows]) => rows[0] || null);
+  const orden = (fecha, pendiente = 'url_doc IS NULL') => priorizarPendientes ? `(${pendiente}) DESC, ${fecha} DESC` : `${fecha} DESC`;
   const [cpc, aroF, evinF, ingeF, csst, pesvF] = await Promise.all([
-    consulta('SELECT idprueba, token_firma, url_doc, fecha_firma, fecha_registro AS fecha_creacion FROM Dynamic_pruebaconsumo WHERE id_aspirante = ? ORDER BY fecha_registro DESC LIMIT 1'),
-    consulta('SELECT id_aro, token_firma, url_doc, fecha_firma, fecha_creacion FROM Dynamic_aro WHERE id_aspirante = ? ORDER BY fecha_creacion DESC LIMIT 1'),
-    consulta('SELECT id_evin, token_firma, url_doc, fecha_firma, fecha_creacion, porcentaje, aprobado FROM Dynamic_evin WHERE id_aspirante = ? ORDER BY fecha_creacion DESC LIMIT 1'),
-    consulta('SELECT id_inge, token_firma, url_doc, fecha_firma, fecha_creacion, temas_no FROM Dynamic_inge WHERE id_aspirante = ? ORDER BY fecha_creacion DESC LIMIT 1'),
+    consulta(`SELECT idprueba, token_firma, url_doc, fecha_firma, fecha_registro AS fecha_creacion FROM Dynamic_pruebaconsumo WHERE id_aspirante = ? ORDER BY ${orden('fecha_registro')} LIMIT 1`),
+    consulta(`SELECT id_aro, token_firma, url_doc, fecha_firma, fecha_creacion FROM Dynamic_aro WHERE id_aspirante = ? ORDER BY ${orden('fecha_creacion')} LIMIT 1`),
+    consulta(`SELECT id_evin, token_firma, url_doc, fecha_firma, fecha_creacion, porcentaje, aprobado FROM Dynamic_evin WHERE id_aspirante = ? ORDER BY ${orden('fecha_creacion')} LIMIT 1`),
+    consulta(`SELECT id_inge, token_firma, url_doc, fecha_firma, fecha_creacion, temas_no FROM Dynamic_inge WHERE id_aspirante = ? ORDER BY ${orden('fecha_creacion')} LIMIT 1`),
     consulta(`SELECT idcsst, token_trabajador AS token_firma, url_doc, (firma_trabajador IS NOT NULL) AS firmo,
                      fecha_firma_trabajador AS fecha_firma, fecha_registro AS fecha_creacion
-                FROM Dynamic_compromisosst WHERE id_aspirante = ? ORDER BY fecha_registro DESC LIMIT 1`),
-    consulta('SELECT id_pesv, token_firma, url_doc, fecha_firma, fecha_creacion FROM Dynamic_pesv WHERE id_aspirante = ? ORDER BY fecha_creacion DESC LIMIT 1'),
+                FROM Dynamic_compromisosst WHERE id_aspirante = ? ORDER BY ${orden('fecha_registro', 'firma_trabajador IS NULL')} LIMIT 1`),
+    consulta(`SELECT id_pesv, token_firma, url_doc, fecha_firma, fecha_creacion FROM Dynamic_pesv WHERE id_aspirante = ? ORDER BY ${orden('fecha_creacion')} LIMIT 1`),
   ]);
   return { CPC: cpc, ARO: aroF, EVIN: evinF, INGE: ingeF, CSST: csst, PESV: pesvF };
 }
@@ -382,8 +383,8 @@ async function deshabilitar(idAspirante, claves, usuarioId, req) {
 }
 
 // Documentos SST del portal del aspirante (solo los habilitados)
-async function enlacesPortal(idAspirante, req) {
-  const regs = await registros(idAspirante);
+async function enlacesPortal(idAspirante, req, priorizarPendientes = false) {
+  const regs = await registros(idAspirante, priorizarPendientes);
   return DOCS.filter(d => regs[d.clave]).map(d => ({
     clave: d.clave, nombre: d.nombre, accion: d.accion, icono: d.icono,
     firmado: firmado(regs[d.clave]), fechaFirma: regs[d.clave].fecha_firma,

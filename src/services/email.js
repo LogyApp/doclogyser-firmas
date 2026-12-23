@@ -3043,6 +3043,26 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
   });
 }
 
+async function enviarRecordatorioSst({ correo, nombre, documentos = [], url, copia = [] }) {
+  const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const destino = String(correo || '').trim().toLowerCase();
+  const cc = [...new Set((copia || []).map((c) => String(c || '').trim()).filter((c) => c.includes('@') && c.toLowerCase() !== destino))];
+  const lista = documentos.map((d) => `<li style="margin:5px 0">${esc(d)}</li>`).join('');
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+    ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
+    <div style="padding:28px 24px;color:#101425;line-height:1.6">
+      <h2 style="color:#000b59;margin-top:0">¡Hola, ${esc(nombre)}!</h2>
+      <p>Te recordamos que tienes documentos pendientes de firma en <strong>LOG&amp;SER S.A.S.</strong>:</p>
+      <ul style="padding-left:20px">${lista}</ul>
+      <p>Ingresa con el siguiente enlace para revisarlos y firmarlos desde un solo recorrido. Si tienes documentos de renovación, también podrás firmarlos allí. No necesitas cargar soporte ni tu hoja de vida.</p>
+      <p style="text-align:center;margin:26px 0"><a href="${esc(url)}" style="display:inline-block;background:#F55400;color:#fff;padding:13px 22px;border-radius:8px;text-decoration:none;font-weight:700">Firmar mis documentos →</a></p>
+      <p style="font-size:12px;color:#475569">Si el botón no abre, copia este enlace: <a href="${esc(url)}">${esc(url)}</a></p>
+    </div><div style="padding:14px 24px;text-align:center;font-size:11px;color:#475569">LOG&amp;SER S.A.S. — Seguridad y Salud en el Trabajo</div>
+  </div>`;
+  await transporter.sendMail({ from: `"LOG&SER SST" <${EMAIL_FROM}>`, to: correo, cc: cc.length ? cc : undefined,
+    subject: 'Recordatorio: documentos SST pendientes de firma — LOG&SER S.A.S.', html, attachments: [LOGO_HEADER_ATTACHMENT] });
+}
+
 /**
  * Notificación por correo electrónico al crear una nueva requisición en TalentHub.
  * Cumple con las siguientes reglas de negocio:
@@ -4118,6 +4138,7 @@ module.exports = {
   notificarCreacionRequisicion,
   enviarNotificacionCesantias,
   enviarCorreoPortalAspirante,
+  enviarRecordatorioSst,
   notificarConfirmacionInventario,
   notificarTransferenciaDespachada,
   notificarTransferenciaRecibida,

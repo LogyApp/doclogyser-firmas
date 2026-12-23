@@ -581,6 +581,7 @@
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <link rel="stylesheet" href="/css/sst-recordatorios.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
   <title>SST — Seguridad y Salud en el Trabajo | LOG&SER</title>
 
@@ -3251,6 +3252,7 @@
         <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pesv" data-subtab-docinicial="pesv" role="tab" onclick="switchDocInicialSubtab('pesv')">Seguridad Vial</button>
         <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pruebaconsumo" data-subtab-docinicial="pruebaconsumo" role="tab" onclick="switchDocInicialSubtab('pruebaconsumo')">Prueba de Consumo</button>
         <button type="button" class="subtab-btn" id="subtab-btn-docinicial-compromiso" data-subtab-docinicial="compromiso" role="tab" onclick="switchDocInicialSubtab('compromiso')">Compromisos SST</button>
+        <button type="button" class="btn btn-accent btn-sm sst-recordatorio-btn" id="sst-btn-recordatorios" hidden>✉️ Enviar recordatorios</button>
       </div>
       <div id="pane-aro" role="tabpanel" style="display: none;"></div>
       <div id="pane-evin" role="tabpanel" style="display: none;"></div>
@@ -4515,6 +4517,24 @@
           <button type="submit" class="btn btn-primary btn-sm">Guardar contacto</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="sr-modal">
+    <div class="modal-content sst-recordatorios" role="dialog" aria-modal="true" aria-labelledby="sr-titulo">
+      <div class="modal-header"><div class="modal-title" id="sr-titulo">✉️ Recordatorios de documentos pendientes</div><button type="button" class="modal-close" id="sr-cerrar" aria-label="Cerrar">&times;</button></div>
+      <div class="sr-cuerpo">
+        <p class="sr-nota" id="sr-nota">Un correo por trabajador. Usted queda en copia.</p>
+        <div class="sr-filtros">
+          <input type="search" class="form-control" id="sr-buscar" placeholder="Buscar trabajador o cédula" aria-label="Buscar trabajador o cédula">
+          <select class="form-control" id="sr-operacion" aria-label="Operación"><option value="">Todas las operaciones</option></select>
+          <select class="form-control" id="sr-tipo" aria-label="Tipo de documento"><option value="">Todos los documentos</option></select>
+        </div>
+        <p class="sr-resumen" id="sr-resumen"></p>
+        <div class="sr-tabla table-container"><table><thead><tr><th><input type="checkbox" id="sr-todos" aria-label="Seleccionar todos los disponibles"></th><th>Trabajador</th><th>Operación y documentos pendientes</th><th>Estado del recordatorio</th></tr></thead><tbody id="sr-tbody"><tr><td colspan="4">Cargando…</td></tr></tbody></table></div>
+        <div class="sr-resultado" id="sr-resultado" aria-live="polite" hidden></div>
+      </div>
+      <div class="sr-footer"><label id="sr-forzar-wrap" hidden><input type="checkbox" id="sr-forzar"> Permitir reenviar antes del plazo</label><div><button type="button" class="btn btn-secondary" id="sr-cancelar">Cerrar</button> <button type="button" class="btn btn-accent" id="sr-enviar" disabled>Enviar recordatorios</button></div></div>
     </div>
   </div>
 
@@ -11881,6 +11901,7 @@
   <script src="/js/sst-evin.js?v=20261124c"></script>
   <script src="/js/sst-inge.js?v=20261124c"></script>
   <script src="/js/sst-pesv.js?v=20261127a"></script>
+  <script src="/js/sst-recordatorios.js?v=1"></script>
   <script src="/js/sst-casos-matriz.js?v=20261222j"></script>
 </body>
 </html>

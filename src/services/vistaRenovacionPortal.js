@@ -29,7 +29,7 @@ function generarHtmlRenovacionPortal({ nombre, renovacion, seleccion, sst, sigui
       @media (max-width: 500px) { .card { padding: 18px; } h1 { font-size: 24px; } }
     </style></head><body><main>
       <img src="https://storage.googleapis.com/logyser-recibo-public/logo.png" alt="Logyser">
-      <section class="card"><span class="etiqueta">Renovación de documentos</span><h1>¡Hola, ${esc(nombre)}!</h1>
+      <section class="card"><span class="etiqueta">${renovacion ? 'Renovación de documentos' : 'Documentos pendientes'}</span><h1>¡Hola, ${esc(nombre)}!</h1>
         ${renovacion ? `<p>${esc(renovacion)}</p>` : ''}
         <p>Revisa y firma tus documentos en un solo recorrido. Si tienes documentos SST habilitados, continuarás con ellos después de los de Selección.</p>
         <p class="progreso">${firmados} de ${documentos.length} firmados</p>

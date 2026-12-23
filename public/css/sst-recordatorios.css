@@ -1,0 +1,21 @@
+.sst-recordatorio-btn { margin-left:auto; align-self:center; white-space:nowrap; min-height:44px; }
+.sst-recordatorio-btn[hidden], .sst-recordatorios [hidden] { display:none !important; }
+.sst-recordatorio-btn:focus-visible, .sst-recordatorios button:focus-visible, .sst-recordatorios input:focus-visible, .sst-recordatorios select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.sst-recordatorios { width: min(960px, 96%); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; background: var(--card-bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
+.sst-recordatorios .modal-header, .sst-recordatorios .sr-footer { padding: 14px 18px; }
+.sst-recordatorios .sr-cuerpo { padding: 14px 18px; overflow: auto; }
+.sst-recordatorios .sr-filtros { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 12px 0; }
+.sst-recordatorios .sr-filtros input, .sst-recordatorios .sr-filtros select { min-height: 44px; width: 100%; font-size: 16px; }
+.sst-recordatorios .sr-resumen, .sst-recordatorios .sr-nota { color: var(--text-muted); font-size: .85rem; margin: 8px 0; }
+.sst-recordatorios .sr-tabla { overflow: auto; max-height: 46vh; }
+.sst-recordatorios table { width: 100%; min-width: 640px; }
+.sst-recordatorios td, .sst-recordatorios th { padding: 9px 10px; }
+.sst-recordatorios .sr-docs { display: block; color: var(--text-muted); font-size: .78rem; margin-top: 3px; }
+.sst-recordatorios .sr-estado { color: var(--warning-dark); font-size: .8rem; }
+.sst-recordatorios .sr-error { color: var(--danger-dark); }
+.sst-recordatorios .sr-footer { border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.sst-recordatorios .sr-footer button { min-height: 44px; }
+.sst-recordatorios .sr-resultado { color: var(--text); font-size: .85rem; margin: 10px 0; }
+.sst-recordatorios .sr-resultado ul { margin: 6px 0; padding-left: 18px; }
+.sst-recordatorios input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 700px) { .sst-recordatorio-btn { margin-left: 0; } .sst-recordatorios .sr-filtros { grid-template-columns: 1fr; } .sst-recordatorios .sr-tabla { max-height: 42vh; } }

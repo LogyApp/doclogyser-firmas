@@ -80,8 +80,8 @@ async function verificarPermisoFirmas(rol, estadoTrabajador) {
 /**
  * Asegura que el trabajador exista en Dynamic_hv_aspirante y tenga docs_pendientes_vinculacion = 1
  */
-async function asegurarAspiranteParaTrabajador({ identificacion, usuario }) {
-  const [segRows] = await pool.execute(
+async function asegurarAspiranteParaTrabajador({ identificacion, usuario, db = pool }) {
+  const [segRows] = await db.execute(
     'SELECT * FROM Maestro_Segmentación WHERE `Identificación` = ? LIMIT 1',
     [identificacion]
   );
@@ -90,7 +90,7 @@ async function asegurarAspiranteParaTrabajador({ identificacion, usuario }) {
   }
   const seg = segRows[0];
 
-  const [aspRows] = await pool.execute(
+  const [aspRows] = await db.execute(
     'SELECT id_aspirante, estado_proceso, docs_pendientes_vinculacion, telefono, correo_electronico FROM Dynamic_hv_aspirante WHERE `identificacion` = ? LIMIT 1',
     [identificacion]
   );
@@ -100,7 +100,7 @@ async function asegurarAspiranteParaTrabajador({ identificacion, usuario }) {
     idAspirante = aspRows[0].id_aspirante;
     const tel = aspRows[0].telefono || seg.Celular || null;
     const email = aspRows[0].correo_electronico || seg.Email || null;
-    await pool.execute(
+    await db.execute(
       `UPDATE Dynamic_hv_aspirante 
        SET docs_pendientes_vinculacion = 1,
            telefono = COALESCE(NULLIF(telefono, ''), ?),
@@ -112,7 +112,7 @@ async function asegurarAspiranteParaTrabajador({ identificacion, usuario }) {
   } else {
     // Generar nuevo id_aspirante de 12 caracteres hex
     idAspirante = crypto.randomBytes(6).toString('hex');
-    await pool.execute(
+    await db.execute(
       `INSERT INTO Dynamic_hv_aspirante (
         id_aspirante, tipo_documento, identificacion,
         primer_nombre, segundo_nombre, primer_apellido, segundo_apellido,
