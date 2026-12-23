@@ -6,6 +6,10 @@
  *   CargaSuave.ocultar(contenedor)                 quita el aviso y hace aparecer lo nuevo (0,2 s)
  *   CargaSuave.ocultar(contenedor, { fundido: false })      sin fundido (búsqueda al escribir)
  *   await CargaSuave.envolver(contenedor, () => cargarDatos(), 'Cargando…')
+ *   CargaSuave.tabla('idTablaOTbody', () => cargarDatos(), 'Cargando…')
+ *       Igual que envolver, pero recibe el id de la tabla (o de su <tbody>) y busca solo el
+ *       bloque que la envuelve. Si la carga viene de escribir en un buscador, solo atenúa.
+ *   CargaSuave.tieneDatos(tbody)   true si la tabla ya muestra filas de datos (no un aviso de 1 celda)
  *
  * `contenedor` es un elemento o su id. Debe ser un bloque que envuelve el contenido (un div),
  * no un <tbody>. Si se llama varias veces seguidas, solo la última llamada a ocultar() lo quita.
@@ -64,5 +68,32 @@
     }
   }
 
-  window.CargaSuave = { mostrar, ocultar, envolver };
+  // Bloque que envuelve una tabla: el más cercano con data-carga-suave o con una clase de
+  // contenedor de tabla conocida; si no hay, el padre directo de la <table>.
+  const SELECTOR_CONTENEDOR = '[data-carga-suave], .table-container, .table-card, .table-wrapper, .table-responsive, .req-table-wrapper, .socio-subtable-wrap, .inc-table-container';
+  function contenedorDe(idOElemento) {
+    const e = el(idOElemento);
+    if (!e) return null;
+    const tabla = e.tagName === 'TABLE' ? e : e.closest('table');
+    const base = tabla || e;
+    return base.closest(SELECTOR_CONTENEDOR) || (tabla ? tabla.parentElement : e);
+  }
+
+  function escribiendo() {
+    const a = document.activeElement;
+    return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|date|month|file)$/i.test(a.type)));
+  }
+
+  function tabla(idOElemento, tarea, mensaje) {
+    const cont = contenedorDe(idOElemento);
+    if (!cont) return tarea();
+    return envolver(cont, tarea, mensaje || 'Cargando…', escribiendo() ? { aviso: false } : undefined);
+  }
+
+  function tieneDatos(tbody) {
+    const t = el(tbody);
+    return !!t && t.rows && t.rows.length > 0 && t.rows[0].cells.length > 1;
+  }
+
+  window.CargaSuave = { mostrar, ocultar, envolver, tabla, tieneDatos, contenedorDe };
 })();

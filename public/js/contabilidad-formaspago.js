@@ -109,7 +109,11 @@
     }
   };
 
-  window.cargarFormasPago = async function (btn) {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarFormasPago = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('fpPanel', () => _cargarFormasPago(...args), 'Cargando informe…') : _cargarFormasPago(...args);
+  };
+  async function _cargarFormasPago(btn) {
     const qs = new URLSearchParams({
       usuario: usuario(),
       anio: document.getElementById('fpAnio').value,

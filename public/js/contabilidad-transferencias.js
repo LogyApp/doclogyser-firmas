@@ -355,7 +355,11 @@
   }
 
   // Cargar datos desde el backend
-  window.cargarTransferencias = async function (btnAnimar) {
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  window.cargarTransferencias = function (...args) {
+    return window.CargaSuave ? CargaSuave.tabla('tbodyTransferencias', () => _cargarTransferencias(...args), 'Cargando transferencias…') : _cargarTransferencias(...args);
+  };
+  async function _cargarTransferencias(btnAnimar) {
     if (!dom.tbodyTransferencias) cachearDOM();
     if (!usuario) usuario = obtenerUsuario();
 
@@ -364,7 +368,7 @@
       setTimeout(() => btnAnimar.classList.remove('girando'), 1200);
     }
 
-    dom.tbodyTransferencias.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:32px; color:var(--text-muted);"><span class="spinner" style="border-color:var(--text-muted); border-top-color:var(--accent);"></span> Cargando transferencias...</td></tr>`;
+    if (!(window.CargaSuave && CargaSuave.tieneDatos(dom.tbodyTransferencias))) dom.tbodyTransferencias.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:32px; color:var(--text-muted);"><span class="spinner" style="border-color:var(--text-muted); border-top-color:var(--accent);"></span> Cargando transferencias...</td></tr>`;
 
     const anio = dom.filtroTransfAnio ? dom.filtroTransfAnio.value : '';
     const quincena = dom.filtroTransfQuincena ? dom.filtroTransfQuincena.value : '';

@@ -602,8 +602,12 @@
   };
 
   // Carga de datos
-  async function cargarConsignaciones() {
-    dom.tbodyConsignaciones.innerHTML = `<tr><td colspan="12" style="text-align:center; padding:30px; color:var(--text-muted);"><span class="spinner" style="border-color:var(--text-muted); border-top-color:var(--accent);"></span> Cargando consignaciones...</td></tr>`;
+  // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
+  function cargarConsignaciones(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('tbodyConsignaciones', () => _cargarConsignaciones(...args), 'Cargando consignaciones…') : _cargarConsignaciones(...args);
+  }
+  async function _cargarConsignaciones() {
+    if (!(window.CargaSuave && CargaSuave.tieneDatos(dom.tbodyConsignaciones))) dom.tbodyConsignaciones.innerHTML = `<tr><td colspan="12" style="text-align:center; padding:30px; color:var(--text-muted);"><span class="spinner" style="border-color:var(--text-muted); border-top-color:var(--accent);"></span> Cargando consignaciones...</td></tr>`;
 
     const anio = dom.filtroAnio.value;
     const quincena = dom.filtroQuincena.value;
