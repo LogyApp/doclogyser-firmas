@@ -19,7 +19,7 @@ const { obtenerPlantilla, reemplazarVariables, firmaConFecha } = require('../ser
 const { LOGO_BASE64 } = require('../services/assets');
 const { generarPDF } = require('../services/renderer');
 const { computarAccesoNomina } = require('../services/accesoNomina');
-const { permisosDescuentos, vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
+const { permisosDescuentos, vigenciaEnlaceMs } = require('../services/configDescuentosNomina');
 
 const { requerirSesion, requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
@@ -237,7 +237,6 @@ function agruparOperacionesPorRegional(opRows) {
 // ═════ SERVIR INTERFAZ ═════
 function apiBaseDesdeMontaje(req) {
   if ((req.baseUrl || '').startsWith('/nomina/descuento-nomina')) return '/nomina/descuento-nomina/api';
-  if ((req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')) return '/cloud-docs/descuento-nomina/api';
   return '/descuentonomina/api';
 }
 
@@ -295,7 +294,7 @@ router.get('/', async (req, res) => {
 
 router.get('/form', async (req, res) => {
   try {
-    if (!(req.baseUrl || '').startsWith('/nomina/descuento-nomina') && !(req.baseUrl || '').startsWith('/cloud-docs/descuento-nomina')) {
+    if (!(req.baseUrl || '').startsWith('/nomina/descuento-nomina')) {
       return res.status(410).send('<h2>El formulario ahora se abre desde Nómina.</h2>');
     }
     return await servirFormulario(req, res);

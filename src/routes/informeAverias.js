@@ -474,7 +474,7 @@ async function enlaceVigente(req, d) {
   let token = d.token_firma;
   if (!token || !d.token_expira || new Date(d.token_expira) < new Date()) {
     token = require('crypto').randomBytes(32).toString('hex');
-    const { vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
+    const { vigenciaEnlaceMs } = require('../services/configDescuentosNomina');
     await pool.execute('UPDATE Dynamic_descuentonomina SET token_firma = ?, token_expira = ? WHERE id_descuento = ? AND url_doc IS NULL',
       [token, new Date(Date.now() + await vigenciaEnlaceMs()), d.id_descuento]);
   }
@@ -515,7 +515,7 @@ router.post('/api/averia/:id/descuento/:idDescuento/reenviar', async (req, res) 
     const copia = await ave.copiaDescuento(g.av, g.a.email);
     const ant = g.d.id_descuento_anticipada ? await ave.anticipadasFirmadas([g.d.identificacion]) : {};
     const datosAnt = ant[String(g.d.identificacion)];
-    const { vigenciaEnlaceMs } = require('../services/configClouddocsDescuentos');
+    const { vigenciaEnlaceMs } = require('../services/configDescuentosNomina');
     const ok = await notificarDescuentoAveria({
       email, copia, nombreTrabajador: g.d.nombre_trabajador, cargo: g.d.cargo, operacion: g.av.operacion,
       radicado: ave.radicado(g.av.consecutivo), valor: g.d.valor, cuotas: g.d.cuotas, motivo: g.d.motivo,

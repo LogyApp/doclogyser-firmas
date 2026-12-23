@@ -10,7 +10,7 @@ const { generarPDF } = require('./renderer');
 const { LOGO_BASE64 } = require('./assets');
 const { subirPDFInformeAverias, descargarArchivoDocumentosPorUrl } = require('./storage');
 const { resolverResponsablesRetiro } = require('./configRetiro');
-const { vigenciaEnlaceMs } = require('./configClouddocsDescuentos');
+const { vigenciaEnlaceMs } = require('./configDescuentosNomina');
 const crypto = require('crypto');
 
 const MODULO = 'contabilidad';

@@ -1,7 +1,7 @@
 const pool = require('./db');
 
 // ── Parámetros de Nómina › Autorizaciones de Descuento (Config_Parametros) ──
-// Modulo = 'nomina' (con fallback a 'CloudDocs' por compatibilidad), Seccion = 'DescuentoNomina'.
+// Modulo = 'nomina', Seccion = 'DescuentoNomina'.
 const MODULO = 'nomina';
 const SECCION = 'DescuentoNomina';
 
@@ -30,15 +30,15 @@ async function obtenerParametros() {
   if (cache.data && Date.now() - cache.t < TTL_MS) return cache.data;
   try {
     const [rows] = await pool.execute(
-      "SELECT `Modulo`, `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` IN (?, 'CloudDocs') AND `Seccion` = ? ORDER BY (`Modulo` = ?) ASC",
-      [MODULO, SECCION, MODULO]
+      'SELECT `Concepto`, `Parametro` FROM `Config_Parametros` WHERE `Modulo` = ? AND `Seccion` = ?',
+      [MODULO, SECCION]
     );
     const mapa = {};
     rows.forEach(r => { mapa[r.Concepto] = r.Parametro == null ? '' : String(r.Parametro); });
     cache = { t: Date.now(), data: mapa };
     return mapa;
   } catch (err) {
-    console.error('[configClouddocsDescuentos] No se pudieron leer los parámetros, se usan los valores por defecto:', err.message);
+    console.error('[configDescuentosNomina] No se pudieron leer los parámetros, se usan los valores por defecto:', err.message);
     return {};
   }
 }

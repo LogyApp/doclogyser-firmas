@@ -177,7 +177,13 @@ app.use('/logysign', logysignRoutes);
 app.use('/registrologysign', registrologysignRoutes);
 app.use('/registroslogysign', registrologysignRoutes);
 app.use('/nomina/descuento-nomina', descuentonominaRoutes);
-app.use('/cloud-docs/descuento-nomina', descuentonominaRoutes);
+// La pestaña Autorizaciones de Descuento pasó de Cloud Docs a Nómina (2026-12-18):
+// los enlaces viejos se redirigen a Nómina conservando el trabajador y la autorización.
+app.get('/cloud-docs/descuento-nomina', (req, res) => {
+  const destino = new URLSearchParams({ tab: 'descuentonomina' });
+  ['trabajador', 'item'].forEach(k => { if (req.query[k]) destino.set(k, String(req.query[k])); });
+  res.redirect(302, `/nomina?${destino.toString()}`);
+});
 app.use('/cloud-docs', clouddocsRoutes);
 app.use('/formcloud-docs', formclouddocsRoutes);
 app.use('/bloqueodatos', bloqueodatosRoutes);

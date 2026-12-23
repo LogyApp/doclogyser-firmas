@@ -10,7 +10,6 @@ const { PDFDocument, StandardFonts, rgb } = require('pdf-lib');
 const { obtenerCcEmails } = require('../services/logysignScheduler');
 const { obtenerConfigLogysign, alcanceRegistros, rolEn, prefijoEn, diasMs, usuarioLogysign } = require('../services/configLogysign');
 const { correoSolicitudFirma, enlaceDescuentoPendiente, citacionDeRegistro, sancionDeRegistro } = require('../services/logysignCorreos');
-const { accesoSeccion } = require('../services/maestroMenu');
 const { generarSoporteNoFirma, idDocSoporte } = require('../services/logysignSoporte');
 const { enviarCorreoSolicitud } = require('../services/logysignEnvios');
 const { revertirRetiroJuridica } = require('../services/retiroJuridica');
@@ -92,8 +91,6 @@ router.get('/api/parametros', async (req, res) => {
       verCausa: rolEn(cfg.rolesCausa, rol),
       textoNoFirma: cfg.textoNoFirma,
       notificaciones: cfg.notificaciones,
-      // Botón "Descuentos": quien tenga acceso a Cloud Docs › DescuentoNomina en Maestro_Menu
-      verDescuentos: (await accesoSeccion('clouddocs', rol, 'DescuentoNomina')) != null,
     });
   } catch (err) {
     console.error('[registrologysign] Error en /api/parametros:', err);
