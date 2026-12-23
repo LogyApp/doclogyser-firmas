@@ -3,7 +3,8 @@
 //   · Selección: "3. Documentos para Firmas" de Config_Doc_Trabajador (Acta, Tratamiento de datos, …).
 //   · SST: Prueba de Consumo, ARO, EVIN, INGE, Compromiso SST y PESV (los de docSstPortal).
 // Una renovación tiene una fila por trabajador y documento (Dynamic_renovacion_docs_detalle). El trabajador
-// firma desde su portal de siempre (/seleccion/portal/:id_aspirante, el mismo de Cloud-Docs › Trabajadores):
+// firma desde un enlace propio (/seleccion/portal/:id_aspirante?renovacion=:id), sin soporte ni hoja de vida.
+// El portal general de Cloud-Docs › Trabajadores sigue disponible con ?portal=general:
 //   · Selección: mientras haya una renovación pendiente, el portal y la firma única muestran el documento
 //     para firmar aunque ya esté firmado o aprobado (pendientesSeleccion / pendienteSeleccion). Al firmar, el
 //     PDF va con un nombre nuevo (sufijoArchivo) para no pisar el anterior, el anterior queda DESACTUALIZADO
@@ -400,6 +401,67 @@ function filtroAlcance(acceso, alias = '') {
   return { sql: ` AND ${alias}operacion IN (${ops.map(() => '?').join(',')})`, params: ops };
 }
 
+function modoRenovacion(valor) {
+  return typeof valor === 'string' && (valor === '1' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)) ? valor : '';
+}
+
+function urlPortalRenovacion(idAspirante, idRenovacion, baseUrl = '', usuario = '') {
+  const params = new URLSearchParams({ renovacion: idRenovacion });
+  if (usuario) params.set('usuario', usuario);
+  const relativa = `/seleccion/portal/${encodeURIComponent(idAspirante)}?${params}`;
+  return baseUrl ? `${baseUrl.replace(/\/$/, '')}${relativa}` : relativa;
+}
+
+async function tieneRenovacion(idAspirante) {
+  const [[fila]] = await pool.execute(
+    "SELECT 1 FROM Dynamic_renovacion_docs_detalle WHERE id_aspirante = ? AND estado <> 'Quitado' LIMIT 1", [idAspirante]
+  );
+  return !!fila;
+}
+
+async function documentosPortal(idAspirante, idRenovacion) {
+  if (!idAspirante || !modoRenovacion(idRenovacion)) return [];
+  const params = [idAspirante];
+  const filtro = idRenovacion === '1' ? '' : ' AND d.id_renovacion = ?';
+  if (filtro) params.push(idRenovacion);
+  const [filas] = await pool.execute(
+    `SELECT d.id_renovacion, r.nombre AS renovacion_nombre, d.origen, d.documento, d.nombre_documento, d.estado,
+            d.id_registro_sst, DATE_FORMAT(d.fecha_firma, '%Y-%m-%d %H:%i') AS fecha_firma
+       FROM Dynamic_renovacion_docs_detalle d JOIN Dynamic_renovacion_docs r ON r.id_renovacion = d.id_renovacion
+      WHERE d.id_aspirante = ? AND d.estado <> 'Quitado'${filtro}
+      ORDER BY r.fecha_creacion DESC, d.id`,
+    params
+  );
+  if (idRenovacion !== '1') return filas;
+  const conPendientes = new Set(filas.filter((f) => f.estado === 'Pendiente').map((f) => f.id_renovacion));
+  if (conPendientes.size) return filas.filter((f) => conPendientes.has(f.id_renovacion));
+  return filas.length ? filas.filter((f) => f.id_renovacion === filas[0].id_renovacion) : [];
+}
+
+async function documentosSstPortal(idAspirante, filas, req) {
+  const renovados = filas.filter((f) => f.origen === 'SST');
+  const habilitados = await docSst.enlacesPortal(idAspirante, req);
+  const resultado = [];
+  for (const f of renovados) {
+    const def = docSst.DOCS.find((d) => d.clave === f.documento);
+    if (!def) continue;
+    const habilitado = habilitados.find((d) => d.clave === f.documento);
+    const enlace = f.estado === 'Pendiente' ? await docSst.enlaceRenovacion(req, f.documento, f.id_registro_sst, idAspirante) : '';
+    resultado.push({ ...def, nombre: f.nombre_documento || def.nombre, firmado: f.estado === 'Firmado',
+      fechaFirma: f.fecha_firma, enlace, renovacion: true, disponible: !!enlace || f.estado === 'Firmado', habilitado: !!habilitado });
+  }
+  for (const d of habilitados) {
+    if (!d.firmado && !resultado.some((r) => r.clave === d.clave)) resultado.push({ ...d, disponible: !!d.enlace });
+  }
+  return resultado;
+}
+
+function urlSiguienteRenovacion(idAspirante, renovacion, usuario = '') {
+  const params = new URLSearchParams({ renovacion });
+  if (usuario) params.set('usuario', usuario);
+  return `/seleccion/portal/${encodeURIComponent(idAspirante)}/renovacion-siguiente?${params}`;
+}
+
 async function listar(acceso) {
   const f = filtroAlcance(acceso, 'd.');
   const [rows] = await pool.execute(
@@ -416,11 +478,27 @@ async function listar(acceso) {
       ORDER BY r.fecha_creacion DESC`,
     f.params
   );
+  const trabajadoresPorRenovacion = new Map();
+  if (rows.length) {
+    const [trabajadores] = await pool.execute(
+      `SELECT DISTINCT d.id_renovacion, d.identificacion, d.trabajador
+         FROM Dynamic_renovacion_docs_detalle d
+         JOIN Dynamic_renovacion_docs r ON r.id_renovacion = d.id_renovacion
+        WHERE 1 = 1${f.sql}
+        ORDER BY d.trabajador, d.identificacion`,
+      f.params
+    );
+    for (const t of trabajadores) {
+      if (!trabajadoresPorRenovacion.has(t.id_renovacion)) trabajadoresPorRenovacion.set(t.id_renovacion, []);
+      trabajadoresPorRenovacion.get(t.id_renovacion).push({ identificacion: String(t.identificacion), trabajador: t.trabajador || '' });
+    }
+  }
   const [usuarios] = await pool.query('SELECT ID, Nombre FROM Maestro_Usuarios');
   const nombreUsuario = new Map(usuarios.map((u) => [String(u.ID), u.Nombre]));
   return rows.map((r) => ({
     ...r,
     usuarioNombre: nombreUsuario.get(String(r.usuario)) || r.usuario,
+    trabajadoresBusqueda: trabajadoresPorRenovacion.get(r.id_renovacion) || [],
     documentos: Number(r.documentos) || 0, firmados: Number(r.firmados) || 0,
     trabajadores: Number(r.trabajadores) || 0, trabajadores_pendientes: Number(r.trabajadores_pendientes) || 0,
   }));
@@ -463,7 +541,7 @@ async function detalle(idRenovacion, acceso, baseUrl = '') {
     if (!porTrabajador.has(x.identificacion)) {
       const c = contactos.get(x.id_aspirante) || {};
       const s = segmentacion.get(String(x.identificacion)) || {};
-      const rel = `/seleccion/portal/${x.id_aspirante}`;
+      const rel = urlPortalRenovacion(x.id_aspirante, idRenovacion);
       porTrabajador.set(x.identificacion, {
         identificacion: x.identificacion, trabajador: x.trabajador, cargo: x.cargo, operacion: x.operacion, regional: x.regional,
         idAspirante: x.id_aspirante, portalUrl: baseUrl ? `${baseUrl.replace(/\/$/, '')}${rel}` : rel,
@@ -573,5 +651,5 @@ module.exports = {
   SECCION_MENU, SST, MAX_TRABAJADORES,
   tieneSeccion, enAlcance, documentosDisponibles, crear, listar, detalle, quitar, conciliar, trabajadoresActivos, eliminarRenovacion,
   sufijoArchivo, pendienteSeleccion, pendientesSeleccion, antesDeSincronizarSeleccion, despuesDeFirmarSeleccion,
-  antesDeRegistrarSst,
+  antesDeRegistrarSst, modoRenovacion, urlPortalRenovacion, urlSiguienteRenovacion, tieneRenovacion, documentosPortal, documentosSstPortal,
 };

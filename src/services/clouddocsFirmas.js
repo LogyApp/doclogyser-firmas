@@ -226,7 +226,7 @@ async function obtenerDetallePortalTrabajador({ identificacion, usuario, baseUrl
       return { id: doc.id, nombre: doc.etiqueta || doc.nombre, prefijo: doc.prefijo, cargado: !!d && String(d.estado || '').toLowerCase() !== 'rechazado' };
     });
 
-  const portalRelativo = `/seleccion/portal/${idAspirante}`;
+  const portalRelativo = `/seleccion/portal/${idAspirante}?portal=general`;
   const portalUrl = baseUrl ? `${baseUrl.replace(/\/$/, '')}${portalRelativo}` : portalRelativo;
 
   const nombreCompleto = [
@@ -285,7 +285,7 @@ async function actualizarContactoTrabajador({ identificacion, telefono, correo, 
 /**
  * Envía el correo manual con el enlace del portal al trabajador
  */
-async function enviarCorreoPortalTrabajador({ identificacion, correo, telefono, baseUrl, usuario }) {
+async function enviarCorreoPortalTrabajador({ identificacion, correo, telefono, baseUrl, usuario, portalUrl, renovacion = false }) {
   const detalle = await obtenerDetallePortalTrabajador({ identificacion, usuario, baseUrl });
   const cor = (correo || detalle.correo || '').trim();
   if (!cor) {
@@ -303,7 +303,8 @@ async function enviarCorreoPortalTrabajador({ identificacion, correo, telefono, 
   await enviarCorreoPortalAspirante({
     correo: cor,
     nombreAspirante: detalle.nombreCompleto,
-    portalUrl: detalle.portalUrl,
+    portalUrl: portalUrl || detalle.portalUrl,
+    renovacion,
     copia: correoQuienEnvia ? [correoQuienEnvia] : []
   });
 

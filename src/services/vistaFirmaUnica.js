@@ -14,20 +14,27 @@ function jsonSeguro(obj) {
   return JSON.stringify(obj).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 }
 
-function generarHtmlFirmaUnica({ datos, usuario = '', bucket, soloDoc = null, todos = false }) {
+function generarHtmlFirmaUnica({ datos, usuario = '', bucket, soloDoc = null, todos = false, renovacion = '' }) {
   const config = {
     idAspirante: datos.aspirante.id,
     usuario,
     bucket,
     soloDoc: soloDoc ? Number(soloDoc) : null,
     todos: !!todos,
+    renovacion,
     aspirante: datos.aspirante,
     firmaPrevia: datos.firmaPrevia || null,
     motivoBloqueo: datos.motivoBloqueo || null,
     pasos: datos.pasos,
     documentos: datos.documentos
   };
-  const urlPortal = `/seleccion/portal/${encodeURIComponent(datos.aspirante.id)}${usuario ? `?usuario=${encodeURIComponent(usuario)}` : ''}`;
+  const params = new URLSearchParams();
+  if (renovacion) params.set('renovacion', renovacion);
+  if (usuario) params.set('usuario', usuario);
+  const urlPortal = `/seleccion/portal/${encodeURIComponent(datos.aspirante.id)}${params.size ? `?${params}` : ''}`;
+  const urlFin = renovacion
+    ? `/seleccion/portal/${encodeURIComponent(datos.aspirante.id)}/renovacion-siguiente?${params}`
+    : `${urlPortal}${usuario ? '&amp;' : '?'}msg=firmado`;
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -202,7 +209,7 @@ function generarHtmlFirmaUnica({ datos, usuario = '', bucket, soloDoc = null, to
       <div class="mt-4 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm">
         <ul id="listaFin" class="divide-y divide-slate-100"></ul>
       </div>
-      <a href="${esc(urlPortal)}${usuario ? '&amp;' : '?'}msg=firmado" id="lnkPortalFin" class="mt-4 mb-8 block w-full text-center btn-primario font-extrabold text-sm uppercase tracking-wider rounded-2xl py-4">Volver a mi portal</a>
+      <a href="${esc(urlFin)}" id="lnkPortalFin" class="mt-4 mb-8 block w-full text-center btn-primario font-extrabold text-sm uppercase tracking-wider rounded-2xl py-4">${renovacion ? 'Continuar con mi renovación →' : 'Volver a mi portal'}</a>
     </section>
 
     <div class="espacio-barra"></div>
@@ -242,7 +249,7 @@ function generarHtmlFirmaUnica({ datos, usuario = '', bucket, soloDoc = null, to
     window.FIRMA_UNICA = ${jsonSeguro(config)};
     ${formularios.JS_FORMULARIO}
   </script>
-  <script src="/js/seleccion-firma-unica.js?v=1"></script>
+  <script src="/js/seleccion-firma-unica.js?v=20261223"></script>
 </body>
 </html>`;
 }

@@ -149,11 +149,26 @@ function enlace(req, clave, fila) {
   return fila.token_firma ? `${base}/${clave.toLowerCase()}/firmar?t=${encodeURIComponent(fila.token_firma)}&desde=portal` : '';
 }
 
+async function enlaceRenovacion(req, clave, idRegistro, idAspirante) {
+  if (!TABLAS[clave] || !idRegistro) return '';
+  const m = TABLAS[clave];
+  const token = clave === 'CSST' ? 'token_trabajador' : 'token_firma';
+  const [[fila]] = await pool.execute(
+    `SELECT ${m.id} AS id, ${token} AS token_firma FROM ${m.tabla} WHERE ${m.id} = ? AND id_aspirante = ? AND ${m.sinFirmar} LIMIT 1`,
+    [idRegistro, idAspirante]
+  );
+  if (!fila) return '';
+  return enlace(req, clave, { ...fila, [m.id]: fila.id });
+}
+
 // Script para la página de firma abierta desde el portal (public/js/volver-portal.js); vacío si viene de SST
 function htmlVolverPortal(req, fila) {
   if (!fila || !fila.id_aspirante || String(req.query.desde || '') !== 'portal') return '';
-  const url = JSON.stringify(`/seleccion/portal/${encodeURIComponent(fila.id_aspirante)}`);
-  return `<script>window.VOLVER_PORTAL = ${url};</script><script src="/js/volver-portal.js" defer></script>`;
+  const renovacion = require('./renovacionDocs').modoRenovacion(req.query.renovacion);
+  const url = renovacion
+    ? require('./renovacionDocs').urlSiguienteRenovacion(fila.id_aspirante, renovacion)
+    : `/seleccion/portal/${encodeURIComponent(fila.id_aspirante)}`;
+  return `<script>window.VOLVER_PORTAL = ${JSON.stringify(url).replace(/</g, '\\u003c')};window.RENOVACION_PORTAL = ${JSON.stringify(!!renovacion)};</script><script src="/js/volver-portal.js?v=20261223" defer></script>`;
 }
 
 // Último registro de cada documento habilitado desde el portal de este aspirante
@@ -376,6 +391,13 @@ async function enlacesPortal(idAspirante, req) {
   }));
 }
 
+function conRenovacion(url, renovacion) {
+  if (!url || !renovacion) return url;
+  const enlace = new URL(url, 'http://localhost');
+  enlace.searchParams.set('renovacion', renovacion);
+  return url.startsWith('/') ? `${enlace.pathname}${enlace.search}` : enlace.href;
+}
+
 // ── Carpeta digital ──────────────────────────────────────────────────────────
 // true: el registro es de un aspirante que aún no está vinculado; su PDF pasa a la carpeta al vincularlo
 async function registroDiferido(idAspirante) {
@@ -469,6 +491,8 @@ module.exports = {
   habilitar,
   deshabilitar,
   enlacesPortal,
+  enlaceRenovacion,
+  conRenovacion,
   htmlVolverPortal,
   registroDiferido,
   alVincular,

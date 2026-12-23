@@ -3000,23 +3000,23 @@ async function correoUsuarioPorId(usuarioId) {
 
 // Envío manual del enlace del portal (Aspirantes y Cloud Docs › Trabajadores).
 // copia: correos en CC; normalmente el usuario que presiona "Enviar por correo".
-async function enviarCorreoPortalAspirante({ correo, nombreAspirante, portalUrl, copia = [] }) {
-  const asunto = `Acceso a tu Portal de Selección y Contratación — LOG&SER S.A.S.`;
+async function enviarCorreoPortalAspirante({ correo, nombreAspirante, portalUrl, copia = [], renovacion = false }) {
+  const asunto = renovacion ? 'Renovación de documentos: firma tus documentos — LOG&SER S.A.S.' : 'Acceso a tu Portal de Selección y Contratación — LOG&SER S.A.S.';
   const cuerpo = `
     <div style="font-family:'Plus Jakarta Sans',Arial,sans-serif;max-width:600px;margin:0 auto;background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
 ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:32px 24px;color:#0F172A;line-height:1.6">
         <h2 style="color:#000b59;margin-top:0;font-size:20px;font-weight:800">¡Hola, ${nombreAspirante}!</h2>
         <p style="font-size:14px;color:#475569">
-          Te damos la bienvenida al proceso de vinculación y contratación de <strong>LOG&SER S.A.S.</strong>
+          ${renovacion ? 'Debes actualizar la firma de tus documentos en <strong>LOG&SER S.A.S.</strong>' : 'Te damos la bienvenida al proceso de vinculación y contratación de <strong>LOG&SER S.A.S.</strong>'}
         </p>
         <p style="font-size:14px;color:#475569">
-          Hemos habilitado tu portal personal donde podrás cargar tus documentos de soporte y gestionar la firma digital de tus documentos contractuales de forma ágil y segura.
+          ${renovacion ? 'Ingresa con este enlace para revisar y firmar los documentos de renovación. Si tienes documentos SST habilitados, podrás continuar con ellos desde el mismo recorrido. No necesitas cargar documentos de soporte ni tu hoja de vida.' : 'Hemos habilitado tu portal personal donde podrás cargar tus documentos de soporte y gestionar la firma digital de tus documentos contractuales de forma ágil y segura.'}
         </p>
         <div style="text-align:center;margin:32px 0">
           <a href="${portalUrl}" target="_blank" 
              style="background:#F15A22;color:#ffffff;text-decoration:none;padding:14px 32px;border-radius:8px;font-weight:bold;font-size:14px;display:inline-block;box-shadow:0 4px 12px rgba(241,90,34,0.3)">
-            Ingresar a mi Portal del Aspirante ➔
+            ${renovacion ? 'Firmar mis documentos ➔' : 'Ingresar a mi Portal del Aspirante ➔'}
           </a>
         </div>
         <p style="font-size:12px;color:#94a3b8;border-top:1px solid #f1f5f9;padding-top:16px">

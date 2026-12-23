@@ -22,6 +22,7 @@ const { crearNotificacionCargaDocumentosAspirante } = require('../services/notif
 const firmaUnica = require('../services/firmaUnica');
 const { programarRelleno } = require('../services/rellenoAsistencia');
 const { generarHtmlFirmaUnica } = require('../services/vistaFirmaUnica');
+const { generarHtmlRenovacionPortal } = require('../services/vistaRenovacionPortal');
 const docSstPortal = require('../services/docSstPortal');
 const renovacionDocs = require('../services/renovacionDocs');
 const { obtenerSalarioPredeterminado, validarSalario } = require('../services/salarioContratacion');
@@ -390,6 +391,14 @@ router.get('/portal/:uuid', async (req, res) => {
   try {
     // Renovación de documentos (Cloud-Docs): lo que ya firmó queda al día antes de pintar el portal
     await renovacionDocs.conciliar({ idAspirante: uuid }).catch(err => console.warn('[Portal Aspirante] Renovación:', err.message));
+    const modo = renovacionDocs.modoRenovacion(req.query.renovacion);
+    if (req.query.renovacion && !modo) return res.status(400).send('El enlace de renovación no es válido.');
+    if (!modo && req.query.portal !== 'general' && await renovacionDocs.tieneRenovacion(uuid).catch((err) => {
+      console.warn('[Portal Aspirante] No se pudo identificar la renovación:', err.message);
+      return false;
+    })) {
+      return res.redirect(renovacionDocs.urlPortalRenovacion(uuid, '1', '', usuario));
+    }
     const [ [aspiranteRows], [cargados], docsSel ] = await Promise.all([
       pool.execute('SELECT primer_nombre, identificacion, pdf_public_url, estado_proceso, docs_pendientes_vinculacion, IdRequisicion FROM Dynamic_hv_aspirante WHERE id_aspirante = ?', [uuid]),
       pool.execute('SELECT id_config_doc, estado, gcs_path, observaciones FROM Dynamic_hv_documentos WHERE id_aspirante = ?', [uuid]),
@@ -408,6 +417,19 @@ router.get('/portal/:uuid', async (req, res) => {
 
     const asp = aspiranteRows[0];
     const nombre = asp.primer_nombre || 'Aspirante';
+    if (modo) {
+      if (asp.estado_proceso === 'bloqueado') return res.status(403).send('El acceso al portal está bloqueado. Contacta a Selección.');
+      const filas = await renovacionDocs.documentosPortal(uuid, modo);
+      if (!filas.length && modo !== '1') return res.status(404).send('Esta renovación no pertenece a este trabajador o ya no está disponible.');
+      const seleccion = filas.filter((f) => f.origen === 'Seleccion').map((f) => ({
+        nombre: f.nombre_documento, firmado: f.estado === 'Firmado',
+      }));
+      const sst = await renovacionDocs.documentosSstPortal(uuid, filas, req);
+      return res.send(generarHtmlRenovacionPortal({
+        nombre, renovacion: filas.length ? filas[0].renovacion_nombre : '',
+        seleccion, sst, siguiente: renovacionDocs.urlSiguienteRenovacion(uuid, modo, usuario),
+      }));
+    }
     const pdfUrlRaw = (asp.pdf_public_url || '').trim();
     const pdfUrl = pdfUrlRaw ? `${pdfUrlRaw}${pdfUrlRaw.includes('?') ? '&' : '?'}v=${Date.now()}` : '';
 
@@ -468,6 +490,37 @@ router.get('/portal/:uuid', async (req, res) => {
   } catch (error) {
     console.error("Error en Portal Aspirante:", error);
     res.status(500).send("Error interno al cargar el portal");
+  }
+});
+
+router.get('/portal/:uuid/renovacion-siguiente', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  const modo = renovacionDocs.modoRenovacion(req.query.renovacion || '1');
+  if (!modo) return res.status(400).send('El enlace de renovación no es válido.');
+  try {
+    const { uuid } = req.params;
+    await renovacionDocs.conciliar({ idAspirante: uuid });
+    const filas = await renovacionDocs.documentosPortal(uuid, modo);
+    if (!filas.length && modo !== '1') return res.status(404).send('Esta renovación no pertenece a este trabajador o ya no está disponible.');
+    const seleccion = filas.some((f) => f.origen === 'Seleccion' && f.estado === 'Pendiente');
+    const usuario = req.query.usuario || '';
+    if (seleccion) {
+      const params = new URLSearchParams({ renovacion: modo });
+      if (usuario) params.set('usuario', usuario);
+      return res.redirect(`/seleccion/firma-unica/${encodeURIComponent(uuid)}?${params}`);
+    }
+    const sst = await renovacionDocs.documentosSstPortal(uuid, filas, req);
+    const siguiente = sst.find((d) => !d.firmado && d.enlace);
+    if (siguiente) {
+      const url = docSstPortal.conRenovacion(siguiente.enlace, modo);
+      return res.redirect(url);
+    }
+    const noDisponible = sst.find((d) => !d.firmado && !d.enlace);
+    if (noDisponible) return res.status(409).send('Un documento SST ya no está disponible. Contacta a SST para volver a habilitarlo.');
+    return res.redirect(renovacionDocs.urlPortalRenovacion(uuid, modo, '', usuario));
+  } catch (err) {
+    console.error('[Portal Aspirante] Siguiente documento de renovación:', err);
+    res.status(500).send('No se pudo continuar con la renovación. Intenta de nuevo.');
   }
 });
 
@@ -945,14 +998,16 @@ router.get('/firma-unica/:uuid', async (req, res) => {
   const { uuid } = req.params;
   const usuario = req.query.usuario || '';
   try {
-    const soloDoc = req.query.doc ? Number(req.query.doc) || null : null;
-    const todos = req.query.todos === '1';
-    const datos = await firmaUnica.obtenerPasos(uuid, { soloDoc, todos });
+    const renovacion = renovacionDocs.modoRenovacion(req.query.renovacion);
+    if (req.query.renovacion && !renovacion) return res.status(400).send('El enlace de renovación no es válido.');
+    const soloDoc = renovacion ? null : req.query.doc ? Number(req.query.doc) || null : null;
+    const todos = !renovacion && req.query.todos === '1';
+    const datos = await firmaUnica.obtenerPasos(uuid, { soloDoc, todos, renovacion });
     if (!datos) return res.status(404).send('Aspirante no encontrado');
     if (String(datos.motivoBloqueo || '').includes('bloqueado')) {
-      return res.redirect(`/seleccion/portal/${uuid}?usuario=${encodeURIComponent(usuario)}`);
+      return res.redirect(renovacion ? renovacionDocs.urlPortalRenovacion(uuid, renovacion, '', usuario) : `/seleccion/portal/${uuid}?usuario=${encodeURIComponent(usuario)}`);
     }
-    res.send(generarHtmlFirmaUnica({ datos, usuario, bucket: BUCKET_ASPIRANTES, soloDoc, todos }));
+    res.send(generarHtmlFirmaUnica({ datos, usuario, bucket: BUCKET_ASPIRANTES, soloDoc, todos, renovacion }));
   } catch (err) {
     console.error('Error al cargar la firma única:', err);
     res.status(500).send('Error interno al cargar la firma de documentos: ' + err.message);
@@ -963,6 +1018,13 @@ router.get('/firma-unica/:uuid', async (req, res) => {
 router.get('/firma-unica/:uuid/paso', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   try {
+    const renovacion = renovacionDocs.modoRenovacion(req.query.renovacion);
+    if (req.query.renovacion && !renovacion) return res.status(400).json({ ok: false, error: 'El enlace de renovación no es válido.' });
+    if (renovacion) {
+      const filas = await renovacionDocs.documentosPortal(req.params.uuid, renovacion);
+      const doc = Number(String(req.query.clave || '').split('-')[0]);
+      if (!filas.some((f) => f.origen === 'Seleccion' && Number(f.documento) === doc && f.estado === 'Pendiente')) return res.status(403).json({ ok: false, error: 'Este documento no está pendiente en tu renovación.' });
+    }
     const vista = await firmaUnica.vistaPaso(req.params.uuid, req.query.clave);
     res.json({ ok: true, ...vista });
   } catch (err) {
@@ -1030,6 +1092,12 @@ router.post('/firmar/:uuid/:idConfigDoc', express.json({ limit: '10mb' }), async
   }
 
   try {
+    const renovacion = renovacionDocs.modoRenovacion(req.query.renovacion);
+    if (req.query.renovacion && !renovacion) return res.status(400).json({ ok: false, error: 'El enlace de renovación no es válido.' });
+    if (renovacion) {
+      const filas = await renovacionDocs.documentosPortal(uuid, renovacion);
+      if (!filas.some((f) => f.origen === 'Seleccion' && Number(f.documento) === Number(idConfigDoc) && f.estado === 'Pendiente')) return res.status(403).json({ ok: false, error: 'Este documento no está pendiente en tu renovación.' });
+    }
     // Estado previo del documento: el aviso de "firmas completas" solo sale cuando
     // esta firma completa el paquete (no al volver a firmar uno ya firmado)
     const [previo] = await pool.execute(

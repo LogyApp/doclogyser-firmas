@@ -35,7 +35,7 @@ function estadoDoc(fila) {
  * @returns {object} { aspirante, firmaPrevia, motivoBloqueo, pasos, documentos }
  *   documentos: lista del portal con su estado (pendiente | firmado | aprobado | no_disponible)
  */
-async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {}) {
+async function obtenerPasos(idAspirante, { soloDoc = null, todos = false, renovacion = '' } = {}) {
   const [aspRows] = await pool.execute(
     `SELECT id_aspirante, primer_nombre, segundo_nombre, primer_apellido, segundo_apellido, identificacion,
             estado_proceso, docs_pendientes_vinculacion, IdRequisicion, firma_url
@@ -74,7 +74,11 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
 
   // Renovación de documentos (Cloud-Docs): esos documentos se firman otra vez aunque ya estén firmados o
   // aprobados, y mientras haya renovaciones la firma única muestra solo esos (salvo ?doc= o ?todos=1)
-  const renovar = await renovacionDocs.pendientesSeleccion(a.identificacion).catch(() => new Set());
+  const filasRenovacion = renovacion ? await renovacionDocs.documentosPortal(idAspirante, renovacion) : [];
+  const seleccionRenovacion = filasRenovacion.filter((f) => f.origen === 'Seleccion');
+  const renovar = renovacion
+    ? new Set(seleccionRenovacion.filter((f) => f.estado === 'Pendiente').map((f) => Number(f.documento)))
+    : await renovacionDocs.pendientesSeleccion(a.identificacion).catch(() => new Set());
   if (renovar.size && motivoBloqueo && !String(motivoBloqueo).includes('bloqueado')) motivoBloqueo = null;
 
   const [cargados] = await pool.execute(
@@ -103,8 +107,10 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
   const pasos = [];
   const documentos = [];
   for (const doc of docs) {
+    const filaRenovacion = renovacion ? seleccionRenovacion.find((f) => Number(f.documento) === doc.id) : null;
+    if (renovacion && !filaRenovacion) continue;
     const fila = mapa[doc.id];
-    const est = renovar.has(doc.id) ? '' : estadoDoc(fila);
+    const est = renovar.has(doc.id) ? '' : filaRenovacion && filaRenovacion.estado === 'Firmado' ? 'firmado' : estadoDoc(fila);
     const item = { id: doc.id, nombre: doc.etiqueta || doc.nombre, gcsPath: fila && fila.gcs_path || null, estado: 'pendiente', motivo: null };
     documentos.push(item);
     if (est === 'aprobado') { item.estado = 'aprobado'; continue; }
@@ -121,7 +127,7 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false } = {})
       }
     }
 
-    const incluir = soloDoc ? Number(soloDoc) === doc.id
+    const incluir = renovacion ? renovar.has(doc.id) : soloDoc ? Number(soloDoc) === doc.id
       : todos ? true
       : renovar.size ? renovar.has(doc.id)
       : item.estado === 'pendiente';

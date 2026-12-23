@@ -7,8 +7,12 @@
   const pasos = C.pasos || [];
   const N = pasos.length;
   const urlBase = '/seleccion/firma-unica/' + encodeURIComponent(C.idAspirante);
-  const qsUsuario = C.usuario ? ('usuario=' + encodeURIComponent(C.usuario)) : '';
-  const urlPortal = '/seleccion/portal/' + encodeURIComponent(C.idAspirante) + (qsUsuario ? '?' + qsUsuario : '');
+  const params = new URLSearchParams();
+  if (C.renovacion) params.set('renovacion', C.renovacion);
+  if (C.usuario) params.set('usuario', C.usuario);
+  const qs = params.toString();
+  const urlPortal = '/seleccion/portal/' + encodeURIComponent(C.idAspirante) + (qs ? '?' + qs : '');
+  const urlSiguiente = '/seleccion/portal/' + encodeURIComponent(C.idAspirante) + '/renovacion-siguiente?' + qs;
 
   // idx: -1 = firma, 0..N-1 = documentos, N = resumen
   const E = {
@@ -96,11 +100,11 @@
     } else {
       cabecera = '<div class="bg-white rounded-3xl border border-emerald-200 p-6 text-center shadow-sm"><div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-2xl font-black mx-auto">✓</div>'
         + '<h1 class="text-xl font-extrabold mt-3">No tienes documentos pendientes</h1><p class="text-sm text-slate-600 mt-1">Ya firmaste todos los documentos disponibles.</p>'
-        + (hayFirmados ? '<a href="' + urlBase + '?todos=1' + (qsUsuario ? '&' + qsUsuario : '') + '" class="inline-block mt-4 text-sm font-extrabold text-[color:var(--orange)]">Volver a firmar todos</a>' : '') + '</div>';
+        + (hayFirmados && !C.renovacion ? '<a href="' + urlBase + '?todos=1' + (qs ? '&' + qs : '') + '" class="inline-block mt-4 text-sm font-extrabold text-[color:var(--orange)]">Volver a firmar todos</a>' : '') + '</div>';
     }
     $('pantallaInfo').innerHTML = cabecera
       + (filas ? '<div class="mt-4 bg-white rounded-3xl border border-slate-200 p-4 shadow-sm"><ul class="divide-y divide-slate-100">' + filas + '</ul></div>' : '')
-      + '<a href="' + urlPortal + '" class="mt-4 block w-full text-center btn-primario font-extrabold text-sm uppercase tracking-wider rounded-2xl py-4">Volver a mi portal</a>';
+      + '<a href="' + (C.renovacion ? urlSiguiente : urlPortal) + '" class="mt-4 block w-full text-center btn-primario font-extrabold text-sm uppercase tracking-wider rounded-2xl py-4">' + (C.renovacion ? 'Continuar con mi renovación →' : 'Volver a mi portal') + '</a>';
     mostrarPantalla('pantallaInfo');
     $('barraAcciones').classList.add('hidden');
   }
@@ -221,7 +225,7 @@
   // ── 2. Documentos ─────────────────────────────────────────────────
   function cargarVista(clave) {
     if (!E.vistas[clave]) {
-      E.vistas[clave] = fetch(urlBase + '/paso?clave=' + encodeURIComponent(clave) + (qsUsuario ? '&' + qsUsuario : ''), { headers: { Accept: 'application/json' } })
+      E.vistas[clave] = fetch(urlBase + '/paso?clave=' + encodeURIComponent(clave) + (qs ? '&' + qs : ''), { headers: { Accept: 'application/json' } })
         .then(r => r.json().then(j => { if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo cargar el documento.'); return j; }))
         .catch(err => { delete E.vistas[clave]; throw err; });
     }
@@ -503,7 +507,7 @@
       estados[d.id] = ['trabajando', d.pasos.length > 1 ? 'Generando ' + d.pasos.length + ' formatos…' : 'Generando PDF…'];
       pintar();
       try {
-        const resp = await fetch('/seleccion/firmar/' + encodeURIComponent(C.idAspirante) + '/' + d.id + (qsUsuario ? '?' + qsUsuario : ''), {
+        const resp = await fetch('/seleccion/firmar/' + encodeURIComponent(C.idAspirante) + '/' + d.id + (qs ? '?' + qs : ''), {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoFirma(d))
         });
         let j = {};
@@ -559,6 +563,7 @@
     barra({ oculta: true });
     $('puntos').innerHTML = '';
     $('btnLista').classList.add('hidden');
+    if (C.renovacion) setTimeout(() => { window.location.href = urlSiguiente; }, 1200);
   }
 
   // ── Botones de la barra ───────────────────────────────────────────

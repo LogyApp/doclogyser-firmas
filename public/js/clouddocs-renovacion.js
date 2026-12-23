@@ -15,6 +15,8 @@ let rnDetalle = null;      // { renovacion, trabajadores }
 const rnUrl = (ruta, params = {}) => `/cloud-docs/api/renovacion${ruta}?${new URLSearchParams({ usuario: CONFIG.usuarioId, ...params })}`;
 const rnEsc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rnNorm = (v) => String(v == null ? '' : v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const rnCoincideTrabajador = (t, q) => q.split(/\s+/).every((parte) => rnNorm(`${t.trabajador} ${t.identificacion}`).includes(parte));
+const rnTrabajadoresCoincidentes = (r, q) => q ? (r.trabajadoresBusqueda || []).filter((t) => rnCoincideTrabajador(t, q)) : [];
 
 async function rnFetch(url, opciones) {
   const r = await fetch(url, opciones);
@@ -27,18 +29,21 @@ async function rnFetch(url, opciones) {
 async function rnCargarLista() {
   rnVolverLista();
   const tbody = document.getElementById('rn-tbody');
-  tbody.innerHTML = '<tr><td colspan="5">Cargando...</td></tr>';
-  try {
-    rnLista = await rnFetch(rnUrl(''));
-    rnPintarLista();
-  } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);">${rnEsc(e.message)}</td></tr>`;
-  }
+  if (!CargaSuave.tieneDatos(tbody)) tbody.innerHTML = '<tr><td colspan="5">Cargando...</td></tr>';
+  return CargaSuave.tabla('rn-tbody', async () => {
+    try {
+      rnLista = await rnFetch(rnUrl(''));
+      rnPintarLista();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="5" style="color:var(--danger);">${rnEsc(e.message)}</td></tr>`;
+    }
+  }, 'Cargando…');
 }
 
 function rnPintarLista() {
   const q = rnNorm(document.getElementById('rn-buscar').value);
-  const filas = rnLista.filter((r) => !q || rnNorm(`${r.nombre} ${r.usuarioNombre}`).includes(q));
+  const filas = rnLista.map((r) => ({ r, coincidencias: rnTrabajadoresCoincidentes(r, q) }))
+    .filter(({ r, coincidencias }) => !q || rnNorm(`${r.nombre} ${r.usuarioNombre}`).includes(q) || coincidencias.length);
   const badge = document.getElementById('cd-tab-badge');
   if (badge && activeTab === 'renovacion') badge.textContent = `${filas.length} Registros`;
   const tbody = document.getElementById('rn-tbody');
@@ -46,13 +51,14 @@ function rnPintarLista() {
     tbody.innerHTML = `<tr><td colspan="5" style="color:var(--text-muted);">${rnLista.length ? 'Ninguna renovación coincide con la búsqueda.' : 'Aún no hay renovaciones. Use "➕ Nueva renovación" para crear la primera.'}</td></tr>`;
     return;
   }
-  tbody.innerHTML = filas.map((r) => {
+  tbody.innerHTML = filas.map(({ r, coincidencias }) => {
     const pct = r.documentos ? Math.round((r.firmados / r.documentos) * 100) : 0;
     const docs = [r.docs_seleccion ? `${r.docs_seleccion.split(',').length} de Selección` : '', r.docs_sst ? r.docs_sst.split(',').join(', ') : ''].filter(Boolean).join(' · ');
+    const coincidentes = coincidencias.length ? `<span class="rn-sub">${coincidencias.slice(0, 3).map((t) => rnEsc(`${t.trabajador || 'Sin nombre'} · CC ${t.identificacion}`)).join('<br>')}${coincidencias.length > 3 ? `<br>+${coincidencias.length - 3} más (ver detalle)` : ''}</span>` : '';
     return `<tr tabindex="0" onclick="rnAbrirDetalle('${rnEsc(r.id_renovacion)}')" onkeydown="if(event.key==='Enter')rnAbrirDetalle('${rnEsc(r.id_renovacion)}')">
       <td><strong>${rnEsc(r.nombre)}</strong><span class="rn-sub">${rnEsc(r.fecha_creacion)}</span></td>
       <td>${rnEsc(docs)}<span class="rn-sub">${r.documentos} por firmar en total</span></td>
-      <td>${r.trabajadores}<span class="rn-sub">${r.trabajadores_pendientes ? `${r.trabajadores_pendientes} con pendientes` : 'Todos completos'}</span></td>
+      <td>${r.trabajadores}<span class="rn-sub">${r.trabajadores_pendientes ? `${r.trabajadores_pendientes} con pendientes` : 'Todos completos'}</span>${coincidentes}</td>
       <td><div class="rn-barra" title="${pct}%"><span style="width:${pct}%"></span></div><span class="rn-sub">${r.firmados} de ${r.documentos} firmados (${pct}%)</span></td>
       <td>${rnEsc(r.usuarioNombre)}</td>
     </tr>`;
@@ -67,6 +73,11 @@ function rnVolverLista() {
 
 // ── Detalle ──────────────────────────────────────────────────────────────────────────────────────
 async function rnAbrirDetalle(id) {
+  const r = rnLista.find((item) => item.id_renovacion === id);
+  const q = document.getElementById('rn-buscar').value.trim();
+  const coincide = r && rnTrabajadoresCoincidentes(r, rnNorm(q)).length > 0;
+  document.getElementById('rn-det-buscar').value = coincide ? q : '';
+  document.getElementById('rn-det-estado').value = coincide ? '' : 'pendiente';
   document.getElementById('rn-vista-lista').style.display = 'none';
   document.getElementById('rn-vista-detalle').style.display = '';
   document.getElementById('rn-det-titulo').textContent = 'Cargando...';
@@ -94,7 +105,7 @@ function rnPintarDetalle() {
   const filas = trabajadores.filter((t) => {
     if (estado === 'pendiente' && t.firmados >= t.total) return false;
     if (estado === 'completo' && t.firmados < t.total) return false;
-    return !q || rnNorm(`${t.trabajador} ${t.identificacion} ${t.operacion} ${t.cargo}`).includes(q);
+    return !q || rnCoincideTrabajador(t, q) || rnNorm(`${t.trabajador} ${t.identificacion} ${t.operacion} ${t.cargo}`).includes(q);
   });
   const tbody = document.getElementById('rn-det-tbody');
   if (!filas.length) {
@@ -183,7 +194,7 @@ function rnTelefonoWhatsapp(telefono) {
 function rnMensaje(t) {
   const nombre = String(t.trabajador || '').split(/\s+/)[0] || '';
   const pendientes = t.docs.filter((d) => d.estado === 'Pendiente').map((d) => `• ${d.nombre}`).join('\n');
-  return `Hola ${nombre}, te saludamos de LOGYSER.\n\nNecesitamos que firmes la actualización de estos documentos:\n${pendientes}\n\nIngresa a tu portal con este enlace y firma con tu firma digital:\n${t.portalUrl}\n\n¡Gracias!`;
+  return `Hola ${nombre}, te saludamos de LOGYSER.\n\nNecesitamos que firmes la actualización de estos documentos:\n${pendientes}\n\nIngresa con este enlace y firma tus documentos en un solo recorrido; si tienes SST habilitados, podrás continuar con ellos:\n${t.portalUrl}\n\n¡Gracias!`;
 }
 
 async function rnCopiarEnlace(identificacion) {
@@ -344,7 +355,7 @@ async function rnCargarTrabajadores() {
 function rnCandidatosVisibles() {
   const cargo = document.getElementById('rn-cargo').value;
   const q = rnNorm(document.getElementById('rn-filtro').value);
-  return rnCandidatos.filter((t) => (!cargo || t.cargo === cargo) && (!q || rnNorm(`${t.trabajador} ${t.identificacion}`).includes(q)));
+  return rnCandidatos.filter((t) => (!cargo || t.cargo === cargo) && (!q || rnCoincideTrabajador(t, q)));
 }
 
 function rnPintarCandidatos() {
