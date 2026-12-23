@@ -14,6 +14,8 @@ const ultimoServicio = (expr, join = '') =>
 const CATALOGO = [
   { clave: 'fecha_registro', etiqueta: 'Fecha Registro', ancho: 140, tipo: 'fecha', orden: 'dr.Fecha', defecto: true },
   { clave: 'consecutivo_recibo', etiqueta: 'Consecutivo Recibo', ancho: 140, tipo: 'consecutivo', orden: 'dr.`Consecutivo Recibo`', defecto: true },
+  { clave: 'confirmacion', etiqueta: 'Confirmación', ancho: 150, tipo: 'confirmacion', defecto: true,
+    orden: "(SELECT CASE WHEN c.tipo = 'Confirmado' THEN 3 WHEN c.estado_correccion = 'Pendiente' THEN 1 ELSE 2 END FROM Dynamic_Recibos_Confirmacion c WHERE c.IdRecibo = dr.IdRecibo ORDER BY c.id DESC LIMIT 1)" },
   { clave: 'n_servicios', etiqueta: 'N° Servicios', ancho: 100, tipo: 'numero', alinear: 'right', orden: '(SELECT COUNT(*) FROM Dynamic_Servicios ds WHERE ds.IdRecibo = dr.IdRecibo)', defecto: true },
   { clave: 'total', etiqueta: 'Total', ancho: 130, tipo: 'total', calculada: true, defecto: true },
   { clave: 'operacion', etiqueta: 'Operación', ancho: 140, tipo: 'texto', orden: 'dr.`Operación`', defecto: true },
