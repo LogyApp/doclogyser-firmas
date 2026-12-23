@@ -13,7 +13,10 @@ const {
 } = require('../services/documentRegistry');
 const configTrabajadores = require('../services/configClouddocsTrabajadores');
 
+const { requerirSesionApiSalvo, usuarioDeSesionEnCuerpo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 const upload = multer({ storage: multer.memoryStorage() });
 
 const HTML_FORM_PATH = path.join(__dirname, '../views/formclouddocs/form.html');
@@ -253,7 +256,7 @@ router.post('/api/config-doc/crear', async (req, res) => {
 });
 
 // API: Subir documento y guardar registro
-router.post('/api/subir', upload.single('documento'), async (req, res) => {
+router.post('/api/subir', upload.single('documento'), usuarioDeSesionEnCuerpo(), async (req, res) => {
   try {
     const { tipo_doc, tipo_documento_id, observaciones, usuario, identificacion, regional, operacion, mes, ano, anio } = req.body;
 

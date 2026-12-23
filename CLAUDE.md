@@ -95,6 +95,13 @@ Se trabaja **por ramas**, nunca directo en `main`.
 
 ## 5. Seguridad
 - No subas al repositorio contraseñas, `.env`, llaves ni credenciales.
+- **Toda API nueva exige sesión.** El personal del ERP: `requerirSesion()` o, para todo un
+  router, `router.use('/api', requerirSesionApiSalvo([rutas públicas]))` (`src/middleware/sesion.js`).
+  Las únicas rutas públicas son las que se abren por enlace con token (firmar, responder).
+  El trabajador: `requerirSesionEmpleado()` y la cédula de `req.sesionEmpleado`, nunca de la URL.
+- El usuario que hace la acción sale de la sesión (`req.query.usuario`, `req.body.usuario` y
+  `x-usuario` se reemplazan solos). En rutas con archivos (multer) agrega
+  `usuarioDeSesionEnCuerpo()` después de `upload.single(...)`.
 - Hay una revisión de seguridad pendiente para todos los módulos (rutas sin validación
   de usuario, sobre todo en Cesantías). No la mezcles con otros cambios sin que
   William lo pida.

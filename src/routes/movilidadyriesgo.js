@@ -7,7 +7,11 @@ const auditoria = require('../services/auditoria');
 const { subirDocMovilidadTrabajador, subirDocMovilidadExterno } = require('../services/storage');
 const { notificarMovilidadRegistrada } = require('../services/email');
 
+const { requerirSesionApiSalvo, cargarSesionOpcional } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP, salvo la encuesta que llena el trabajador
+// (prefill y guardar). Sin sesión, prefill no entrega el correo ni el celular guardados.
+router.use('/api', requerirSesionApiSalvo(['/prefill', '/guardar']));
 
 const HTML_INDEX_PATH = path.join(__dirname, '../views/movilidadyriesgo/index.html');
 const HTML_FORM_PATH  = path.join(__dirname, '../views/formmovilidadyriesgo/form.html');
@@ -170,7 +174,7 @@ router.get('/', async (req, res) => {
 });
 
 // ═════ API: GET /api/prefill ═════
-router.get('/api/prefill', async (req, res) => {
+router.get('/api/prefill', cargarSesionOpcional, async (req, res) => {
   try {
     const { identificacion } = req.query;
     if (!identificacion) return res.status(400).json({ error: 'identificacion requerida' });
@@ -208,7 +212,16 @@ router.get('/api/prefill', async (req, res) => {
       [identificacion]
     );
 
-    res.json({ prefill, existente: existRows.length ? existRows[0] : null });
+    const existente = existRows.length ? { ...existRows[0] } : null;
+    // Sin sesión del ERP (el trabajador llena la encuesta por su cuenta) no se entregan
+    // los datos de contacto guardados: el trabajador los escribe y, si los deja vacíos,
+    // se conservan los que ya existen.
+    if (!req.sesion) {
+      prefill.email = '';
+      prefill.celular = '';
+      if (existente) { existente.email = ''; existente.celular = ''; }
+    }
+    res.json({ prefill, existente });
   } catch (err) {
     console.error('[movilidadyriesgo] GET /api/prefill:', err);
     res.status(500).json({ error: err.message });

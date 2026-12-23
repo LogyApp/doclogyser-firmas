@@ -18,7 +18,10 @@ const upload = multer({ storage: multer.memoryStorage() });
 
 const { accesoSeccion } = require('../services/maestroMenu');
 
+const { requerirSesionApiSalvo, usuarioDeSesionEnCuerpo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 const HTML_PATH = path.join(__dirname, '../views/solicitudes/index.html');
 
 // Reglas de Solicitudes en Config_Parametros (inventario / Solicitudes): aprobadores y
@@ -526,7 +529,7 @@ router.get('/api/conteos-filtros', async (req, res) => {
 });
 
 // ═════ API: POST /api/solicitudes ═════
-router.post('/api/solicitudes', upload.single('cotizacionFile'), async (req, res) => {
+router.post('/api/solicitudes', upload.single('cotizacionFile'), usuarioDeSesionEnCuerpo('usuarioActor'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { operacion, regional, prioridad, categoria, justificacion, montoEstimado, observaciones, usuario, items } = req.body;
@@ -628,7 +631,7 @@ router.post('/api/solicitudes', upload.single('cotizacionFile'), async (req, res
 });
 
 // ═════ API: PUT /api/solicitud/:id ═════
-router.put('/api/solicitud/:id', upload.single('cotizacionFile'), async (req, res) => {
+router.put('/api/solicitud/:id', upload.single('cotizacionFile'), usuarioDeSesionEnCuerpo('usuarioActor'), async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const { id } = req.params;

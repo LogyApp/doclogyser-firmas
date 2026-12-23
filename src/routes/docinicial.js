@@ -8,7 +8,10 @@ const {
   marcarTodasLeidas,
 } = require('../services/notificacionesService');
 
+const { requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 const MODULO = 'docinicial';
 
 router.get('/api/notificaciones', async (req, res) => {
