@@ -102,9 +102,13 @@ Se trabaja **por ramas**, nunca directo en `main`.
 - El usuario que hace la acción sale de la sesión (`req.query.usuario`, `req.body.usuario` y
   `x-usuario` se reemplazan solos). En rutas con archivos (multer) agrega
   `usuarioDeSesionEnCuerpo()` después de `upload.single(...)`.
-- Hay una revisión de seguridad pendiente para todos los módulos (rutas sin validación
-  de usuario, sobre todo en Cesantías). No la mezcles con otros cambios sin que
-  William lo pida.
+- La revisión de seguridad de todos los módulos se terminó en diciembre de 2026 (fases 1 a 5:
+  datos personales, identidad, Cloud Docs, enlaces públicos y refuerzos). Cada router protege
+  su API con sesión; las únicas rutas abiertas son las de enlaces con token o UUID (firmas,
+  portal del aspirante, reembolso del trabajador, calificar ticket, recibos). Al agregar una
+  ruta pública, que use un token o un UUID aleatorio, nunca un número seguido ni una cédula.
+- Límites comunes (`src/middleware/seguridad.js`): `limitarPorIp` para inicios de sesión y
+  enlaces públicos, y `opcionesSubida()` en todo `multer` (tamaño, cantidad y tipo de archivo).
 
 ## 6. Estilos: iguales en todo el ERP
 Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `src/views/ia`,
