@@ -119,8 +119,16 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
         return res.redirect(302, '/home');
       }
 
-      // Fuente única de verdad: ignora cualquier ?usuario= manipulado en la URL
+      // Fuente única de verdad: ignora cualquier ?usuario= manipulado en la URL,
+      // y también el "usuario" del cuerpo (JSON o formulario) y el encabezado x-usuario.
+      // Los formularios con archivos (multipart) se leen después: esas rutas deben usar
+      // req.usuarioSesion o req.sesion.id.
       req.query.usuario = req.sesion.id;
+      req.usuarioSesion = req.sesion.id;
+      if (req.body && typeof req.body === 'object' && Object.prototype.hasOwnProperty.call(req.body, 'usuario')) {
+        req.body.usuario = req.sesion.id;
+      }
+      if (req.headers && req.headers['x-usuario']) req.headers['x-usuario'] = req.sesion.id;
       return next();
     };
 
@@ -149,7 +157,34 @@ function requerirRol(...rolesPermitidos) {
   };
 }
 
+/**
+ * Para montar en un router con router.use('/api', ...): exige la sesión del ERP en todas
+ * las rutas de la API, salvo las públicas (firmas y respuestas por enlace con token).
+ * Las rutas públicas se escriben relativas a /api, por ejemplo '/firmar' o '/responder/:id'.
+ */
+function requerirSesionApiSalvo(rutasPublicas = []) {
+  const exigir = requerirSesion();
+  const patrones = rutasPublicas.map((r) => (r instanceof RegExp
+    ? r
+    : new RegExp('^' + r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]+/g, '[^/]+') + '/?$')));
+  return (req, res, next) => (patrones.some((p) => p.test(req.path)) ? next() : exigir(req, res, next));
+}
+
+/**
+ * Para rutas con archivos (multer): va DESPUÉS de upload.single(...), porque ese cuerpo
+ * se lee tarde. Reemplaza el campo indicado (por defecto "usuario") por el usuario de la sesión.
+ */
+function usuarioDeSesionEnCuerpo(campo = 'usuario') {
+  return (req, res, next) => {
+    const id = req.usuarioSesion || (req.sesion && req.sesion.id);
+    if (id && req.body && typeof req.body === 'object') req.body[campo] = id;
+    next();
+  };
+}
+
 module.exports = {
+  requerirSesionApiSalvo,
+  usuarioDeSesionEnCuerpo,
   cargarSesionOpcional,
   requerirSesion,
   requerirRol,

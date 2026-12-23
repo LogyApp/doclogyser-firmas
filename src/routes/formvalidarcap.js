@@ -1,5 +1,8 @@
 const express = require('express');
+const { requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 const path = require('path');
 const crypto = require('crypto');
 const pool = require('../services/db');

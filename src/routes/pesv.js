@@ -18,7 +18,10 @@ const { crearNotificacionDocInicialSST } = require('../services/notificacionesSe
 const pesv = require('../services/pesv');
 const { htmlVolverPortal } = require('../services/docSstPortal');
 
+const { requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP, salvo las rutas públicas con token (firmas y respuestas por enlace).
+router.use('/api', requerirSesionApiSalvo(['/firmar']));
 const HTML_FIRMA = path.join(__dirname, '../views/pesv/firmar.html');
 
 function urlBase(req) {

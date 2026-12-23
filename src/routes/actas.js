@@ -30,7 +30,10 @@ const { generarXlsx, encabezadoCsv, filaCsv, nombreArchivo } = require('../servi
 
 const { accesoSeccion } = require('../services/maestroMenu');
 
+const { requerirSesionApiSalvo, usuarioDeSesionEnCuerpo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 const upload = multer({ storage: multer.memoryStorage() });
 
 // Reglas de Actas en Config_Parametros (inventario / Actas): interruptor del correo de firma,
@@ -1233,7 +1236,7 @@ router.post('/api/verificar-entregas-previas', async (req, res) => {
 const usuariosGuardandoActa = new Set();
 
 // ═════ API: POST /api/actas (crear, Estado inicial = Pendiente) ═════
-router.post('/api/actas', upload.single('evidenciaFile'), async (req, res) => {
+router.post('/api/actas', upload.single('evidenciaFile'), usuarioDeSesionEnCuerpo(), async (req, res) => {
   const usuarioLock = req.body && req.body.usuario ? String(req.body.usuario).trim() : '';
   if (usuarioLock && usuariosGuardandoActa.has(usuarioLock)) {
     return res.status(429).json({ error: 'Ya se está guardando un acta para tu usuario. Por favor espera un momento.' });
@@ -1478,7 +1481,7 @@ router.put('/api/acta/:id/items', async (req, res) => {
 
 // ═════ API: POST /api/acta/:id/evidencia (reemplaza la foto de evidencia de un Acta) ═════
 // Permitido si el Acta está Pendiente, o para cualquier Estado si el usuario tiene Rol = Sistema.
-router.post('/api/acta/:id/evidencia', upload.single('evidenciaFile'), async (req, res) => {
+router.post('/api/acta/:id/evidencia', upload.single('evidenciaFile'), usuarioDeSesionEnCuerpo(), async (req, res) => {
   try {
     const { id } = req.params;
     const { usuario } = req.body;

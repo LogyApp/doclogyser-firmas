@@ -6,7 +6,10 @@ const { obtenerConfigDotacion, normalizarTexto, obtenerLimitesReporte } = requir
 const { notificarDotacionLey } = require('../services/email');
 const { generarXlsx, encabezadoCsv, filaCsv, nombreArchivo } = require('../services/exportarReporte');
 
+const { requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP.
+router.use('/api', requerirSesionApiSalvo([]));
 
 // ═════ Trabajadores con dotación de ley este mes ═════
 // Reemplaza la vista vista_dotacion_ley: toma la vinculación activa más reciente de cada

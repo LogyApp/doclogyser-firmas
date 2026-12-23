@@ -30,8 +30,10 @@ const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, permisosSstDelRol, puedeProcesarRetiradosSst } = require('../services/configSst');
 const { registroDiferido, htmlVolverPortal } = require('../services/docSstPortal');
 
-const { requerirSesion } = require('../middleware/sesion');
+const { requerirSesion, requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP, salvo las rutas públicas con token (firmas y respuestas por enlace).
+router.use('/api', requerirSesionApiSalvo(['/firmar-asistente']));
 
 // Seguridad: listados de trabajadores y datos de contacto solo con la sesión del personal del
 // ERP (las páginas que los usan se abren desde el ERP). Los enlaces de firma usan su token.

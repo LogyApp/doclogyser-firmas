@@ -20,7 +20,10 @@ const { crearNotificacionDocInicialSST } = require('../services/notificacionesSe
 const evin = require('../services/evin');
 const { htmlVolverPortal } = require('../services/docSstPortal');
 
+const { requerirSesionApiSalvo } = require('../middleware/sesion');
 const router = express.Router();
+// Seguridad: toda la API exige la sesión del ERP, salvo las rutas públicas con token (firmas y respuestas por enlace).
+router.use('/api', requerirSesionApiSalvo(['/firmar']));
 const HTML_FIRMA = path.join(__dirname, '../views/evin/firmar.html');
 const MAX_OBSERVACIONES = 2000;
 
