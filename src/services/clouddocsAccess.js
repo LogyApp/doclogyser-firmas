@@ -146,21 +146,26 @@ async function computarAccesoCloudDocs(pool, usuarioId) {
   return acceso;
 }
 
+// Los ID de Config_Rol se limpian antes de ir al SQL: solo letras, números, guion y guion bajo.
+function listaIdsSql(ids) {
+  return ids.map((id) => String(id).replace(/[^0-9A-Za-z_-]/g, '')).filter(Boolean).map((id) => `'${id}'`).join(',');
+}
+
 function construirFiltroRolTrabajador(permisos, tableAlias = 't') {
   const conds = [];
 
   if (permisos.doc_activo === 'Todo') {
     conds.push(`(${tableAlias}.Estado = 'Activo')`);
   } else if (Array.isArray(permisos.doc_activo) && permisos.doc_activo.length > 0) {
-    const ph = permisos.doc_activo.map((id) => `'${id}'`).join(',');
-    conds.push(`(${tableAlias}.Estado = 'Activo' AND ${tableAlias}.TipoDocumento IN (${ph}))`);
+    const ph = listaIdsSql(permisos.doc_activo);
+    conds.push(`(${tableAlias}.Estado = 'Activo' AND ${tableAlias}.TipoDocumento IN (${ph || "''"}))`);
   }
 
   if (permisos.doc_retirado === 'Todo') {
     conds.push(`(${tableAlias}.Estado = 'Retirado')`);
   } else if (Array.isArray(permisos.doc_retirado) && permisos.doc_retirado.length > 0) {
-    const ph = permisos.doc_retirado.map((id) => `'${id}'`).join(',');
-    conds.push(`(${tableAlias}.Estado = 'Retirado' AND ${tableAlias}.TipoDocumento IN (${ph}))`);
+    const ph = listaIdsSql(permisos.doc_retirado);
+    conds.push(`(${tableAlias}.Estado = 'Retirado' AND ${tableAlias}.TipoDocumento IN (${ph || "''"}))`);
   }
 
   if (conds.length === 0) return '0 = 1';
@@ -173,8 +178,8 @@ function construirFiltroRolGeneral(permisos, tableAlias = 'e') {
   }
 
   if (Array.isArray(permisos.doc_general) && permisos.doc_general.length > 0) {
-    const ph = permisos.doc_general.map((id) => `'${id}'`).join(',');
-    return `${tableAlias}.TipoDocumento IN (${ph})`;
+    const ph = listaIdsSql(permisos.doc_general);
+    return `${tableAlias}.TipoDocumento IN (${ph || "''"})`;
   }
 
   return '0 = 1';

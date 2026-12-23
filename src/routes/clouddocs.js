@@ -332,6 +332,10 @@ router.post('/api/trabajador/:id/enviar-correo-portal', express.json(), async (r
 // API: Documentos de un trabajador específico (Modal de Trabajador)
 router.get('/api/trabajador/:id/documentos', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const { id } = req.params;
     const { usuario } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
@@ -353,7 +357,7 @@ router.get('/api/trabajador/:id/documentos', async (req, res) => {
         t.Solicitud,
         t.Justificacion_Solicitud,
         t.Estado,
-        t.Visualizar,
+        ${vizT} AS Visualizar,
         t.\`Validación\` AS Validacion
       FROM Maestro_docTrabajador t
       LEFT JOIN Config_Doc_Trabajador c ON c.Id = t.TipoDocumento
@@ -534,6 +538,10 @@ router.get('/api/documentos', async (req, res) => {
 // API: Registros específicos de un tipo de documento (Modal de Documentos)
 router.get('/api/documento/:id/registros', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const { id } = req.params;
     const { usuario, regional, operacion, buscarTrabajador } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
@@ -592,7 +600,7 @@ router.get('/api/documento/:id/registros', async (req, res) => {
           t.Url,
           t.Solicitud,
           t.Justificacion_Solicitud,
-          t.Visualizar,
+          ${vizT} AS Visualizar,
           'Trabajador' AS tipo_registro
         FROM Maestro_docTrabajador t
         LEFT JOIN Maestro_Segmentación v ON t.Identificación = v.Identificación
@@ -618,7 +626,7 @@ router.get('/api/documento/:id/registros', async (req, res) => {
           t.Url,
           t.Solicitud,
           t.Justificacion_Solicitud,
-          t.Visualizar,
+          ${vizT} AS Visualizar,
           t.Mes,
           t.\`Año\` AS Anio,
           'General' AS tipo_registro
@@ -670,6 +678,10 @@ router.get('/api/documento/:id/registros', async (req, res) => {
 // API: Consolidado General (Vista Todo)
 router.get('/api/todo', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const { usuario, buscar, regional, operacion, tipoDocumento, estado, tipoRegistro, validacion, page, limit } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
@@ -798,7 +810,7 @@ router.get('/api/todo', async (req, res) => {
       '  t.Url,',
       '  t.Solicitud,',
       '  t.Justificacion_Solicitud,',
-      '  t.Visualizar,',
+      '  ' + vizT + ' AS Visualizar,',
       '  NULL AS Mes,',
       '  NULL AS Anio',
       'FROM Maestro_docTrabajador t',
@@ -825,7 +837,7 @@ router.get('/api/todo', async (req, res) => {
       '  e.Url,',
       '  e.Solicitud,',
       '  e.Justificacion_Solicitud,',
-      '  e.Visualizar,',
+      '  ' + vizE + ' AS Visualizar,',
       '  e.Mes,',
       '  e.Año AS Anio',
       'FROM Maestro_docEmpresa e',
@@ -914,6 +926,10 @@ router.get('/api/todo', async (req, res) => {
 // API: Doc Retiros (Pestaña Doc Retiros)
 router.get('/api/docretiros', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const { usuario, buscar, regional, operacion, tipoDocumento, estado, validacion } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
@@ -988,7 +1004,7 @@ router.get('/api/docretiros', async (req, res) => {
         t.Url,
         t.Solicitud,
         t.Justificacion_Solicitud,
-        t.Visualizar,
+        ${vizT} AS Visualizar,
         DATE_FORMAT(rv.fecha_retiro, '%Y-%m-%d') AS FechaRetiro,
         rv.motivo_retiro AS MotivoRetiro
       FROM Maestro_docTrabajador t
@@ -1636,7 +1652,8 @@ router.get('/api/conteos', async (req, res) => {
 // API: Solicitar acceso a un documento
 router.post('/api/solicitar', async (req, res) => {
   try {
-    const { id_documento, justificacion, usuario, tipo_registro } = req.body;
+    const { id_documento, justificacion, tipo_registro } = req.body;
+    const usuario = req.sesion.id; // el solicitante es quien tiene la sesión
     if (!id_documento || !justificacion || !usuario || !tipo_registro) {
       return res.status(400).json({ error: 'Parámetros incompletos' });
     }
@@ -1817,6 +1834,10 @@ router.get('/api/duplicados', async (req, res) => {
 // API: Listado de solicitudes de acceso (Solo para roles Archivo, Sistema y Asistencial)
 router.get('/api/solicitudes', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const { usuario, regional, operacion, buscar, estadoSolicitud } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
@@ -1888,7 +1909,7 @@ router.get('/api/solicitudes', async (req, res) => {
           t.Url,
           t.Solicitud,
           t.Justificacion_Solicitud,
-          t.Visualizar,
+          ${vizT} AS Visualizar,
           t.Usuario_Solicitud,
           COALESCE(t.Estado_Solicitud, 'Pendiente') AS Estado_Solicitud
         FROM Maestro_docTrabajador t
@@ -1914,7 +1935,7 @@ router.get('/api/solicitudes', async (req, res) => {
           e.Url,
           e.Solicitud,
           e.Justificacion_Solicitud,
-          e.Visualizar,
+          ${vizE} AS Visualizar,
           e.Usuario_Solicitud,
           COALESCE(e.Estado_Solicitud, 'Pendiente') AS Estado_Solicitud
         FROM Maestro_docEmpresa e
@@ -1934,12 +1955,20 @@ router.get('/api/solicitudes', async (req, res) => {
   }
 });
 
-// API: Gestionar solicitud (Solo roles Archivo y Sistema)
+// API: Gestionar solicitud (roles de CloudDocs / Solicitudes)
 router.post('/api/gestionar-solicitud', async (req, res) => {
   try {
-    const { id_documento, tipo_registro, visualizar, observaciones, estado_solicitud, usuario_gestor } = req.body;
-    if (!id_documento || !tipo_registro || !estado_solicitud || !usuario_gestor) {
+    const { id_documento, tipo_registro, visualizar, observaciones, estado_solicitud } = req.body;
+    const usuario_gestor = req.sesion.id; // quien gestiona es quien tiene la sesión
+    if (!id_documento || !tipo_registro || !estado_solicitud) {
       return res.status(400).json({ error: 'Parámetros incompletos' });
+    }
+    // Ver la pestaña: Maestro_Menu clouddocs / Solicitudes. Gestionar: Config_Parametros
+    // CloudDocs / Solicitudes "Roles que pueden gestionar solicitudes".
+    const acceso = await computarAccesoCloudDocs(pool, usuario_gestor);
+    if (!acceso || !configGeneral.tieneSeccion(acceso, 'Solicitudes')
+        || !(await configGeneral.puedeGestionarSolicitudes(acceso.rol))) {
+      return res.status(403).json({ error: 'Tu rol no puede gestionar solicitudes de acceso.' });
     }
 
     await gestionarSolicitudAcceso(pool, {
@@ -2517,6 +2546,10 @@ function aplicarEstiloExcelCD(sheet) {
 // API: Exportar listados a Excel (Punto 4)
 router.get('/api/exportar-excel', async (req, res) => {
   try {
+    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    const diasViz = await configGeneral.diasVigenciaAcceso();
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
     const {
       usuario,
       tab = 'trabajador',
@@ -2736,7 +2769,7 @@ router.get('/api/exportar-excel', async (req, res) => {
         "  DATE_FORMAT(t.FechaRegistro, '%Y-%m-%d %H:%i:%s') AS FechaRegistro,",
         '  t.Usuario,',
         '  t.Observaciones,',
-        '  t.Visualizar,',
+        '  ' + vizT + ' AS Visualizar,',
         '  t.Url',
         'FROM Maestro_docTrabajador t',
         'LEFT JOIN Config_Doc_Trabajador c ON c.Id = t.TipoDocumento',
@@ -2759,7 +2792,7 @@ router.get('/api/exportar-excel', async (req, res) => {
         "  DATE_FORMAT(e.FechaRegistro, '%Y-%m-%d %H:%i:%s') AS FechaRegistro,",
         '  e.Usuario,',
         '  e.Observaciones,',
-        '  e.Visualizar,',
+        '  ' + vizE + ' AS Visualizar,',
         '  e.Url',
         'FROM Maestro_docEmpresa e',
         'LEFT JOIN Config_Doc_Trabajador c ON c.Id = e.TipoDocumento',
