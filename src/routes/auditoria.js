@@ -35,7 +35,7 @@ function filtrosDe(q) {
   };
 }
 
-router.get('/', requerirSesion(), async (req, res) => {
+router.get('/', async (req, res) => {
   try {
     if (!req.query.usuario) return res.status(400).send(paginaError('Falta el usuario en la dirección.'));
     const acceso = await auditoria.computarAccesoAuditoria(req.query.usuario);
@@ -73,7 +73,7 @@ router.get('/api/permisos', async (req, res) => {
   }
 });
 
-router.get('/api/cambios', requerirSesion(), async (req, res) => {
+router.get('/api/cambios', async (req, res) => {
   try {
     const acceso = await exigir(req, res);
     if (!acceso) return;

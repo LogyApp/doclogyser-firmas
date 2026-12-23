@@ -133,6 +133,11 @@ function esAtajoLegadoConUsuario(req) {
 function requerirSesion({ permitirCambioPendiente = false } = {}) {
   return async (req, res, next) => {
     const continuar = () => {
+      // Si la sesión ya se verificó en esta misma petición (router.use + ruta), no se repite:
+      // la primera pasada pone ?usuario= y la segunda lo confundía con un atajo legado → /home.
+      if (req.sesion && req.usuarioSesion === req.sesion.id && !(req.sesion.debeCambiarClave && !permitirCambioPendiente)) {
+        return next();
+      }
       const esAtajoLegado = esAtajoLegadoConUsuario(req);
 
       if (!req.sesion) {
