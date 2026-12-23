@@ -8,6 +8,11 @@ const pool = require('../services/db');
 
 const router = express.Router();
 
+// Seguridad: el clasificador busca trabajadores y corrige documentos: solo con la sesión del
+// personal del ERP.
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
+
 const HTML_INDEX_PATH = path.join(__dirname, '../views/documentClassifier/index.html');
 
 // GCS Initialization
