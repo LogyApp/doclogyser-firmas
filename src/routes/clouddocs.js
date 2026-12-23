@@ -2282,6 +2282,9 @@ router.post('/api/documento/eliminar', async (req, res) => {
     // Delete record from DB
     await pool.execute(`DELETE FROM ${table} WHERE id = ?`, [id]);
 
+    // Aviso por correo al rol de Archivo (no detiene la respuesta si falla)
+    enviarAvisoDocumentoEliminado({ table, doc, motivo, acceso }).catch(() => {});
+
     // Delete file from GCS bucket
     if (doc.Url) {
       const gcsPrefix = 'https://storage.googleapis.com/';
@@ -2320,6 +2323,81 @@ router.post('/api/documento/eliminar', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+// Aviso por correo cuando se elimina un documento (pestañas Todo y Doc. Retiros).
+// Destinatarios: Config_Parametros CloudDocs / Eliminaciones "Aviso de documento eliminado - Para:"
+// (Archivo). Quien elimina va en copia. Interruptor: "Habilitar notificaciones de correo en Eliminaciones".
+async function enviarAvisoDocumentoEliminado({ table, doc, motivo, acceso }) {
+  try {
+    const dest = await configGeneral.destinatariosDocumentoEliminado(acceso && acceso.usuarioEmail);
+    if (!dest) return;
+    if (!dest.para.length) {
+      console.log('[cloud-docs] Sin destinatarios para el aviso de documento eliminado.');
+      return;
+    }
+    const esTrabajador = table === 'Maestro_docTrabajador';
+
+    // Nombre del documento, del trabajador y su cargo (último ingreso)
+    let documento = doc.TipoDocumento;
+    let trabajador = '';
+    let cargo = '';
+    try {
+      const [[c]] = await pool.execute('SELECT Documento FROM Config_Doc_Trabajador WHERE Id = ? LIMIT 1', [doc.TipoDocumento]);
+      if (c && c.Documento) documento = c.Documento;
+      if (esTrabajador && doc['Identificación'] != null) {
+        const [[v]] = await pool.execute(
+          `SELECT Trabajador, Cargo FROM \`Maestro_Vinculación\`
+            WHERE \`Identificación\` = ? ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1`,
+          [doc['Identificación']]
+        );
+        if (v) { trabajador = v.Trabajador || ''; cargo = v.Cargo || ''; }
+      }
+    } catch (e) { /* el correo sale con lo que haya */ }
+
+    const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZUL } = require('../services/email');
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fecha = (f) => { if (!f) return '—'; const d = new Date(f); return Number.isNaN(d.getTime()) ? esc(f) : d.toLocaleString('es-CO', { timeZone: 'America/Bogota' }); };
+    const fila = (k, v) => `<tr><td style="padding:7px 10px;border-bottom:1px solid #eee;color:#475569;width:38%">${k}</td><td style="padding:7px 10px;border-bottom:1px solid #eee">${v}</td></tr>`;
+
+    const quien = acceso && acceso.usuarioNombre ? `${esc(acceso.usuarioNombre)}${acceso.rol ? ` (${esc(acceso.rol)})` : ''}` : 'Cloud Docs';
+    const filas = [
+      fila('Documento', `<strong>${esc(documento)}</strong>${doc.Prefijo ? ` · ${esc(doc.Prefijo)}` : ''}`),
+      esTrabajador
+        ? fila('Trabajador', `${esc(trabajador || '—')}<br><span style="color:#64748b">C.C. ${esc(doc['Identificación'])}</span>`)
+        : fila('Periodo', `${esc(doc['Mes'] || '—')} ${esc(doc['Año'] || '')}`),
+      esTrabajador && cargo ? fila('Cargo', esc(cargo)) : '',
+      fila('Regional / Operación', `${esc(doc.Regional || '—')} / ${esc(doc['Operación'] || '—')}`),
+      fila('Cargado por', `${esc(doc.Usuario || '—')} · ${fecha(doc.FechaRegistro)}`),
+      fila('Eliminado por', `${quien} · ${fecha(new Date())}`),
+    ].join('');
+
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto">
+${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
+        <div style="padding:24px;background:#fff;border:1px solid #eee;color:#1a1a2e;line-height:1.5">
+          <h2 style="color:#1B2A5E;margin:0 0 10px;font-size:1.2rem">Documento eliminado en Cloud Docs</h2>
+          <p style="margin:0 0 12px;font-size:.93rem"><strong>${quien}</strong> eliminó un documento ${esTrabajador ? 'de trabajador' : 'de empresa'}.</p>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:10px 12px;margin:0 0 16px;font-size:.9rem">
+            <strong>Motivo:</strong> ${esc(motivo)}
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:.9rem;text-align:left">${filas}</table>
+          <p style="font-size:.85rem;color:#64748b;margin-top:20px">Queda una copia del registro en el historial de eliminaciones de Cloud Docs.</p>
+        </div>
+      </div>`;
+
+    await transporter.sendMail({
+      from: `"CloudDocs" <${process.env.EMAIL_FROM || 'noreply@logyser.com'}>`,
+      to: dest.para.join(', '),
+      cc: dest.copia.length ? dest.copia.join(', ') : undefined,
+      subject: `[Cloud Docs] Documento eliminado: ${documento}${esTrabajador && trabajador ? ` - ${trabajador}` : ''}`,
+      html,
+      attachments: [LOGO_HEADER_ATTACHMENT],
+    });
+    console.log(`[cloud-docs] Aviso de documento eliminado enviado a ${dest.para.length} destinatario(s).`);
+  } catch (err) {
+    console.error('[cloud-docs] Error enviando el aviso de documento eliminado:', err);
+  }
+}
 
 // Aviso por correo cuando se marcan documentos de retiro con ERROR.
 // Destinatarios: Config_Parametros CloudDocs / DocRetiros ("Aviso de documento con ERROR - Para:" y
