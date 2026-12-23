@@ -9,6 +9,8 @@ const MODULO = 'CloudDocs';
 const P = {
   // Solicitudes de acceso a documentos restringidos
   SOL_HABILITAR:   ['Solicitudes', 'Habilitar notificaciones de correo en Solicitudes'],
+  ELIM_HABILITAR:  ['Eliminaciones', 'Habilitar notificaciones de correo en Eliminaciones'],
+  ELIM_AVISO_PARA: ['Eliminaciones', 'Aviso de documento eliminado - Para:'],
   SOL_AVISO_PARA:  ['Solicitudes', 'Aviso de nueva solicitud de acceso - Para:'],
   SOL_RESP_COPIA:  ['Solicitudes', 'Respuesta de solicitud de acceso - Copia:'],
   SOL_ROLES_GESTIONAR: ['Solicitudes', 'Roles que pueden gestionar solicitudes'],
@@ -29,6 +31,8 @@ const clave = ([seccion, concepto]) => `${seccion}|${concepto}`;
 
 const DEFAULTS = {
   [clave(P.SOL_HABILITAR)]:     '1',
+  [clave(P.ELIM_HABILITAR)]:    '0',
+  [clave(P.ELIM_AVISO_PARA)]:   'Archivo',
   [clave(P.SOL_AVISO_PARA)]:    'Archivo',
   [clave(P.SOL_RESP_COPIA)]:    'Archivo, Sistema',
   [clave(P.SOL_ROLES_GESTIONAR)]: 'Archivo, Sistema, Asistencial',
@@ -138,6 +142,17 @@ async function destinatariosRespuestaSolicitud(correoSolicitante, correoGestor) 
   return { para, copia };
 }
 
+// ── Eliminaciones ──
+// Destinatarios del aviso de documento eliminado. null = avisos apagados.
+// Para: roles configurados (Archivo). Copia: quien eliminó.
+async function destinatariosDocumentoEliminado(correoQuienElimina) {
+  const params = await obtenerParametros();
+  if (!activo(params, P.ELIM_HABILITAR)) return null;
+  const para = unicos(await correosDeRoles(lista(params, P.ELIM_AVISO_PARA)));
+  const copia = unicos([correoQuienElimina || ''], para);
+  return { para, copia };
+}
+
 // Quién puede autorizar, rechazar o revocar una solicitud de acceso
 async function puedeGestionarSolicitudes(rol) {
   return rolEnLista(await obtenerParametros(), P.SOL_ROLES_GESTIONAR, rol);
@@ -210,6 +225,7 @@ module.exports = {
   destinatariosNuevaSolicitud,
   destinatariosRespuestaSolicitud,
   puedeGestionarSolicitudes,
+  destinatariosDocumentoEliminado,
   diasVigenciaAcceso,
   sqlVisualizarVigente,
   puedeMarcarDuplicados,
