@@ -11,6 +11,8 @@ const P = {
   SOL_HABILITAR:   ['Solicitudes', 'Habilitar notificaciones de correo en Solicitudes'],
   SOL_AVISO_PARA:  ['Solicitudes', 'Aviso de nueva solicitud de acceso - Para:'],
   SOL_RESP_COPIA:  ['Solicitudes', 'Respuesta de solicitud de acceso - Copia:'],
+  SOL_ROLES_GESTIONAR: ['Solicitudes', 'Roles que pueden gestionar solicitudes'],
+  SOL_DIAS_VIGENCIA:   ['Solicitudes', 'Días de vigencia del acceso autorizado'],
   // Pestaña Documento: marcar tipos de documento que aceptan duplicados
   DUP_ROLES_MARCAR: ['Duplicados', 'Roles que pueden marcar tipos de documento que aceptan duplicados'],
   // Pestaña Permisos: guardar qué documentos ve cada rol (Config_Rol)
@@ -29,6 +31,8 @@ const DEFAULTS = {
   [clave(P.SOL_HABILITAR)]:     '1',
   [clave(P.SOL_AVISO_PARA)]:    'Archivo',
   [clave(P.SOL_RESP_COPIA)]:    'Archivo, Sistema',
+  [clave(P.SOL_ROLES_GESTIONAR)]: 'Archivo, Sistema, Asistencial',
+  [clave(P.SOL_DIAS_VIGENCIA)]:   '30',
   [clave(P.DUP_ROLES_MARCAR)]:  'Archivo, Sistema',
   [clave(P.PER_ROLES_GUARDAR)]: 'Archivo, Sistema',
   [clave(P.REN_MAX_TRAB)]:      '500',
@@ -134,6 +138,31 @@ async function destinatariosRespuestaSolicitud(correoSolicitante, correoGestor) 
   return { para, copia };
 }
 
+// Quién puede autorizar, rechazar o revocar una solicitud de acceso
+async function puedeGestionarSolicitudes(rol) {
+  return rolEnLista(await obtenerParametros(), P.SOL_ROLES_GESTIONAR, rol);
+}
+
+// Días que dura un acceso autorizado (Visualizar = OK). 0 = no vence.
+async function diasVigenciaAcceso() {
+  const n = parseInt(String(valor(await obtenerParametros(), P.SOL_DIAS_VIGENCIA) || '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 3650) : 0;
+}
+
+// Columna Visualizar "vigente" para los SELECT. Un acceso autorizado (Visualizar = OK) vale
+// solo para quien lo solicitó (Usuario_Solicitud) y solo durante los días de vigencia.
+// Si no aplica, sale vacía. Los demás valores de Visualizar no cambian.
+// usuario: ID de la sesión; sin usuario (pestaña Solicitudes, la ven los gestores) solo se
+// aplica el vencimiento. dias es un entero ya validado.
+function sqlVisualizarVigente(alias, dias, usuario) {
+  const d = parseInt(dias, 10) || 0;
+  const conds = [];
+  if (usuario) conds.push(`NOT (${alias}.Usuario_Solicitud <=> ${pool.escape(String(usuario))})`);
+  if (d) conds.push(`(${alias}.Fecha_Autorizacion IS NOT NULL AND ${alias}.Fecha_Autorizacion < (NOW() - INTERVAL ${d} DAY))`);
+  if (!conds.length) return `${alias}.Visualizar`;
+  return `CASE WHEN ${alias}.Visualizar = 'OK' AND (${conds.join(' OR ')}) THEN NULL ELSE ${alias}.Visualizar END`;
+}
+
 // ── Permisos de acciones ──
 async function puedeMarcarDuplicados(rol) {
   return rolEnLista(await obtenerParametros(), P.DUP_ROLES_MARCAR, rol);
@@ -180,6 +209,9 @@ module.exports = {
   obtenerParametros,
   destinatariosNuevaSolicitud,
   destinatariosRespuestaSolicitud,
+  puedeGestionarSolicitudes,
+  diasVigenciaAcceso,
+  sqlVisualizarVigente,
   puedeMarcarDuplicados,
   puedeGuardarPermisos,
   permisosInterfaz,

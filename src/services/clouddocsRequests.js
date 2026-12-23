@@ -2,6 +2,13 @@ const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT, COLOR_ENCABEZADO_AZ
 const configGeneral = require('./configClouddocsGeneral');
 const auditoria = require('./auditoria');
 
+// Texto escrito por usuarios (justificación, observaciones, nombres) se escapa antes de ir al correo.
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 const EMAIL_FROM = process.env.EMAIL_FROM || 'noreply@logyser.com';
 
 function buildDocInfoFallback(tipoRegistro, idDocumento) {
@@ -44,7 +51,8 @@ async function crearSolicitudAcceso(pool, payload) {
   if (tipo_registro === 'Trabajador') {
     await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaDocTrabajador(id_documento, 'Solicitudes', 'Solicitud de acceso'), (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador
-       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente'
+       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente',
+           Visualizar = IF(Visualizar = 'OK', NULL, Visualizar), Fecha_Autorizacion = NULL
        WHERE id = ?`,
       [justificacion, usuario, id_documento]
     ));
@@ -70,7 +78,8 @@ async function crearSolicitudAcceso(pool, payload) {
   } else {
     await pool.execute(
       `UPDATE Maestro_docEmpresa
-       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente'
+       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente',
+           Visualizar = IF(Visualizar = 'OK', NULL, Visualizar), Fecha_Autorizacion = NULL
        WHERE id = ?`,
       [justificacion, usuario, id_documento]
     );
@@ -123,27 +132,27 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
         <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:0.9rem">
           <tr style="background:#f8fafc">
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568;width:35%">Solicitado por:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${nombreUsuario} (${usuario})</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(nombreUsuario)} (${esc(usuario)})</td>
           </tr>
           <tr>
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Tipo de Documento:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${docInfo.documento} (${docInfo.prefijo})</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(docInfo.documento)} (${esc(docInfo.prefijo)})</td>
           </tr>
           <tr style="background:#f8fafc">
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Tipo Registro:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${docInfo.tipo}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(docInfo.tipo)}</td>
           </tr>
           <tr>
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Trabajador:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${docInfo.trabajador}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(docInfo.trabajador)}</td>
           </tr>
           <tr style="background:#f8fafc">
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Identificación:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${docInfo.identificacion}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(docInfo.identificacion)}</td>
           </tr>
           <tr>
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568;vertical-align:top">Justificación:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748;line-height:1.4">${justificacion}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748;line-height:1.4">${esc(justificacion)}</td>
           </tr>
         </table>
         <p style="color:#718096;font-size:0.8rem;margin-bottom:0">Por favor proceda a gestionar el acceso correspondiente.</p>
@@ -217,16 +226,18 @@ async function gestionarSolicitudAcceso(pool, payload) {
   if (tipo_registro === 'Trabajador') {
     await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario_gestor), metaDocTrabajador(id_documento, 'Solicitudes', `Solicitud de acceso: ${estado_solicitud}`), (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador
-       SET Visualizar = ?, Observaciones = ?, Estado_Solicitud = ?
+       SET Visualizar = ?, Observaciones = ?, Estado_Solicitud = ?,
+           Fecha_Autorizacion = IF(? = 'OK', NOW(), NULL)
        WHERE id = ?`,
-      [vizValue, observaciones || null, estado_solicitud, id_documento]
+      [vizValue, observaciones || null, estado_solicitud, vizValue, id_documento]
     ));
   } else {
     await pool.execute(
       `UPDATE Maestro_docEmpresa
-       SET Visualizar = ?, Observaciones = ?, Estado_Solicitud = ?
+       SET Visualizar = ?, Observaciones = ?, Estado_Solicitud = ?,
+           Fecha_Autorizacion = IF(? = 'OK', NOW(), NULL)
        WHERE id = ?`,
-      [vizValue, observaciones || null, estado_solicitud, id_documento]
+      [vizValue, observaciones || null, estado_solicitud, vizValue, id_documento]
     );
   }
 
@@ -252,24 +263,24 @@ async function gestionarSolicitudAcceso(pool, payload) {
 ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
       <div style="padding:24px;background:#ffffff">
         <h2 style="color:#000b59;margin:0 0 12px;font-size:1.2rem">Resolución de Solicitud de Acceso</h2>
-        <p style="color:#333;font-size:1rem;margin-top:0">Hola <strong>${nombreUsuario}</strong>,</p>
+        <p style="color:#333;font-size:1rem;margin-top:0">Hola <strong>${esc(nombreUsuario)}</strong>,</p>
         <p style="color:#333;font-size:1rem">Tu solicitud de acceso para visualizar el siguiente documento restringido ha sido procesada:</p>
         <table style="width:100%;border-collapse:collapse;margin:20px 0;font-size:0.9rem">
           <tr style="background:#f8fafc">
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568;width:35%">Documento:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${requestDetails.documento} (${requestDetails.prefijo})</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(requestDetails.documento)} (${esc(requestDetails.prefijo)})</td>
           </tr>
           <tr>
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Detalle:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${requestDetails.detalle}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748">${esc(requestDetails.detalle)}</td>
           </tr>
           <tr style="background:#f8fafc">
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568">Estado Solicitud:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:${colorEstado}">${estado_solicitud}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:${colorEstado}">${esc(estado_solicitud)}</td>
           </tr>
           <tr>
             <td style="padding:10px;border-bottom:1px solid #e2e8f0;font-weight:bold;color:#4a5568;vertical-align:top">Observaciones del Gestor:</td>
-            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748;line-height:1.4">${observaciones || 'Sin observaciones adicionales'}</td>
+            <td style="padding:10px;border-bottom:1px solid #e2e8f0;color:#2d3748;line-height:1.4">${esc(observaciones || 'Sin observaciones adicionales')}</td>
           </tr>
         </table>
         ${estado_solicitud === 'Autorizado'
