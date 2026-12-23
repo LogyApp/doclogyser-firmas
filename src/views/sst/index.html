@@ -581,7 +581,7 @@
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
-  <link rel="stylesheet" href="/css/sst-recordatorios.css?v=1">
+  <link rel="stylesheet" href="/css/sst-recordatorios.css?v=2">
   <script src="/js/carga-suave.js?v=2"></script>
   <title>SST — Seguridad y Salud en el Trabajo | LOG&SER</title>
 
@@ -3245,13 +3245,15 @@
          Prueba de Consumo y Compromiso SST conservan su propio pane (pane-pruebaconsumo, pane-compromiso); la barra se
          pasa a ese pane al abrirlas (colocarBarraDocInicial). -->
     <section class="tab-pane" id="pane-docinicial" style="display: none;">
-      <div class="subtabs-bar" id="subtabs-docinicial" role="tablist" aria-label="Documentos de Inducción">
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-aro" data-subtab-docinicial="aro" role="tab" onclick="switchDocInicialSubtab('aro')">Análisis de Riesgo</button>
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-evin" data-subtab-docinicial="evin" role="tab" onclick="switchDocInicialSubtab('evin')">Evaluación de Inducción</button>
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-inge" data-subtab-docinicial="inge" role="tab" onclick="switchDocInicialSubtab('inge')">Comprobante de Inducción</button>
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pesv" data-subtab-docinicial="pesv" role="tab" onclick="switchDocInicialSubtab('pesv')">Seguridad Vial</button>
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pruebaconsumo" data-subtab-docinicial="pruebaconsumo" role="tab" onclick="switchDocInicialSubtab('pruebaconsumo')">Prueba de Consumo</button>
-        <button type="button" class="subtab-btn" id="subtab-btn-docinicial-compromiso" data-subtab-docinicial="compromiso" role="tab" onclick="switchDocInicialSubtab('compromiso')">Compromisos SST</button>
+      <div class="subtabs-bar sst-docinicial-bar" id="subtabs-docinicial">
+        <div class="sst-docinicial-tabs" role="tablist" aria-label="Documentos de Inducción">
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-aro" data-subtab-docinicial="aro" role="tab" onclick="switchDocInicialSubtab('aro')">Análisis de Riesgo</button>
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-evin" data-subtab-docinicial="evin" role="tab" onclick="switchDocInicialSubtab('evin')">Evaluación de Inducción</button>
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-inge" data-subtab-docinicial="inge" role="tab" onclick="switchDocInicialSubtab('inge')">Comprobante de Inducción</button>
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pesv" data-subtab-docinicial="pesv" role="tab" onclick="switchDocInicialSubtab('pesv')">Seguridad Vial</button>
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-pruebaconsumo" data-subtab-docinicial="pruebaconsumo" role="tab" onclick="switchDocInicialSubtab('pruebaconsumo')">Prueba de Consumo</button>
+          <button type="button" class="subtab-btn" id="subtab-btn-docinicial-compromiso" data-subtab-docinicial="compromiso" role="tab" onclick="switchDocInicialSubtab('compromiso')">Compromisos SST</button>
+        </div>
         <button type="button" class="btn btn-accent btn-sm sst-recordatorio-btn" id="sst-btn-recordatorios" hidden>✉️ Enviar recordatorios</button>
       </div>
       <div id="pane-aro" role="tabpanel" style="display: none;"></div>
@@ -5053,7 +5055,7 @@
       if (nombre) nombre.textContent = NOMBRE_DOC_INICIAL;
       const icono = document.getElementById('nav-icon-docinicial');
       if (icono) icono.title = NOMBRE_DOC_INICIAL;
-      const barra = document.getElementById('subtabs-docinicial');
+      const barra = document.querySelector('#subtabs-docinicial [role="tablist"]');
       if (barra) barra.setAttribute('aria-label', NOMBRE_DOC_INICIAL);
     })();
 

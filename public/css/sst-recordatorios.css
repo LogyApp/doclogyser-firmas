@@ -1,4 +1,7 @@
-.sst-recordatorio-btn { margin-left:auto; align-self:center; white-space:nowrap; min-height:44px; }
+.sst-docinicial-bar { align-items:center; flex-wrap:wrap; }
+.sst-docinicial-tabs { display:flex; flex:1 1 640px; min-width:0; gap:8px; overflow-x:auto; }
+.sst-docinicial-tabs .subtab-btn { flex:0 0 auto; white-space:nowrap; }
+.sst-recordatorio-btn { margin-left:auto; align-self:center; white-space:nowrap; min-height:44px; flex:0 0 auto; }
 .sst-recordatorio-btn[hidden], .sst-recordatorios [hidden] { display:none !important; }
 .sst-recordatorio-btn:focus-visible, .sst-recordatorios button:focus-visible, .sst-recordatorios input:focus-visible, .sst-recordatorios select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .sst-recordatorios { width: min(960px, 96%); max-height: 92vh; overflow: hidden; display: flex; flex-direction: column; background: var(--card-bg); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); }
@@ -18,4 +21,11 @@
 .sst-recordatorios .sr-resultado { color: var(--text); font-size: .85rem; margin: 10px 0; }
 .sst-recordatorios .sr-resultado ul { margin: 6px 0; padding-left: 18px; }
 .sst-recordatorios input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
-@media (max-width: 700px) { .sst-recordatorio-btn { margin-left: 0; } .sst-recordatorios .sr-filtros { grid-template-columns: 1fr; } .sst-recordatorios .sr-tabla { max-height: 42vh; } }
+@media (max-width: 900px) {
+  .sst-docinicial-bar { flex-direction:column; align-items:stretch; }
+  .sst-docinicial-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); flex:initial; width:100%; gap:4px 8px; overflow:visible; }
+  .sst-docinicial-tabs .subtab-btn { flex:initial !important; min-width:0; min-height:44px; padding:8px 6px !important; font-size:.875rem !important; white-space:normal; overflow-wrap:anywhere; }
+  .sst-recordatorio-btn { width:100%; margin:4px 0 0; font-size:.875rem !important; padding:8px 12px !important; }
+}
+@media (max-width: 700px) { .sst-recordatorios .sr-filtros { grid-template-columns: 1fr; } .sst-recordatorios .sr-tabla { max-height: 42vh; } }
+@media (max-width: 600px) { .sst-docinicial-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); } }
