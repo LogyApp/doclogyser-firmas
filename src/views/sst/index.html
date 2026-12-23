@@ -82,7 +82,9 @@
 
       const tbody = document.getElementById('tbody-ats');
       const tarjetaAts = tbody.closest('.table-card');
-      if (atsState.items && atsState.items.length && tarjetaAts) tarjetaAts.classList.add('cargando-suave');
+      // Carga suave (componente común): con datos, la tabla se atenúa con "Cargando…"; sin datos, aviso en la tabla
+      const atsSuave = !!(atsState.items && atsState.items.length && tarjetaAts);
+      if (atsSuave) CargaSuave.mostrar(tarjetaAts, 'Cargando registros ATS…', sstEscribiendo() ? { aviso: false } : undefined);
       else tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--text-muted);">Cargando registros ATS...</td></tr>';
 
       try {
@@ -123,7 +125,7 @@
       } catch (e) {
         tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding: 24px; color: var(--danger);">Error cargando registros: ${e.message}</td></tr>`;
       } finally {
-        if (tarjetaAts) tarjetaAts.classList.remove('cargando-suave');
+        if (atsSuave) CargaSuave.ocultar(tarjetaAts, sstEscribiendo() ? { fundido: false } : undefined);
       }
     }
 
@@ -578,6 +580,8 @@
 
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+  <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <script src="/js/carga-suave.js?v=2"></script>
   <title>SST — Seguridad y Salud en el Trabajo | LOG&SER</title>
 
   <!-- Google Fonts -->
@@ -1235,7 +1239,7 @@
     }
 
     /* Mientras se consultan los datos de un filtro la tabla se atenúa en vez de tapar la pantalla */
-    .table-card.cargando-suave { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+    /* La carga suave (atenuar + "Cargando…" + fundido) viene de /css/carga-suave.css */
 
     /* Columna Acciones: botones redondos solo con icono (como Nómina › Traslados y Cesantías) */
     .acc-iconos { display: flex; gap: 6px; justify-content: center; align-items: center; flex-wrap: wrap; }
@@ -6849,9 +6853,18 @@
     // ══════════════════════════════════════════════════════════
     // CARGA DE DATOS Y CONTEOS PARA CADA MÓDULO
     // ══════════════════════════════════════════════════════════
+    // ¿El usuario está escribiendo en un buscador? (entonces la carga solo atenúa, sin aviso)
+    function sstEscribiendo() {
+      const a = document.activeElement;
+      return !!a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|date|month|file)$/i.test(a.type)));
+    }
+
     async function cargarDatos(modKey) {
+      // Carga suave (componente común /js/carga-suave.js): la tabla actual se atenúa con "Cargando…"
+      // y los datos nuevos aparecen con un fundido. Al escribir en un buscador solo se atenúa.
       const tarjeta = document.getElementById(`tbody-${modKey}`)?.closest('.table-card');
-      if (tarjeta) tarjeta.classList.add('cargando-suave');
+      const soloAtenuar = sstEscribiendo();
+      if (tarjeta) CargaSuave.mostrar(tarjeta, 'Cargando…', soloAtenuar ? { aviso: false } : undefined);
       try {
         if (modKey === 'ev') await cargarEvaluaciones();
         if (modKey === 'cap') await cargarCapacitaciones();
@@ -6865,7 +6878,7 @@
         console.error(`Error cargando datos de ${modKey}:`, err);
         showToast(modKey === 'inc' && err.message ? err.message : 'Error al cargar datos', 'error');
       } finally {
-        if (tarjeta) tarjeta.classList.remove('cargando-suave');
+        if (tarjeta) CargaSuave.ocultar(tarjeta, soloAtenuar ? { fundido: false } : undefined);
       }
     }
 
@@ -11868,6 +11881,6 @@
   <script src="/js/sst-evin.js?v=20261124c"></script>
   <script src="/js/sst-inge.js?v=20261124c"></script>
   <script src="/js/sst-pesv.js?v=20261127a"></script>
-  <script src="/js/sst-casos-matriz.js?v=20261127a"></script>
+  <script src="/js/sst-casos-matriz.js?v=20261222j"></script>
 </body>
 </html>
