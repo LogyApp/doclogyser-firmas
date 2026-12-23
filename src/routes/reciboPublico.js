@@ -6,7 +6,31 @@ const { formatDateTime, paginaPublicaError } = require('../views/reciboPublico/h
 const { renderRecibo } = require('../views/reciboPublico/recibo');
 const { renderServicio } = require('../views/reciboPublico/servicio');
 
+const { cargarSesionOpcional, requerirSesion } = require('../middleware/sesion');
+const { obtenerDiasEnlaceIdCorto } = require('../services/configFacturacion');
+
 const router = express.Router();
+
+// ── Enlaces con ID corto ──
+// Los ID nuevos son 22 caracteres aleatorios (imposibles de adivinar). Los viejos son cortos
+// (8 hex de AppSheet, MIG24-R000001…, PECDH10…) y se pueden recorrer. Esos enlaces solo quedan
+// abiertos al público los días de Config_Parametros facturacion / Recibos; después solo los
+// ve el personal con sesión.
+const LARGO_ID_SEGURO = 20;
+async function enlaceCortoVencido(req, id, fecha) {
+  if (String(id).length >= LARGO_ID_SEGURO || req.sesion) return false;
+  const dias = await obtenerDiasEnlaceIdCorto();
+  if (!dias) return false;
+  const f = fecha ? new Date(fecha) : null;
+  if (!f || Number.isNaN(f.getTime())) return true;
+  return (Date.now() - f.getTime()) > dias * 24 * 60 * 60 * 1000;
+}
+
+function paginaEnlaceVencido(res) {
+  const e = paginaPublicaError('Este enlace ya no está disponible. Si necesitas el documento, pídelo de nuevo a LOG&SER.', 410);
+  res.set('Cache-Control', 'no-store');
+  return res.status(e.status).send(e.html);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Vistas públicas (sin ?usuario= ni sesión interna) para que el cliente final
@@ -187,13 +211,14 @@ async function cargarDatosRecibo(idRecibo) {
   };
 }
 
-async function responderRecibo(idRecibo, res) {
+async function responderRecibo(idRecibo, res, req) {
   if (idInvalido(idRecibo)) {
     const e = paginaPublicaError('Enlace de recibo inválido.', 400);
     return res.status(e.status).send(e.html);
   }
 
   const cached = cacheGet(idRecibo);
+  if (cached && await enlaceCortoVencido(req, idRecibo, cached.r && cached.r.Fecha)) return paginaEnlaceVencido(res);
   if (cached) {
     res.set('Cache-Control', 'private, max-age=60');
     return res.send(renderRecibo(cached));
@@ -206,6 +231,7 @@ async function responderRecibo(idRecibo, res) {
   }
 
   cachePut(idRecibo, templateData);
+  if (await enlaceCortoVencido(req, idRecibo, templateData.r && templateData.r.Fecha)) return paginaEnlaceVencido(res);
   // PII del cliente (nombre, nit, teléfono) va en la página: cache solo privado,
   // nunca en proxys/CDN compartidos.
   res.set('Cache-Control', 'private, max-age=60');
@@ -213,9 +239,9 @@ async function responderRecibo(idRecibo, res) {
 }
 
 // ── GET /recibo/:idRecibo ───────────────────────────────────────────────────
-router.get('/recibo/:idRecibo', async (req, res) => {
+router.get('/recibo/:idRecibo', cargarSesionOpcional, async (req, res) => {
   try {
-    await responderRecibo(req.params.idRecibo, res);
+    await responderRecibo(req.params.idRecibo, res, req);
   } catch (error) {
     console.error('[reciboPublico] GET /recibo/:idRecibo', error);
     res.status(500).send(`Error: ${error.message}`);
@@ -223,10 +249,11 @@ router.get('/recibo/:idRecibo', async (req, res) => {
 });
 
 // ── GET /consecutivo/:nro ───────────────────────────────────────────────────
+// Solo personal con sesión del ERP: el consecutivo es un número seguido y se podría recorrer.
 // Acceso corto para personal interno que recuerda el "Consecutivo Recibo"
 // visible al cliente en vez del IdRecibo (UUID). Renderiza directo (sin
 // redirect) para no pagar una segunda vuelta de red innecesaria.
-router.get('/consecutivo/:nro', async (req, res) => {
+router.get('/consecutivo/:nro', requerirSesion(), async (req, res) => {
   try {
     const nroConsecutivo = req.params.nro;
     if (!nroConsecutivo) {
@@ -244,7 +271,7 @@ router.get('/consecutivo/:nro', async (req, res) => {
       return res.status(e.status).send(e.html);
     }
 
-    await responderRecibo(rows[0].IdRecibo, res);
+    await responderRecibo(rows[0].IdRecibo, res, req);
   } catch (error) {
     console.error('[reciboPublico] GET /consecutivo/:nro', error);
     res.status(500).send(`Error: ${error.message}`);
@@ -252,7 +279,7 @@ router.get('/consecutivo/:nro', async (req, res) => {
 });
 
 // ── GET /servicio/:idServicio ───────────────────────────────────────────────
-router.get('/servicio/:idServicio', async (req, res) => {
+router.get('/servicio/:idServicio', cargarSesionOpcional, async (req, res) => {
   try {
     const idServicio = req.params.idServicio;
     if (idInvalido(idServicio)) {
@@ -317,6 +344,7 @@ router.get('/servicio/:idServicio', async (req, res) => {
     }
 
     const d = rows[0];
+    if (await enlaceCortoVencido(req, idServicio, d.Fecha)) return paginaEnlaceVencido(res);
     const subtotal = (d.Cantidad || 0) * (d['Valor Unitario'] || 0);
     const iva = subtotal * (d.PorcentajeIva || 0);
     const totalPago = subtotal + iva;
@@ -345,7 +373,7 @@ router.get('/servicio/:idServicio', async (req, res) => {
 });
 
 // ── POST /guardar-firma ─────────────────────────────────────────────────────
-router.post('/guardar-firma', async (req, res) => {
+router.post('/guardar-firma', cargarSesionOpcional, async (req, res) => {
   try {
     const { idServicio, firmaB64 } = req.body || {};
 
@@ -370,11 +398,14 @@ router.post('/guardar-firma', async (req, res) => {
     // segundo POST directo (reintento, manipulación del request, etc). La UI
     // ya oculta el botón una vez firmado; esto lo protege también del lado servidor.
     const [existente] = await pool.execute(
-      'SELECT Firma_Recibido FROM Dynamic_Servicios WHERE IdServicio = ? LIMIT 1',
+      'SELECT Firma_Recibido, Fecha FROM Dynamic_Servicios WHERE IdServicio = ? LIMIT 1',
       [idServicio]
     );
     if (existente.length === 0) {
       return res.status(404).json({ error: 'Servicio no encontrado' });
+    }
+    if (await enlaceCortoVencido(req, idServicio, existente[0].Fecha)) {
+      return res.status(410).json({ error: 'Este enlace ya no está disponible.' });
     }
     if (existente[0].Firma_Recibido && String(existente[0].Firma_Recibido).includes('http')) {
       return res.status(409).json({ error: 'Este servicio ya tiene una firma registrada' });

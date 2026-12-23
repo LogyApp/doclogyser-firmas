@@ -99,6 +99,7 @@ async function obtenerTopeValorBaseServicio() {
 // Quién ve la pestaña y qué operaciones: Maestro_Menu (facturacion / Recibos).
 const SECCION_RECIBOS = 'Recibos';
 const PR = {
+  DIAS_ENLACE_ID_CORTO: 'Días que sigue abierto un enlace público de recibo o servicio con ID corto',
   CREAR:          'Roles que pueden crear y editar recibos',
   EDITAR_VERDE:   'Roles que pueden editar recibos validados',
   RETENCIONES:    'Roles que pueden modificar retenciones de recibos',
@@ -145,6 +146,16 @@ const DEFAULTS_RECIBOS = {
   [PR.AVISO_TRANSF_ORIGEN]:   'Facturación',
   [PR.AVISO_TRANSF_DESTINO]:  'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxiliarRSst',
 };
+
+// Enlaces públicos /recibo/:id y /servicio/:id con ID corto (los viejos de AppSheet y las
+// migraciones MIG24-R000001…, fáciles de adivinar): solo quedan abiertos al público esta
+// cantidad de días desde la fecha del recibo o servicio. Después solo los ve el personal con
+// sesión. 0 o vacío = sin límite (comportamiento anterior). Los ID nuevos (22 caracteres
+// aleatorios) no tienen este límite.
+async function obtenerDiasEnlaceIdCorto() {
+  const n = parseInt(String(valorRecibos(await obtenerParametrosRecibos(), PR.DIAS_ENLACE_ID_CORTO) || '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
 
 async function obtenerParametrosRecibos() {
   try {
@@ -452,6 +463,7 @@ async function obtenerTextosWhatsAppPendiente() {
 }
 
 module.exports = {
+  obtenerDiasEnlaceIdCorto,
   obtenerTextosWhatsAppPendiente,
   obtenerAreaUsuarioServicio,
   obtenerOpsFiltroBodega,
