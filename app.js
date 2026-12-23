@@ -91,6 +91,11 @@ const app = express();
 // lo que el navegador bloquea como "Mixed Content" al abrirlas en un iframe
 // dentro de una página https.
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
+
+// Seguridad (fase 5): cabeceras para todas las respuestas y errores claros de carga de archivos.
+const { cabecerasSeguridad, manejarErroresSubida } = require('./src/middleware/seguridad');
+app.use(cabecerasSeguridad);
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -202,6 +207,9 @@ if (process.env.NODE_ENV !== 'production') {
   const devRoutes = require('./src/routes/dev');
   app.use('/dev', devRoutes);
 }
+
+// Archivos rechazados por tamaño, cantidad o tipo: respuesta clara en vez de error 500.
+app.use(manejarErroresSubida);
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {

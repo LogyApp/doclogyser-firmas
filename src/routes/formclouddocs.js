@@ -17,7 +17,8 @@ const { requerirSesionApiSalvo, usuarioDeSesionEnCuerpo } = require('../middlewa
 const router = express.Router();
 // Seguridad: toda la API exige la sesión del ERP.
 router.use('/api', requerirSesionApiSalvo([]));
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 
 const HTML_FORM_PATH = path.join(__dirname, '../views/formclouddocs/form.html');
 

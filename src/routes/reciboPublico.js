@@ -9,6 +9,12 @@ const { renderServicio } = require('../views/reciboPublico/servicio');
 const { cargarSesionOpcional, requerirSesion } = require('../middleware/sesion');
 const { obtenerDiasEnlaceIdCorto } = require('../services/configFacturacion');
 
+// Límite por IP en los enlaces públicos: un cliente abre pocos recibos; recorrer ID cortos
+// requiere miles de intentos.
+const { limitarPorIp } = require('../middleware/seguridad');
+const limiteEnlaces = limitarPorIp('enlaces-publicos', 120, 10 * 60 * 1000, 'Abriste demasiados enlaces seguidos. Espera unos minutos.');
+const limiteFirma = limitarPorIp('firma-servicio', 20, 15 * 60 * 1000);
+
 const router = express.Router();
 
 // ── Enlaces con ID corto ──
@@ -239,7 +245,7 @@ async function responderRecibo(idRecibo, res, req) {
 }
 
 // ── GET /recibo/:idRecibo ───────────────────────────────────────────────────
-router.get('/recibo/:idRecibo', cargarSesionOpcional, async (req, res) => {
+router.get('/recibo/:idRecibo', limiteEnlaces, cargarSesionOpcional, async (req, res) => {
   try {
     await responderRecibo(req.params.idRecibo, res, req);
   } catch (error) {
@@ -279,7 +285,7 @@ router.get('/consecutivo/:nro', requerirSesion(), async (req, res) => {
 });
 
 // ── GET /servicio/:idServicio ───────────────────────────────────────────────
-router.get('/servicio/:idServicio', cargarSesionOpcional, async (req, res) => {
+router.get('/servicio/:idServicio', limiteEnlaces, cargarSesionOpcional, async (req, res) => {
   try {
     const idServicio = req.params.idServicio;
     if (idInvalido(idServicio)) {
@@ -373,7 +379,7 @@ router.get('/servicio/:idServicio', cargarSesionOpcional, async (req, res) => {
 });
 
 // ── POST /guardar-firma ─────────────────────────────────────────────────────
-router.post('/guardar-firma', cargarSesionOpcional, async (req, res) => {
+router.post('/guardar-firma', limiteFirma, cargarSesionOpcional, async (req, res) => {
   try {
     const { idServicio, firmaB64 } = req.body || {};
 

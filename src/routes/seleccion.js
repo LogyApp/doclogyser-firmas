@@ -28,7 +28,8 @@ const { obtenerSalarioPredeterminado, validarSalario } = require('../services/sa
 const reingresos = require('../services/reingresosJuridica');
 
 // Multer in-memory storage
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 
 // Google Cloud Storage configuration
 const storage = process.env.GCS_KEYFILE
