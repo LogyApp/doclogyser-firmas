@@ -2203,6 +2203,15 @@
                   <option value="">Todos los usuarios</option>
                 </select>
               </div>
+              <div class="filtro-field" id="recib-filtro-confirmacion-wrap" style="display:none;">
+                <label>Confirmación de datos</label>
+                <select id="recib-filtro-confirmacion" onchange="onReciboFilterChange()">
+                  <option value="">Todas</option>
+                  <option value="confirmado">Confirmados</option>
+                  <option value="sin_confirmar">Sin confirmar</option>
+                  <option value="pendiente">Corrección pendiente</option>
+                </select>
+              </div>
               <div class="filtro-field">
                 <label>Cliente a Facturar</label>
                 <select id="recib-filtro-cliente" onchange="onReciboFilterChange()">
@@ -10904,6 +10913,11 @@
     let modalRecibo = { modo: 'crear' }; // 'crear' | 'editar'
     // Permisos de Recibos calculados en el servidor (Config_Parametros facturacion / Recibos)
     const PERMISOS_RECIBOS = CONFIG.permisosRecibos || {};
+    // Filtro "Confirmación de datos" de Recibos: solo para quienes validan correcciones (Facturación, Sistema)
+    document.addEventListener('DOMContentLoaded', () => {
+      const w = document.getElementById('recib-filtro-confirmacion-wrap');
+      if (w && CONFIG.puedeFiltrarConfirmacion) w.style.display = '';
+    });
     const TOPE_VALOR_BASE_SERVICIO = Number(CONFIG.topeValorBaseServicio) || 3000000;
     if (!PERMISOS_RECIBOS.crear) {
       document.addEventListener('DOMContentLoaded', () => {
@@ -10992,6 +11006,7 @@
       document.getElementById('recib-filtro-operacion').value = '';
       document.getElementById('recib-filtro-usuario').value = '';
       document.getElementById('recib-filtro-cliente').value = '';
+      document.getElementById('recib-filtro-confirmacion').value = '';
       activeModalidadRecibo = '';
       activeColorRecibo = '';
       marcarCirculoColor('recib-filtro-colores', '');
@@ -11062,6 +11077,7 @@
           operacion: document.getElementById('recib-filtro-operacion')?.value || '',
           usuarioRecibo: document.getElementById('recib-filtro-usuario')?.value || '',
           clienteAFacturar: document.getElementById('recib-filtro-cliente')?.value || '',
+          confirmacion: document.getElementById('recib-filtro-confirmacion')?.value || '',
           q: document.getElementById('recib-filtro-q')?.value || '',
           sortCol: sortRecibosState.col,
           sortDir: sortRecibosState.order,
@@ -11134,6 +11150,7 @@
           operacion: document.getElementById('recib-filtro-operacion')?.value || '',
           usuarioRecibo: document.getElementById('recib-filtro-usuario')?.value || '',
           clienteAFacturar: document.getElementById('recib-filtro-cliente')?.value || '',
+          confirmacion: document.getElementById('recib-filtro-confirmacion')?.value || '',
           q: document.getElementById('recib-filtro-q')?.value || '',
           modalidad: activeModalidadRecibo,
           estado: activeColorRecibo

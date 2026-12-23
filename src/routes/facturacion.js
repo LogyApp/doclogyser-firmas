@@ -198,6 +198,8 @@ router.get('/', async (req, res) => {
       quincenaActual,
       serviciosMasivo: cfgServiciosMasivo,
       permisosRecibos,
+      // Filtro de confirmación de datos del cliente en Recibos (roles que validan correcciones)
+      puedeFiltrarConfirmacion: await confirmacionRecibo.puedeValidar(base.rol).catch(() => false),
       // Área del usuario con que se prellena el servicio en ciertas operaciones (Config_Parametros)
       areasUsuarioServicio: await obtenerAreasUsuarioServicio(base.usuarioId || usuario),
       // Porcentajes de Config_Impuestos para los valores informativos de los formularios
@@ -2603,6 +2605,18 @@ function estadoColor(v) {
 
 // Color agregado de los servicios de un recibo. Dynamic_Servicios.Validacion (columna generada)
 // vale Green=1, Yellow=2, resto=0; el Azul se cuenta como 3 para que predomine en el recibo.
+// Filtro de confirmación de datos del cliente (solo roles que validan correcciones, Config_Parametros
+// facturacion / Confirmación de datos): confirmado, sin_confirmar o pendiente (corrección por validar).
+const SQL_ULTIMA_CONFIRMACION = (campo) =>
+  `(SELECT c.${campo} FROM Dynamic_Recibos_Confirmacion c WHERE c.IdRecibo = dr.IdRecibo ORDER BY c.id DESC LIMIT 1)`;
+async function sqlFiltroConfirmacion(valor, acceso) {
+  if (!valor || !acceso || !(await confirmacionRecibo.puedeValidar(acceso.rol))) return null;
+  if (valor === 'confirmado') return `dr.Modalidad = 'RECAUDO' AND ${SQL_ULTIMA_CONFIRMACION('tipo')} = 'Confirmado'`;
+  if (valor === 'pendiente') return `dr.Modalidad = 'RECAUDO' AND ${SQL_ULTIMA_CONFIRMACION('estado_correccion')} = 'Pendiente'`;
+  if (valor === 'sin_confirmar') return "dr.Modalidad = 'RECAUDO' AND NOT EXISTS (SELECT 1 FROM Dynamic_Recibos_Confirmacion c WHERE c.IdRecibo = dr.IdRecibo)";
+  return null;
+}
+
 const SQL_VALIDACION_RECIBO = "IF(Estado = 'Blue', 3, Validacion)";
 function estadoDeValidacion(maxVal) {
   const v = maxVal == null ? null : Number(maxVal);
@@ -5192,6 +5206,7 @@ router.get('/api/recibos', async (req, res) => {
       operacion,
       usuarioRecibo,
       clienteAFacturar,
+      confirmacion,
       q,
       sortCol,
       sortDir,
@@ -5271,6 +5286,10 @@ router.get('/api/recibos', async (req, res) => {
       whereClauses.push('dr.Usuario = ?');
       params.push(usuarioRecibo);
     }
+
+    // Confirmación de datos del cliente (solo Facturación)
+    const filtroConf = await sqlFiltroConfirmacion(confirmacion, acceso);
+    if (filtroConf) whereClauses.push(filtroConf);
 
     // Cliente a Facturar
     if (clienteAFacturar && clienteAFacturar !== 'todos') {
@@ -5479,6 +5498,7 @@ router.get('/api/recibos/metricas', async (req, res) => {
       dia,
       usuarioRecibo,
       clienteAFacturar,
+      confirmacion,
       q
     } = req.query;
 
@@ -5527,6 +5547,8 @@ router.get('/api/recibos/metricas', async (req, res) => {
       commonWhere.push('dr.Usuario = ?');
       commonParams.push(usuarioRecibo);
     }
+    const filtroConfMet = await sqlFiltroConfirmacion(confirmacion, acceso);
+    if (filtroConfMet) commonWhere.push(filtroConfMet);
     if (clienteAFacturar && clienteAFacturar !== 'todos') {
       commonWhere.push('dr.`Cliente a Facturar` = ?');
       commonParams.push(clienteAFacturar);
