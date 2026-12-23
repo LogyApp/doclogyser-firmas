@@ -2,6 +2,7 @@
 -- 1. Fecha_Autorizacion en Maestro_docTrabajador y Maestro_docEmpresa: cuándo se autorizó el acceso
 --    (Visualizar = OK). Con ella el acceso vence según "Días de vigencia del acceso autorizado".
 -- 2. Accesos ya autorizados: toman la fecha de hoy, para que venzan contando desde esta migración.
+--    Desde esta versión un acceso autorizado vale solo para quien lo solicitó (Usuario_Solicitud).
 -- 3. Parámetros nuevos en Config_Parametros (CloudDocs / Solicitudes).
 -- Se puede ejecutar más de una vez.
 
@@ -35,3 +36,8 @@ SELECT 'CloudDocs', 'Solicitudes', 'Días de vigencia del acceso autorizado', 'N
        'Días que dura el acceso a un documento restringido después de autorizado (Visualizar = OK). Al vencer, el documento vuelve a pedir solicitud. Si se deja vacío o en 0, el acceso no vence.'
 WHERE NOT EXISTS (SELECT 1 FROM Config_Parametros
                   WHERE Modulo = 'CloudDocs' AND Seccion = 'Solicitudes' AND Concepto = 'Días de vigencia del acceso autorizado');
+
+-- 4. Vigencia de 30 días para los accesos autorizados (solo si el parámetro sigue vacío).
+UPDATE Config_Parametros SET Parametro = '30'
+ WHERE Modulo = 'CloudDocs' AND Seccion = 'Solicitudes'
+   AND Concepto = 'Días de vigencia del acceso autorizado' AND (Parametro IS NULL OR Parametro = '');

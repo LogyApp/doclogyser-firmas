@@ -51,7 +51,8 @@ async function crearSolicitudAcceso(pool, payload) {
   if (tipo_registro === 'Trabajador') {
     await auditoria.editarFila(await auditoria.contextoDeUsuario(null, usuario), metaDocTrabajador(id_documento, 'Solicitudes', 'Solicitud de acceso'), (conn) => conn.execute(
       `UPDATE Maestro_docTrabajador
-       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente'
+       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente',
+           Visualizar = IF(Visualizar = 'OK', NULL, Visualizar), Fecha_Autorizacion = NULL
        WHERE id = ?`,
       [justificacion, usuario, id_documento]
     ));
@@ -77,7 +78,8 @@ async function crearSolicitudAcceso(pool, payload) {
   } else {
     await pool.execute(
       `UPDATE Maestro_docEmpresa
-       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente'
+       SET Solicitud = 'SI', Justificacion_Solicitud = ?, Usuario_Solicitud = ?, Estado_Solicitud = 'Pendiente',
+           Visualizar = IF(Visualizar = 'OK', NULL, Visualizar), Fecha_Autorizacion = NULL
        WHERE id = ?`,
       [justificacion, usuario, id_documento]
     );

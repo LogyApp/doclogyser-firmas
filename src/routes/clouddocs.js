@@ -332,10 +332,10 @@ router.post('/api/trabajador/:id/enviar-correo-portal', express.json(), async (r
 // API: Documentos de un trabajador específico (Modal de Trabajador)
 router.get('/api/trabajador/:id/documentos', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
-    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
-    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz, req.sesion.id);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz, req.sesion.id);
     const { id } = req.params;
     const { usuario } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
@@ -538,10 +538,10 @@ router.get('/api/documentos', async (req, res) => {
 // API: Registros específicos de un tipo de documento (Modal de Documentos)
 router.get('/api/documento/:id/registros', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
-    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
-    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz, req.sesion.id);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz, req.sesion.id);
     const { id } = req.params;
     const { usuario, regional, operacion, buscarTrabajador } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
@@ -678,10 +678,10 @@ router.get('/api/documento/:id/registros', async (req, res) => {
 // API: Consolidado General (Vista Todo)
 router.get('/api/todo', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
-    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
-    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz, req.sesion.id);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz, req.sesion.id);
     const { usuario, buscar, regional, operacion, tipoDocumento, estado, tipoRegistro, validacion, page, limit } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
@@ -926,10 +926,10 @@ router.get('/api/todo', async (req, res) => {
 // API: Doc Retiros (Pestaña Doc Retiros)
 router.get('/api/docretiros', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
-    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
-    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz, req.sesion.id);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz, req.sesion.id);
     const { usuario, buscar, regional, operacion, tipoDocumento, estado, validacion } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
 
@@ -1834,7 +1834,7 @@ router.get('/api/duplicados', async (req, res) => {
 // API: Listado de solicitudes de acceso (Solo para roles Archivo, Sistema y Asistencial)
 router.get('/api/solicitudes', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
     const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
     const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
@@ -2546,10 +2546,10 @@ function aplicarEstiloExcelCD(sheet) {
 // API: Exportar listados a Excel (Punto 4)
 router.get('/api/exportar-excel', async (req, res) => {
   try {
-    // Visualizar = OK vence según CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
+    // Visualizar = OK: solo para quien lo solicitó y por los días de CloudDocs / Solicitudes "Días de vigencia del acceso autorizado"
     const diasViz = await configGeneral.diasVigenciaAcceso();
-    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz);
-    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz);
+    const vizT = configGeneral.sqlVisualizarVigente('t', diasViz, req.sesion.id);
+    const vizE = configGeneral.sqlVisualizarVigente('e', diasViz, req.sesion.id);
     const {
       usuario,
       tab = 'trabajador',
