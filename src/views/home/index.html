@@ -16,6 +16,8 @@
     })();
   </script>
   <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+  <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <script src="/js/carga-suave.js?v=2"></script>
   <title>Inicio Corporativo — LOG&amp;SER</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1972,8 +1974,10 @@
     }
 
     // ════════ CARGA DE DATOS ════════
-    async function cargarDirectorio() {
-      showLoading('Cargando directorio corporativo...');
+    // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+    function cargarDirectorio(...args) { return CargaSuave.tabla('colaboradores-table', () => _cargarDirectorio(...args), 'Cargando directorio…'); }
+    async function _cargarDirectorio() {
+      // (la carga suave reemplaza la pantalla de carga completa) 
       try {
         const queryUrl = paramUsuario
           ? `/directorio-corporativo/api/colaboradores?usuario=${encodeURIComponent(paramUsuario)}`
@@ -2223,7 +2227,9 @@
       clearTimeout(tkState.temporizador);
       tkState.temporizador = setTimeout(cargarTickets, 350);
     }
-    async function cargarTickets() {
+    // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+    function cargarTickets(...args) { return CargaSuave.tabla('tkBody', () => _cargarTickets(...args), 'Cargando tickets…'); }
+    async function _cargarTickets() {
       if (!tkState.anio) tkIrAQuincenaActual();
       const { desde, hasta } = tkRangoFechas();
       const qs = new URLSearchParams({ usuario: paramUsuario, desde, hasta });

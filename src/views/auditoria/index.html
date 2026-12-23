@@ -15,6 +15,8 @@
   })();
 </script>
 <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+<link rel="stylesheet" href="/css/carga-suave.css?v=1">
+<script src="/js/carga-suave.js?v=2"></script>
 <title>Auditoría de cambios — LOG&amp;SER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -237,8 +239,10 @@
     cargar();
   }
 
-  async function cargar() {
-    el('lista').innerHTML = '<div class="estado">Cargando…</div>';
+  // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+  function cargar(...args) { return CargaSuave.tabla('lista', () => _cargar(...args), 'Cargando cambios…'); }
+  async function _cargar() {
+    if (!el('lista').querySelector('.aud-evento, [class*="evento"]')) el('lista').innerHTML = '<div class="estado">Cargando…</div>';
     try {
       const r = await fetch(`/auditoria/api/cambios?${query({ pagina })}`);
       const data = await r.json();
