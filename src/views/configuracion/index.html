@@ -15,6 +15,8 @@
   })();
 </script>
 <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+<link rel="stylesheet" href="/css/carga-suave.css?v=1">
+<script src="/js/carga-suave.js?v=2"></script>
 <title>Configuración — LOG&amp;SER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -702,7 +704,9 @@
     cargarAccesosEmpleados();
   }
 
-  async function cargarAccesosEmpleados() {
+  // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+  function cargarAccesosEmpleados(...args) { return CargaSuave.tabla('empBody', () => _cargarAccesosEmpleados(...args), 'Cargando trabajadores…'); }
+  async function _cargarAccesosEmpleados() {
     document.getElementById('empContador').textContent = 'Cargando trabajadores activos…';
     try {
       const qs = new URLSearchParams({
@@ -812,7 +816,9 @@
     } catch (err) { toast(err.message, 'error', 5000); }
   }
 
-  async function cargarAccesos() {
+  // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+  function cargarAccesos(...args) { return CargaSuave.tabla('accBody', () => _cargarAccesos(...args), 'Cargando usuarios…'); }
+  async function _cargarAccesos() {
     document.getElementById('accContador').textContent = 'Cargando usuarios…';
     try {
       const data = await api('GET', '/configuracion/api/accesos');
@@ -1218,7 +1224,9 @@
   // ══════════════════════════════════════════════════════════════════════
   // Parámetros (Config_Parametros)
   // ══════════════════════════════════════════════════════════════════════
-  async function cargarParametros() {
+  // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+  function cargarParametros(...args) { return CargaSuave.tabla('parBody', () => _cargarParametros(...args), 'Cargando parámetros…'); }
+  async function _cargarParametros() {
     document.getElementById('parContador').textContent = 'Cargando…';
     try {
       _st.par.datos = await api('GET', '/configuracion/api/parametros');
@@ -1465,7 +1473,9 @@
   // ══════════════════════════════════════════════════════════════════════
   // Visual (Maestro_Menu)
   // ══════════════════════════════════════════════════════════════════════
-  async function cargarMenu() {
+  // Carga suave (componente común): lo que ya se ve se atenúa con "Cargando…" mientras llegan los datos
+  function cargarMenu(...args) { return CargaSuave.tabla('menBody', () => _cargarMenu(...args), 'Cargando menú…'); }
+  async function _cargarMenu() {
     document.getElementById('menContador').textContent = 'Cargando…';
     try {
       _st.men.datos = await api('GET', '/configuracion/api/menu');

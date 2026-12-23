@@ -122,7 +122,10 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   (en el `<head>`). Al cambiar de pestaña, filtro o página de una tabla, envuelve la carga:
   `CargaSuave.mostrar(contenedor, 'Cargando…')` antes del `fetch` y `CargaSuave.ocultar(contenedor)`
   en el `finally` (o `await CargaSuave.envolver(contenedor, () => cargar(), 'Cargando…')`). El
-  contenedor es el `div` que envuelve la tabla o el panel, no un `<tbody>`. **No vacíes la tabla
+  contenedor es el `div` que envuelve la tabla o el panel, no un `<tbody>`. Para una tabla, lo más
+  simple es `CargaSuave.tabla('idDeLaTablaOTbody', () => cargar(), 'Cargando…')`: busca solo el
+  contenedor y, si se está escribiendo en un buscador, solo atenúa. `CargaSuave.tieneDatos(tbody)`
+  dice si la tabla ya muestra datos (para no vaciarla). Así lo usan todos los módulos. **No vacíes la tabla
   ni pongas una fila "Cargando…" si ya tiene datos**: deja los anteriores atenuados hasta que
   lleguen los nuevos. Al escribir en Buscar usa `{ aviso: false }` / `{ fundido: false }`. Si la
   lista ya está cargada en el navegador, la búsqueda se filtra ahí, sin volver al servidor. La
