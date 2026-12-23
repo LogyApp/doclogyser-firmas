@@ -37,7 +37,12 @@ function esFirmante(acceso, id, nombre) {
   return (!!u && normalizar(id) === u) || (!!n && normalizar(nombre) === n);
 }
 
+const { requerirSesion } = require('../middleware/sesion');
 const router = express.Router();
+
+// Seguridad: listados de trabajadores y datos de contacto solo con la sesión del personal del
+// ERP (las páginas que los usan se abren desde el ERP). Los enlaces de firma usan su token.
+const exigirSesionPersonal = requerirSesion();
 
 const HTML_FORM_PATH = path.join(__dirname, '../views/ats/form.html');
 const HTML_SIGN_PATH = path.join(__dirname, '../views/ats/firmar.html');
@@ -135,7 +140,7 @@ router.get('/api/registro/:id', async (req, res) => {
 });
 
 // Consultar trabajadores activos de una operación para checklist del formulario
-router.get('/api/trabajadores-por-operacion', async (req, res) => {
+router.get('/api/trabajadores-por-operacion', exigirSesionPersonal, async (req, res) => {
   try {
     const { regional, operacion, usuario } = req.query;
     if (!regional || !operacion) {

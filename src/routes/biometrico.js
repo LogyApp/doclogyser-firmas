@@ -4,6 +4,11 @@ const path = require('path');
 const pool = require('../services/db');
 
 const router = express.Router();
+
+// Seguridad: marcaciones, movimientos y rutas GPS solo con la sesión del personal del ERP.
+// requerirSesion reemplaza ?usuario= por el usuario de la sesión, que luego valida verificarAccesoAPI.
+const { requerirSesion } = require('../middleware/sesion');
+router.use(requerirSesion());
 const HTML_PATH = path.join(__dirname, '../views/biometrico/index.html');
 
 // Roles definidos en la solicitud

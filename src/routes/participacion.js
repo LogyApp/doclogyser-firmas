@@ -33,7 +33,12 @@ const {
 const { rolGestionaRegistroEducativo } = require('../services/configEducativo');
 const { formatoDePlantilla, firmaConFecha } = require('../services/plantilla');
 
+const { requerirSesion } = require('../middleware/sesion');
 const router = express.Router();
+
+// Seguridad: listados de trabajadores y datos de contacto solo con la sesión del personal del
+// ERP (las páginas que los usan se abren desde el ERP). Los enlaces de firma usan su token.
+const exigirSesionPersonal = requerirSesion();
 const HTML_FORM_PATH = path.join(__dirname, '../views/formparticipacion/form.html');
 const HTML_SIGN_PATH = path.join(__dirname, '../views/participacion/firmar.html');
 
@@ -741,7 +746,7 @@ router.get('/api/asistentes-buscar', async (req, res) => {
 });
 
 // ═════ API: GET /api/trabajadores-por-operacion ═════
-router.get('/api/trabajadores-por-operacion', async (req, res) => {
+router.get('/api/trabajadores-por-operacion', exigirSesionPersonal, async (req, res) => {
   try {
     const { regional, operacion, usuario } = req.query;
     if (!regional || !operacion) {
@@ -1526,7 +1531,7 @@ router.delete('/api/asistencia/:id', async (req, res) => {
 });
 
 // ═════ API: PATCH /api/asistencia/:id/guardar-contacto ═════
-router.patch('/api/asistencia/:id/guardar-contacto', async (req, res) => {
+router.patch('/api/asistencia/:id/guardar-contacto', exigirSesionPersonal, async (req, res) => {
   try {
     const { identificacion, celular, email } = req.body;
     if (!identificacion) {

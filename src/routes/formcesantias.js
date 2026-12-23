@@ -13,7 +13,20 @@ const {
   obtenerLimitesCesantias,
 } = require('../services/cesantiasService');
 
+const { requerirSesionEmpleado } = require('../middleware/sesionEmpleado');
 const router = express.Router();
+
+// Seguridad: la firma previa, los datos del trabajador y la solicitud son personales.
+// Exigen la sesión de Mi Portal Colaborador y toman la cédula de esa sesión (nunca de la URL
+// ni del formulario). Los catálogos (config, motivos, fondos, ciudades) siguen abiertos.
+const exigirEmpleado = requerirSesionEmpleado();
+function cedulaDeSesion(req) {
+  return String((req.sesionEmpleado && req.sesionEmpleado.identificacion) || '');
+}
+function esCedulaPropia(req, cedula) {
+  const limpia = (v) => String(v || '').replace(/\D/g, '');
+  return limpia(cedula) !== '' && limpia(cedula) === limpia(cedulaDeSesion(req));
+}
 // Techo técnico de multer. El límite real por archivo es "Tamaño máximo de
 // soportes (MB)" en Config_Parametros (se valida en crearSolicitudCesantias).
 // Cloud Run no acepta peticiones de más de 32 MB en total.
@@ -23,7 +36,9 @@ const FORM_HTML = path.join(__dirname, '../views/formcesantias/form.html');
 
 // ── GET / ── Servir la vista del formulario independiente
 router.get('/', (req, res) => {
-  res.sendFile(FORM_HTML);
+  // El formulario independiente pedía la cédula sin iniciar sesión. Ahora la solicitud se hace
+  // desde Mi Portal Colaborador (pestaña Cesantías), que exige la sesión del trabajador.
+  res.redirect(302, '/empleado/cesantias');
 });
 
 // ── GET /api/config ── Límites que el formulario muestra y valida
@@ -72,9 +87,10 @@ router.get('/api/ciudades-operacion', async (req, res) => {
 });
 
 // ── GET /api/firma-previa/:identificacion ──
-router.get('/api/firma-previa/:identificacion', async (req, res) => {
+router.get('/api/firma-previa/:identificacion', exigirEmpleado, async (req, res) => {
   try {
-    const { identificacion } = req.params;
+    if (!esCedulaPropia(req, req.params.identificacion)) return res.status(403).json({ ok: false, error: 'Solo puedes consultar tu propia información.' });
+    const identificacion = cedulaDeSesion(req);
     const data = await obtenerFirmaPreviaTrabajador(identificacion);
     res.json({ ok: true, ...data });
   } catch (err) {
@@ -84,9 +100,10 @@ router.get('/api/firma-previa/:identificacion', async (req, res) => {
 });
 
 // ── GET /api/trabajador/:identificacion ──
-router.get('/api/trabajador/:identificacion', async (req, res) => {
+router.get('/api/trabajador/:identificacion', exigirEmpleado, async (req, res) => {
   try {
-    const { identificacion } = req.params;
+    if (!esCedulaPropia(req, req.params.identificacion)) return res.status(403).json({ ok: false, error: 'Solo puedes consultar tu propia información.' });
+    const identificacion = cedulaDeSesion(req);
     const trabajador = await buscarTrabajadorCesantias(identificacion);
     if (!trabajador) {
       return res.status(404).json({ ok: false, error: 'Trabajador no encontrado en el sistema.' });
@@ -99,13 +116,13 @@ router.get('/api/trabajador/:identificacion', async (req, res) => {
 });
 
 // ── POST /api/solicitar ──
-router.post('/api/solicitar', upload.any(), async (req, res) => {
+router.post('/api/solicitar', exigirEmpleado, upload.any(), async (req, res) => {
   try {
     const body = req.body;
     const files = req.files || [];
 
     const resultado = await crearSolicitudCesantias({
-      identificacion: body.identificacion,
+      identificacion: cedulaDeSesion(req), // de la sesión, no del formulario
       usuario: 'Autogestión Colaborador',
       celular: body.celular || body.telefono,
       email: body.email,

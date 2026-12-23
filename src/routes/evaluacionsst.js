@@ -22,7 +22,12 @@ const { subirPDFEvaluacionSST } = require('../services/storage');
 const { computarAccesoSst } = require('../services/accesoSst');
 const { rolPuedeSst, permisosSstDelRol, puedeProcesarRetiradosSst } = require('../services/configSst');
 
+const { requerirSesion } = require('../middleware/sesion');
 const router = express.Router();
+
+// Seguridad: listados de trabajadores y datos de contacto solo con la sesión del personal del
+// ERP (las páginas que los usan se abren desde el ERP). Los enlaces de firma usan su token.
+const exigirSesionPersonal = requerirSesion();
 
 const HTML_INDEX_PATH = path.join(__dirname, '../views/evaluacionsst/index.html');
 const HTML_FORM_PATH  = path.join(__dirname, '../views/formevaluacionsst/form.html');
@@ -196,7 +201,7 @@ router.get('/responder', async (req, res) => {
 });
 
 // ═════ API: GET /api/trabajadores-por-operacion ═════
-router.get('/api/trabajadores-por-operacion', async (req, res) => {
+router.get('/api/trabajadores-por-operacion', exigirSesionPersonal, async (req, res) => {
   try {
     const { regional, operacion, usuario } = req.query;
     if (!regional || !operacion) {
@@ -223,7 +228,7 @@ router.get('/api/trabajadores-por-operacion', async (req, res) => {
 });
 
 // ═════ API: GET /api/contacto/:identificacion ═════
-router.get('/api/contacto/:identificacion', async (req, res) => {
+router.get('/api/contacto/:identificacion', exigirSesionPersonal, async (req, res) => {
   try {
     const { identificacion } = req.params;
     const [rows] = await pool.execute(
@@ -242,7 +247,7 @@ router.get('/api/contacto/:identificacion', async (req, res) => {
 });
 
 // ═════ API: POST /api/actualizar-contacto ═════
-router.post('/api/actualizar-contacto', async (req, res) => {
+router.post('/api/actualizar-contacto', exigirSesionPersonal, async (req, res) => {
   try {
     const { identificacion, email, celular } = req.body;
     if (!identificacion) {

@@ -6,7 +6,16 @@ const { randomUUID } = require('crypto');
 const { subirCertificadoBancario } = require('../services/storage');
 const { notificarCambiosDotacion, notificarCambiosPersonales, notificarCambiosBancos } = require('../services/email');
 
+const { requerirSesionEmpleado } = require('../middleware/sesionEmpleado');
+
 const router = express.Router();
+
+// Seguridad: estos datos (celular, correo, contacto de emergencia, banco y cuenta) son
+// personales. Exigen la sesión de Mi Portal Colaborador y usan la cédula de esa sesión.
+const exigirEmpleado = requerirSesionEmpleado();
+function cedulaDeSesion(req) {
+  return String((req.sesionEmpleado && req.sesionEmpleado.identificacion) || '');
+}
 const HTML_PATH = path.join(__dirname, '../views/actualizardatos/index.html');
 
 function formatYYMMDDHHSS(date) {
@@ -20,13 +29,16 @@ function formatYYMMDDHHSS(date) {
 
 // ═════ Servir la Vista HTML ═════
 router.get('/', (req, res) => {
-  res.sendFile(HTML_PATH);
+  // Los correos con el enlace /actualizardatos llevan ahora a Mi Portal Colaborador
+  // (pestaña Actualizar datos), donde el trabajador inicia sesión.
+  res.redirect(302, '/empleado/actualizardatos');
 });
 
 // ═════ API: Obtener Datos del Trabajador ═════
-router.get('/api/trabajador/:identificacion', async (req, res) => {
+router.get('/api/trabajador/:identificacion', exigirEmpleado, async (req, res) => {
   try {
-    const { identificacion } = req.params;
+    // Solo la información del trabajador con sesión (la cédula de la URL se ignora)
+    const identificacion = cedulaDeSesion(req);
 
     // 1. Consultar en Maestro_Segmentación
     const [[seg]] = await pool.execute(
@@ -92,7 +104,7 @@ router.get('/api/trabajador/:identificacion', async (req, res) => {
 });
 
 // ═════ API: Guardar Actualización de Datos ═════
-router.post('/api/guardar', async (req, res) => {
+router.post('/api/guardar', exigirEmpleado, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     const {
@@ -108,7 +120,7 @@ router.post('/api/guardar', async (req, res) => {
       banco,
       nCuentaBancaria,
       certificadoBancario,
-    } = req.body;
+    } = { ...req.body, identificacion: cedulaDeSesion(req) }; // la cédula sale de la sesión del Portal, nunca del formulario
 
     if (!identificacion) {
       return res.status(400).json({ error: 'La identificación del trabajador es requerida' });
