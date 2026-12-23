@@ -24,8 +24,8 @@ const DEFAULTS = {
   [P.HABILITAR]: '0',
   [P.OPERACIONES]: '',
   [P.ROLES]: 'Facturación, Sistema',
-  [P.TEXTO]: 'Confirmo que los datos de facturación que aparecen arriba son correctos y autorizo a LOG&SER S.A.S. a expedir la factura electrónica con ellos. Entiendo que si los datos no son correctos y no los corrijo en este momento, cualquier corrección posterior de la factura podrá estar sujeta a las condiciones y costos que defina LOG&SER.',
-  [P.VERSION]: '1',
+  [P.TEXTO]: 'Confirmo que los datos de facturación que aparecen arriba son correctos y autorizo a LOG&SER S.A.S. a expedir la factura electrónica con ellos. Entiendo que, si los datos no son correctos y no los corrijo en este momento, cualquier corrección posterior de la factura estará sujeta a las políticas y condiciones definidas por LOG&SER.',
+  [P.VERSION]: '2',
   [P.TEXTO_DATOS]: 'Autorizo a LOG&SER S.A.S. a tratar mis datos personales para la facturación y la atención de este servicio, de acuerdo con la Ley 1581 de 2012 y su política de tratamiento de datos.',
   [P.URL_POLITICA]: '',
 };

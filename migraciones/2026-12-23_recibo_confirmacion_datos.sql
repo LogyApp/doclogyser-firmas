@@ -41,12 +41,12 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM Config_Parametros WHERE Modulo = 'fact
 
 INSERT INTO Config_Parametros (Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion)
 SELECT 'facturacion', 'Confirmación de datos', 'Texto de la declaración de confirmación de datos', 'Texto',
-       'Confirmo que los datos de facturación que aparecen arriba son correctos y autorizo a LOG&SER S.A.S. a expedir la factura electrónica con ellos. Entiendo que si los datos no son correctos y no los corrijo en este momento, cualquier corrección posterior de la factura podrá estar sujeta a las condiciones y costos que defina LOG&SER.',
+       'Confirmo que los datos de facturación que aparecen arriba son correctos y autorizo a LOG&SER S.A.S. a expedir la factura electrónica con ellos. Entiendo que, si los datos no son correctos y no los corrijo en este momento, cualquier corrección posterior de la factura estará sujeta a las políticas y condiciones definidas por LOG&SER.',
        'Declaración que acepta el cliente al confirmar o corregir sus datos (la revisa Jurídica). Si cambia, suba también la Versión del texto. Si se deja vacío, se usa el texto por defecto.'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM Config_Parametros WHERE Modulo = 'facturacion' AND Seccion = 'Confirmación de datos' AND Concepto = 'Texto de la declaración de confirmación de datos');
 
 INSERT INTO Config_Parametros (Modulo, Seccion, Concepto, Condicion, Parametro, Descripcion)
-SELECT 'facturacion', 'Confirmación de datos', 'Versión del texto de confirmación de datos', 'Texto', '1',
+SELECT 'facturacion', 'Confirmación de datos', 'Versión del texto de confirmación de datos', 'Texto', '2',
        'Número de versión de la declaración y de la autorización de datos. Queda guardado en cada confirmación para saber qué texto aceptó el cliente. Súbalo cada vez que cambie un texto.'
 FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM Config_Parametros WHERE Modulo = 'facturacion' AND Seccion = 'Confirmación de datos' AND Concepto = 'Versión del texto de confirmación de datos');
 
