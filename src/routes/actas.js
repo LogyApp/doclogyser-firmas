@@ -34,7 +34,8 @@ const { requerirSesionApiSalvo, usuarioDeSesionEnCuerpo } = require('../middlewa
 const router = express.Router();
 // Seguridad: toda la API exige la sesión del ERP.
 router.use('/api', requerirSesionApiSalvo([]));
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 
 // Reglas de Actas en Config_Parametros (inventario / Actas): interruptor del correo de firma,
 // vigencia del enlace, editar actas firmadas, regenerar PDF y lógica de abastecimiento.

@@ -32,6 +32,8 @@ const { cargarSesionEmpleadoOpcional, requerirSesionEmpleado } = require('../mid
 const { requerirSesion } = require('../middleware/sesion');
 
 const router = express.Router();
+// Límite de intentos por IP en el inicio de sesión y la recuperación de clave del Portal
+const { limitarPorIp } = require('../middleware/seguridad');
 const uploadFotoEmp = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 router.use('/api/capacitaciones', requerirSesionEmpleado(), educativoEmpleadoRouter);
 const HTML_INDEX_PATH = path.join(__dirname, '../views/empleado/index.html');
@@ -293,7 +295,7 @@ async function obtenerDatosPortalPorVinculacion(idVinculacion) {
 }
 
 // ── Autenticación Portal Empleado (contraseña + sesión firmada) ──────────────
-router.post('/api/login', async (req, res) => {
+router.post('/api/login', limitarPorIp('empleado-login', 25, 15 * 60 * 1000), async (req, res) => {
   try {
     const { identificacion, clave } = req.body || {};
     if (!identificacion || !clave) {
@@ -346,7 +348,7 @@ router.post('/api/cambiar-clave', requerirSesionEmpleado({ permitirCambioPendien
   }
 });
 
-router.post('/api/recuperar-clave', async (req, res) => {
+router.post('/api/recuperar-clave', limitarPorIp('empleado-recuperar', 10, 15 * 60 * 1000), async (req, res) => {
   try {
     const { identificacion } = req.body || {};
     if (!identificacion || !String(identificacion).trim()) {
@@ -363,7 +365,7 @@ router.post('/api/recuperar-clave', async (req, res) => {
   }
 });
 
-router.post('/api/restablecer-clave', async (req, res) => {
+router.post('/api/restablecer-clave', limitarPorIp('empleado-restablecer', 15, 15 * 60 * 1000), async (req, res) => {
   try {
     const { token, claveNueva, confirmar } = req.body || {};
     const r = await authEmp.restablecerClaveEmpleadoConToken(token, {

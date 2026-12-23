@@ -27,7 +27,8 @@ const { storage, obtenerFirmaBase64Reciente } = require('../services/storage');
 const { transporter, encabezadoLogo, LOGO_HEADER_ATTACHMENT } = require('../services/email');
 const { enviarCorreoSolicitud, registrarApertura } = require('../services/logysignEnvios');
 
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 
 // Nota: las columnas firmas_coordenadas, causa e id_descuento_auto de Dynamic_Logysign
 // ya existen en producción; se retiraron los ALTER TABLE de arranque porque la app

@@ -14,7 +14,8 @@ const {
   obtenerCategoriasRestringidas,
   normalizarTexto,
 } = require('../services/configInventario');
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 
 const { accesoSeccion } = require('../services/maestroMenu');
 

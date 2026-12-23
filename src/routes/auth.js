@@ -10,30 +10,9 @@ const { cargarSesionOpcional, requerirSesion, requerirRol } = require('../middle
 const router = express.Router();
 const VIEWS_DIR = path.join(__dirname, '../views/auth');
 
-// Limitador simple en memoria por IP (protege /auth/login y /auth/recuperar-clave)
-const _ventanaIp = new Map();
-function limitarPorIp(clave, maxPeticiones, ventanaMs) {
-  return (req, res, next) => {
-    const ip = obtenerIp(req) || 'desconocida';
-    const k = `${clave}:${ip}`;
-    const ahora = Date.now();
-    const lista = (_ventanaIp.get(k) || []).filter((ts) => ahora - ts < ventanaMs);
-    if (lista.length >= maxPeticiones) {
-      return res.status(429).json({
-        ok: false,
-        error: 'Demasiados intentos desde tu conexión. Espera unos minutos e intenta de nuevo.',
-      });
-    }
-    lista.push(ahora);
-    _ventanaIp.set(k, lista);
-    if (_ventanaIp.size > 2000) {
-      for (const [key, arr] of _ventanaIp) {
-        if (!arr.some((ts) => ahora - ts < ventanaMs)) _ventanaIp.delete(key);
-      }
-    }
-    return next();
-  };
-}
+// Límite de intentos por IP (compartido, usa la IP real de Cloud Run): /auth/login,
+// /auth/recuperar-clave y /auth/restablecer-clave
+const { limitarPorIp } = require('../middleware/seguridad');
 
 function obtenerIp(req) {
   const xff = req.headers['x-forwarded-for'];

@@ -70,7 +70,8 @@ const multer = require('multer');
 const router = express.Router();
 const { requerirSesion } = require('../middleware/sesion');
 router.use(requerirSesion());
-const upload = multer({ storage: multer.memoryStorage() });
+const { opcionesSubida } = require('../middleware/seguridad');
+const upload = multer({ storage: multer.memoryStorage(), ...opcionesSubida() }); // 30 MB, 30 archivos, sin programas ni scripts
 const HTML_PATH = path.join(__dirname, '../views/inventario/index.html');
 
 // Cache en memoria de los catálogos de /api/kardex-lookups (Artículos, Operaciones, Regionales,
