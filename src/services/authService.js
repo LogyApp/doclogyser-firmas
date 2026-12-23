@@ -21,6 +21,9 @@ const CONFIG_POR_DEFECTO = {
   minutosRecuperacion: 30,
   notificacionesCorreo: true,
   correoPersonalRecuperacion: true,
+  verComoHabilitado: true,
+  rolesVerComo: ['Sistema'],
+  minutosVerComo: 120,
 };
 
 let _cacheConfig = null;
@@ -77,6 +80,15 @@ async function leerConfigAuth(forzar = false) {
     if (notif !== null) cfg.notificacionesCorreo = esSi(notif);
     const personal = val('Recuperar clave con el correo personal si el usuario no tiene correo');
     if (personal !== null) cfg.correoPersonalRecuperacion = esSi(personal);
+    const verComoHab = val('Habilitar Ver como usuario');
+    if (verComoHab !== null) cfg.verComoHabilitado = esSi(verComoHab);
+    const rolesVerComo = val('Roles permitidos para Ver como usuario');
+    if (rolesVerComo !== null) {
+      const lista = rolesVerComo.split(',').map((s) => s.trim()).filter(Boolean);
+      if (lista.length) cfg.rolesVerComo = lista;
+    }
+    const minVerComo = parseInt(val('Minutos de duración de Ver como usuario'), 10);
+    if (minVerComo >= 15 && minVerComo <= 480) cfg.minutosVerComo = minVerComo;
   } catch (err) {
     console.error('[authService] No se pudo leer Config_Parametros, usando valores por defecto:', err.message);
   }
@@ -156,17 +168,35 @@ function parsearCookies(req) {
   return out;
 }
 
-function firmarTokenSesion({ usuarioId, sessionVersion, debeCambiarClave }, duracionHoras) {
+function puedeVerComo(sesion, cfg) {
+  if (!sesion || !sesion.rol || !cfg || !cfg.verComoHabilitado) return false;
+  const rolNorm = normalizar(sesion.rol);
+  const lista = Array.isArray(cfg.rolesVerComo) && cfg.rolesVerComo.length ? cfg.rolesVerComo : ['Sistema'];
+  return lista.some((r) => normalizar(r) === rolNorm);
+}
+
+function firmarTokenSesion(
+  { usuarioId, sessionVersion, debeCambiarClave, impersonatedBy = null, impersonatedBySv = null, soloLectura = false },
+  duracionHoras,
+  duracionMinutos = null
+) {
+  const payload = {
+    uid: usuarioId,
+    sv: Number(sessionVersion) || 1,
+    dcc: debeCambiarClave ? 1 : 0,
+  };
+  if (impersonatedBy) {
+    payload.imp = String(impersonatedBy);
+    payload.impSv = Number(impersonatedBySv) || 1;
+    payload.ro = soloLectura ? 1 : 0;
+  }
+  const expiresIn = duracionMinutos ? `${Math.max(5, Math.round(duracionMinutos))}m` : `${duracionHoras}h`;
   return jwt.sign(
-    {
-      uid: usuarioId,
-      sv: Number(sessionVersion) || 1,
-      dcc: debeCambiarClave ? 1 : 0,
-    },
+    payload,
     obtenerSecretoJwt(),
     {
       algorithm: 'HS256',
-      expiresIn: `${duracionHoras}h`,
+      expiresIn,
     }
   );
 }
@@ -188,8 +218,10 @@ function esHttps(req) {
   return Boolean(req.secure || proto === 'https' || process.env.NODE_ENV === 'production');
 }
 
-function establecerCookieSesion(res, req, token, duracionHoras) {
-  const maxAge = Math.max(3600, Math.round(duracionHoras * 3600));
+function establecerCookieSesion(res, req, token, duracionHoras, duracionMinutos = null) {
+  const maxAge = duracionMinutos
+    ? Math.max(300, Math.round(duracionMinutos * 60))
+    : Math.max(3600, Math.round(duracionHoras * 3600));
   const partes = [
     `${COOKIE_SESION}=${encodeURIComponent(token)}`,
     'Path=/',
@@ -280,6 +312,96 @@ async function obtenerCuentaPorId(usuarioId) {
   if (!usuarioId) return null;
   const [rows] = await pool.execute(`${SELECT_USUARIO_SQL} WHERE mu.ID = ? LIMIT 1`, [usuarioId]);
   return rows.length ? mapearUsuario(rows[0]) : null;
+}
+
+async function asegurarCuentaPorId(usuarioId) {
+  if (!usuarioId) return null;
+  const existente = await obtenerCuentaPorId(usuarioId);
+  if (existente) return existente;
+  const [muRows] = await pool.execute('SELECT ID, Colaborador FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuarioId]);
+  if (!muRows.length) return null;
+  await asegurarFilaAuth(muRows[0]);
+  return obtenerCuentaPorId(usuarioId);
+}
+
+async function buscarUsuariosParaVerComo(consulta = '', limite = 30) {
+  const q = String(consulta || '').trim();
+  const lim = Math.min(50, Math.max(5, Number(limite) || 30));
+  let sql = `
+    SELECT
+      mu.ID AS id,
+      mu.Nombre AS nombre,
+      mu.Rol AS rol,
+      mu.Cargo AS cargo,
+      mu.\`Operación\` AS operacion,
+      mu.Regional AS regional,
+      mu.Area AS area,
+      mu.Colaborador AS colaborador,
+      au.identificacion AS identificacion,
+      COALESCE(au.activo, 1) AS activo
+    FROM Maestro_Usuarios mu
+    LEFT JOIN Auth_Usuarios au ON au.usuario_id = mu.ID
+  `;
+  const params = [];
+  if (q) {
+    const like = `%${q}%`;
+    sql += `
+      WHERE mu.Nombre LIKE ?
+         OR mu.ID LIKE ?
+         OR mu.Rol LIKE ?
+         OR mu.Cargo LIKE ?
+         OR mu.\`Operación\` LIKE ?
+         OR mu.Regional LIKE ?
+         OR mu.Colaborador LIKE ?
+         OR au.identificacion LIKE ?
+    `;
+    params.push(like, like, like, like, like, like, like, like);
+  }
+  sql += ` ORDER BY mu.Nombre ASC, mu.ID ASC LIMIT ${lim}`;
+  const [rows] = await pool.execute(sql, params);
+  return rows.map((r) => ({
+    id: r.id,
+    nombre: r.nombre || r.id,
+    rol: r.rol || '—',
+    cargo: r.cargo || '—',
+    operacion: r.operacion || '—',
+    regional: r.regional || '—',
+    area: r.area || '',
+    identificacion: r.identificacion || extraerCedulaDeColaborador(r.colaborador) || '',
+    activo: r.activo !== 0,
+  }));
+}
+
+async function registrarAuditoriaVerComo(adminCuenta, { tipo, objetivoId, objetivoNombre, evento, soloLectura, ip = null }) {
+  try {
+    await auditoria.registrar(
+      pool,
+      {
+        usuarioId: adminCuenta.id,
+        usuarioNombre: adminCuenta.nombre,
+        rol: adminCuenta.rol,
+        ip,
+        requestId: crypto.randomUUID(),
+        origen: 'APP',
+      },
+      {
+        modulo: 'configuracion',
+        seccion: 'Autenticacion',
+        tabla: tipo === 'empleado' ? 'Auth_Empleados' : 'Auth_Usuarios',
+        registroId: String(objetivoId || adminCuenta.id),
+        referencia: String(objetivoNombre || objetivoId || adminCuenta.id).slice(0, 120),
+        accion: 'EDITAR',
+        cambios: {
+          ver_como_evento: { antes: null, despues: evento },
+          ver_como_tipo: { antes: null, despues: tipo },
+          ver_como_modo: { antes: null, despues: soloLectura ? 'Solo lectura' : 'Interactivo' },
+        },
+        motivo: `Modo Ver como (${evento}) — ${tipo === 'empleado' ? 'Portal Colaborador' : 'ERP'}: ${objetivoNombre || objetivoId} (${soloLectura ? 'Solo lectura' : 'Interactivo'})`,
+      }
+    );
+  } catch (err) {
+    console.warn('[authService] No se pudo registrar auditoría de Ver como:', err.message);
+  }
 }
 
 async function sincronizarIdentificacionSiCambio(cuenta) {
@@ -732,6 +854,10 @@ module.exports = {
   sanitizarDestino,
   extraerCedulaDeColaborador,
   obtenerCuentaPorId,
+  asegurarCuentaPorId,
+  puedeVerComo,
+  buscarUsuariosParaVerComo,
+  registrarAuditoriaVerComo,
   buscarCuentaPorIdentificador,
   autenticar,
   cambiarClave,

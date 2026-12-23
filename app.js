@@ -80,7 +80,7 @@ const webContenidoRoutes              = require('./src/routes/webcontenido');
 const authRoutes                      = require('./src/routes/auth');
 const homeRoutes                      = require('./src/routes/home');
 const iaRoutes                        = require('./src/routes/ia');
-const { cargarSesionOpcional }        = require('./src/middleware/sesion');
+const { cargarSesionOpcional, bloquearEscrituraSiSoloLectura } = require('./src/middleware/sesion');
 
 const app = express();
 
@@ -103,6 +103,10 @@ app.use(express.urlencoded({ extended: true }));
 // Archivos estáticos propios (ej. CSS de Selección compilado localmente, en vez de
 // depender del script en vivo de cdn.tailwindcss.com — ver public/css/README.md).
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Protección global de modo "Ver como usuario" (Solo lectura): bloquea escrituras
+// cuando el administrador está probando vistas en modo Solo lectura.
+app.use(bloquearEscrituraSiSoloLectura);
 
 // Autenticación con sesión firmada (Fase 1): /login, /logout, /cambiar-clave, /recuperar-clave, /restablecer-clave, /auth/*
 app.use('/', authRoutes);

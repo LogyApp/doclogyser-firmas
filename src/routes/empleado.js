@@ -329,6 +329,9 @@ router.post('/api/logout', (req, res) => {
 
 router.post('/api/cambiar-clave', requerirSesionEmpleado({ permitirCambioPendiente: true }), async (req, res) => {
   try {
+    if (req.sesionEmpleado && req.sesionEmpleado.suplantacion && req.sesionEmpleado.suplantacion.activa) {
+      return res.status(403).json({ ok: false, error: 'No puedes cambiar la contraseña mientras ves como otro colaborador.' });
+    }
     const { claveActual, claveNueva, confirmar } = req.body || {};
     const r = await authEmp.cambiarClaveEmpleado(req.sesionEmpleado, {
       claveActual,
@@ -396,7 +399,7 @@ router.get('/desde-erp', requerirSesion(), async (req, res) => {
         + `</div></body></html>`
       );
     }
-    authEmp.establecerCookieEmpleado(res, req, r.tokenEmpleado, r.duracionHoras);
+    authEmp.establecerCookieEmpleado(res, req, r.tokenEmpleado, r.duracionHoras, r.duracionMinutos);
     return res.redirect(302, '/empleado');
   } catch (err) {
     console.error('[empleado] GET /desde-erp:', err.message);
@@ -410,7 +413,7 @@ router.get('/ir-al-erp', requerirSesionEmpleado(), async (req, res) => {
     if (!r.ok) {
       return res.status(r.status || 403).json({ ok: false, error: r.error });
     }
-    authService.establecerCookieSesion(res, req, r.tokenErp, r.duracionHoras);
+    authService.establecerCookieSesion(res, req, r.tokenErp, r.duracionHoras, r.duracionMinutos);
     return res.redirect(302, r.redirectTo);
   } catch (err) {
     console.error('[empleado] GET /ir-al-erp:', err.message);

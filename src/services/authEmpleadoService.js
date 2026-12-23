@@ -62,17 +62,37 @@ function esHttps(req) {
   return Boolean(req.secure || proto === 'https' || process.env.NODE_ENV === 'production');
 }
 
-function firmarTokenEmpleado({ identificacion, idVinculacion, sessionVersion, usuarioErpId = null, debeCambiarClave = false }, duracionHoras) {
+function firmarTokenEmpleado(
+  {
+    identificacion,
+    idVinculacion,
+    sessionVersion,
+    usuarioErpId = null,
+    debeCambiarClave = false,
+    impersonatedBy = null,
+    impersonatedBySv = null,
+    soloLectura = false,
+  },
+  duracionHoras,
+  duracionMinutos = null
+) {
+  const payload = {
+    emp: String(identificacion),
+    vinc: String(idVinculacion),
+    sv: Number(sessionVersion) || 1,
+    erp: usuarioErpId || null,
+    dcc: debeCambiarClave ? 1 : 0,
+  };
+  if (impersonatedBy) {
+    payload.imp = String(impersonatedBy);
+    payload.impSv = Number(impersonatedBySv) || 1;
+    payload.ro = soloLectura ? 1 : 0;
+  }
+  const expiresIn = duracionMinutos ? `${Math.max(5, Math.round(duracionMinutos))}m` : `${duracionHoras}h`;
   return jwt.sign(
-    {
-      emp: String(identificacion),
-      vinc: String(idVinculacion),
-      sv: Number(sessionVersion) || 1,
-      erp: usuarioErpId || null,
-      dcc: debeCambiarClave ? 1 : 0,
-    },
+    payload,
     obtenerSecretoJwt(),
-    { algorithm: 'HS256', expiresIn: `${duracionHoras}h` }
+    { algorithm: 'HS256', expiresIn }
   );
 }
 
@@ -87,8 +107,10 @@ function verificarTokenEmpleado(token) {
   }
 }
 
-function establecerCookieEmpleado(res, req, token, duracionHoras) {
-  const maxAge = Math.max(3600, Math.round(duracionHoras * 3600));
+function establecerCookieEmpleado(res, req, token, duracionHoras, duracionMinutos = null) {
+  const maxAge = duracionMinutos
+    ? Math.max(300, Math.round(duracionMinutos * 60))
+    : Math.max(3600, Math.round(duracionHoras * 3600));
   const partes = [
     `${COOKIE_EMPLEADO}=${encodeURIComponent(token)}`,
     'Path=/',
@@ -492,6 +514,46 @@ async function restablecerClaveEmpleadoConToken(tokenPlano, { claveNueva, confir
   return { ok: true };
 }
 
+async function buscarColaboradoresParaVerComo(consulta = '', limite = 30) {
+  const q = String(consulta || '').trim();
+  const lim = Math.min(50, Math.max(5, Number(limite) || 30));
+  let sql = `
+    SELECT
+      \`Id Vinculación\` AS idVinculacion,
+      \`Identificación\` AS identificacion,
+      Trabajador AS trabajador,
+      Cargo AS cargo,
+      \`Operación\` AS operacion,
+      Regional AS regional
+    FROM \`Maestro_Vinculación\`
+    WHERE LOWER(TRIM(COALESCE(Estado, ''))) = 'activo'
+  `;
+  const params = [];
+  if (q) {
+    const like = `%${q}%`;
+    sql += `
+      AND (
+        Trabajador LIKE ?
+        OR \`Identificación\` LIKE ?
+        OR Cargo LIKE ?
+        OR \`Operación\` LIKE ?
+        OR Regional LIKE ?
+      )
+    `;
+    params.push(like, like, like, like, like);
+  }
+  sql += ` ORDER BY Trabajador ASC, \`Fecha de Ingreso\` DESC LIMIT ${lim}`;
+  const [rows] = await pool.execute(sql, params);
+  return rows.map((r) => ({
+    idVinculacion: String(r.idVinculacion),
+    identificacion: String(r.identificacion),
+    nombre: limpiarNombre(r.trabajador),
+    cargo: r.cargo || '—',
+    operacion: r.operacion || '—',
+    regional: r.regional || '—',
+  }));
+}
+
 // ── Puente bidireccional (SSO transparente) ─────────────────────────────────
 async function emitirSesionEmpleadoDesdeErp(sesionErp) {
   if (!sesionErp || !sesionErp.identificacion) {
@@ -502,17 +564,23 @@ async function emitirSesionEmpleadoDesdeErp(sesionErp) {
     return { ok: false, error: 'No tienes una vinculación laboral activa registrada para entrar al Portal Empleado.' };
   }
   const cfg = await authService.leerConfigAuth();
+  const sup = sesionErp.suplantacion && sesionErp.suplantacion.activa ? sesionErp.suplantacion : null;
+  const duracionMinutos = sup ? cfg.minutosVerComo : null;
   const tokenEmp = firmarTokenEmpleado(
     {
       identificacion: vinc.identificacion,
       idVinculacion: vinc.idVinculacion,
       sessionVersion: sesionErp.sessionVersion,
       usuarioErpId: sesionErp.id,
-      debeCambiarClave: Boolean(sesionErp.debeCambiarClave),
+      debeCambiarClave: sup ? false : Boolean(sesionErp.debeCambiarClave),
+      impersonatedBy: sup ? sup.adminId : null,
+      impersonatedBySv: sup ? sup.adminSv : null,
+      soloLectura: sup ? Boolean(sup.soloLectura) : false,
     },
-    cfg.duracionHoras
+    cfg.duracionHoras,
+    duracionMinutos
   );
-  return { ok: true, tokenEmpleado: tokenEmp, duracionHoras: cfg.duracionHoras, empleado: vinc };
+  return { ok: true, tokenEmpleado: tokenEmp, duracionHoras: cfg.duracionHoras, duracionMinutos, empleado: vinc };
 }
 
 async function emitirSesionErpDesdeEmpleado(sesionEmp) {
@@ -524,19 +592,26 @@ async function emitirSesionErpDesdeEmpleado(sesionEmp) {
     return { ok: false, status: 403, error: 'Tu cuenta no tiene acceso habilitado al ERP LogyApp.' };
   }
   const cfg = await authService.leerConfigAuth();
+  const sup = sesionEmp.suplantacion && sesionEmp.suplantacion.activa ? sesionEmp.suplantacion : null;
+  const duracionMinutos = sup ? cfg.minutosVerComo : null;
   const tokenErp = authService.firmarTokenSesion(
     {
       usuarioId: cuentaErp.id,
       sessionVersion: cuentaErp.sessionVersion,
-      debeCambiarClave: cuentaErp.debeCambiarClave,
+      debeCambiarClave: sup ? false : cuentaErp.debeCambiarClave,
+      impersonatedBy: sup ? sup.adminId : null,
+      impersonatedBySv: sup ? sup.adminSv : null,
+      soloLectura: sup ? Boolean(sup.soloLectura) : false,
     },
-    cfg.duracionHoras
+    cfg.duracionHoras,
+    duracionMinutos
   );
   return {
     ok: true,
     tokenErp,
     duracionHoras: cfg.duracionHoras,
-    redirectTo: cuentaErp.debeCambiarClave ? '/cambiar-clave?next=%2Fhome' : '/home',
+    duracionMinutos,
+    redirectTo: (!sup && cuentaErp.debeCambiarClave) ? '/cambiar-clave?next=%2Fhome' : '/home',
   };
 }
 
@@ -551,6 +626,41 @@ async function resolverSesionEmpleado(req) {
 
   const vinc = await buscarVinculacionActiva(payload.emp);
   if (!vinc) return null;
+
+  // Sesión de prueba "Ver como colaborador"
+  if (payload.imp) {
+    const [admin, cfg] = await Promise.all([
+      authService.obtenerCuentaPorId(payload.imp),
+      authService.leerConfigAuth(),
+    ]);
+    if (!admin || !admin.activo || admin.sessionVersion !== Number(payload.impSv) || !authService.puedeVerComo(admin, cfg)) {
+      return null;
+    }
+    const cuentaErp = await authService.buscarCuentaPorIdentificador(vinc.identificacion);
+    const usuarioErpId = cuentaErp && cuentaErp.activo ? cuentaErp.id : null;
+    const usuarioErpRol = cuentaErp && cuentaErp.activo ? cuentaErp.rol : null;
+    return {
+      identificacion: vinc.identificacion,
+      idVinculacion: vinc.idVinculacion,
+      nombre: vinc.nombre,
+      cargo: vinc.cargo,
+      operacion: vinc.operacion,
+      regional: vinc.regional,
+      email: vinc.email,
+      debeCambiarClave: false,
+      tieneAccesoErp: Boolean(usuarioErpId),
+      usuarioErpId,
+      usuarioErpRol,
+      suplantacion: {
+        activa: true,
+        adminId: admin.id,
+        adminNombre: admin.nombre,
+        adminRol: admin.rol,
+        adminSv: admin.sessionVersion,
+        soloLectura: Boolean(payload.ro),
+      },
+    };
+  }
 
   let debeCambiarClave = false;
   let usuarioErpId = null;
@@ -582,6 +692,7 @@ async function resolverSesionEmpleado(req) {
     tieneAccesoErp: Boolean(usuarioErpId),
     usuarioErpId,
     usuarioErpRol,
+    suplantacion: null,
   };
 }
 
@@ -589,6 +700,7 @@ module.exports = {
   COOKIE_EMPLEADO,
   limpiarIdentificacion,
   buscarVinculacionActiva,
+  buscarColaboradoresParaVerComo,
   firmarTokenEmpleado,
   verificarTokenEmpleado,
   establecerCookieEmpleado,

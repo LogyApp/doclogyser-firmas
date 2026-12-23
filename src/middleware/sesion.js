@@ -30,6 +30,51 @@ async function cargarSesionOpcional(req, res, next) {
       return next();
     }
 
+    if (payload.imp) {
+      const [admin, cfg] = await Promise.all([
+        authService.obtenerCuentaPorId(payload.imp),
+        authService.leerConfigAuth(),
+      ]);
+      if (
+        !admin ||
+        !admin.activo ||
+        admin.sessionVersion !== Number(payload.impSv) ||
+        !authService.puedeVerComo(admin, cfg)
+      ) {
+        authService.limpiarCookieSesion(res, req);
+        return next();
+      }
+      const cuenta = await authService.obtenerCuentaPorId(payload.uid);
+      if (!cuenta) {
+        authService.limpiarCookieSesion(res, req);
+        return next();
+      }
+      req.sesion = {
+        id: cuenta.id,
+        nombre: cuenta.nombre,
+        rol: cuenta.rol,
+        cargo: cuenta.cargo,
+        operacion: cuenta.operacion,
+        regional: cuenta.regional,
+        area: cuenta.area,
+        colaborador: cuenta.colaborador,
+        email: cuenta.email,
+        foto: cuenta.foto,
+        identificacion: cuenta.identificacion,
+        debeCambiarClave: false,
+        sessionVersion: cuenta.sessionVersion,
+        suplantacion: {
+          activa: true,
+          adminId: admin.id,
+          adminNombre: admin.nombre,
+          adminRol: admin.rol,
+          adminSv: admin.sessionVersion,
+          soloLectura: Boolean(payload.ro),
+        },
+      };
+      return next();
+    }
+
     const cuenta = await authService.obtenerCuentaPorId(payload.uid);
     if (!cuenta || !cuenta.activo || cuenta.sessionVersion !== Number(payload.sv)) {
       authService.limpiarCookieSesion(res, req);
@@ -50,6 +95,7 @@ async function cargarSesionOpcional(req, res, next) {
       identificacion: cuenta.identificacion,
       debeCambiarClave: cuenta.debeCambiarClave,
       sessionVersion: cuenta.sessionVersion,
+      suplantacion: null,
     };
     return next();
   } catch (err) {
@@ -182,10 +228,65 @@ function usuarioDeSesionEnCuerpo(campo = 'usuario') {
   };
 }
 
+const METODOS_ESCRITURA = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Middleware global: si hay una sesión "Ver como usuario" activa en modo Solo lectura
+ * (ERP o Portal Colaborador), bloquea cualquier escritura (POST/PUT/PATCH/DELETE)
+ * salvo los controles propios de logout y de gestión de "Ver como".
+ */
+async function bloquearEscrituraSiSoloLectura(req, res, next) {
+  if (!METODOS_ESCRITURA.has(req.method)) return next();
+
+  const ruta = req.path || '';
+  if (
+    ruta === '/auth/logout' ||
+    ruta.startsWith('/auth/ver-como/') ||
+    ruta === '/empleado/api/logout'
+  ) {
+    return next();
+  }
+
+  try {
+    const cookies = authService.parsearCookies(req);
+    const esPortalEmpleado = ruta === '/empleado' || ruta.startsWith('/empleado/');
+
+    if (esPortalEmpleado) {
+      const authEmp = require('../services/authEmpleadoService');
+      const tokenEmp = cookies[authEmp.COOKIE_EMPLEADO];
+      if (!tokenEmp) return next();
+      const payloadEmp = authEmp.verificarTokenEmpleado(tokenEmp);
+      if (payloadEmp && payloadEmp.imp && payloadEmp.ro) {
+        return res.status(403).json({
+          ok: false,
+          codigo: 'SOLO_LECTURA',
+          error: 'Acción bloqueada: estás en modo "Ver como" (Solo lectura). Cambia a modo Interactivo en la barra superior si deseas ejecutar cambios reales.',
+        });
+      }
+      return next();
+    }
+
+    const tokenErp = cookies[authService.COOKIE_SESION];
+    if (!tokenErp) return next();
+    const payloadErp = authService.verificarTokenSesion(tokenErp);
+    if (payloadErp && payloadErp.imp && payloadErp.ro) {
+      return res.status(403).json({
+        ok: false,
+        codigo: 'SOLO_LECTURA',
+        error: 'Acción bloqueada: estás en modo "Ver como" (Solo lectura). Cambia a modo Interactivo en la barra superior si deseas ejecutar cambios reales.',
+      });
+    }
+    return next();
+  } catch {
+    return next();
+  }
+}
+
 module.exports = {
   requerirSesionApiSalvo,
   usuarioDeSesionEnCuerpo,
   cargarSesionOpcional,
   requerirSesion,
   requerirRol,
+  bloquearEscrituraSiSoloLectura,
 };

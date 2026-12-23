@@ -274,6 +274,7 @@
             <div class="alp-modal-footer">
               <div data-auth-actions style="display:none;gap:8px;margin-right:auto;flex-wrap:wrap">
                 <a class="alp-button" data-portal-empleado href="/empleado/desde-erp" style="display:none;text-decoration:none;border-color:var(--accent);color:var(--accent);font-weight:700">Mi Portal Empleado</a>
+                <button class="alp-button" type="button" data-ver-como style="display:none;border-color:#1B2A5E;color:#1B2A5E;font-weight:700">Ver como usuario</button>
                 <a class="alp-button" href="/cambiar-clave" style="text-decoration:none">Cambiar contraseña</a>
                 <button class="alp-button" type="button" data-logout>Cerrar sesión</button>
               </div>
@@ -406,6 +407,15 @@
       });
     }
     if (authActions) {
+      const btnVerComo = view.querySelector('[data-ver-como]');
+      if (btnVerComo) {
+        btnVerComo.addEventListener('click', () => {
+          close();
+          if (typeof window.abrirVerComo === 'function') {
+            window.abrirVerComo('erp');
+          }
+        });
+      }
       fetch('/auth/me', { headers: { 'Accept': 'application/json' } })
         .then(r => r.ok ? r.json() : null)
         .then(d => {
@@ -413,6 +423,7 @@
             authActions.style.display = 'flex';
             const btnEmp = view.querySelector('[data-portal-empleado]');
             if (btnEmp && d.tienePortalEmpleado) btnEmp.style.display = 'inline-flex';
+            if (btnVerComo && d.puedeVerComo) btnVerComo.style.display = 'inline-flex';
           }
         })
         .catch(() => {});
