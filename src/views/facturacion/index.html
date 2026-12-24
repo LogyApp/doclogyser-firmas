@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=2">
+  <script src="/js/tabla-tarjetas.js?v=2"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -1948,7 +1950,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasServicios.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-servicios">
+          <table class="data-table tarjetas-movil tt-campos" id="tabla-servicios">
             <thead>
               <tr id="tabla-servicios-head"></tr>
             </thead>
@@ -2229,7 +2231,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasRecibos.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-recibos">
+          <table class="data-table tarjetas-movil tt-campos" id="tabla-recibos">
             <thead>
               <tr id="tabla-recibos-head"></tr>
             </thead>
@@ -2351,7 +2353,7 @@
             </div>
             <div class="table-container">
               <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
-              <table class="data-table" id="tabla-det-recibo-servicios">
+              <table class="data-table tarjetas-movil tt-campos" id="tabla-det-recibo-servicios">
                 <thead>
                   <tr id="det-recib-servicios-head"></tr>
                 </thead>
@@ -9736,6 +9738,38 @@
       makeTableResizable(document.getElementById(def.tablaId), (th, ancho) => guardarAnchoVista(v, th.dataset.sort, ancho));
     }
 
+    // ── Tarjetas en el celular (componente tarjetas-movil) ──
+    // Campos fijos de cada tarjeta, sin importar las columnas que el usuario eligió en ⚙️ Columnas.
+    // [clave del dato, nombre en la tarjeta, tipo de celda]
+    const CAMPOS_TARJETA = {
+      recibos: [
+        ['consecutivo_recibo', 'Consecutivo Recibo', 'consecutivo'],
+        ['fecha_servicio', 'Fecha Servicio', 'fecha'],
+        ['n_servicios', 'N° Servicios', 'numero'],
+        ['cliente_tarjeta', 'Cliente', 'texto'],
+        ['total', 'Total', 'total'],
+        ['placa', 'Placa', 'placa'],
+      ],
+      servicios: [
+        ['consecutivoRecibo', 'Consecutivo Recibo', 'consecutivo'],
+        ['fechaServicio', 'Fecha Servicio', 'fecha'],
+        ['placa', 'Placa', 'placa'],
+        ['unidad', 'Unidad', 'texto'],
+        ['cantidad', 'Cantidad', 'numero'],
+        ['formaDePago', 'Forma de Pago', 'formaPago'],
+      ],
+    };
+    function celdasTarjeta(vista, fila) {
+      // Recibos: en Crédito el Cliente Crédito; en Recaudo (y lo demás) la razón social
+      const datos = vista === 'recibos'
+        ? { ...fila, cliente_tarjeta: String(fila.modalidad || '').toUpperCase() === 'CREDITO' || String(fila.modalidad || '').toUpperCase() === 'CRÉDITO'
+            ? (fila.cliente_credito || fila.nombres) : (fila.nombres || fila.cliente_credito) }
+        : fila;
+      return CAMPOS_TARJETA[vista].map(([clave, etiqueta, tipo]) =>
+        celdaTabla({ clave, tipo, alinear: 'left' }, datos).replace(/^<td/, `<td class="tt-campo" data-label="${esc(etiqueta)}"`)
+      ).join('');
+    }
+
     // Celda de Servicios o Recibos según el tipo de columna del catálogo
     function celdaTabla(c, fila) {
       const v = fila[c.clave];
@@ -10047,7 +10081,7 @@
       const conSeleccion = conSeleccionServicios();
       tbody.innerHTML = allServicios.map(s => `
           <tr onclick="origenReciboId = null; verDetalleServicio('${esc(s.idServicio)}')" style="cursor: pointer;" title="Clic para ver detalle del servicio">
-            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}
+            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
           </tr>
         `).join('');
       pintarBarraSeleccionServicios();
@@ -11133,7 +11167,7 @@
       const cols = colsVista('recibos');
       tbody.innerHTML = allRecibos.map(r => `
           <tr onclick="verDetalleRecibo('${esc(r.idrecibo)}')" style="cursor: pointer;" title="Clic para ver detalle de este recibo">
-            ${cols.map(c => celdaTabla(c, r)).join('')}
+            ${cols.map(c => celdaTabla(c, r)).join('')}${celdasTarjeta('recibos', r)}
           </tr>
         `).join('');
     }
@@ -11595,13 +11629,13 @@
         return `
           <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
             data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-            <td class="col-acciones-recibo">
+            <td class="col-acciones-recibo tt-siempre">
               <span style="display:inline-flex; align-items:center; gap:4px;">
                 <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
                 <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
                 ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
               </span>
-            </td>${cols.map(c => celdaTabla(c, s)).join('')}
+            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
           </tr>`;
       }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
       filtrarServiciosRecibo();

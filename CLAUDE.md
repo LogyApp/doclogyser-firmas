@@ -146,6 +146,15 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   lista ya está cargada en el navegador, la búsqueda se filtra ahí, sin volver al servidor. La
   pantalla de carga completa solo se usa para acciones que guardan (eliminar, validar, generar PDF…).
   Ejemplo: `filtrar()` en `src/views/clouddocs/index.html`.
+- **Tarjetas en el celular (componente común):** carga `<link rel="stylesheet" href="/css/tabla-tarjetas.css?v=N">`
+  y `<script src="/js/tabla-tarjetas.js?v=N"></script>` en el `<head>` y agrega la clase `tarjetas-movil`
+  a la tabla. En pantallas menores de 768 px cada fila se ve como tarjeta y arriba aparece el selector
+  Tarjetas / Filas (se guarda en el equipo). Los nombres salen del `<thead>` solos (`<th data-label="...">`
+  para cambiarlo); el título de la tarjeta es la primera columna con datos (o el `<th class="tt-titulo-col">`).
+  Para que la tarjeta muestre solo algunos datos, agrega también la clase `tt-campos` y al final de cada
+  fila las celdas `<td class="tt-campo" data-label="Nombre">` (solo se ven en tarjetas); `.tt-siempre`
+  deja visible otra celda, como los botones. Ejemplo: `CAMPOS_TARJETA` en `src/views/facturacion/index.html`.
+  Úsalo en las tablas que se consultan desde el celular; no en hojas de carga masiva ni de configuración.
 - **Celular** (líderes en zonas industriales y trabajadores que firman): campos de al menos
   16 px, botones de al menos 44 px, buen contraste, sin transparencias ni grises claros sobre blanco.
 - **Excepciones:** las plantillas de PDF y los correos (`src/services/email.js`) no usan la base
