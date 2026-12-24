@@ -32,7 +32,7 @@ const placasDepuracion = require('../services/placasDepuracion');
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
   manifiesto: 'manifiesto', origen: 'origen', destino: 'destino', cantidad: 'cantidad',
-  valorUnitario: 'valorUnitario', observaciones: 'observaciones',
+  valorUnitario: 'valorUnitario', observaciones: 'observaciones', muelle: 'muelle',
 };
 
 const router = express.Router();
@@ -4518,6 +4518,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         manifiesto: limpiarValorPlano(f.manifiesto), origen: origen || '', destino: destino || '',
         cantidad: cantidad === null ? '' : String(cantidad), valorUnitario: valorUnitario === null ? '' : String(valorUnitario),
         observaciones: observacionesManual || '',
+        muelle: limpiarValorPlano(f.muelle),
       };
       const errorAjustes = await configServicios.aplicarConfig({
         seccion: 'Servicio', operacion: opInfo.operacion, modalidad: modalidadFila, rol: acceso.rol,
@@ -4545,6 +4546,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         placaTexto,
         actividadId: Number(actMatch.id),
         manifiesto: limpiarValorPlano(f.manifiesto) || null,
+        muelle: limpiarValorPlano(f.muelle) || null,
         remolque: limpiarValorPlano(f.remolque) || null,
         unidad: limpiarValorPlano(f.unidad) || null,
         cantidad,
@@ -4959,7 +4961,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         manifiesto: d.manifiesto || null,
         fotoDocumento: null,
         etapa: null,
-        muelle: null,
+        muelle: d.muelle || null,
         horaInicio: d.horaInicioMysql,
         horaFinal: d.horaFinalMysql,
         duracion: d.duracion || 'Otro',

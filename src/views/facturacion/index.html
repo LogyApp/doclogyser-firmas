@@ -5107,6 +5107,10 @@
               <input type="text" id="gs-single-manifiesto" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
             </div>
             <div>
+              <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Muelle</label>
+              <input type="text" id="gs-single-muelle" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
+            </div>
+            <div>
               <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Observaciones</label>
               <input type="text" id="gs-single-observaciones" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
             </div>
@@ -5173,12 +5177,13 @@
                     <th style="padding: 8px 6px; width: 115px;" title="Ingrese solo la hora; el sistema le agrega la Fecha automáticamente. Si se deja vacío se envía 1:00 a.m. (01:00:00) con duración de 1 Hora">Hora Final</th>
                     <th style="padding: 8px 6px; width: 125px;">Duración (Calc.)</th>
                     <th style="padding: 8px 6px; width: 155px;" title="Obligatoria (se prellena si la operación solo tiene 1 área con OPERATIVO = V)">Área *</th>
+                    <th style="padding: 8px 6px; width: 130px;">Muelle</th>
+                    <th style="padding: 8px 6px; width: 260px;" title="Trabajadores activos de la Operación, separados por coma. Puede escribir el Trabajador completo o solo la cédula.">Auxiliares</th>
                     <th style="padding: 8px 6px; width: 160px;">Observaciones</th>
                     <th style="padding: 8px 6px; width: 120px;">NIT</th>
                     <th style="padding: 8px 6px; width: 190px;">Nombres (Cliente)</th>
                     <th style="padding: 8px 6px; width: 120px;">Teléfono</th>
                     <th style="padding: 8px 6px; width: 170px;">Email</th>
-                    <th style="padding: 8px 6px; width: 260px;" title="Trabajadores activos de la Operación, separados por coma. Puede escribir el Trabajador completo o solo la cédula.">Auxiliares</th>
                     <th style="padding: 8px 6px; width: 50px; text-align: center;">Acción</th>
                   </tr>
                 </thead>
@@ -5199,7 +5204,7 @@
           <div style="background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; font-size: 0.78rem;">
             <div style="font-weight: 700; color: var(--accent); margin-bottom: 4px;">📌 Orden de columnas esperado al copiar desde Excel:</div>
             <div style="color: var(--text-muted); line-height: 1.45;">
-              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>OBSERVACIONES</code> | <code>NIT</code> | <code>NOMBRES</code> | <code>TELÉFONO</code> | <code>EMAIL</code> | <code>AUXILIARES</code>
+              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>MUELLE</code> | <code>AUXILIARES</code> | <code>OBSERVACIONES</code> | <code>NIT</code> | <code>NOMBRES</code> | <code>TELÉFONO</code> | <code>EMAIL</code>
             </div>
             <div style="margin-top: 6px; font-size: 0.74rem; color: var(--text-muted);">
               💡 <em>Nota:</em> Si en la primera columna pega un número corto (<code>1</code>, <code>2</code>, <code>3</code>...) se asignará a <strong>N° Recibo Nuevo</strong>; si pega un consecutivo con guion (ej. <code>102-15194</code>) se asignará a <strong>Consecutivo Recibo</strong> y deshabilitará N° Recibo Nuevo. Las retenciones (ReteFuente, ReteIVA, ReteICA) las calcula automáticamente el sistema según el NIT y <code>Config_Impuestos</code>. En <strong>AUXILIARES</strong> van los trabajadores activos de la Operación separados por coma: el dato de la columna Trabajador (ej. <code>1090505155 ** JUAN PEREZ</code>) o solo la cédula.
@@ -16091,6 +16096,7 @@
         placa: defaults.placa || '',
         actividad: defaults.actividad || '',
         manifiesto: defaults.manifiesto || '',
+        muelle: defaults.muelle || '',
         remolque: defaults.remolque || '',
         unidad: defaults.unidad || '',
         cantidad: defaults.cantidad || '',
@@ -16377,6 +16383,7 @@
       const destino = limpiarCeldaExcel(document.getElementById('gs-single-destino')?.value);
       const manifiesto = limpiarCeldaExcel(document.getElementById('gs-single-manifiesto')?.value);
       const observaciones = limpiarCeldaExcel(document.getElementById('gs-single-observaciones')?.value);
+      const muelle = limpiarCeldaExcel(document.getElementById('gs-single-muelle')?.value);
 
       if ((!reciboNuevo && !consecutivoRecibo) || !operacion || !actividad || !area) {
         alert('Por favor complete al menos el N° Recibo Nuevo (o Consecutivo Recibo existente), Operación, Actividad y Área.');
@@ -16394,7 +16401,7 @@
 
       gridServList.push(crearObjetoFilaVacia({
         reciboNuevo, consecutivoRecibo, operacion, fecha, formaDePago, transportadora, proveedor,
-        clienteAFacturar, origen, destino, vehiculo, placa, actividad, manifiesto, remolque,
+        clienteAFacturar, origen, destino, vehiculo, placa, actividad, manifiesto, muelle, remolque,
         unidad, cantidad, valorUnitario, horaInicio, horaFinal,
         area, observaciones, nit, nombres, telefono, email,
         auxiliares: gsSingleAuxiliares.join(', '),
@@ -16972,6 +16979,13 @@
               </select>
             </td>
             <td style="padding: 6px;">
+              <input type="text" value="${esc(f.muelle)}" placeholder="Muelle" style="${cellInputStyle}" oninput="onGridServCellInput(${idx}, 'muelle', this.value)">
+            </td>
+            <td style="padding: 6px;">
+              <input type="text" value="${esc(f.auxiliares)}" placeholder="Cédula o Trabajador, separados por coma" title="${esc(f.auxiliares)}" style="${cellInputStyle}" oninput="this.title = this.value; onGridServCellInput(${idx}, 'auxiliares', this.value)">
+              <div id="gs-auxbadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
+            </td>
+            <td style="padding: 6px;">
               <input type="text" value="${esc(f.observaciones)}" placeholder="Observaciones" style="${cellInputStyle}" oninput="onGridServCellInput(${idx}, 'observaciones', this.value)">
             </td>
             <td style="padding: 6px;">
@@ -16986,10 +17000,6 @@
             </td>
             <td style="padding: 6px;">
               <input type="text" id="gs-cell-email-${idx}" value="${esc(f.email)}" placeholder="${esCredito ? 'Auto Crédito' : 'Correo F.E.'}" ${esCredito ? 'disabled' : ''} style="${cellInputStyle}; ${esCredito ? 'background:var(--bg-elevated); opacity:0.6;' : ''}" oninput="onGridServCellInput(${idx}, 'email', this.value)">
-            </td>
-            <td style="padding: 6px;">
-              <input type="text" value="${esc(f.auxiliares)}" placeholder="Cédula o Trabajador, separados por coma" title="${esc(f.auxiliares)}" style="${cellInputStyle}" oninput="this.title = this.value; onGridServCellInput(${idx}, 'auxiliares', this.value)">
-              <div id="gs-auxbadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
             </td>
             <td style="padding: 6px; text-align: center;">
               <button type="button" onclick="eliminarFilaGridServicios(${idx})" style="background:transparent; border:none; color:var(--danger); cursor:pointer; font-size:0.95rem;" title="Eliminar fila">🗑️</button>
@@ -17497,13 +17507,15 @@
         const vunitVal = parseNumeroCeldaExcel(getCol(16));
         const horaInicioRaw = getCol(17);
         const horaFinalRaw = getCol(18);
+        // Orden: ... ÁREA | MUELLE | AUXILIARES | OBSERVACIONES | NIT | NOMBRES | TELÉFONO | EMAIL
         const areaVal = getCol(19);
-        const obsVal = getCol(20);
-        const nitVal = getCol(21).replace(/[^0-9]/g, '');
-        const nombresVal = getCol(22);
-        const telefonoVal = getCol(23);
-        const emailVal = getCol(24);
-        const auxiliaresVal = getCol(25);
+        const muelleVal = getCol(20);
+        const auxiliaresVal = getCol(21);
+        const obsVal = getCol(22);
+        const nitVal = getCol(23).replace(/[^0-9]/g, '');
+        const nombresVal = getCol(24);
+        const telefonoVal = getCol(25);
+        const emailVal = getCol(26);
 
         if (!primeraCol && !operacionVal && !actividadVal && !placaVal) continue;
 
@@ -17561,6 +17573,7 @@
           horaInicio: horaInicioISO,
           horaFinal: horaFinalISO,
           area: areaFinal,
+          muelle: muelleVal,
           observaciones: obsVal,
           nit: nitVal,
           nombres: nombresVal,
