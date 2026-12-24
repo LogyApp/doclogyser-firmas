@@ -11,6 +11,7 @@ let rnCandidatos = [];     // trabajadores de la regional / operación escogida
 let rnMarcados = new Set(); // identificaciones marcadas en la lista de candidatos
 let rnAgregados = new Map(); // identificacion → trabajador agregado a la renovación
 let rnDetalle = null;      // { renovacion, trabajadores }
+let rnVista = 'lista';
 
 const rnUrl = (ruta, params = {}) => `/cloud-docs/api/renovacion${ruta}?${new URLSearchParams({ usuario: CONFIG.usuarioId, ...params })}`;
 const rnEsc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +46,7 @@ function rnPintarLista() {
   const filas = rnLista.map((r) => ({ r, coincidencias: rnTrabajadoresCoincidentes(r, q) }))
     .filter(({ r, coincidencias }) => !q || rnNorm(`${r.nombre} ${r.usuarioNombre}`).includes(q) || coincidencias.length);
   const badge = document.getElementById('cd-tab-badge');
-  if (badge && activeTab === 'renovacion') badge.textContent = `${filas.length} Registros`;
+  if (badge && activeTab === 'renovacion' && rnVista === 'lista') badge.textContent = `${filas.length} Registros`;
   const tbody = document.getElementById('rn-tbody');
   if (!filas.length) {
     tbody.innerHTML = `<tr><td colspan="5" style="color:var(--text-muted);">${rnLista.length ? 'Ninguna renovación coincide con la búsqueda.' : 'Aún no hay renovaciones. Use "➕ Nueva renovación" para crear la primera.'}</td></tr>`;
@@ -66,9 +67,19 @@ function rnPintarLista() {
 }
 
 function rnVolverLista() {
+  rnMostrarVista('lista');
+  rnDetalle = null;
+}
+
+function rnMostrarVista(vista) {
+  rnVista = vista;
   document.getElementById('rn-vista-lista').style.display = '';
   document.getElementById('rn-vista-detalle').style.display = 'none';
-  rnDetalle = null;
+  document.getElementById('rn-vista-cobertura').style.display = vista === 'cobertura' ? '' : 'none';
+  if (vista === 'cobertura') document.getElementById('rn-vista-lista').style.display = 'none';
+  document.getElementById('rn-nav-lista').classList.toggle('active', vista === 'lista');
+  document.getElementById('rn-nav-cobertura').classList.toggle('active', vista === 'cobertura');
+  if (vista === 'cobertura' && typeof window.abrirCoberturaRenovacion === 'function') window.abrirCoberturaRenovacion();
 }
 
 // ── Detalle ──────────────────────────────────────────────────────────────────────────────────────

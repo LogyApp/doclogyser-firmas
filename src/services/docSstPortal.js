@@ -188,11 +188,16 @@ async function registros(idAspirante, priorizarPendientes = false) {
   return { CPC: cpc, ARO: aroF, EVIN: evinF, INGE: ingeF, CSST: csst, PESV: pesvF };
 }
 
-async function aplica(clave, cargo) {
-  if (clave === 'ARO') return aro.cargoPermitido((await aro.configuracion()).cargos, cargo);
-  if (clave === 'EVIN') return evin.cargoPermitido((await evin.configuracion()).cargos, cargo);
-  if (clave === 'INGE') return inge.cargoPermitido((await inge.configuracion()).cargos, cargo);
-  if (clave === 'PESV') return pesv.cargoPermitido((await pesv.configuracion()).cargos, cargo);
+async function configuracionesAplicacion() {
+  const [ARO, EVIN, INGE, PESV] = await Promise.all([aro.configuracion(), evin.configuracion(), inge.configuracion(), pesv.configuracion()]);
+  return { ARO, EVIN, INGE, PESV };
+}
+
+async function aplica(clave, cargo, configuraciones = {}) {
+  if (clave === 'ARO') return aro.cargoPermitido((configuraciones.ARO || await aro.configuracion()).cargos, cargo);
+  if (clave === 'EVIN') return evin.cargoPermitido((configuraciones.EVIN || await evin.configuracion()).cargos, cargo);
+  if (clave === 'INGE') return inge.cargoPermitido((configuraciones.INGE || await inge.configuracion()).cargos, cargo);
+  if (clave === 'PESV') return pesv.cargoPermitido((configuraciones.PESV || await pesv.configuracion()).cargos, cargo);
   return true;
 }
 
@@ -485,6 +490,7 @@ module.exports = {
   datosPersona,
   registros,
   aplica,
+  configuracionesAplicacion,
   firmado,
   urlBase,
   puedeHabilitar,

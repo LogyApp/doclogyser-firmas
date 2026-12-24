@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
   <!-- Carga suave común del ERP: atenuar + aviso "Cargando…" + fundido (sin pantalla en blanco) -->
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
+  <link rel="stylesheet" href="/css/clouddocs-renovacion-cobertura.css?v=4">
   <script src="/js/carga-suave.js?v=2"></script>
   <title>Cloud Docs — LOG&SER</title>
   
@@ -1581,6 +1582,7 @@
          editar: Config_Parametros CloudDocs/Formatos -->
     <!-- Renovación de documentos: listado y detalle (lógica en /js/clouddocs-renovacion.js) -->
     <section class="card" id="renovacion-container" style="display: none; padding: 20px;">
+      <div class="rn-cob-nav"><button type="button" class="rn-btn active" id="rn-nav-lista" onclick="rnVolverLista()">Renovaciones</button><button type="button" class="rn-btn" id="rn-nav-cobertura" onclick="rnMostrarVista('cobertura')">Cobertura por operación</button></div>
       <div id="rn-vista-lista">
         <div class="fmt-toolbar">
           <input type="search" id="rn-buscar" placeholder="🔍 Buscar renovación, trabajador o cédula..." oninput="rnPintarLista()" aria-label="Buscar renovación, trabajador o cédula">
@@ -1618,6 +1620,24 @@
             <tbody id="rn-det-tbody"></tbody>
           </table>
         </div>
+      </div>
+      <div id="rn-vista-cobertura" class="rn-cob-panel" style="display:none;">
+        <h3>Cobertura de documentación vigente</h3>
+        <p>Revisa qué trabajadores activos tienen los documentos digitales con el diseño vigente y el archivo en el bucket. Las renovaciones ayudan a completar esta cobertura, pero no la limitan. «Sí» significa completo. «Pendiente de firma»: lo que falta ya está en una renovación. «Falta renovar»: hay documentos que todavía no están en ninguna renovación.</p>
+        <div class="rn-cob-filtros">
+          <label>Operación<select id="rn-cob-operacion"><option value="">Todas las operaciones</option></select></label>
+          <label>Estado<select id="rn-cob-estado"><option value="">Todos</option><option value="no" selected>No · Incompletos</option><option value="falta_renovar">No · Falta renovar</option><option value="pendiente_firma">No · Pendiente de firma</option><option value="completo">Sí · Completo</option><option value="antiguo">Con diseño anterior</option><option value="sin_archivo">Sin archivo en el bucket</option><option value="error_archivo">No se pudo verificar el archivo</option><option value="sin_aplicables">Sin documentos aplicables</option></select></label>
+          <label>Buscar trabajador<input id="rn-cob-buscar" type="search" placeholder="Nombre o cédula"></label>
+          <button type="button" class="rn-btn" id="rn-cob-refrescar">↻ Actualizar cobertura</button>
+        </div>
+        <p id="rn-cob-error" style="color:var(--danger-dark);" hidden></p>
+        <p id="rn-cob-hora" class="rn-cob-hora"></p>
+        <div class="rn-cob-resumen" id="rn-cob-resumen"></div>
+        <h3>Resumen por operación</h3>
+        <p class="rn-cob-hora">Presione una operación para ver sus trabajadores abajo; presiónela de nuevo para ver todas.</p>
+        <div class="table-container"><table class="fmt-tabla" style="width:100%;table-layout:auto;"><thead><tr><th>Operación</th><th>Activos</th><th>Sí · Completos</th><th>Pendiente de firma</th><th>Falta renovar</th><th>Sin documentos aplicables</th><th>Cobertura</th></tr></thead><tbody id="rn-cob-ops"></tbody></table></div>
+        <h3>Trabajadores y documentos faltantes</h3>
+        <div class="table-container"><table class="fmt-tabla" style="width:100%;table-layout:auto;"><thead><tr><th>Trabajador</th><th>Operación</th><th>Estado</th><th>Documentos aplicables y diseño vigente</th></tr></thead><tbody id="rn-cob-tbody"><tr><td colspan="4">Cargando cobertura…</td></tr></tbody></table></div>
       </div>
     </section>
 
@@ -7602,6 +7622,7 @@ function cambiarPaginaTodo(delta) {
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/doc-sst-habilitar.js?v=20261222g" defer></script>
-  <script src="/js/clouddocs-renovacion.js?v=20261223b" defer></script>
+  <script src="/js/clouddocs-renovacion.js?v=20261223c" defer></script>
+  <script src="/js/clouddocs-renovacion-cobertura.js?v=4" defer></script>
 </body>
 </html>

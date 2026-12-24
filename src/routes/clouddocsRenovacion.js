@@ -4,6 +4,7 @@ const express = require('express');
 const pool = require('../services/db');
 const auditoria = require('../services/auditoria');
 const renovacion = require('../services/renovacionDocs');
+const cobertura = require('../services/renovacionCobertura');
 const configGeneral = require('../services/configClouddocsGeneral');
 const { computarAccesoCloudDocs } = require('../services/clouddocsAccess');
 const { enviarCorreoPortalTrabajador } = require('../services/clouddocsFirmas');
@@ -52,6 +53,17 @@ router.get('/api/renovacion/trabajadores', async (req, res) => {
   } catch (err) {
     console.error('[renovacion] GET trabajadores:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.get('/api/renovacion/cobertura', async (req, res) => {
+  try {
+    const acceso = await accesoRenovacion(req, res);
+    if (!acceso) return;
+    res.json(await cobertura.cobertura(acceso, { forzar: req.query.refrescar === '1' }));
+  } catch (err) {
+    console.error('[renovacion] GET cobertura:', err);
+    res.status(500).json({ error: 'No se pudo calcular la cobertura de la renovación.' });
   }
 });
 

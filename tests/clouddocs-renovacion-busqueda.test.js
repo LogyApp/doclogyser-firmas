@@ -17,7 +17,7 @@ function renovacion(id, nombre, trabajadoresBusqueda = []) {
 function preparar(datos = [], detalle = {}) {
   const elementos = new Map();
   const elemento = (id) => {
-    if (!elementos.has(id)) elementos.set(id, { value: '', innerHTML: '', style: {}, textContent: '' });
+    if (!elementos.has(id)) elementos.set(id, { value: '', innerHTML: '', style: {}, textContent: '', classList: { toggle() {} } });
     return elementos.get(id);
   };
   elemento('rn-det-estado').value = 'pendiente';
