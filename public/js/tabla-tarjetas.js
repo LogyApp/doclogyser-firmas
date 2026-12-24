@@ -5,6 +5,9 @@
  *   cada vez que la tabla se vuelve a pintar. Un <th data-label="..."> manda sobre el texto.
  * - Marca como título de la tarjeta la primera celda con datos (o la que tenga .tt-titulo-col
  *   en su <th>).
+ * - Campos fijos: si la tabla tiene la clase "tt-campos", la tarjeta muestra solo las celdas
+ *   <td class="tt-campo" data-label="..."> que la página agrega al final de cada fila (más la
+ *   casilla .col-sel y las celdas .tt-siempre). En filas y en computador esas celdas no se ven.
  * - Pone arriba de la tabla el selector Tarjetas / Filas (solo se ve en el celular). La
  *   elección se guarda en el equipo y vale para todas las tablas.
  */
@@ -36,15 +39,21 @@
       if (th.classList.contains('tt-titulo-col') && columnaTitulo < 0) columnaTitulo = etiquetas.length;
       for (let i = 0; i < span; i++) etiquetas.push(texto);
     });
+    const conCampos = tabla.classList.contains('tt-campos');
     Array.from(tabla.tBodies).forEach((tbody) => {
       Array.from(tbody.rows).forEach((tr) => {
         let col = 0;
         let titulo = null;
         Array.from(tr.cells).forEach((td) => {
+          if (td.classList.contains('tt-campo')) {
+            td.classList.remove('tt-titulo');
+            if (conCampos && !titulo) titulo = td;
+            return;
+          }
           const etiqueta = td.hasAttribute('colspan') && td.colSpan > 1 ? '' : (etiquetas[col] || '');
           if (td.dataset.label !== etiqueta) td.dataset.label = etiqueta;
           td.classList.remove('tt-titulo');
-          if (!titulo && !td.classList.contains('col-sel') && !(td.colSpan > 1)) {
+          if (!conCampos && !titulo && !td.classList.contains('col-sel') && !(td.colSpan > 1)) {
             if (columnaTitulo >= 0 ? col === columnaTitulo : td.textContent.trim() !== '') titulo = td;
           }
           col += td.colSpan || 1;

@@ -4,6 +4,8 @@
    guarda en el equipo. En computador y tableta no cambia nada.
    JS: /js/tabla-tarjetas.js (pone data-label a cada celda con el nombre de su columna). */
 .tt-selector { display: none; }
+/* Campos fijos de la tarjeta (tabla con la clase "tt-campos"): solo se ven en la vista de tarjetas */
+table.tt-campos td.tt-campo { display: none; }
 
 @media (max-width: 767px) {
   .tt-selector {
@@ -49,7 +51,8 @@
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil > thead { display: none; }
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody { display: block; }
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr {
-    display: block;
+    display: flex;
+    flex-direction: column;
     position: relative;
     margin: 0 0 10px;
     padding: 10px 12px;
@@ -119,6 +122,14 @@
     border-style: dashed;
     box-shadow: none;
   }
+  /* Tabla con campos fijos (tt-campos): en la tarjeta solo se ven las celdas .tt-campo, la casilla
+     de selección y las celdas .tt-siempre (por ejemplo, los botones de acciones) */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td:not(.tt-campo):not(.col-sel):not(.tt-siempre):not([colspan]) { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td.tt-campo { display: flex; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td.tt-campo.tt-titulo { display: block; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-siempre { justify-content: flex-start; order: 99; border-bottom: none !important; padding-top: 8px !important; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-siempre::before { display: none; }
+
   /* Botones dentro de la tarjeta: fáciles de tocar */
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td button,
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td .btn-accion {
