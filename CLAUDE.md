@@ -151,6 +151,9 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   a la tabla. En pantallas menores de 768 px cada fila se ve como tarjeta y arriba aparece el selector
   Tarjetas / Filas (se guarda en el equipo). Los nombres salen del `<thead>` solos (`<th data-label="...">`
   para cambiarlo); el título de la tarjeta es la primera columna con datos (o el `<th class="tt-titulo-col">`).
+  Marcas en el `<th>`: `tt-ocultar` (esa columna no sale en la tarjeta), `tt-acciones` (botones al final)
+  y `tt-sel` (casilla en la esquina). Si la tabla se crea con JS después de cargar la página, llama
+  `TablaTarjetas.registrar(tabla)`.
   Para que la tarjeta muestre solo algunos datos, agrega también la clase `tt-campos` y al final de cada
   fila las celdas `<td class="tt-campo" data-label="Nombre">` (solo se ven en tarjetas); `.tt-siempre`
   deja visible otra celda, como los botones. Ejemplo: `CAMPOS_TARJETA` en `src/views/facturacion/index.html`.

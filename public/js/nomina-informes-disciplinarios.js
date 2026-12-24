@@ -87,17 +87,17 @@
       </div>
       <div class="contador-resultados" id="idisContador"></div>
       <div class="table-container">
-        <table class="retiros-table" id="idisTabla">
+        <table class="retiros-table tarjetas-movil" id="idisTabla">
           <thead><tr>
             <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
             <th style="width:100px" data-col="radicado">Radicado<span class="sort-indicator"></span></th>
-            <th style="width:110px" data-col="fecha">Registro<span class="sort-indicator"></span></th>
-            <th style="width:230px" data-col="trabajador">Trabajador<span class="sort-indicator"></span></th>
+            <th class="tt-ocultar" style="width:110px" data-col="fecha">Registro<span class="sort-indicator"></span></th>
+            <th class="tt-titulo-col" style="width:230px" data-col="trabajador">Trabajador<span class="sort-indicator"></span></th>
             <th style="width:210px" data-col="cargo">Cargo · Operación<span class="sort-indicator"></span></th>
             <th style="width:220px" data-col="tipoFalta">Tipo de falta<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fechaHechos">Hechos<span class="sort-indicator"></span></th>
-            <th style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
-            <th style="width:105px;display:none" id="idisThAcciones">Acciones</th>
+            <th class="tt-ocultar" style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
+            <th class="tt-acciones" style="width:105px;display:none" id="idisThAcciones">Acciones</th>
           </tr></thead>
           <tbody id="idisBody"><tr><td colspan="9" class="empty-state">Cargando informes...</td></tr></tbody>
         </table>
@@ -122,6 +122,8 @@
       pintar();
     }));
     if (typeof makeTableResizable === 'function') makeTableResizable($('idisTabla'));
+    // Tarjetas en el celular (componente común /js/tabla-tarjetas.js): la tabla se crea aquí, así que se registra a mano
+    if (window.TablaTarjetas) window.TablaTarjetas.registrar($('idisTabla'));
     window.addEventListener('message', (e) => {
       if (e.origin !== location.origin || !e.data || e.data.tipo !== 'informeDisciplinario') return;
       cargar();
