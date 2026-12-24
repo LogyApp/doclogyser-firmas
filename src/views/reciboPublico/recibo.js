@@ -6,6 +6,7 @@ const { esc, formatPrice, formatNumber } = require('./helpers');
 // (plantillas por template literal, igual que paginaError() en facturacion.js).
 function renderRecibo(data) {
   const { r, serviciosRows, ultimoServicio, fechaMinimaServicio, hora, consecutivoFinal, subtotal } = data;
+  const selloConfirmacion = renderSelloConfirmacion(data.confirmacion);
 
   const filasServicios = serviciosRows.map(s => {
     const valorBase = (s.Cantidad || 0) * (s['Valor Unitario'] || 0);
@@ -182,6 +183,7 @@ function renderRecibo(data) {
     </div>
   </div>
 
+  ${selloConfirmacion}
   <div class="provisional-message">
     <strong>Recuerda que:</strong> Este documento es un recibo provisional. La factura electrónica será enviada a tu correo. Confirma que tus datos estén correctos. Para realizar modificaciones, informa de inmediato al personal del punto de servicio; de lo contrario, no se aceptará ningún reclamo.
   </div>
@@ -282,6 +284,31 @@ function renderRecibo(data) {
 
 </body>
 </html>`;
+}
+
+// Sello de la confirmación de datos (src/services/confirmacionRecibo.js). El cliente ve su constancia;
+// el personal del ERP ve además el estado cuando aún no se ha confirmado.
+function renderSelloConfirmacion(conf) {
+  if (!conf) return '';
+  const u = conf.ultima;
+  const estilo = (fondo, borde, color) => `margin:0 0 14px;padding:10px 14px;border-radius:6px;font-size:13px;line-height:1.45;background:${fondo};border:1px solid ${borde};color:${color};`;
+  if (!u) {
+    return conf.personal
+      ? `<div class="no-print" style="${estilo('#fff7ed', '#fdba74', '#9a3412')}"><strong>Sin confirmar:</strong> el cliente todavía no ha confirmado sus datos de facturación en este enlace.</div>`
+      : '';
+  }
+  if (u.tipo === 'Confirmado') {
+    return `<div style="${estilo('#f0fdf4', '#86efac', '#166534')}">✔ <strong>Datos confirmados por el cliente</strong> el ${esc(u.fechaTexto)}.</div>`;
+  }
+  const d = u.datosCorregidos || {};
+  const estado = String(u.estadoCorreccion || 'Pendiente');
+  const texto = estado === 'Aplicada'
+    ? `Facturación aplicó la corrección el ${esc(u.fechaRevisionTexto)}.`
+    : estado === 'Rechazada'
+      ? `Facturación revisó la corrección${u.notaRevision ? `: ${esc(u.notaRevision)}` : '.'}`
+      : 'Facturación la validará antes de expedir la factura electrónica.';
+  return `<div style="${estilo('#eff6ff', '#93c5fd', '#1e3a8a')}">✎ <strong>Corrección de datos enviada por el cliente</strong> el ${esc(u.fechaTexto)}. ${texto}
+    <div style="margin-top:6px">Datos enviados: Nit/CC <strong>${esc(d.nit)}</strong> · ${esc(d.nombre)} · ${esc(d.correo)} · ${esc(d.telefono)}</div></div>`;
 }
 
 module.exports = { renderRecibo };

@@ -112,3 +112,20 @@
    columnas de valores (nomina, facturacion, contabilidad) queden alineadas. */
 body { font-family: var(--font-base); }
 table { font-variant-numeric: tabular-nums; }
+
+/* ── Densidad de las tablas (Mi perfil › Apariencia) ──
+   theme.js pone data-densidad="compacta" | "comoda" en <html>. Cómoda es la de siempre.
+   Compacta baja el alto de las filas en computador y tableta; en el celular (< 768px) no
+   cambia, para que las filas se toquen fácil. Una tabla que no deba cambiar lleva la clase
+   "no-densidad"; las vistas previas de PDF (.documento) tampoco cambian. */
+@media (min-width: 768px) {
+  :root[data-densidad="compacta"] table:not(.no-densidad):not(.documento table) > thead > tr > th,
+  :root[data-densidad="compacta"] table:not(.no-densidad):not(.documento table) > tbody > tr > td,
+  :root[data-densidad="compacta"] table:not(.no-densidad):not(.documento table) > tfoot > tr > td,
+  :root[data-densidad="compacta"] table:not(.no-densidad):not(.documento table) > tr > td {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+    font-size: 0.8125rem !important;
+    line-height: 1.3 !important;
+  }
+}

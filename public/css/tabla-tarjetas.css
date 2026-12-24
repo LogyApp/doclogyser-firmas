@@ -1,0 +1,139 @@
+/* ── Tarjetas en el celular (componente común) ──
+   Una tabla con la clase "tarjetas-movil" se ve como tarjetas en pantallas menores de 768 px.
+   Arriba de la tabla aparece el selector Tarjetas / Filas (como Inventario); la elección se
+   guarda en el equipo. En computador y tableta no cambia nada.
+   JS: /js/tabla-tarjetas.js (pone data-label a cada celda con el nombre de su columna). */
+.tt-selector { display: none; }
+/* Campos fijos de la tarjeta (tabla con la clase "tt-campos"): solo se ven en la vista de tarjetas */
+table.tt-campos td.tt-campo { display: none; }
+
+@media (max-width: 767px) {
+  .tt-selector {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+  }
+  .tt-selector .tt-texto { font-size: 0.8rem; color: var(--text-muted); margin-right: auto; }
+  .tt-selector button {
+    width: 44px;
+    height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius-sm, 6px);
+    background: var(--card-bg);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: var(--transition, all .15s);
+  }
+  .tt-selector button.activo {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--text-inverse, #fff);
+  }
+
+  :root[data-vista-movil="tarjetas"] .table-container:has(> table.tarjetas-movil) {
+    border: none;
+    background: transparent;
+    overflow-x: hidden;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    border-collapse: separate;
+    background: transparent;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > thead { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody { display: block; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 10px);
+    box-shadow: var(--shadow-sm, none);
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    width: auto !important;
+    max-width: none !important;
+    padding: 5px 0 !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border) !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    text-align: right;
+    font-size: 0.9rem !important;
+    line-height: 1.35 !important;
+    word-break: break-word;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td:last-child { border-bottom: none !important; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td::before {
+    content: attr(data-label);
+    flex: 0 0 42%;
+    text-align: left;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: none;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td[data-label=""]::before { display: none; }
+  /* Título de la tarjeta: la primera columna con datos */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-titulo {
+    display: block;
+    text-align: left;
+    font-size: 1rem !important;
+    font-weight: 700;
+    padding: 2px 40px 8px 0 !important;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-titulo::before { display: none; }
+  /* Casilla de selección: esquina superior derecha */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.col-sel {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    padding: 0 !important;
+    border: none !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.col-sel::before { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.col-sel input[type="checkbox"] { width: 24px; height: 24px; }
+  /* Mensajes de una sola celda (sin datos, cargando) */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td[colspan] {
+    display: block;
+    text-align: center;
+    border: none !important;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td[colspan]::before { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr:has(> td[colspan]:only-child) {
+    border-style: dashed;
+    box-shadow: none;
+  }
+  /* Tabla con campos fijos (tt-campos): en la tarjeta solo se ven las celdas .tt-campo, la casilla
+     de selección y las celdas .tt-siempre (por ejemplo, los botones de acciones) */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td:not(.tt-campo):not(.col-sel):not(.tt-siempre):not([colspan]) { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td.tt-campo { display: flex; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-campos > tbody > tr > td.tt-campo.tt-titulo { display: block; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-siempre { justify-content: flex-start; order: 99; border-bottom: none !important; padding-top: 8px !important; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td.tt-siempre::before { display: none; }
+
+  /* Botones dentro de la tarjeta: fáciles de tocar */
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td button,
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil > tbody > tr > td .btn-accion {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

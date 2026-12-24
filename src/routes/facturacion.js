@@ -26,12 +26,13 @@ const columnasRecibos = require('../services/columnasRecibos');
 const vistaTablaUsuario = require('../services/vistaTablaUsuario');
 const facturacionOffline = require('../services/facturacionOffline');
 const auditoria = require('../services/auditoria');
+const confirmacionRecibo = require('../services/confirmacionRecibo');
 const placasDepuracion = require('../services/placasDepuracion');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
   manifiesto: 'manifiesto', origen: 'origen', destino: 'destino', cantidad: 'cantidad',
-  valorUnitario: 'valorUnitario', observaciones: 'observaciones',
+  valorUnitario: 'valorUnitario', observaciones: 'observaciones', muelle: 'muelle',
 };
 
 const router = express.Router();
@@ -197,6 +198,8 @@ router.get('/', async (req, res) => {
       quincenaActual,
       serviciosMasivo: cfgServiciosMasivo,
       permisosRecibos,
+      // Filtro de confirmación de datos del cliente en Recibos (roles que validan correcciones)
+      puedeFiltrarConfirmacion: await confirmacionRecibo.puedeValidar(base.rol).catch(() => false),
       // Área del usuario con que se prellena el servicio en ciertas operaciones (Config_Parametros)
       areasUsuarioServicio: await obtenerAreasUsuarioServicio(base.usuarioId || usuario),
       // Porcentajes de Config_Impuestos para los valores informativos de los formularios
@@ -2602,6 +2605,18 @@ function estadoColor(v) {
 
 // Color agregado de los servicios de un recibo. Dynamic_Servicios.Validacion (columna generada)
 // vale Green=1, Yellow=2, resto=0; el Azul se cuenta como 3 para que predomine en el recibo.
+// Filtro de confirmación de datos del cliente (solo roles que validan correcciones, Config_Parametros
+// facturacion / Confirmación de datos): confirmado, sin_confirmar o pendiente (corrección por validar).
+const SQL_ULTIMA_CONFIRMACION = (campo) =>
+  `(SELECT c.${campo} FROM Dynamic_Recibos_Confirmacion c WHERE c.IdRecibo = dr.IdRecibo ORDER BY c.id DESC LIMIT 1)`;
+async function sqlFiltroConfirmacion(valor, acceso) {
+  if (!valor || !acceso || !(await confirmacionRecibo.puedeValidar(acceso.rol))) return null;
+  if (valor === 'confirmado') return `dr.Modalidad = 'RECAUDO' AND ${SQL_ULTIMA_CONFIRMACION('tipo')} = 'Confirmado'`;
+  if (valor === 'pendiente') return `dr.Modalidad = 'RECAUDO' AND ${SQL_ULTIMA_CONFIRMACION('estado_correccion')} = 'Pendiente'`;
+  if (valor === 'sin_confirmar') return "dr.Modalidad = 'RECAUDO' AND NOT EXISTS (SELECT 1 FROM Dynamic_Recibos_Confirmacion c WHERE c.IdRecibo = dr.IdRecibo)";
+  return null;
+}
+
 const SQL_VALIDACION_RECIBO = "IF(Estado = 'Blue', 3, Validacion)";
 function estadoDeValidacion(maxVal) {
   const v = maxVal == null ? null : Number(maxVal);
@@ -4503,6 +4518,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         manifiesto: limpiarValorPlano(f.manifiesto), origen: origen || '', destino: destino || '',
         cantidad: cantidad === null ? '' : String(cantidad), valorUnitario: valorUnitario === null ? '' : String(valorUnitario),
         observaciones: observacionesManual || '',
+        muelle: limpiarValorPlano(f.muelle),
       };
       const errorAjustes = await configServicios.aplicarConfig({
         seccion: 'Servicio', operacion: opInfo.operacion, modalidad: modalidadFila, rol: acceso.rol,
@@ -4530,6 +4546,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         placaTexto,
         actividadId: Number(actMatch.id),
         manifiesto: limpiarValorPlano(f.manifiesto) || null,
+        muelle: limpiarValorPlano(f.muelle) || null,
         remolque: limpiarValorPlano(f.remolque) || null,
         unidad: limpiarValorPlano(f.unidad) || null,
         cantidad,
@@ -4944,7 +4961,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         manifiesto: d.manifiesto || null,
         fotoDocumento: null,
         etapa: null,
-        muelle: null,
+        muelle: d.muelle || null,
         horaInicio: d.horaInicioMysql,
         horaFinal: d.horaFinalMysql,
         duracion: d.duracion || 'Otro',
@@ -5191,6 +5208,7 @@ router.get('/api/recibos', async (req, res) => {
       operacion,
       usuarioRecibo,
       clienteAFacturar,
+      confirmacion,
       q,
       sortCol,
       sortDir,
@@ -5270,6 +5288,10 @@ router.get('/api/recibos', async (req, res) => {
       whereClauses.push('dr.Usuario = ?');
       params.push(usuarioRecibo);
     }
+
+    // Confirmación de datos del cliente (solo Facturación)
+    const filtroConf = await sqlFiltroConfirmacion(confirmacion, acceso);
+    if (filtroConf) whereClauses.push(filtroConf);
 
     // Cliente a Facturar
     if (clienteAFacturar && clienteAFacturar !== 'todos') {
@@ -5373,6 +5395,18 @@ router.get('/api/recibos', async (req, res) => {
       getImpuestos()
     ]);
 
+    // Confirmación de datos del cliente (recibos RECAUDO): la última de cada recibo
+    const idsRecaudo = recibos.filter(r => String(r.modalidad || '').toUpperCase() === 'RECAUDO').map(r => r.IdRecibo);
+    const confMap = {};
+    if (idsRecaudo.length) {
+      const [confRows] = await pool.query(
+        `SELECT c.IdRecibo, c.tipo, c.estado_correccion FROM Dynamic_Recibos_Confirmacion c
+          JOIN (SELECT IdRecibo, MAX(id) AS id FROM Dynamic_Recibos_Confirmacion WHERE IdRecibo IN (?) GROUP BY IdRecibo) u ON u.id = c.id`,
+        [idsRecaudo]
+      );
+      confRows.forEach(c => { confMap[c.IdRecibo] = confirmacionRecibo.estadoCorto({ tipo: c.tipo, estadoCorreccion: c.estado_correccion }); });
+    }
+
     const areaMap = Object.fromEntries(areas.map(a => [a.ID, a.AREA]));
     const transpMap = Object.fromEntries(transps.map(t => [t.ID, t.Transportadora]));
     const provMap = Object.fromEntries(provs.map(p => [p.ID, p.Proveedor]));
@@ -5408,6 +5442,7 @@ router.get('/api/recibos', async (req, res) => {
         operacion: dr.operacion || '',
         idrecibo: dr.IdRecibo,
         consecutivo_recibo: dr.consecutivo_recibo || '',
+        confirmacion: String(dr.modalidad || '').toUpperCase() === 'RECAUDO' ? (confMap[dr.IdRecibo] || 'Sin confirmar') : '',
         n_servicios: Number(agg.n_servicios || 0),
         modalidad: dr.modalidad || '',
         area: areaMap[agg.area_latest] || agg.area_latest || '',
@@ -5465,6 +5500,7 @@ router.get('/api/recibos/metricas', async (req, res) => {
       dia,
       usuarioRecibo,
       clienteAFacturar,
+      confirmacion,
       q
     } = req.query;
 
@@ -5513,6 +5549,8 @@ router.get('/api/recibos/metricas', async (req, res) => {
       commonWhere.push('dr.Usuario = ?');
       commonParams.push(usuarioRecibo);
     }
+    const filtroConfMet = await sqlFiltroConfirmacion(confirmacion, acceso);
+    if (filtroConfMet) commonWhere.push(filtroConfMet);
     if (clienteAFacturar && clienteAFacturar !== 'todos') {
       commonWhere.push('dr.`Cliente a Facturar` = ?');
       commonParams.push(clienteAFacturar);
@@ -5763,6 +5801,113 @@ router.get('/api/recibos/sugerir-retenciones', async (req, res) => {
 });
 
 // ── GET /api/recibos/:idRecibo ───────────────────────────────────────────────
+// ── Confirmación de datos del cliente (enlace público del recibo RECAUDO) ─────────
+// GET: evidencia de la última confirmación o corrección. POST aplicar / rechazar: Facturación valida la
+// corrección (roles de Config_Parametros facturacion / Confirmación de datos).
+async function reciboParaConfirmacion(req, res) {
+  const acceso = await computarAccesoFacturacion(req.query.usuario, 'Recibos');
+  if (!acceso) { res.status(403).json({ error: 'No autorizado' }); return null; }
+  const [rows] = await pool.query(
+    `SELECT dr.IdRecibo, dr.\`Consecutivo Recibo\` AS consecutivo, dr.\`Operación\` AS operacion, dr.Modalidad, dr.Nit, dr.Telefono, dr.Email
+       FROM Dynamic_Recibos dr WHERE dr.IdRecibo = ? LIMIT 1`, [req.params.idRecibo]
+  );
+  if (!rows.length) { res.status(404).json({ error: 'Recibo no encontrado' }); return null; }
+  const recibo = rows[0];
+  if (!acceso.sinFiltro && !(acceso.operacionesFiltro || []).some(o => normalizarTexto(o) === normalizarTexto(recibo.operacion))) {
+    res.status(403).json({ error: 'No autorizado para este recibo' }); return null;
+  }
+  return { acceso, recibo };
+}
+
+router.get('/api/recibos/:idRecibo/confirmacion', async (req, res) => {
+  try {
+    const x = await reciboParaConfirmacion(req, res);
+    if (!x) return;
+    const { acceso, recibo } = x;
+    const aplica = await confirmacionRecibo.aplicaRecibo({ Modalidad: recibo.Modalidad, 'Operación': recibo.operacion });
+    const ultima = await confirmacionRecibo.ultima(recibo.IdRecibo);
+    let clienteCorregido = null;
+    if (ultima && ultima.datosCorregidos && ultima.datosCorregidos.nit) {
+      const [cli] = await pool.execute('SELECT `Razón social` AS razonSocial FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [Number(ultima.datosCorregidos.nit)]);
+      clienteCorregido = { existe: !!cli.length, razonSocial: cli.length ? cli[0].razonSocial : '' };
+    }
+    res.json({
+      aplica, modalidad: recibo.Modalidad, estado: recibo.Modalidad === 'RECAUDO' ? confirmacionRecibo.estadoCorto(ultima) : '',
+      ultima, clienteCorregido, puedeValidar: await confirmacionRecibo.puedeValidar(acceso.rol),
+      actual: { nit: recibo.Nit != null ? String(recibo.Nit) : '', telefono: recibo.Telefono || '', correo: recibo.Email || '' },
+    });
+  } catch (err) {
+    console.error('[facturacion] GET /api/recibos/:idRecibo/confirmacion:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/recibos/:idRecibo/confirmacion/:accion(aplicar|rechazar)', async (req, res) => {
+  try {
+    const x = await reciboParaConfirmacion(req, res);
+    if (!x) return;
+    const { acceso, recibo } = x;
+    if (!(await confirmacionRecibo.puedeValidar(acceso.rol))) return res.status(403).json({ error: 'Su rol no puede validar correcciones de datos.' });
+    const ultima = await confirmacionRecibo.ultima(recibo.IdRecibo);
+    if (!ultima || ultima.tipo !== 'Corregido' || ultima.estadoCorreccion !== 'Pendiente') {
+      return res.status(409).json({ error: 'Este recibo no tiene una corrección pendiente.' });
+    }
+    const ctx = auditoria.contexto(req, acceso);
+    const usuarioVal = String(acceso.usuarioId || req.query.usuario).slice(0, 50);
+    const ahora = formatearAhoraBogota();
+    const meta = { modulo: 'facturacion', seccion: 'Recibos', referencia: recibo.consecutivo || recibo.IdRecibo };
+
+    if (req.params.accion === 'rechazar') {
+      const nota = String((req.body && req.body.nota) || '').trim().slice(0, 500);
+      if (nota.length < 3) return res.status(400).json({ error: 'Escriba el motivo del rechazo.' });
+      await auditoria.editarFila(ctx, { ...meta, tabla: 'Dynamic_Recibos_Confirmacion', llave: 'id', registroId: ultima.id, motivo: 'Corrección de datos rechazada' },
+        (conn) => conn.execute(
+          "UPDATE Dynamic_Recibos_Confirmacion SET estado_correccion = 'Rechazada', revisado_por = ?, fecha_revision = ?, nota_revision = ? WHERE id = ? AND estado_correccion = 'Pendiente'",
+          [usuarioVal, ahora, nota, ultima.id]
+        ));
+      return res.json({ ok: true });
+    }
+
+    // Aplicar: Nit (crea el cliente si no existe), correo y teléfono al recibo; razón social al cliente si se pide
+    const d = ultima.datosCorregidos || {};
+    const nit = Number(d.nit);
+    if (!Number.isFinite(nit) || nit <= 0) return res.status(400).json({ error: 'El Nit corregido no es válido.' });
+    const [cli] = await pool.execute('SELECT `Razón social` AS razonSocial FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nit]);
+    let clienteCreado = false;
+    if (!cli.length) {
+      const ubicacion = await ubicacionClienteDeOperacion(recibo.operacion);
+      await pool.execute(
+        `INSERT INTO Maestro_Clientes (
+          \`Solicitar Actualización\`, \`Código\`, \`Razón social\`, \`RTICA\`, \`RTIVA\`, \`RTSERVIC\`,
+          \`Fecha última venta\`, \`Depto/Estado\`, \`Ciudad\`, \`Dirección 1\`, \`Telefono\`, \`Desc. condicion de pago\`,
+          \`Correo F.E.\`, \`Buscar Cliente\`, \`Usuario\`, \`Fecha Registro\`, \`Observaciones\`
+        ) VALUES ('NUEVO', ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, 'CONTADO', ?, ?, ?, ?, ?)`,
+        [nit, d.nombre, ahora.slice(0, 10), ubicacion.deptoEstado || null, ubicacion.ciudad || null, ubicacion.direccion1 || null,
+          d.telefono, d.correo, `${nit} ** ${d.nombre}`, usuarioVal, ahora,
+          `Creado desde la corrección de datos del recibo ${recibo.consecutivo || recibo.IdRecibo}`]
+      );
+      await auditoria.registrarCreacionEn(pool, ctx, { ...meta, tabla: 'Maestro_Clientes', llave: 'Código', registroId: nit, motivo: 'Cliente creado desde la corrección de datos del recibo' });
+      clienteCreado = true;
+    } else if (req.body && req.body.actualizarRazon && normalizarTexto(cli[0].razonSocial) !== normalizarTexto(d.nombre)) {
+      await auditoria.editarFila(ctx, { ...meta, tabla: 'Maestro_Clientes', llave: 'Código', registroId: nit, motivo: 'Razón social corregida por el cliente en el recibo' },
+        (conn) => conn.execute('UPDATE Maestro_Clientes SET `Razón social` = ?, `Buscar Cliente` = ? WHERE `Código` = ?', [d.nombre, `${nit} ** ${d.nombre}`, nit]));
+    }
+
+    await auditoria.editarFila(ctx, { ...meta, tabla: 'Dynamic_Recibos', llave: 'IdRecibo', registroId: recibo.IdRecibo, motivo: 'Corrección de datos del cliente aplicada' },
+      (conn) => conn.execute('UPDATE Dynamic_Recibos SET Nit = ?, Email = ?, Telefono = ? WHERE IdRecibo = ?', [nit, d.correo, d.telefono, recibo.IdRecibo]));
+    await recalcularRetencionesRecibo(recibo.IdRecibo);
+    await auditoria.editarFila(ctx, { ...meta, tabla: 'Dynamic_Recibos_Confirmacion', llave: 'id', registroId: ultima.id, motivo: 'Corrección de datos aplicada' },
+      (conn) => conn.execute(
+        "UPDATE Dynamic_Recibos_Confirmacion SET estado_correccion = 'Aplicada', revisado_por = ?, fecha_revision = ? WHERE id = ? AND estado_correccion = 'Pendiente'",
+        [usuarioVal, ahora, ultima.id]
+      ));
+    res.json({ ok: true, clienteCreado });
+  } catch (err) {
+    console.error('[facturacion] POST /api/recibos/:idRecibo/confirmacion:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 router.get('/api/recibos/:idRecibo', async (req, res) => {
   try {
     const { usuario } = req.query;

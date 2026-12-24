@@ -5,6 +5,8 @@ const { subirFirmaServicio } = require('../services/storage');
 const { formatDateTime, paginaPublicaError } = require('../views/reciboPublico/helpers');
 const { renderRecibo } = require('../views/reciboPublico/recibo');
 const { renderServicio } = require('../views/reciboPublico/servicio');
+const { renderConfirmar } = require('../views/reciboPublico/confirmar');
+const confirmacion = require('../services/confirmacionRecibo');
 
 const { cargarSesionOpcional, requerirSesion } = require('../middleware/sesion');
 const { obtenerDiasEnlaceIdCorto } = require('../services/configFacturacion');
@@ -123,6 +125,7 @@ async function cargarDatosRecibo(idRecibo) {
           r.Retefuente,
           r.ReteIVA,
           r.ReteICA,
+          r.Modalidad,
           mc.\`Razón social\`        AS Nombres
       FROM Dynamic_Recibos r
       LEFT JOIN Maestro_Clientes mc
@@ -223,21 +226,28 @@ async function responderRecibo(idRecibo, res, req) {
     return res.status(e.status).send(e.html);
   }
 
-  const cached = cacheGet(idRecibo);
-  if (cached && await enlaceCortoVencido(req, idRecibo, cached.r && cached.r.Fecha)) return paginaEnlaceVencido(res);
-  if (cached) {
-    res.set('Cache-Control', 'private, max-age=60');
-    return res.send(renderRecibo(cached));
-  }
-
-  const templateData = await cargarDatosRecibo(idRecibo);
+  let templateData = cacheGet(idRecibo);
   if (!templateData) {
-    const e = paginaPublicaError('Recibo no encontrado.', 404);
-    return res.status(e.status).send(e.html);
+    templateData = await cargarDatosRecibo(idRecibo);
+    if (!templateData) {
+      const e = paginaPublicaError('Recibo no encontrado.', 404);
+      return res.status(e.status).send(e.html);
+    }
+    cachePut(idRecibo, templateData);
+  }
+  if (await enlaceCortoVencido(req, idRecibo, templateData.r && templateData.r.Fecha)) return paginaEnlaceVencido(res);
+
+  // Confirmación de datos (RECAUDO, Config_Parametros facturacion / Confirmación de datos): el cliente sin
+  // sesión confirma o corrige sus datos antes de ver el recibo; el personal del ERP lo ve directo, con el estado.
+  if (await confirmacion.aplicaRecibo(templateData.r)) {
+    const ultima = await confirmacion.ultima(idRecibo);
+    res.set('Cache-Control', 'no-store');
+    if (!ultima && !req.sesion) {
+      return res.send(renderConfirmar({ idRecibo, datos: confirmacion.datosDeRecibo(templateData), config: await confirmacion.configuracion() }));
+    }
+    return res.send(renderRecibo({ ...templateData, confirmacion: { ultima, estado: confirmacion.estadoCorto(ultima), personal: !!req.sesion } }));
   }
 
-  cachePut(idRecibo, templateData);
-  if (await enlaceCortoVencido(req, idRecibo, templateData.r && templateData.r.Fecha)) return paginaEnlaceVencido(res);
   // PII del cliente (nombre, nit, teléfono) va en la página: cache solo privado,
   // nunca en proxys/CDN compartidos.
   res.set('Cache-Control', 'private, max-age=60');
@@ -251,6 +261,58 @@ router.get('/recibo/:idRecibo', limiteEnlaces, cargarSesionOpcional, async (req,
   } catch (error) {
     console.error('[reciboPublico] GET /recibo/:idRecibo', error);
     res.status(500).send(`Error: ${error.message}`);
+  }
+});
+
+// ── POST /recibo/:idRecibo/confirmar ────────────────────────────────────────
+// El cliente confirma sus datos ({ accion: 'confirmar' }) o los corrige ({ accion: 'corregir', nit, nombre,
+// correo, telefono }). Solo una vez por recibo: después el enlace muestra el recibo con el sello.
+router.post('/recibo/:idRecibo/confirmar', limiteFirma, cargarSesionOpcional, async (req, res) => {
+  try {
+    const idRecibo = req.params.idRecibo;
+    if (idInvalido(idRecibo)) return res.status(400).json({ error: 'Enlace de recibo inválido.' });
+    const body = req.body || {};
+    if (body.autorizaDatos !== true) return res.status(400).json({ error: 'Debes aceptar la autorización de tratamiento de datos.' });
+    const data = await cargarDatosRecibo(idRecibo);
+    if (!data) return res.status(404).json({ error: 'Recibo no encontrado.' });
+    if (await enlaceCortoVencido(req, idRecibo, data.r && data.r.Fecha)) return res.status(410).json({ error: 'Este enlace ya no está disponible.' });
+    if (!(await confirmacion.aplicaRecibo(data.r))) return res.status(409).json({ error: 'Este recibo no requiere confirmación.' });
+    if (await confirmacion.ultima(idRecibo)) return res.json({ ok: true, yaConfirmado: true });
+
+    const mostrados = confirmacion.datosDeRecibo(data);
+    let tipo = 'Confirmado';
+    let corregidos = null;
+    if (body.accion === 'corregir') {
+      const v = confirmacion.validarCorreccion(body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const iguales = v.datos.nit === mostrados.nit && v.datos.nombre === String(mostrados.nombre).toUpperCase().trim()
+        && v.datos.correo === mostrados.correo.toLowerCase() && v.datos.telefono === mostrados.telefono.replace(/\D/g, '');
+      if (iguales) return res.status(400).json({ error: 'No cambiaste ningún dato. Si son correctos, vuelve y toca "Sí, mis datos son correctos".' });
+      tipo = 'Corregido';
+      corregidos = v.datos;
+    } else if (body.accion !== 'confirmar') {
+      return res.status(400).json({ error: 'Acción no válida.' });
+    }
+
+    const ip = String(req.ip || '');
+    const reg = await confirmacion.registrar({
+      idRecibo, consecutivo: mostrados.consecutivo, tipo, datosMostrados: mostrados, datosCorregidos: corregidos,
+      autorizaDatos: true, ip, userAgent: req.get('user-agent'),
+    });
+    reciboCache.delete(idRecibo);
+    try {
+      const ctx = auditoria.contexto(req, { usuarioId: 'cliente-enlace-publico', usuarioNombre: 'Cliente (enlace público)', rol: null });
+      await auditoria.registrarCreacionEn(pool, ctx, {
+        modulo: 'facturacion', seccion: 'Recibos', tabla: 'Dynamic_Recibos_Confirmacion', llave: 'id', registroId: reg.id,
+        referencia: mostrados.consecutivo, motivo: tipo === 'Corregido' ? 'El cliente corrigió sus datos de facturación' : 'El cliente confirmó sus datos de facturación',
+      });
+    } catch (errAud) {
+      console.error('[reciboPublico] Auditoría de la confirmación:', errAud.message);
+    }
+    res.json({ ok: true, tipo });
+  } catch (error) {
+    console.error('[reciboPublico] POST /recibo/:idRecibo/confirmar', error);
+    res.status(500).json({ error: 'No se pudo guardar. Intenta de nuevo.' });
   }
 });
 

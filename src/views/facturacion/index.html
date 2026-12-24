@@ -19,9 +19,11 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=2">
+  <script src="/js/tabla-tarjetas.js?v=2"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -1948,7 +1950,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasServicios.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-servicios">
+          <table class="data-table tarjetas-movil tt-campos" id="tabla-servicios">
             <thead>
               <tr id="tabla-servicios-head"></tr>
             </thead>
@@ -2203,6 +2205,15 @@
                   <option value="">Todos los usuarios</option>
                 </select>
               </div>
+              <div class="filtro-field" id="recib-filtro-confirmacion-wrap" style="display:none;">
+                <label>Confirmación de datos</label>
+                <select id="recib-filtro-confirmacion" onchange="onReciboFilterChange()">
+                  <option value="">Todas</option>
+                  <option value="confirmado">Confirmados</option>
+                  <option value="sin_confirmar">Sin confirmar</option>
+                  <option value="pendiente">Corrección pendiente</option>
+                </select>
+              </div>
               <div class="filtro-field">
                 <label>Cliente a Facturar</label>
                 <select id="recib-filtro-cliente" onchange="onReciboFilterChange()">
@@ -2220,7 +2231,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasRecibos.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-recibos">
+          <table class="data-table tarjetas-movil tt-campos" id="tabla-recibos">
             <thead>
               <tr id="tabla-recibos-head"></tr>
             </thead>
@@ -2271,6 +2282,9 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.47 14.38c-.3-.15-1.75-.86-2.02-.96-.27-.1-.47-.15-.67.15-.2.3-.77.96-.94 1.16-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.03-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48s1.07 2.88 1.21 3.08c.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.2 1.87.12.57-.09 1.75-.72 2-1.41.25-.69.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35zM12.05 21.5h-.01a9.43 9.43 0 0 1-4.8-1.32l-.35-.2-3.57.94.95-3.48-.22-.36a9.4 9.4 0 0 1-1.44-5.02c0-5.2 4.24-9.43 9.45-9.43 2.52 0 4.89.98 6.67 2.77a9.37 9.37 0 0 1 2.76 6.67c0 5.2-4.24 9.43-9.44 9.43zm8.03-17.47A11.3 11.3 0 0 0 12.05.7C5.79.7.7 5.79.7 12.04c0 2 .52 3.95 1.51 5.67L.6 23.3l5.73-1.5a11.3 11.3 0 0 0 5.71 1.46h.01c6.25 0 11.34-5.09 11.35-11.34a11.27 11.27 0 0 0-3.32-8.02z"/></svg>
             </a>
           </div>
+
+          <!-- Confirmación de datos del cliente (recibos RECAUDO, enlace público) -->
+          <div id="det-recib-confirmacion" style="display:none; margin-bottom: 16px;"></div>
 
           <!-- Resumen del recibo: siempre visible; al tocarlo despliega los bloques de detalle -->
           <button type="button" id="det-recib-resumen" class="recibo-resumen" onclick="toggleBloquesRecibo()" aria-expanded="false" aria-controls="det-recib-bloques" title="Ver u ocultar el detalle del recibo">
@@ -2339,7 +2353,7 @@
             </div>
             <div class="table-container">
               <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
-              <table class="data-table" id="tabla-det-recibo-servicios">
+              <table class="data-table tarjetas-movil tt-campos" id="tabla-det-recibo-servicios">
                 <thead>
                   <tr id="det-recib-servicios-head"></tr>
                 </thead>
@@ -5095,6 +5109,10 @@
               <input type="text" id="gs-single-manifiesto" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
             </div>
             <div>
+              <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Muelle</label>
+              <input type="text" id="gs-single-muelle" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
+            </div>
+            <div>
               <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Observaciones</label>
               <input type="text" id="gs-single-observaciones" placeholder="Opcional" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text);">
             </div>
@@ -5161,12 +5179,13 @@
                     <th style="padding: 8px 6px; width: 115px;" title="Ingrese solo la hora; el sistema le agrega la Fecha automáticamente. Si se deja vacío se envía 1:00 a.m. (01:00:00) con duración de 1 Hora">Hora Final</th>
                     <th style="padding: 8px 6px; width: 125px;">Duración (Calc.)</th>
                     <th style="padding: 8px 6px; width: 155px;" title="Obligatoria (se prellena si la operación solo tiene 1 área con OPERATIVO = V)">Área *</th>
+                    <th style="padding: 8px 6px; width: 130px;">Muelle</th>
+                    <th style="padding: 8px 6px; width: 260px;" title="Trabajadores activos de la Operación, separados por coma. Puede escribir el Trabajador completo o solo la cédula.">Auxiliares</th>
                     <th style="padding: 8px 6px; width: 160px;">Observaciones</th>
                     <th style="padding: 8px 6px; width: 120px;">NIT</th>
                     <th style="padding: 8px 6px; width: 190px;">Nombres (Cliente)</th>
                     <th style="padding: 8px 6px; width: 120px;">Teléfono</th>
                     <th style="padding: 8px 6px; width: 170px;">Email</th>
-                    <th style="padding: 8px 6px; width: 260px;" title="Trabajadores activos de la Operación, separados por coma. Puede escribir el Trabajador completo o solo la cédula.">Auxiliares</th>
                     <th style="padding: 8px 6px; width: 50px; text-align: center;">Acción</th>
                   </tr>
                 </thead>
@@ -5187,7 +5206,7 @@
           <div style="background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; font-size: 0.78rem;">
             <div style="font-weight: 700; color: var(--accent); margin-bottom: 4px;">📌 Orden de columnas esperado al copiar desde Excel:</div>
             <div style="color: var(--text-muted); line-height: 1.45;">
-              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>OBSERVACIONES</code> | <code>NIT</code> | <code>NOMBRES</code> | <code>TELÉFONO</code> | <code>EMAIL</code> | <code>AUXILIARES</code>
+              <code>N° Recibo (1, 2, 3...) o Consecutivo Recibo</code> | <code>OPERACIÓN</code> | <code>FECHA</code> | <code>FORMA DE PAGO</code> | <code>TRANSPORTADORA</code> | <code>PROVEEDOR</code> | <code>CLIENTE A FACTURAR</code> | <code>ORIGEN</code> | <code>DESTINO</code> | <code>VEHICULO</code> | <code>PLACA</code> | <code>ACTIVIDAD</code> | <code>MANIFIESTO</code> | <code>REMOLQUE</code> | <code>UNIDAD</code> | <code>CANT</code> | <code>V.UNIT</code> | <code>HORA INICIO</code> | <code>HORA FINAL</code> | <code>AREA</code> | <code>MUELLE</code> | <code>AUXILIARES</code> | <code>OBSERVACIONES</code> | <code>NIT</code> | <code>NOMBRES</code> | <code>TELÉFONO</code> | <code>EMAIL</code>
             </div>
             <div style="margin-top: 6px; font-size: 0.74rem; color: var(--text-muted);">
               💡 <em>Nota:</em> Si en la primera columna pega un número corto (<code>1</code>, <code>2</code>, <code>3</code>...) se asignará a <strong>N° Recibo Nuevo</strong>; si pega un consecutivo con guion (ej. <code>102-15194</code>) se asignará a <strong>Consecutivo Recibo</strong> y deshabilitará N° Recibo Nuevo. Las retenciones (ReteFuente, ReteIVA, ReteICA) las calcula automáticamente el sistema según el NIT y <code>Config_Impuestos</code>. En <strong>AUXILIARES</strong> van los trabajadores activos de la Operación separados por coma: el dato de la columna Trabajador (ej. <code>1090505155 ** JUAN PEREZ</code>) o solo la cédula.
@@ -9719,6 +9738,38 @@
       makeTableResizable(document.getElementById(def.tablaId), (th, ancho) => guardarAnchoVista(v, th.dataset.sort, ancho));
     }
 
+    // ── Tarjetas en el celular (componente tarjetas-movil) ──
+    // Campos fijos de cada tarjeta, sin importar las columnas que el usuario eligió en ⚙️ Columnas.
+    // [clave del dato, nombre en la tarjeta, tipo de celda]
+    const CAMPOS_TARJETA = {
+      recibos: [
+        ['consecutivo_recibo', 'Consecutivo Recibo', 'consecutivo'],
+        ['fecha_servicio', 'Fecha Servicio', 'fecha'],
+        ['n_servicios', 'N° Servicios', 'numero'],
+        ['cliente_tarjeta', 'Cliente', 'texto'],
+        ['total', 'Total', 'total'],
+        ['placa', 'Placa', 'placa'],
+      ],
+      servicios: [
+        ['consecutivoRecibo', 'Consecutivo Recibo', 'consecutivo'],
+        ['fechaServicio', 'Fecha Servicio', 'fecha'],
+        ['placa', 'Placa', 'placa'],
+        ['unidad', 'Unidad', 'texto'],
+        ['cantidad', 'Cantidad', 'numero'],
+        ['formaDePago', 'Forma de Pago', 'formaPago'],
+      ],
+    };
+    function celdasTarjeta(vista, fila) {
+      // Recibos: en Crédito el Cliente Crédito; en Recaudo (y lo demás) la razón social
+      const datos = vista === 'recibos'
+        ? { ...fila, cliente_tarjeta: String(fila.modalidad || '').toUpperCase() === 'CREDITO' || String(fila.modalidad || '').toUpperCase() === 'CRÉDITO'
+            ? (fila.cliente_credito || fila.nombres) : (fila.nombres || fila.cliente_credito) }
+        : fila;
+      return CAMPOS_TARJETA[vista].map(([clave, etiqueta, tipo]) =>
+        celdaTabla({ clave, tipo, alinear: 'left' }, datos).replace(/^<td/, `<td class="tt-campo" data-label="${esc(etiqueta)}"`)
+      ).join('');
+    }
+
     // Celda de Servicios o Recibos según el tipo de columna del catálogo
     function celdaTabla(c, fila) {
       const v = fila[c.clave];
@@ -9742,6 +9793,11 @@
         case 'modalidad':
           return `<td style="${al}"><span class="badge-modalidad" style="display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; background: var(--accent-soft); border: 1px solid var(--border); color: var(--accent);">${texto}</span></td>`;
         case 'placa': return `<td style="${al}"><strong>${texto}</strong></td>`;
+        case 'confirmacion': {
+          if (!v) return `<td style="${al}">-</td>`;
+          const color = v === 'Confirmado' ? 'success' : v === 'Corrección pendiente' ? 'info' : v === 'Sin confirmar' ? 'warning' : (v === 'Corrección aplicada' ? 'success' : 'danger');
+          return `<td style="${al}"><span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700; background:var(--${color}-soft); color:var(--${color}-dark, var(--${color}));">${texto}</span></td>`;
+        }
         case 'id': return `<td style="font-family: monospace; font-size: 0.78rem; color: var(--text-muted); ${al}">${texto}</td>`;
         case 'foto': {
           const url = urlArchivoServicio(v);
@@ -10025,7 +10081,7 @@
       const conSeleccion = conSeleccionServicios();
       tbody.innerHTML = allServicios.map(s => `
           <tr onclick="origenReciboId = null; verDetalleServicio('${esc(s.idServicio)}')" style="cursor: pointer;" title="Clic para ver detalle del servicio">
-            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}
+            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
           </tr>
         `).join('');
       pintarBarraSeleccionServicios();
@@ -10896,6 +10952,11 @@
     let modalRecibo = { modo: 'crear' }; // 'crear' | 'editar'
     // Permisos de Recibos calculados en el servidor (Config_Parametros facturacion / Recibos)
     const PERMISOS_RECIBOS = CONFIG.permisosRecibos || {};
+    // Filtro "Confirmación de datos" de Recibos: solo para quienes validan correcciones (Facturación, Sistema)
+    document.addEventListener('DOMContentLoaded', () => {
+      const w = document.getElementById('recib-filtro-confirmacion-wrap');
+      if (w && CONFIG.puedeFiltrarConfirmacion) w.style.display = '';
+    });
     const TOPE_VALOR_BASE_SERVICIO = Number(CONFIG.topeValorBaseServicio) || 3000000;
     if (!PERMISOS_RECIBOS.crear) {
       document.addEventListener('DOMContentLoaded', () => {
@@ -10984,6 +11045,7 @@
       document.getElementById('recib-filtro-operacion').value = '';
       document.getElementById('recib-filtro-usuario').value = '';
       document.getElementById('recib-filtro-cliente').value = '';
+      document.getElementById('recib-filtro-confirmacion').value = '';
       activeModalidadRecibo = '';
       activeColorRecibo = '';
       marcarCirculoColor('recib-filtro-colores', '');
@@ -11054,6 +11116,7 @@
           operacion: document.getElementById('recib-filtro-operacion')?.value || '',
           usuarioRecibo: document.getElementById('recib-filtro-usuario')?.value || '',
           clienteAFacturar: document.getElementById('recib-filtro-cliente')?.value || '',
+          confirmacion: document.getElementById('recib-filtro-confirmacion')?.value || '',
           q: document.getElementById('recib-filtro-q')?.value || '',
           sortCol: sortRecibosState.col,
           sortDir: sortRecibosState.order,
@@ -11104,7 +11167,7 @@
       const cols = colsVista('recibos');
       tbody.innerHTML = allRecibos.map(r => `
           <tr onclick="verDetalleRecibo('${esc(r.idrecibo)}')" style="cursor: pointer;" title="Clic para ver detalle de este recibo">
-            ${cols.map(c => celdaTabla(c, r)).join('')}
+            ${cols.map(c => celdaTabla(c, r)).join('')}${celdasTarjeta('recibos', r)}
           </tr>
         `).join('');
     }
@@ -11126,6 +11189,7 @@
           operacion: document.getElementById('recib-filtro-operacion')?.value || '',
           usuarioRecibo: document.getElementById('recib-filtro-usuario')?.value || '',
           clienteAFacturar: document.getElementById('recib-filtro-cliente')?.value || '',
+          confirmacion: document.getElementById('recib-filtro-confirmacion')?.value || '',
           q: document.getElementById('recib-filtro-q')?.value || '',
           modalidad: activeModalidadRecibo,
           estado: activeColorRecibo
@@ -11252,6 +11316,99 @@
       uSel.innerHTML = uOpts;
     }
 
+    // Enlace del recibo para el cliente: en la URL de prueba usa la misma dirección (así se prueba lo nuevo);
+    // en producción, siempre digital.logyser.com.
+    function baseEnlaceRecibo() {
+      return /prueba/i.test(window.location.hostname) ? window.location.origin : 'https://digital.logyser.com';
+    }
+
+    // ── Confirmación de datos del cliente (recibo RECAUDO) ──
+    async function cargarConfirmacionRecibo(idRecibo, modalidad) {
+      const cont = document.getElementById('det-recib-confirmacion');
+      cont.style.display = 'none';
+      cont.innerHTML = '';
+      if (String(modalidad || '').toUpperCase() !== 'RECAUDO') return;
+      try {
+        const resp = await fetch(`/facturacion/api/recibos/${encodeURIComponent(idRecibo)}/confirmacion?usuario=${encodeURIComponent(CONFIG.usuario)}`);
+        if (!resp.ok) return;
+        const d = await resp.json();
+        if (!d.ultima && !d.aplica) return;
+        cont.innerHTML = htmlConfirmacionRecibo(idRecibo, d);
+        cont.style.display = 'block';
+      } catch (e) {
+        console.error('[confirmacion recibo]', e);
+      }
+    }
+
+    function htmlConfirmacionRecibo(idRecibo, d) {
+      const u = d.ultima;
+      const caja = (tono, contenido) => `<div style="border:1px solid var(--border); border-left:4px solid var(--${tono}); background:var(--${tono}-soft); border-radius:var(--radius-md, 10px); padding:12px 14px; color:var(--text); font-size:0.88rem; line-height:1.5;">${contenido}</div>`;
+      if (!u) return caja('warning', '<strong>Datos sin confirmar.</strong> El cliente aún no ha confirmado sus datos de facturación en el enlace del recibo.');
+      const evidencia = `<details style="margin-top:8px;"><summary style="cursor:pointer; font-weight:600;">Ver evidencia</summary>
+        <div style="margin-top:6px; font-size:0.8rem; color:var(--text-muted);">
+          Fecha: ${esc(u.fechaTexto)} · IP: ${esc(u.ip || '-')} · Texto versión ${esc(u.versionTexto || '-')} · Autorizó tratamiento de datos: ${u.autorizaDatos ? 'Sí' : 'No'}<br>
+          Dispositivo: ${esc(u.userAgent || '-')}<br>
+          Datos mostrados: Nit/CC ${esc(u.datosMostrados && u.datosMostrados.nit)} · ${esc(u.datosMostrados && u.datosMostrados.nombre)} · ${esc(u.datosMostrados && u.datosMostrados.correo)} · ${esc(u.datosMostrados && u.datosMostrados.telefono)}<br>
+          <span style="font-family:var(--font-mono); word-break:break-all;">Huella: ${esc(u.huella)}</span><br>
+          <span style="white-space:pre-line;">${esc(u.textoAceptado)}</span>
+        </div></details>`;
+      if (u.tipo === 'Confirmado') {
+        return caja('success', `<strong>✔ Datos confirmados por el cliente</strong> el ${esc(u.fechaTexto)}.${evidencia}`);
+      }
+      const m = u.datosMostrados || {}, c = u.datosCorregidos || {};
+      const fila = (lbl, a, b) => {
+        const cambio = String(a || '').trim().toUpperCase() !== String(b || '').trim().toUpperCase();
+        return `<tr><td style="padding:3px 8px 3px 0; color:var(--text-muted);">${lbl}</td><td style="padding:3px 8px;">${esc(a || '-')}</td><td style="padding:3px 0; font-weight:${cambio ? 700 : 400}; color:${cambio ? 'var(--info-dark, var(--info))' : 'inherit'};">${esc(b || '-')}</td></tr>`;
+      };
+      let estado = '';
+      if (u.estadoCorreccion === 'Aplicada') estado = `<div style="margin-top:6px;"><strong>Aplicada</strong> por ${esc(u.revisadoPor || '')} el ${esc(u.fechaRevisionTexto)}.</div>`;
+      else if (u.estadoCorreccion === 'Rechazada') estado = `<div style="margin-top:6px;"><strong>Rechazada</strong> por ${esc(u.revisadoPor || '')} el ${esc(u.fechaRevisionTexto)}: ${esc(u.notaRevision || '')}</div>`;
+      let acciones = '';
+      if (u.estadoCorreccion === 'Pendiente' && d.puedeValidar) {
+        const cli = d.clienteCorregido || {};
+        const avisoCliente = !cli.existe
+          ? `<div style="margin-top:6px; color:var(--warning-dark, var(--warning)); font-weight:600;">El Nit ${esc(c.nit)} no existe en Clientes: al aplicar se crea con estos datos.</div>`
+          : (String(cli.razonSocial || '').toUpperCase() !== String(c.nombre || '').toUpperCase()
+            ? `<label style="display:flex; gap:8px; align-items:center; margin-top:6px; cursor:pointer;"><input type="checkbox" id="conf-actualizar-razon"> Actualizar también la razón social del cliente (hoy: ${esc(cli.razonSocial || '-')})</label>`
+            : '');
+        acciones = `${avisoCliente}<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button type="button" class="btn-primary" style="min-height:40px; padding:8px 14px; border-radius:8px; font-weight:700; cursor:pointer;" onclick="resolverCorreccionRecibo('${esc(idRecibo)}', 'aplicar', this)">Aplicar corrección</button>
+          <button type="button" class="btn-secondary" style="min-height:40px; padding:8px 14px; border-radius:8px; font-weight:700; cursor:pointer; color:var(--danger);" onclick="resolverCorreccionRecibo('${esc(idRecibo)}', 'rechazar', this)">Rechazar</button>
+        </div>`;
+      }
+      return caja('info', `<strong>✎ El cliente corrigió sus datos</strong> el ${esc(u.fechaTexto)}${u.estadoCorreccion === 'Pendiente' ? ' · <strong>pendiente de validar</strong>' : ''}.
+        <table style="margin-top:8px; border-collapse:collapse; font-size:0.85rem;"><tr><th style="text-align:left; padding-right:8px;"></th><th style="text-align:left; padding:0 8px;">Mostrado</th><th style="text-align:left;">Corregido</th></tr>
+          ${fila('Nit / CC', m.nit, c.nit)}${fila('Nombre', m.nombre, c.nombre)}${fila('Correo', m.correo, c.correo)}${fila('Teléfono', m.telefono, c.telefono)}
+        </table>${estado}${acciones}${evidencia}`);
+    }
+
+    async function resolverCorreccionRecibo(idRecibo, accion, btn) {
+      let cuerpo = {};
+      if (accion === 'rechazar') {
+        const nota = prompt('Motivo del rechazo (el cliente lo verá en su recibo):');
+        if (nota === null) return;
+        if (nota.trim().length < 3) { alert('Escriba el motivo del rechazo.'); return; }
+        cuerpo = { nota: nota.trim() };
+      } else {
+        if (!confirm('Se cambiarán el Nit, el correo y el teléfono del recibo por los que escribió el cliente, y se recalcularán las retenciones. ¿Continuar?')) return;
+        const chk = document.getElementById('conf-actualizar-razon');
+        cuerpo = { actualizarRazon: !!(chk && chk.checked) };
+      }
+      btn.disabled = true;
+      try {
+        const resp = await fetch(`/facturacion/api/recibos/${encodeURIComponent(idRecibo)}/confirmacion/${accion}?usuario=${encodeURIComponent(CONFIG.usuario)}`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo)
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || 'No se pudo guardar');
+        if (data.clienteCreado) alert('Se creó el cliente nuevo en Clientes con los datos del cliente.');
+        await verDetalleRecibo(idRecibo);
+      } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+      }
+    }
+
     async function verDetalleRecibo(idRecibo) {
       if (!idRecibo) return;
       try {
@@ -11314,7 +11471,7 @@
         const puedeVerRecibo = (r.Modalidad === 'RECAUDO' || !!PERMISOS_RECIBOS.verReciboCualquierModalidad)
           && (estadoColor === 'Green' || !!PERMISOS_RECIBOS.verReciboCualquierEstado);
         if (puedeVerRecibo) {
-          btnVerRecibo.href = `https://digital.logyser.com/recibo/${encodeURIComponent(r.IdRecibo)}`;
+          btnVerRecibo.href = `${baseEnlaceRecibo()}/recibo/${encodeURIComponent(r.IdRecibo)}`;
           btnVerRecibo.style.display = 'inline-flex';
         } else {
           btnVerRecibo.style.display = 'none';
@@ -11331,6 +11488,8 @@
         } else {
           btnWhatsapp.style.display = 'none';
         }
+
+        cargarConfirmacionRecibo(r.IdRecibo, r.Modalidad);
 
         // Liquidación
         document.getElementById('det-recib-subtotal').textContent = '$ ' + formatMiles(tots.subtotal);
@@ -11470,13 +11629,13 @@
         return `
           <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
             data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-            <td class="col-acciones-recibo">
+            <td class="col-acciones-recibo tt-siempre">
               <span style="display:inline-flex; align-items:center; gap:4px;">
                 <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
                 <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
                 ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
               </span>
-            </td>${cols.map(c => celdaTabla(c, s)).join('')}
+            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
           </tr>`;
       }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
       filtrarServiciosRecibo();
@@ -15307,7 +15466,7 @@
       if (estadoColor === 'Green') {
         return '🟦🟧 *LOGYSER Nit: 900.318.733-1*\n\n' +
           'Hola, abre aquí para ver el detalle de tu servicio:\n\n' +
-          `🔗 https://digital.logyser.com/recibo/${r.IdRecibo}\n\n` +
+          `🔗 ${baseEnlaceRecibo()}/recibo/${r.IdRecibo}\n\n` +
           `*${operacion}*\n` +
           `- *Cliente:* _${cliente}_\n` +
           `- *Placa:* ${placa} 🚚\n` +
@@ -15971,6 +16130,7 @@
         placa: defaults.placa || '',
         actividad: defaults.actividad || '',
         manifiesto: defaults.manifiesto || '',
+        muelle: defaults.muelle || '',
         remolque: defaults.remolque || '',
         unidad: defaults.unidad || '',
         cantidad: defaults.cantidad || '',
@@ -16257,6 +16417,7 @@
       const destino = limpiarCeldaExcel(document.getElementById('gs-single-destino')?.value);
       const manifiesto = limpiarCeldaExcel(document.getElementById('gs-single-manifiesto')?.value);
       const observaciones = limpiarCeldaExcel(document.getElementById('gs-single-observaciones')?.value);
+      const muelle = limpiarCeldaExcel(document.getElementById('gs-single-muelle')?.value);
 
       if ((!reciboNuevo && !consecutivoRecibo) || !operacion || !actividad || !area) {
         alert('Por favor complete al menos el N° Recibo Nuevo (o Consecutivo Recibo existente), Operación, Actividad y Área.');
@@ -16274,7 +16435,7 @@
 
       gridServList.push(crearObjetoFilaVacia({
         reciboNuevo, consecutivoRecibo, operacion, fecha, formaDePago, transportadora, proveedor,
-        clienteAFacturar, origen, destino, vehiculo, placa, actividad, manifiesto, remolque,
+        clienteAFacturar, origen, destino, vehiculo, placa, actividad, manifiesto, muelle, remolque,
         unidad, cantidad, valorUnitario, horaInicio, horaFinal,
         area, observaciones, nit, nombres, telefono, email,
         auxiliares: gsSingleAuxiliares.join(', '),
@@ -16852,6 +17013,13 @@
               </select>
             </td>
             <td style="padding: 6px;">
+              <input type="text" value="${esc(f.muelle)}" placeholder="Muelle" style="${cellInputStyle}" oninput="onGridServCellInput(${idx}, 'muelle', this.value)">
+            </td>
+            <td style="padding: 6px;">
+              <input type="text" value="${esc(f.auxiliares)}" placeholder="Cédula o Trabajador, separados por coma" title="${esc(f.auxiliares)}" style="${cellInputStyle}" oninput="this.title = this.value; onGridServCellInput(${idx}, 'auxiliares', this.value)">
+              <div id="gs-auxbadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
+            </td>
+            <td style="padding: 6px;">
               <input type="text" value="${esc(f.observaciones)}" placeholder="Observaciones" style="${cellInputStyle}" oninput="onGridServCellInput(${idx}, 'observaciones', this.value)">
             </td>
             <td style="padding: 6px;">
@@ -16866,10 +17034,6 @@
             </td>
             <td style="padding: 6px;">
               <input type="text" id="gs-cell-email-${idx}" value="${esc(f.email)}" placeholder="${esCredito ? 'Auto Crédito' : 'Correo F.E.'}" ${esCredito ? 'disabled' : ''} style="${cellInputStyle}; ${esCredito ? 'background:var(--bg-elevated); opacity:0.6;' : ''}" oninput="onGridServCellInput(${idx}, 'email', this.value)">
-            </td>
-            <td style="padding: 6px;">
-              <input type="text" value="${esc(f.auxiliares)}" placeholder="Cédula o Trabajador, separados por coma" title="${esc(f.auxiliares)}" style="${cellInputStyle}" oninput="this.title = this.value; onGridServCellInput(${idx}, 'auxiliares', this.value)">
-              <div id="gs-auxbadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
             </td>
             <td style="padding: 6px; text-align: center;">
               <button type="button" onclick="eliminarFilaGridServicios(${idx})" style="background:transparent; border:none; color:var(--danger); cursor:pointer; font-size:0.95rem;" title="Eliminar fila">🗑️</button>
@@ -17377,13 +17541,15 @@
         const vunitVal = parseNumeroCeldaExcel(getCol(16));
         const horaInicioRaw = getCol(17);
         const horaFinalRaw = getCol(18);
+        // Orden: ... ÁREA | MUELLE | AUXILIARES | OBSERVACIONES | NIT | NOMBRES | TELÉFONO | EMAIL
         const areaVal = getCol(19);
-        const obsVal = getCol(20);
-        const nitVal = getCol(21).replace(/[^0-9]/g, '');
-        const nombresVal = getCol(22);
-        const telefonoVal = getCol(23);
-        const emailVal = getCol(24);
-        const auxiliaresVal = getCol(25);
+        const muelleVal = getCol(20);
+        const auxiliaresVal = getCol(21);
+        const obsVal = getCol(22);
+        const nitVal = getCol(23).replace(/[^0-9]/g, '');
+        const nombresVal = getCol(24);
+        const telefonoVal = getCol(25);
+        const emailVal = getCol(26);
 
         if (!primeraCol && !operacionVal && !actividadVal && !placaVal) continue;
 
@@ -17441,6 +17607,7 @@
           horaInicio: horaInicioISO,
           horaFinal: horaFinalISO,
           area: areaFinal,
+          muelle: muelleVal,
           observaciones: obsVal,
           nit: nitVal,
           nombres: nombresVal,
@@ -17540,9 +17707,9 @@
     }
 
   </script>
-  <script src="/js/theme.js" defer></script>
+  <script src="/js/theme.js?v=20261224a" defer></script>
   <script src="/js/firma-correo.js?v=20261120b" defer></script>
-  <script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
+  <script src="/js/app-launcher-profile.js?v=20261224a" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/facturacion-resumen.js?v=20261222i" defer></script>
