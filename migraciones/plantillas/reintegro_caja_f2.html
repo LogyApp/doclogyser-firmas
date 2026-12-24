@@ -1,0 +1,135 @@
+<style>
+  /* Formato 2: Solicitud de Reintegro Gastos (sin gastos de transporte con firma de trabajador) */
+  .rcaja2 { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif; color: #0f172a; font-size: 8.5pt; line-height: 1.4; -webkit-font-smoothing: antialiased }
+  .rcaja2 * { box-sizing: border-box }
+
+  .rcaja2 .doc-header-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; border: 1px solid #cbd5e1 }
+  .rcaja2 .doc-header-table td { border: 1px solid #cbd5e1; vertical-align: middle }
+  .rcaja2 .header-logo-cell { width: 22%; text-align: center; padding: 8px 10px; background: #ffffff }
+  .rcaja2 .logo-img { height: 42px; max-width: 165px; object-fit: contain; display: block; margin: 0 auto }
+  .rcaja2 .header-title-cell { width: 58%; background: #e6edf7; text-align: center; padding: 8px 12px }
+  .rcaja2 .doc-title { font-size: 10.5pt; font-weight: 800; color: #000b59; letter-spacing: 0.4px; text-transform: uppercase; line-height: 1.25 }
+  .rcaja2 .doc-subtitle { font-size: 8pt; font-weight: 700; color: #c2410c; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.3px }
+  .rcaja2 .doc-subdetail { font-size: 7pt; color: #475569; font-weight: 600; margin-top: 2px; text-transform: uppercase }
+  .rcaja2 .header-meta-cell { width: 20%; padding: 6px 10px; font-size: 7.8pt; text-align: center; background: #f8fafc; color: #1e293b; line-height: 1.35 }
+  .rcaja2 .meta-code { font-weight: 800; color: #000b59; font-size: 8.5pt }
+  .rcaja2 .meta-ver { color: #334155 }
+  .rcaja2 .meta-date { color: #64748b; font-size: 7.2pt }
+
+  .rcaja2 .info-grid { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; margin-bottom: 12px; font-size: 8.3pt }
+  .rcaja2 .info-grid td { padding: 5px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle }
+  .rcaja2 .info-grid tr:last-child td { border-bottom: none }
+  .rcaja2 .info-lbl { width: 22%; font-weight: 700; color: #64748b; background: #f8fafc; border-right: 1px solid #e2e8f0 }
+  .rcaja2 .info-val { width: 28%; font-weight: 600; color: #0f172a; border-right: 1px solid #e2e8f0 }
+  .rcaja2 .info-val.num { text-align: right; font-weight: 700; color: #000b59 }
+  .rcaja2 .info-val.accent { text-align: right; font-weight: 800; color: #f55400 }
+
+  .rcaja2 .section-title { font-size: 8.2pt; font-weight: 700; color: #000b59; text-transform: uppercase; letter-spacing: 0.5px; padding-bottom: 4px; border-bottom: 1px solid #e2e8f0; margin-bottom: 8px }
+  .rcaja2 .section-title::before { content: ""; display: inline-block; width: 4px; height: 11px; background: #f55400; border-radius: 2px; margin-right: 6px; vertical-align: -1px }
+
+  .rcaja2 .tabla { width: 100%; border-collapse: collapse; font-size: 7.6pt; border: 1px solid #cbd5e1 }
+  .rcaja2 .tabla th { background: #1B2A5E; color: #ffffff; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; text-align: left; padding: 6px 6px; border: 1px solid #1B2A5E }
+  .rcaja2 .tabla td { padding: 5px 6px; border: 1px solid #e2e8f0; vertical-align: middle }
+  .rcaja2 .tabla tbody tr:nth-child(even) td { background: #f8fafc }
+  .rcaja2 .tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+  .rcaja2 .tabla .ctr { text-align: center; white-space: nowrap }
+  .rcaja2 .tabla a.doc-link { color: #000b59; text-decoration: underline; font-weight: 600 }
+  .rcaja2 .tabla a.sop-badge { display: inline-block; padding: 1px 6px; border-radius: 4px; background: #fff7ed; border: 1px solid #fdba74; color: #c2410c; text-decoration: none; font-weight: 700; font-size: 6.8pt }
+  .rcaja2 .tabla tfoot td { font-weight: 800; color: #000b59; background: #e6edf7; border: 1px solid #cbd5e1; padding: 6px 6px; font-size: 8pt }
+  .rcaja2 .tabla tfoot tr.saldo-row td { background: #f8fafc; color: #0f172a }
+
+  .rcaja2 .obs-box { background: #f8fafc; border: 1px solid #e2e8f0; border-left: 3.5px solid #000b59; border-radius: 6px; padding: 7px 10px; font-size: 8pt; color: #1e293b; margin-top: 10px }
+  .rcaja2 .soportes-bar { margin-top: 10px; padding: 8px 12px; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 6px; font-size: 8pt; color: #7c2d12 }
+  .rcaja2 .soportes-bar a { color: #c2410c; font-weight: 700; text-decoration: underline }
+
+  .rcaja2 .doc-footer { margin-top: 16px; text-align: center }
+  .rcaja2 .doc-footer .line { height: 2px; background: #f55400; border-radius: 1px; margin-bottom: 6px }
+  .rcaja2 .doc-footer .addr { color: #000b59; font-size: 7.2pt; line-height: 1.4 }
+  .rcaja2 .doc-footer .legal { color: #94a3b8; font-size: 6.6pt; margin-top: 2px }
+</style>
+
+<div class="rcaja2">
+  <table class="doc-header-table">
+    <tr>
+      <td class="header-logo-cell"><img src="{{logo_src}}" alt="LOG&amp;SER" class="logo-img"></td>
+      <td class="header-title-cell">
+        <div class="doc-title">Formato Solicitud de Reintegro Gastos</div>
+        <div class="doc-subtitle">Caja Menor N&deg; {{numero_caja}} &bull; {{operacion}}</div>
+        <div class="doc-subdetail">Reembolso Nro. {{consecutivo}} &bull; Estado: {{estado}}</div>
+      </td>
+      <td class="header-meta-cell">
+        <div class="meta-code">{{codigo_formato}}</div>
+        <div class="meta-ver">Versi&oacute;n {{version_formato}}</div>
+        <div class="meta-date">{{fecha_formato}}</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="info-grid">
+    <tr>
+      <td class="info-lbl">Reembolso Nro.</td>
+      <td class="info-val">{{consecutivo}}</td>
+      <td class="info-lbl">Valor base caja</td>
+      <td class="info-val num">{{valor_base}}</td>
+    </tr>
+    <tr>
+      <td class="info-lbl">Responsable</td>
+      <td class="info-val">{{responsable}} (C.C. {{responsable_cc}})</td>
+      <td class="info-lbl">Valor gastos efectuados</td>
+      <td class="info-val accent">{{valor_gastos}}</td>
+    </tr>
+    <tr>
+      <td class="info-lbl">Fecha reembolso</td>
+      <td class="info-val">{{fecha_reembolso}}</td>
+      <td class="info-lbl">Saldo en caja</td>
+      <td class="info-val num">{{saldo_caja}}</td>
+    </tr>
+    <tr>
+      <td class="info-lbl">Centro de costo</td>
+      <td class="info-val" colspan="3">{{centro_costo}}</td>
+    </tr>
+  </table>
+
+  <div class="section-title">Relaci&oacute;n de gastos ({{num_gastos}} registro(s))</div>
+
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th style="width:9%;">Fecha</th>
+        <th style="width:7%;">Doc</th>
+        <th style="width:10%;">NIT / C&eacute;dula</th>
+        <th style="width:18%;">Tercero</th>
+        <th style="width:23%;">Descripci&oacute;n</th>
+        <th style="width:11%;">C. Costo</th>
+        <th class="num" style="width:7%;">Subtotal</th>
+        <th class="num" style="width:5%;">IVA</th>
+        <th class="num" style="width:8%;">Total</th>
+        <th class="ctr" style="width:7%;">Factura</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{filas_gastos}}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="8" style="text-align:right;">TOTAL A LEGALIZAR</td>
+        <td class="num">{{valor_gastos}}</td>
+        <td></td>
+      </tr>
+      <tr class="saldo-row">
+        <td colspan="8" style="text-align:right;">SALDO EN CAJA</td>
+        <td class="num">{{saldo_caja}}</td>
+        <td></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  {{bloque_observaciones}}
+  {{bloque_enlace_soportes}}
+
+  <div class="doc-footer">
+    <div class="line"></div>
+    <div class="addr">LOG&amp;SER S.A.S. &bull; Gesti&oacute;n Contable y Caja Operativa &bull; Regional {{regional}}</div>
+    <div class="legal">Documento generado autom&aacute;ticamente desde LogyApp el {{fecha_generacion}}. Presione sobre el enlace de cada registro para consultar su soporte.</div>
+  </div>
+</div>

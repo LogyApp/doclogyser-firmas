@@ -21,7 +21,10 @@
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
-  function pesos(n) { return '$ ' + Math.round(Number(n) || 0).toLocaleString('es-CO'); }
+  function pesos(n) {
+    const v = Math.round(Number(n) || 0);
+    return (v < 0 ? '- $ ' : '$ ') + Math.abs(v).toLocaleString('es-CO');
+  }
   function num(v) { return Number(v) || 0; }
   // "11. Noviembre Q1" + 2026 → número para ordenar cronológicamente
   function clavePeriodo(p) {
@@ -232,8 +235,10 @@
       lista.map(o => `<option value="${esc(o.k)}"${o.k === actual ? ' selected' : ''}>${esc(o.txt)}</option>`).join('');
   }
 
-  // ═════════════ RESPONSABLES: una fila por caja con los saldos de la quincena elegida ═════════════
-  st.fCajas = { quincena: '', regional: '', operacion: '' };
+  // ═════════════ RESPONSABLES: una fila por caja con su saldo actual ═════════════
+  // Saldo = base - gastos (menos "No aplica") + reintegros aprobados. "Por reintegrar" es el valor
+  // que tendría un reintegro solicitado hoy (base - saldo).
+  st.fCajas = { regional: '', operacion: '' };
   st.ordenResp = { col: 'numero_caja', dir: 'asc' };
   window.inicializarCajaResponsablesSiAplica = async function () {
     if (st.respIniciado) return;
@@ -253,13 +258,9 @@
       await obtenerAcceso('Caja_Flujo').catch(() => null);
       document.getElementById('crAcciones').style.display = acc.puedeEditarResponsables ? 'flex' : 'none';
       await Promise.all([cargarPeriodos(), cargarResponsablesDatos()]);
-      if (!st.fCajas.quincena && st.periodos.length) {
-        const ult = st.periodos.reduce((a, b) => (b._clave > a._clave ? b : a));
-        st.fCajas.quincena = clavePQ(ult);
-      }
       window.cajaRenderResponsables();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:30px; color:var(--danger);">${esc(e.message)}</td></tr>`;
     }
   };
   window.cajaCambiarFiltroResp = function (campo, valor) {
@@ -268,32 +269,15 @@
     window.cajaRenderResponsables();
   };
   window.cajaLimpiarFiltrosResp = function () {
-    const q = st.fCajas.quincena;
-    st.fCajas = { quincena: q, regional: '', operacion: '' };
+    st.fCajas = { regional: '', operacion: '' };
     document.getElementById('crBuscar').value = '';
     window.cajaRenderResponsables();
   };
-  function filasCajas() {
-    const k = st.fCajas.quincena;
-    return (st.resp || []).map(r => {
-      const p = (st.periodos || []).find(x => x.idresponsable === r.idresponsable && clavePQ(x) === k) || null;
-      const base = num(r.base_autorizada);
-      const final = p ? num(p.saldo_final) : base;
-      return {
-        ...r, periodoSel: p,
-        saldo_inicial: p ? num(p.saldo_inicial) : 0, reintegros: p ? num(p.reintegros) : 0,
-        total_gastos: p ? num(p.total_gastos) : 0, total_confirmado_operacion: p ? num(p.total_confirmado_operacion) : 0,
-        total_confirmado_contable: p ? num(p.total_confirmado_contable) : 0, saldo_final: final,
-        num_gastos: p ? num(p.num_gastos) : 0,
-        uso: base > 0 ? ((base - final) / base) * 100 : 0,
-      };
-    });
-  }
+  function colorUso(uso) { return uso > 70 ? 'var(--danger)' : uso >= 60 ? 'var(--warning)' : 'var(--success)'; }
   window.cajaRenderResponsables = function () {
-    if (!st.resp || !st.periodos) return;
+    if (!st.resp) return;
     const f = st.fCajas;
-    document.getElementById('crQuincena').innerHTML = opcionesQuincena(st.periodos, f.quincena, '');
-    const todas = filasCajas();
+    const todas = st.resp.map(r => ({ ...r, uso: num(r.porcentaje_uso) }));
     const pasa = (x, excepto) =>
       (excepto === 'regional' || !f.regional || x.regional === f.regional) &&
       (excepto === 'operacion' || !f.operacion || x.operacionprincipal === f.operacion);
@@ -309,47 +293,50 @@
     const suma = c => lista.reduce((a, x) => a + num(x[c]), 0);
     document.getElementById('crKpiTotal').textContent = lista.length.toLocaleString('es-CO');
     document.getElementById('crKpiBase').textContent = pesos(suma('base_autorizada'));
-    document.getElementById('crKpiInicial').textContent = pesos(suma('saldo_inicial'));
-    document.getElementById('crKpiGastos').textContent = pesos(suma('total_gastos'));
-    document.getElementById('crKpiFinal').textContent = pesos(suma('saldo_final'));
+    document.getElementById('crKpiEnCurso').textContent = pesos(suma('en_curso'));
+    document.getElementById('crKpiPorReintegrar').textContent = pesos(suma('por_reintegrar'));
+    document.getElementById('crKpiSaldo').textContent = pesos(suma('saldo'));
 
     const tabla = document.getElementById('tablaCajaResp');
     marcarOrden(tabla, st.ordenResp);
-    const numericas = ['base_autorizada', 'saldo_inicial', 'reintegros', 'total_gastos', 'total_confirmado_operacion', 'total_confirmado_contable', 'saldo_final', 'uso'];
+    const numericas = ['base_autorizada', 'en_curso', 'por_reintegrar', 'saldo', 'uso'];
     lista = ordenar(lista, st.ordenResp, (x, col) => (col === 'numero_caja' ? (x.numero_caja == null ? 9999 : num(x.numero_caja))
+      : col === 'reintegro_pendiente' ? (x.reintegro_pendiente ? 1 : 0)
       : numericas.includes(col) ? num(x[col]) : x[col]));
     st.respVista = lista;
     const body = document.getElementById('crBody');
     if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="14" style="text-align:center; padding:30px; color:var(--text-muted);">${st.resp.length ? 'No hay cajas con estos filtros.' : 'Aún no hay responsables de caja registrados.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:30px; color:var(--text-muted);">${st.resp.length ? 'No hay cajas con estos filtros.' : 'Aún no hay responsables de caja registrados.'}</td></tr>`;
       return;
     }
     const editar = Boolean((st.acceso.Caja_Responsables || {}).puedeEditarResponsables);
-    body.innerHTML = lista.map((x, i) => {
+    body.innerHTML = lista.map(x => {
       const uso = Math.max(0, x.uso);
-      const color = uso > 70 ? '#ef4444' : uso >= 60 ? '#f59e0b' : '#16a34a';
+      const color = colorUso(uso);
+      const chipsRein = [
+        x.reintegro_abierto ? '<span class="caja-chip" style="background:rgba(37,99,235,.12);color:#1d4ed8;">📂 Abierto</span>' : '',
+        x.reintegro_pendiente ? '<span class="caja-chip pend">⏳ Cerrado</span>' : '',
+        x.reintegro_validado ? '<span class="caja-chip" style="background:rgba(124,58,237,.12);color:#6d28d9;">✓ Validado</span>' : '',
+      ].filter(Boolean).join(' ');
       return `
-      <tr onclick="cajaAbrirCaja('${esc(x.idresponsable)}')" title="Abrir la caja: gastos de la quincena">
-        <td style="text-align:center;" onclick="event.stopPropagation()">${editar ? `<button type="button" class="caja-btn-lapiz" title="Editar responsable" onclick="cajaAbrirResponsable('${esc(x.idresponsable)}')">✏️</button>` : ''}</td>
+      <tr onclick="cajaAbrirResponsable('${esc(x.idresponsable)}')" title="${editar ? 'Editar responsable de caja' : 'Ver datos del responsable'}">
         <td>${celdaCaja(x)}</td>
         <td><strong>${esc(x.usuario || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(x.identificacion)}</small></td>
         <td>${esc(x.regional || '-')}</td>
         <td>${esc(x.operacionprincipal || '-')}</td>
         <td>${x.banco ? `<strong>${esc(x.banco)}</strong><br><small style="color:var(--text-muted);">${esc(x.numerocuenta || '')}</small>` : '—'}</td>
         <td style="text-align:right;">${pesos(x.base_autorizada)}</td>
-        <td style="text-align:right;">${x.periodoSel ? pesos(x.saldo_inicial) : '—'}</td>
-        <td style="text-align:right;">${x.periodoSel ? pesos(x.reintegros) : '—'}</td>
-        <td style="text-align:right;">${x.periodoSel ? `${pesos(x.total_gastos)}<br><small style="color:var(--text-muted);">${x.num_gastos} gasto(s)</small>` : '—'}</td>
-        <td style="text-align:right;">${x.periodoSel ? pesos(x.total_confirmado_operacion) : '—'}</td>
-        <td style="text-align:right;">${x.periodoSel ? pesos(x.total_confirmado_contable) : '—'}</td>
-        <td style="text-align:right;"><strong style="color:${num(x.saldo_final) < 0 ? '#ef4444' : 'var(--accent)'};">${x.periodoSel ? pesos(x.saldo_final) : '—'}</strong></td>
+        <td style="text-align:right;">${pesos(x.en_curso)}<br><small style="color:var(--text-muted);">${num(x.en_curso_n)} gasto(s)</small></td>
+        <td style="text-align:right;">${pesos(x.por_reintegrar)}</td>
+        <td style="text-align:right;"><strong style="color:${num(x.saldo) < 0 ? 'var(--danger)' : 'var(--accent)'};">${pesos(x.saldo)}</strong></td>
         <td><div class="caja-uso"><div class="caja-uso-barra"><div style="width:${Math.min(100, uso)}%; background:${color};"></div></div><span class="caja-uso-num" style="color:${color};">${uso.toFixed(1).replace('.', ',')}%</span></div></td>
+        <td>${chipsRein || '<span style="color:var(--text-muted);">—</span>'}</td>
       </tr>`;
     }).join('');
   };
 
   // ═════════════ FLUJO DE CAJA: todos los gastos ═════════════
-  st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', tipo: '', vop: '', vco: '', firma: '' };
+  st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', rein: '', idrein: '', tipo: '', vop: '', vco: '', firma: '', soloTope: false };
   st.ordenFlujo = { col: 'fechamovimiento', dir: 'desc' };
   const selFlujo = new Set();
   function estadoFirma(g) {
@@ -382,10 +369,10 @@
       if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos.');
       st.flujo = d.map(g => ({ ...g, _clave: clavePeriodo(g), _firma: estadoFirma(g) }));
       [...selFlujo].forEach(id => { if (!st.flujo.some(g => g.idgasto === id)) selFlujo.delete(id); });
-      if (!st.fGas.anio && !st.fGas.quincena && st.flujo.length) st.fGas.anio = String(st.flujo.reduce((a, b) => (b._clave > a._clave ? b : a)).año);
+      if (!st.fGas.anio && !st.fGas.quincena && !st.fGas.idrein && st.flujo.length) st.fGas.anio = String(st.flujo.reduce((a, b) => (b._clave > a._clave ? b : a)).año);
       window.cajaRenderFlujo();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="13" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:30px; color:var(--danger);">${esc(e.message)}</td></tr>`;
     }
   };
   window.cajaCambiarFiltroFlujo = function (campo, valor) {
@@ -393,27 +380,100 @@
     if (campo === 'anio') st.fGas.quincena = '';
     if (campo === 'regional') { st.fGas.operacion = ''; st.fGas.caja = ''; }
     if (campo === 'operacion') st.fGas.caja = '';
+    if (campo === 'rein') st.fGas.idrein = '';
     window.cajaRenderFlujo();
   };
   window.cajaLimpiarFiltrosFlujo = function () {
-    st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', tipo: '', vop: '', vco: '', firma: '' };
+    st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', rein: '', idrein: '', tipo: '', vop: '', vco: '', firma: '', soloTope: false };
     document.getElementById('cfBuscar').value = '';
     window.cajaRenderFlujo();
   };
+  window.cajaToggleFiltroTope = function () {
+    st.fGas.soloTope = !st.fGas.soloTope;
+    window.cajaRenderFlujo();
+  };
+  // Desde Reintegros: muestra en el Flujo solo los gastos de ese reintegro
+  window.cajaVerReintegroEnFlujo = async function (idreintegro) {
+    st.fGas = { anio: '', quincena: '', regional: '', operacion: '', caja: '', rein: '', idrein: idreintegro, tipo: '', vop: '', vco: '', firma: '', soloTope: false };
+    const buscar = document.getElementById('cfBuscar');
+    if (buscar) buscar.value = '';
+    const yaCargado = st.flujoIniciado;
+    if (typeof window.cambiarPestanaContabilidad === 'function') window.cambiarPestanaContabilidad(null, 'caja-flujo');
+    if (yaCargado) await window.cargarCajaFlujo();
+  };
+  // Estado normalizado del reintegro: ABIERTO | CERRADO | VALIDADO | DEPOSITADO
+  function normEstadoRein(est) {
+    if (est === 'ABIERTO') return 'ABIERTO';
+    if (est === 'DEPOSITADO' || est === 'APROBADO') return 'DEPOSITADO';
+    if (est === 'VALIDADO') return 'VALIDADO';
+    if (est === 'CERRADO' || est === 'PENDIENTE') return 'CERRADO';
+    return est || 'CERRADO';
+  }
+  function chipEstadoRein(est) {
+    const e = normEstadoRein(est);
+    if (e === 'ABIERTO') return '<span class="caja-chip" style="background:rgba(37,99,235,.12);color:#1d4ed8;">📂 ABIERTO</span>';
+    if (e === 'VALIDADO') return '<span class="caja-chip" style="background:rgba(124,58,237,.12);color:#6d28d9;">✓ VALIDADO</span>';
+    if (e === 'DEPOSITADO') return '<span class="caja-chip ok">💰 DEPOSITADO</span>';
+    return '<span class="caja-chip pend">⏳ CERRADO</span>';
+  }
+  const estadoRein = g => (!g.idreintegro ? 'Sin reintegro' : normEstadoRein(g.reintegro_estado));
+  const gastoCuenta = g => g.valida_operacion === 'Confirmado' && g.valida_contable !== 'No aplica';
+  function fechaCorta(v) {
+    if (!v) return '';
+    const d = new Date(v);
+    return isNaN(d) ? esc(v) : d.toLocaleDateString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  // Encabezado de cada grupo (reintegro)
+  function filaGrupo(grupo) {
+    const g = grupo.gastos[0];
+    const est = estadoRein(g);
+    const cuentan = grupo.gastos.filter(gastoCuenta);
+    const total = cuentan.reduce((a, x) => a + num(x.valor), 0);
+    const noAplica = grupo.gastos.length - cuentan.length;
+    const caja = `Caja ${g.numero_caja == null ? '—' : 'N° ' + esc(g.numero_caja)}${g.co_siesa ? ' · CO ' + esc(g.co_siesa) : ''} · ${esc(g.operacionprincipal || '')}`;
+    const titulo = est === 'Sin reintegro'
+      ? '🕓 <strong>Sin reintegro</strong>'
+      : `🔁 <strong>Reintegro del ${fechaCorta(g.reintegro_solicitud)}</strong> ${chipEstadoRein(est)}`;
+    const validado = (est === 'VALIDADO' || est === 'DEPOSITADO') ? ` · ${est === 'DEPOSITADO' ? 'Depositado' : 'Validado'} <strong>${pesos(g.reintegro_valor)}</strong>` : '';
+    return `
+      <tr class="caja-grupo"><td colspan="11">
+        <div class="caja-grupo-fila">
+          <span>${titulo}</span>
+          <span class="caja-grupo-sub">${caja}${g.responsable ? ' · Responsable: ' + esc(g.responsable) : ''}</span>
+          <span class="caja-grupo-tot">${grupo.gastos.length} gasto(s) · <strong>${pesos(total)}</strong>${noAplica ? ` · ${noAplica} no aplica` : ''}${validado}</span>
+        </div>
+      </td></tr>`;
+  }
   window.cajaRenderFlujo = function () {
     if (!st.flujo) return;
     const f = st.fGas;
     const cajaDe = g => `${g.numero_caja == null ? '—' : 'N° ' + g.numero_caja} · ${g.responsable || ''}`;
+    const tope = maxGastoPermitido();
+    const puedeFiltroTope = Boolean(accFlujo().puedeVerFiltroTope) && tope > 0;
     const pasa = (g, ex) =>
+      (!f.idrein || g.idreintegro === f.idrein) &&
+      (ex === 'tope' || !f.soloTope || num(g.valor) > tope) &&
       (ex === 'anio' || !f.anio || String(g.año) === f.anio) &&
       (ex === 'quincena' || !f.quincena || clavePQ(g) === f.quincena) &&
       (ex === 'regional' || !f.regional || g.resp_regional === f.regional) &&
       (ex === 'operacion' || !f.operacion || g.operacionprincipal === f.operacion) &&
       (ex === 'caja' || !f.caja || cajaDe(g) === f.caja) &&
+      (ex === 'rein' || !f.rein || estadoRein(g) === f.rein) &&
       (ex === 'tipo' || !f.tipo || (g.tipo_gasto || 'Sin dato') === f.tipo) &&
       (ex === 'vop' || !f.vop || estadoVal(g.valida_operacion) === f.vop) &&
       (ex === 'vco' || !f.vco || estadoVal(g.valida_contable) === f.vco) &&
       (ex === 'firma' || !f.firma || g._firma === f.firma);
+    const btnTope = document.getElementById('cfBtnTope');
+    if (btnTope) {
+      if (puedeFiltroTope) {
+        const cantTope = st.flujo.filter(g => pasa(g, 'tope') && num(g.valor) > tope).length;
+        btnTope.style.display = '';
+        btnTope.textContent = f.soloTope ? `⚠️ Mostrando > ${pesos(tope)} (${cantTope}) · Quitar` : `⚠️ Superan ${pesos(tope)} (${cantTope})`;
+        btnTope.className = f.soloTope ? 'btn-action primary' : 'btn-action secondary';
+      } else {
+        btnTope.style.display = 'none';
+      }
+    }
     const anios = {};
     st.flujo.filter(g => pasa(g, 'anio')).forEach(g => { anios[g.año] = (anios[g.año] || 0) + 1; });
     llenarSelect('cfAnio', anios, f.anio, 'Todos los años');
@@ -423,11 +483,14 @@
     const cajas = {};
     st.flujo.filter(g => pasa(g, 'caja')).forEach(g => { const k = cajaDe(g); cajas[k] = (cajas[k] || 0) + 1; });
     llenarSelect('cfCaja', cajas, f.caja, 'Todas las cajas');
+    llenarSelect('cfRein', contarPor(st.flujo.filter(g => pasa(g, 'rein')).map(g => ({ t: estadoRein(g) })), 't'), f.rein, 'Todos');
     llenarSelect('cfTipo', contarPor(st.flujo.filter(g => pasa(g, 'tipo')).map(g => ({ t: g.tipo_gasto || 'Sin dato' })), 't'), f.tipo, 'Todos los tipos');
     llenarSelect('cfVop', contarPor(st.flujo.filter(g => pasa(g, 'vop')).map(g => ({ t: estadoVal(g.valida_operacion) })), 't'), f.vop, 'Todas');
     llenarSelect('cfVco', contarPor(st.flujo.filter(g => pasa(g, 'vco')).map(g => ({ t: estadoVal(g.valida_contable) })), 't'), f.vco, 'Todas');
     llenarSelect('cfFirma', contarPor(st.flujo.filter(g => pasa(g, 'firma')), '_firma'), f.firma, 'Todas');
     badge('cfFiltrosBadge', Object.values(f).filter(Boolean).length);
+    const avisoRein = document.getElementById('cfAvisoRein');
+    if (avisoRein) avisoRein.style.display = f.idrein ? 'flex' : 'none';
 
     const q = document.getElementById('cfBuscar').value.trim().toLowerCase();
     let lista = st.flujo.filter(g => pasa(g));
@@ -445,34 +508,47 @@
     const tabla = document.getElementById('tablaCajaFlujo');
     marcarOrden(tabla, st.ordenFlujo);
     lista = ordenar(lista, st.ordenFlujo, (g, col) => (col === 'valor' ? num(g.valor)
-      : col === 'numero_caja' ? (g.numero_caja == null ? 9999 : num(g.numero_caja))
       : col === 'fechamovimiento' ? String(aLocal(g.fechamovimiento))
       : col === 'url_soporte' ? (g.url_soporte ? 1 : 0)
       : col === 'valida_operacion' || col === 'valida_contable' ? estadoVal(g[col]) : g[col]));
-    st.flujoVista = lista;
+
+    // Agrupa por reintegro: primero los gastos En curso de cada caja, luego los reintegros (más reciente primero)
+    const grupos = new Map();
+    lista.forEach(g => {
+      const k = g.idreintegro ? 'r|' + g.idreintegro : 'c|' + g.idresponsable;
+      if (!grupos.has(k)) grupos.set(k, { k, gastos: [] });
+      grupos.get(k).gastos.push(g);
+    });
+    const ordenGrupos = [...grupos.values()].sort((a, b) => {
+      const ga = a.gastos[0], gb = b.gastos[0];
+      const rank = g => (!g.idreintegro ? 0 : normEstadoRein(g.reintegro_estado) === 'ABIERTO' ? 1 : normEstadoRein(g.reintegro_estado) === 'CERRADO' ? 2 : normEstadoRein(g.reintegro_estado) === 'VALIDADO' ? 3 : 4);
+      const ca = rank(ga), cb = rank(gb);
+      if (ca !== cb) return ca - cb;
+      return String(gb.reintegro_solicitud || '').localeCompare(String(ga.reintegro_solicitud || ''));
+    });
+    st.flujoVista = ordenGrupos.flatMap(x => x.gastos);
     const body = document.getElementById('cfBody');
     if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="13" style="text-align:center; padding:30px; color:var(--text-muted);">${st.flujo.length ? 'No hay gastos con estos filtros.' : 'Aún no hay gastos registrados. Se registran al abrir una caja en Responsables.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:30px; color:var(--text-muted);">${st.flujo.length ? 'No hay gastos con estos filtros.' : 'Aún no hay gastos registrados. Crea un reintegro abierto y registra gastos aquí o desde Reintegros.'}</td></tr>`;
     } else {
-      body.innerHTML = lista.map(g => {
+      body.innerHTML = ordenGrupos.map(grupo => filaGrupo(grupo) + grupo.gastos.map(g => {
         const fi = g._firma === 'Firmado' ? `<span class="caja-chip ok">✓ ${num(g.firmas_hechas)}/${num(g.firmas_total)}</span>`
           : g._firma === 'Pendiente de firma' ? `<span class="caja-chip pend">⏳ ${num(g.firmas_hechas)}/${num(g.firmas_total)}</span>` : '<span style="color:var(--text-muted);">—</span>';
         return `
-        <tr onclick="cajaAbrirGastoFlujo('${esc(g.idgasto)}')" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}">
+        <tr onclick="cajaAbrirGastoFlujo('${esc(g.idgasto)}')" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}"${gastoCuenta(g) ? '' : ' class="caja-no-aplica"'}>
           <td class="col-sel" onclick="event.stopPropagation()"><input type="checkbox" class="chk-sel" ${selFlujo.has(g.idgasto) ? 'checked' : ''} onchange="cajaSeleccionarFlujo('${esc(g.idgasto)}', this.checked)"></td>
           <td>${esc(String(aLocal(g.fechamovimiento)).slice(0, 10))}<br><small style="color:var(--text-muted);">${esc(g.quincena)} ${esc(g.año)}</small></td>
-          <td>${celdaCaja(g)}</td>
-          <td><strong>${esc(g.responsable || '-')}</strong><br><small style="color:var(--text-muted);">${esc(g.operacion || g.operacionprincipal || '')}</small></td>
+          <td>${esc(g.operacion || g.operacionprincipal || '-')}</td>
           <td>${esc(g.tipo_gasto || '-')}</td>
           <td><strong>${esc(g.tercero || '-')}</strong><br><small style="color:var(--text-muted);">${esc(g.tipo_identificacion || '')} ${esc(g.numero_identificacion || '')}</small></td>
           <td>${esc(g.descripcion || '-')}${g.observaciones ? `<br><small style="color:var(--text-muted);">${esc(g.observaciones)}</small>` : ''}</td>
-          <td style="text-align:right;"><strong>${pesos(g.valor)}</strong></td>
+          <td style="text-align:right;"><strong>${pesos(g.valor)}</strong>${tope > 0 && num(g.valor) > tope ? '<br><span class="caja-chip pend" style="font-size:.66rem;padding:1px 5px;">⚠️ &gt; tope</span>' : ''}</td>
           <td>${celdaValidacion(g, 'operacion')}</td>
           <td>${celdaValidacion(g, 'contable')}</td>
           <td style="text-align:center;">${fi}</td>
           <td style="text-align:center;" onclick="event.stopPropagation()">${g.url_soporte ? `<a href="${esc(g.url_soporte)}" target="_blank" rel="noopener">📎 Ver</a>` : '—'}</td>
         </tr>`;
-      }).join('');
+      }).join('')).join('');
     }
     actualizarBarraFlujo();
   };
@@ -507,13 +583,65 @@
     const g = (st.flujo || []).find(x => x.idgasto === idgasto);
     if (!g) return;
     try {
+      st.reintegroGastoSel = null;
       if (!st.periodos) await cargarPeriodos();
       let p = st.periodos.find(x => x.idperiodo === g.idperiodo);
       if (!p) { await cargarPeriodos(); p = st.periodos.find(x => x.idperiodo === g.idperiodo); }
-      if (!p) throw new Error('No se encontró el periodo del gasto.');
-      st.periodo = p;
+      st.periodo = p || { idperiodo: g.idperiodo, regional: g.resp_regional, operacionprincipal: g.operacionprincipal, usuario: g.responsable };
       await abrirGasto(g);
     } catch (e) { alert('Error: ' + e.message); }
+  };
+
+  // Registrar un gasto nuevo directamente desde Flujo de Caja (elige entre los reintegros ABIERTOS)
+  window.cajaAbrirGastoDesdeFlujo = async function () {
+    try {
+      await obtenerAcceso('Caja_Flujo');
+      const r = await fetch(`/cajaoperativa/api/reintegros?usuario=${encodeURIComponent(usuario())}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudieron consultar los reintegros.');
+      const abiertos = d.filter(x => normEstadoRein(x.estado) === 'ABIERTO');
+      if (!abiertos.length) {
+        alert('No hay ningún reintegro ABIERTO en tus cajas.\n\nVe a la pestaña Reintegros y crea un nuevo reintegro para poder registrar gastos.');
+        return;
+      }
+      st.reintegrosAbiertosSel = abiertos;
+      const sel = document.getElementById('cgReintegro');
+      sel.innerHTML = abiertos.map((x, idx) =>
+        `<option value="${idx}">${x.numero_caja != null ? 'Caja N° ' + esc(x.numero_caja) + ' — ' : ''}${esc(x.responsable)} (${esc(x.operacion || '')}) · ${fechaCorta(x.fecha_solicitud)}</option>`
+      ).join('');
+      sel.value = '0';
+      st.reintegroGastoSel = abiertos[0];
+      st.periodo = {
+        idperiodo: null,
+        idresponsable: abiertos[0].idresponsable,
+        regional: abiertos[0].regional,
+        operacionprincipal: abiertos[0].operacion,
+        usuario: abiertos[0].responsable,
+      };
+      await abrirGasto(null, { mostrarSelectorReintegro: true });
+    } catch (e) {
+      alert('Error: ' + e.message);
+    }
+  };
+  window.cajaCambiarReintegroGasto = function () {
+    const idx = Number(document.getElementById('cgReintegro').value);
+    const rein = (st.reintegrosAbiertosSel || [])[idx];
+    if (!rein) return;
+    st.reintegroGastoSel = rein;
+    st.periodo = {
+      idperiodo: null,
+      idresponsable: rein.idresponsable,
+      regional: rein.regional,
+      operacionprincipal: rein.operacion,
+      usuario: rein.responsable,
+    };
+    const acc = accFlujo();
+    let ops = (acc.opsPorRegional || {})[rein.regional] || [];
+    if (acc.sinFiltro && !ops.length) ops = Object.values(acc.opsPorRegional || {}).flat();
+    if (rein.operacion && !ops.includes(rein.operacion)) ops = [rein.operacion, ...ops];
+    document.getElementById('cgOperacion').innerHTML = [...new Set(ops)]
+      .map(o => `<option value="${esc(o)}"${o === rein.operacion ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    document.getElementById('cgTitulo').textContent = `Registrar gasto · ${rein.responsable || ''}`;
   };
 
   // Formulario de responsable (crear / editar; solo acceso 1)
@@ -649,14 +777,22 @@
   let gastoActual = null;      // gasto en edición (null = nuevo)
   let proveedores = [];
 
-  function accFlujo() { return st.acceso.Caja_Flujo || {}; }
+  function accFlujo() { return st.acceso.Caja_Flujo || st.acceso.Caja_Reintegros || {}; }
+  function maxGastoPermitido() {
+    const v = accFlujo().valorMaximoGasto;
+    return v == null ? 100000 : Number(v);
+  }
   function esSistema() { return accFlujo().rol === 'Sistema'; }
   function puedeContable() { return Boolean(accFlujo().puedeValidarContable); }
-  // Mismo criterio que el servidor (PUT /api/gastos/:id)
+  // Mismo criterio que el servidor (PUT /api/gastos/:id):
+  // - Confirmado por contabilidad: solo Sistema.
+  // - Rechazado / "No aplica" por contabilidad: el responsable puede editarlo completo para corregirlo.
+  // - Validado por el responsable (sin rechazo contable): bloqueado para el responsable (solo Contabilidad/Sistema).
   function permisoEdicion(g) {
     if (!g) return 'ALL';
     if (g.valida_contable === 'Confirmado') return esSistema() ? 'ALL' : 'NONE';
-    if (g.valida_operacion === 'Confirmado') return (esSistema() || puedeContable()) ? 'ALL' : 'SUPPORT_ONLY';
+    if (g.valida_contable === 'No aplica') return 'ALL';
+    if (g.valida_operacion === 'Confirmado') return (esSistema() || puedeContable()) ? 'ALL' : 'NONE';
     return 'ALL';
   }
   function ahoraLocal() {
@@ -686,22 +822,24 @@
   }
 
   // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
-  function pintarGastosPeriodo(...args) {
-    return window.CargaSuave ? CargaSuave.tabla('cpGastos', () => _pintarGastosPeriodo(...args), 'Cargando gastos…') : _pintarGastosPeriodo(...args);
+  function pintarGastosReintegro(...args) {
+    return window.CargaSuave ? CargaSuave.tabla('cpGastos', () => _pintarGastosReintegro(...args), 'Cargando gastos…') : _pintarGastosReintegro(...args);
   }
-  async function _pintarGastosPeriodo() {
-    const p = st.periodo;
+  async function _pintarGastosReintegro() {
+    const rein = st.reintegroActual;
+    if (!rein) return;
     const body = document.getElementById('cpGastos');
     if (!(window.CargaSuave && CargaSuave.tieneDatos(body))) body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Cargando gastos...</td></tr>';
     try {
-      const r = await fetch(`/cajaoperativa/api/periodos/${encodeURIComponent(p.idperiodo)}/gastos?usuario=${encodeURIComponent(usuario())}`);
+      const r = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(rein.idreintegro)}/gastos?usuario=${encodeURIComponent(usuario())}`);
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos.');
+      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los gastos del reintegro.');
       st.gastos = d;
       [...seleccionGastos].forEach(id => { if (!d.some(g => g.idgasto === id)) seleccionGastos.delete(id); });
+      pintarKpisReintegro(rein, d);
       window.cajaRenderGastos();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--danger);">${esc(e.message)}</td></tr>`;
     }
   }
 
@@ -751,18 +889,18 @@
     document.getElementById('cpResumenVal').innerHTML = `${d.length}${filtrado} gasto(s) · ${pesos(total)} · Operación ${pesos(op)} · Contable ${pesos(co)}`;
     {
       if (!todos.length) {
-        body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Este periodo no tiene gastos registrados.</td></tr>';
+        body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">Este reintegro aún no tiene gastos registrados.</td></tr>';
       } else if (!d.length) {
         body.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:20px; color:var(--text-muted);">No hay gastos con estos filtros.</td></tr>';
       } else {
         body.innerHTML = d.map(g => `
-          <tr onclick="cajaAbrirGasto(${todos.indexOf(g)})" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}">
+          <tr onclick="cajaAbrirGasto(${todos.indexOf(g)})" title="${permisoEdicion(g) === 'NONE' ? 'Ver gasto (confirmado por contabilidad)' : 'Editar gasto'}"${gastoCuenta(g) ? '' : ' class="caja-no-aplica"'}>
             <td class="col-sel" onclick="event.stopPropagation()"><input type="checkbox" class="chk-sel" ${seleccionGastos.has(g.idgasto) ? 'checked' : ''} onchange="cajaSeleccionarGasto('${g.idgasto}', this.checked)"></td>
-            <td>${esc(String(aLocal(g.fechamovimiento)).slice(0, 10))}</td>
+            <td>${esc(String(aLocal(g.fechamovimiento)).slice(0, 10))}<br><small style="color:var(--text-muted);">${esc(g.quincena || '')} ${esc(g.año || '')}</small></td>
             <td>${esc(g.tipo_gasto || '-')}</td>
             <td title="${esc(g.tercero || g.numero_identificacion || '')}"><strong>${esc(g.tercero || '-')}</strong><br><small style="color:var(--text-muted);">${esc(g.tipo_identificacion || '')} ${esc(g.numero_identificacion || '')}</small></td>
             <td title="${esc(g.descripcion || '')}">${esc(g.descripcion || '-')}${g.observaciones ? `<br><small style="color:var(--text-muted);">${esc(g.observaciones)}</small>` : ''}</td>
-            <td style="text-align:right;"><strong>${pesos(g.valor)}</strong></td>
+            <td style="text-align:right;"><strong>${pesos(g.valor)}</strong>${tope > 0 && num(g.valor) > tope ? '<br><span class="caja-chip pend" style="font-size:.66rem;padding:1px 5px;">⚠️ &gt; tope</span>' : ''}</td>
             <td>${celdaValidacion(g, 'operacion')}</td>
             <td>${celdaValidacion(g, 'contable')}</td>
             <td style="text-align:center;" onclick="event.stopPropagation()">${g.url_soporte ? `<a href="${esc(g.url_soporte)}" target="_blank" rel="noopener">📎 Ver</a>` : '—'}</td>
@@ -772,34 +910,61 @@
     }
   };
 
-  function pintarKpisPeriodo(p) {
+  function pintarKpisReintegro(rein, gastos) {
     const kpi = (lbl, val) => `<div class="caja-kpi"><div class="lbl">${lbl}</div><div class="val">${val}</div></div>`;
+    const r = (st.resp || []).find(x => x.idresponsable === rein.idresponsable) || {};
+    const lista = gastos || [];
+    const totalValidos = lista.filter(gastoCuenta).reduce((a, g) => a + num(g.valor), 0);
+    const totalOp = lista.filter(g => g.valida_operacion === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
+    const totalCo = lista.filter(g => g.valida_contable === 'Confirmado').reduce((a, g) => a + num(g.valor), 0);
+    const est = normEstadoRein(rein.estado);
     document.getElementById('cpKpis').innerHTML =
-      kpi('Saldo inicial', pesos(p.saldo_inicial)) + kpi('Reintegros', pesos(p.reintegros)) +
-      kpi('Gastos reportados', pesos(p.total_gastos)) + kpi('Saldo final', pesos(p.saldo_final));
+      kpi('Base autorizada', pesos(r.base_autorizada != null ? r.base_autorizada : rein.base_autorizada)) +
+      (r.saldo != null ? kpi('Saldo disponible', pesos(r.saldo)) : '') +
+      kpi(`Gastos del reintegro (${lista.length})`, pesos(totalValidos)) +
+      kpi('Confirmado operación', pesos(totalOp)) +
+      kpi(est === 'VALIDADO' ? 'Valor validado' : 'Confirmado contable', pesos(est === 'VALIDADO' ? rein.valor : totalCo));
   }
-  // Abre una caja (responsable): por defecto la quincena elegida en la lista; se puede cambiar de quincena.
-  window.cajaAbrirCaja = async function (idresponsable, idperiodo) {
+
+  // Abre el modal de detalle de un Reintegro (muestra sus gastos y permite agregar si está ABIERTO)
+  window.cajaAbrirReintegro = async function (idreintegro) {
     try {
-      if (!st.periodos) await cargarPeriodos();
-      await obtenerAcceso('Caja_Flujo');
+      await obtenerAcceso('Caja_Reintegros').catch(() => null);
+      await obtenerAcceso('Caja_Flujo').catch(() => null);
+      if (!st.rein) await window.cargarCajaReintegros();
+      if (!st.resp) await cargarResponsablesDatos().catch(() => null);
     } catch (e) { alert('Error: ' + e.message); return; }
-    const propios = st.periodos.filter(p => p.idresponsable === idresponsable).sort((a, b) => b._clave - a._clave);
-    if (!propios.length) { alert('Esta caja todavía no tiene periodos. Se crean solos al iniciar cada quincena.'); return; }
-    const p = (idperiodo && propios.find(x => x.idperiodo === idperiodo))
-      || propios.find(x => clavePQ(x) === st.fCajas.quincena) || propios[0];
-    st.periodo = p;
+
+    const rein = (st.rein || []).find(x => x.idreintegro === idreintegro);
+    if (!rein) { alert('No se encontró el reintegro.'); return; }
+
+    st.reintegroActual = rein;
+    st.reintegroGastoSel = null;
+    st.periodo = {
+      idperiodo: null,
+      idresponsable: rein.idresponsable,
+      regional: rein.regional,
+      operacionprincipal: rein.operacion,
+      usuario: rein.responsable,
+    };
     st.gastos = [];
     seleccionGastos.clear();
     ['cpBuscar', 'cpFTipo', 'cpFOperacion', 'cpFContable'].forEach(id => { document.getElementById(id).value = ''; });
-    const resp = (st.resp || []).find(r => r.idresponsable === idresponsable) || {};
-    const caja = resp.numero_caja != null ? `Caja N° ${resp.numero_caja} — ` : (p.numero_caja != null ? `Caja N° ${p.numero_caja} — ` : '');
-    document.getElementById('cpTitulo').textContent = `${caja}${p.usuario || ''} (${p.operacionprincipal || ''})`;
-    document.getElementById('cpPeriodoSel').innerHTML = propios.map(x =>
-      `<option value="${esc(x.idperiodo)}"${x.idperiodo === p.idperiodo ? ' selected' : ''}>${esc(x.quincena)} ${esc(x.año)}</option>`).join('');
-    document.getElementById('cpPeriodoSel').onchange = e => window.cajaAbrirCaja(idresponsable, e.target.value);
-    pintarKpisPeriodo(p);
+
+    const est = normEstadoRein(rein.estado);
+    const caja = rein.numero_caja != null ? `Caja N° ${rein.numero_caja} — ` : '';
+    document.getElementById('cpTitulo').textContent = `${caja}${rein.responsable || ''} (${rein.operacion || ''}) · ${fechaCorta(rein.fecha_solicitud)}`;
+    document.getElementById('cpEstadoBadge').innerHTML = chipEstadoRein(est);
+
+    const puedeAprobar = Boolean((st.acceso.Caja_Reintegros || {}).sinFiltro);
+    document.getElementById('cpBtnRegistrarGasto').style.display = est === 'ABIERTO' ? '' : 'none';
+    document.getElementById('cpBtnCerrarRein').style.display = est === 'ABIERTO' ? '' : 'none';
+    document.getElementById('cpBtnValidarRein').style.display = (est === 'CERRADO' && puedeAprobar) ? '' : 'none';
+    const btnDep = document.getElementById('cpBtnDepositarRein');
+    if (btnDep) btnDep.style.display = (est === 'VALIDADO' && puedeAprobar) ? '' : 'none';
     document.getElementById('cpBtnContable').style.display = puedeContable() ? '' : 'none';
+    pintarDocsReintegro(rein);
+
     const todos = document.getElementById('cpSelTodos');
     if (todos && !todos.dataset.listo) {
       todos.dataset.listo = '1';
@@ -809,27 +974,129 @@
         window.cajaRenderGastos();
       });
     }
+    pintarKpisReintegro(rein, []);
     abrirModal('modalCajaPeriodo');
-    await pintarGastosPeriodo();
+    await pintarGastosReintegro();
   };
 
-  // Al cambiar gastos se recargan los saldos, la caja abierta y las dos listas
+  function pintarDocsReintegro(rein) {
+    const bar = document.getElementById('cpDocsBar');
+    if (!bar) return;
+    const est = normEstadoRein(rein.estado);
+    if (est === 'ABIERTO' && !rein.url_formato_reintegro && !rein.url_planilla_transporte) {
+      bar.style.display = 'none';
+      return;
+    }
+    const links = [];
+    if (rein.url_formato_reintegro) {
+      links.push(`<a class="btn-action primary" href="${esc(rein.url_formato_reintegro)}" target="_blank" rel="noopener" style="text-decoration:none;">📄 Formato de Reintegro (PDF)</a>`);
+    }
+    if (rein.url_planilla_transporte) {
+      links.push(`<a class="btn-action secondary" href="${esc(rein.url_planilla_transporte)}" target="_blank" rel="noopener" style="text-decoration:none;">📋 Planilla Refrigerios y Transportes (PDF)</a>`);
+    }
+    bar.innerHTML = `
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+        ${links.length ? links.join('') : '<span class="caja-nota">Aún no se han generado los PDFs de este reintegro.</span>'}
+      </div>
+      <button type="button" class="btn-action secondary" id="cpBtnRegenerarDocs" onclick="cajaRegenerarDocsReintegro()">🔄 ${links.length ? 'Regenerar PDFs' : 'Generar PDFs'}</button>
+    `;
+    bar.style.display = 'flex';
+  }
+
+  window.cajaRegenerarDocsReintegro = async function () {
+    const rein = st.reintegroActual;
+    if (!rein) return;
+    const btn = document.getElementById('cpBtnRegenerarDocs');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generando...'; }
+    try {
+      const r = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(rein.idreintegro)}/generar-documentos`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: usuario(), enviarCorreo: false }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudieron generar los PDFs.');
+      rein.url_formato_reintegro = d.url_formato_reintegro;
+      rein.url_planilla_transporte = d.url_planilla_transporte;
+      pintarDocsReintegro(rein);
+      if (st.reinIniciado) window.cargarCajaReintegros();
+    } catch (e) {
+      alert('Error: ' + e.message);
+      if (btn) { btn.disabled = false; btn.textContent = '🔄 Regenerar PDFs'; }
+    }
+  };
+
+  window.cajaCerrarReintegroActual = async function () {
+    const rein = st.reintegroActual;
+    if (!rein || normEstadoRein(rein.estado) !== 'ABIERTO') return;
+    if (!confirm('¿Cerrar este reintegro para revisión de Contabilidad?\n\nUna vez cerrado ya no podrás agregarle más gastos.')) return;
+    const btn = document.getElementById('cpBtnCerrarRein');
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(rein.idreintegro)}/cerrar`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: usuario() }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudo cerrar el reintegro.');
+      await refrescarTrasCambio();
+      await window.cajaAbrirReintegro(rein.idreintegro);
+    } catch (e) {
+      alert('Error: ' + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  window.cajaValidarDesdeDetalle = function () {
+    const rein = st.reintegroActual;
+    if (!rein) return;
+    window.cajaAbrirAprobacionObj(rein);
+  };
+
+  window.cajaDepositarDesdeDetalle = async function () {
+    const rein = st.reintegroActual;
+    if (!rein || normEstadoRein(rein.estado) !== 'VALIDADO') return;
+    const cajaTxt = rein.numero_caja != null ? `Caja N° ${rein.numero_caja}` : (rein.operacion || 'la caja');
+    const ok = confirm(
+      `¿Confirmas el depósito de ${pesos(rein.valor)} para ${cajaTxt} (${rein.responsable || ''})?\n\nAl confirmar, este monto se sumará al saldo disponible de la caja.`
+    );
+    if (!ok) return;
+    const btn = document.getElementById('cpBtnDepositarRein');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Depositando...'; }
+    try {
+      const r = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(rein.idreintegro)}/depositar`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: usuario() }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudo confirmar el depósito.');
+      await refrescarTrasCambio();
+      await window.cajaAbrirReintegro(rein.idreintegro);
+    } catch (e) {
+      alert('Error: ' + e.message);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '💰 Depositar'; }
+    }
+  };
+
+  // Al cambiar gastos se recargan los saldos, el detalle del reintegro abierto y las listas
   async function refrescarTrasCambio() {
-    const idp = st.periodo && st.periodo.idperiodo;
     const modalAbierto = document.getElementById('modalCajaPeriodo').classList.contains('active');
-    if (modalAbierto) await pintarGastosPeriodo();
-    try { await cargarPeriodos(); } catch (e) { /* */ }
-    const nuevo = (st.periodos || []).find(x => x.idperiodo === idp);
-    if (nuevo) { st.periodo = nuevo; if (modalAbierto) pintarKpisPeriodo(nuevo); }
+    if (st.reinIniciado) await window.cargarCajaReintegros();
     if (st.respIniciado) { try { await cargarResponsablesDatos(); } catch (e) { /* */ } window.cajaRenderResponsables(); }
     if (st.flujoIniciado) await window.cargarCajaFlujo();
+    if (modalAbierto && st.reintegroActual) {
+      const act = (st.rein || []).find(x => x.idreintegro === st.reintegroActual.idreintegro);
+      if (act) st.reintegroActual = act;
+      await pintarGastosReintegro();
+    }
   }
 
   window.cajaSeleccionarGasto = function (id, marcado) {
     if (marcado) seleccionGastos.add(id); else seleccionGastos.delete(id);
     actualizarBarraGastos();
   };
-  window.cajaLimpiarSeleccionGastos = function () { seleccionGastos.clear(); pintarGastosPeriodo(); };
+  window.cajaLimpiarSeleccionGastos = function () { seleccionGastos.clear(); pintarGastosReintegro(); };
   function actualizarBarraGastos() {
     document.getElementById('cpSelConteo').textContent = seleccionGastos.size;
     document.getElementById('cpBarraMasiva').classList.toggle('visible', seleccionGastos.size > 0);
@@ -1052,22 +1319,33 @@
     return new Promise((ok, mal) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = mal; fr.readAsDataURL(file); });
   }
 
-  window.cajaAbrirGasto = function (i) { return abrirGasto(i == null ? null : st.gastos[i]); };
-  async function abrirGasto(g) {
+  window.cajaAbrirGasto = function (i) {
+    st.reintegroGastoSel = null;
+    return abrirGasto(i == null ? null : st.gastos[i]);
+  };
+  async function abrirGasto(g, opts = {}) {
     const p = st.periodo;
     if (!p) return;
     gastoActual = g;
     const permiso = permisoEdicion(g);
     montarZonaSoporte();
     document.getElementById('formCajaGasto').reset();
+    document.getElementById('cgCampoReintegro').style.display = (!g && opts.mostrarSelectorReintegro) ? 'block' : 'none';
     document.getElementById('cgNuevoProveedor').style.display = 'none';
     document.getElementById('cgError').style.display = 'none';
-    document.getElementById('cgTitulo').textContent = g ? (permiso === 'NONE' ? 'Gasto (confirmado por contabilidad)' : 'Editar gasto') : `Registrar gasto · ${p.usuario || ''}`;
+    document.getElementById('cgTitulo').textContent = g ? (permiso === 'NONE' ? 'Gasto (solo consulta)' : 'Editar gasto') : `Registrar gasto · ${p.usuario || ''}`;
     const aviso = document.getElementById('cgAviso');
-    aviso.style.display = permiso === 'ALL' ? 'none' : 'block';
-    aviso.textContent = permiso === 'NONE'
-      ? 'Este gasto ya fue confirmado por contabilidad: solo el rol Sistema puede modificarlo.'
-      : 'El gasto ya fue confirmado por la operación: solo puedes cambiar el soporte.';
+    if (g && g.valida_contable === 'No aplica') {
+      aviso.style.display = 'block';
+      aviso.textContent = 'Contabilidad marcó este gasto como "No aplica". Corrígelo y guarda para enviarlo nuevamente a validación.';
+    } else if (permiso === 'NONE') {
+      aviso.style.display = 'block';
+      aviso.textContent = g && g.valida_contable === 'Confirmado'
+        ? 'Este gasto ya fue confirmado por contabilidad: solo el rol Sistema puede modificarlo.'
+        : 'Este gasto ya fue validado por el responsable. Solo podrás editarlo si Contabilidad lo marca como "No aplica".';
+    } else {
+      aviso.style.display = 'none';
+    }
 
     // Operaciones de la regional del periodo
     const acc = accFlujo();
@@ -1097,6 +1375,14 @@
     }
     document.getElementById('cgSoporteActual').innerHTML = g && g.url_soporte ? `Soporte actual: <a href="${esc(g.url_soporte)}" target="_blank" rel="noopener">ver archivo</a> (se reemplaza si adjuntas otro)` : '';
     pintarZonaSoporte();
+
+    const maxG = maxGastoPermitido();
+    const inpVal = document.getElementById('cgValor');
+    const ayudaVal = document.getElementById('cgValorAyuda');
+    if (inpVal) inpVal.removeAttribute('max');
+    if (ayudaVal) {
+      ayudaVal.textContent = maxG > 0 ? `Los gastos superiores a ${pesos(maxG)} se resaltan para revisión de Contabilidad y Subgerencia.` : '';
+    }
 
     // Bloqueos según permiso
     const campos = ['cgFecha', 'cgOperacion', 'cgBuscarProveedor', 'cgTrabajador', 'cgTipoId', 'cgNumId', 'cgTercero', 'cgDescripcion', 'cgValor', 'cgObs', 'cgPlaca', 'cgOrigen', 'cgDestino'];
@@ -1140,8 +1426,14 @@
     btn.disabled = true;
     btn.textContent = 'Guardando...';
     try {
+      const idreintegroActivo = !gastoActual
+        ? ((st.reintegroGastoSel && st.reintegroGastoSel.idreintegro) || (st.reintegroActual && st.reintegroActual.idreintegro) || null)
+        : gastoActual.idreintegro;
       const payload = {
-        usuario: usuario(), idperiodo: p.idperiodo, regional: p.regional,
+        usuario: usuario(),
+        idperiodo: p.idperiodo || null,
+        idreintegro: idreintegroActivo,
+        regional: p.regional,
         operacion: document.getElementById('cgOperacion').value || p.operacionprincipal,
         fechamovimiento: document.getElementById('cgFecha').value, tipo_gasto: tipo,
         tipo_identificacion: tipoId, numero_identificacion: numId, tercero, descripcion, valor,
@@ -1254,12 +1546,15 @@
   };
 
   // ═════════════ REINTEGROS ═════════════
+  // Cada reintegro agrupa los gastos de una caja que estaban En curso al solicitarlo. Su valor es lo
+  // gastado por la caja que falta por reintegrar (base - saldo); ya no depende de un porcentaje de uso.
   st.fRein = { estado: '', regional: '', operacion: '' };
   st.ordenRein = { col: 'fecha_solicitud', dir: 'desc' };
   window.inicializarCajaReintegrosSiAplica = async function () {
     if (st.reinIniciado) return;
     st.reinIniciado = true;
     tablaInteractiva(document.getElementById('tablaCajaRein'), st.ordenRein, () => window.cajaRenderReintegros());
+    tablaInteractiva(document.getElementById('tablaCajaGastos'), st.ordenGastos, () => window.cajaRenderGastos());
     await window.cargarCajaReintegros();
   };
   // Carga suave (componente común): atenúa la tabla actual con "Cargando…" mientras llegan los datos
@@ -1270,13 +1565,14 @@
     const body = document.getElementById('riBody');
     try {
       await obtenerAcceso('Caja_Reintegros');
+      await obtenerAcceso('Caja_Flujo').catch(() => null);
       const r = await fetch(`/cajaoperativa/api/reintegros?usuario=${encodeURIComponent(usuario())}`);
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los reintegros.');
       st.rein = d;
       window.cajaRenderReintegros();
     } catch (e) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#ef4444;">${esc(e.message)}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:var(--danger);">${esc(e.message)}</td></tr>`;
     }
   };
   window.cajaCambiarFiltroRein = function (campo, valor) {
@@ -1294,48 +1590,66 @@
     const d = new Date(v);
     return isNaN(d) ? esc(v) : d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
+  const valorRein = x => num(['VALIDADO', 'DEPOSITADO'].includes(normEstadoRein(x.estado)) ? x.valor : x.valor_sugerido);
   window.cajaRenderReintegros = function () {
     if (!st.rein) return;
     const f = st.fRein;
     const q = document.getElementById('riBuscar').value.trim().toLowerCase();
-    const pasa = (x, ex) => (ex === 'estado' || !f.estado || x.estado === f.estado) &&
+    const conEstado = st.rein.map(x => ({ ...x, _estado: normEstadoRein(x.estado) }));
+    const pasa = (x, ex) => (ex === 'estado' || !f.estado || x._estado === f.estado) &&
       (ex === 'regional' || !f.regional || x.regional === f.regional) &&
       (ex === 'operacion' || !f.operacion || x.operacion === f.operacion);
-    llenarSelect('riEstado', contarPor(st.rein.filter(x => pasa(x, 'estado')), 'estado'), f.estado, 'Todos los estados');
-    llenarSelect('riRegional', contarPor(st.rein.filter(x => pasa(x, 'regional')), 'regional'), f.regional, 'Todas las regionales');
-    llenarSelect('riOperacion', contarPor(st.rein.filter(x => pasa(x, 'operacion')), 'operacion'), f.operacion, 'Todas las operaciones');
+    llenarSelect('riEstado', contarPor(conEstado.filter(x => pasa(x, 'estado')), '_estado'), f.estado, 'Todos los estados');
+    llenarSelect('riRegional', contarPor(conEstado.filter(x => pasa(x, 'regional')), 'regional'), f.regional, 'Todas las regionales');
+    llenarSelect('riOperacion', contarPor(conEstado.filter(x => pasa(x, 'operacion')), 'operacion'), f.operacion, 'Todas las operaciones');
     badge('riFiltrosBadge', Object.values(f).filter(Boolean).length);
-    let lista = st.rein.filter(x => pasa(x));
-    if (q) lista = lista.filter(x => [x.usuariosolicita, x.resp_identificacion, x.regional, x.operacion, x.observaciones_solicitante].some(v => String(v || '').toLowerCase().includes(q)));
-    const pend = lista.filter(x => x.estado === 'PENDIENTE');
-    const aprob = lista.filter(x => x.estado === 'APROBADO');
-    document.getElementById('riKpiPend').textContent = pend.length;
-    document.getElementById('riKpiPendVal').textContent = pesos(pend.reduce((a, x) => a + num(x.valor), 0));
-    document.getElementById('riKpiAprob').textContent = aprob.length;
-    document.getElementById('riKpiAprobVal').textContent = pesos(aprob.reduce((a, x) => a + num(x.valor), 0));
+    let lista = conEstado.filter(x => pasa(x));
+    if (q) lista = lista.filter(x => [x.responsable, x.usuariosolicita, x.resp_identificacion, x.regional, x.operacion, x.numero_caja, x.co_siesa, x.observaciones_solicitante].some(v => String(v == null ? '' : v).toLowerCase().includes(q)));
+    const abiertos = lista.filter(x => x._estado === 'ABIERTO');
+    const cerrados = lista.filter(x => x._estado === 'CERRADO');
+    const validados = lista.filter(x => x._estado === 'VALIDADO');
+    const depositados = lista.filter(x => x._estado === 'DEPOSITADO');
+    const elAb = document.getElementById('riKpiAbiertos');
+    if (elAb) elAb.textContent = abiertos.length;
+    document.getElementById('riKpiPend').textContent = cerrados.length;
+    const elVal = document.getElementById('riKpiVal');
+    if (elVal) elVal.textContent = validados.length;
+    document.getElementById('riKpiAprob').textContent = depositados.length;
+    document.getElementById('riKpiAprobVal').textContent = pesos(depositados.reduce((a, x) => a + valorRein(x), 0));
     marcarOrden(document.getElementById('tablaCajaRein'), st.ordenRein);
-    lista = ordenar(lista, st.ordenRein, (x, col) => (col === 'valor' ? num(x.valor) : x[col]));
+    lista = ordenar(lista, st.ordenRein, (x, col) => (col === 'valor' ? valorRein(x) : col === 'num_gastos' ? num(x.num_gastos)
+      : col === 'estado' ? x._estado
+      : col === 'numero_caja' ? (x.numero_caja == null ? 9999 : num(x.numero_caja)) : x[col]));
     st.reinVista = lista;
     const puedeAprobar = Boolean((st.acceso.Caja_Reintegros || {}).sinFiltro);
     const body = document.getElementById('riBody');
     if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:var(--text-muted);">${st.rein.length ? 'No hay reintegros con estos filtros.' : 'Aún no hay solicitudes de reintegro.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="10" style="text-align:center; padding:30px; color:var(--text-muted);">${st.rein.length ? 'No hay reintegros con estos filtros.' : 'Aún no hay reintegros creados. Usa "＋ Nuevo reintegro" para abrir el primero.'}</td></tr>`;
       return;
     }
     body.innerHTML = lista.map((x, i) => {
-      const chip = x.estado === 'APROBADO' ? 'ok' : x.estado === 'PENDIENTE' ? 'pend' : 'no';
-      const aprobable = puedeAprobar && x.estado === 'PENDIENTE';
+      const est = x._estado;
+      const validable = puedeAprobar && est === 'CERRADO';
+      const depositable = puedeAprobar && est === 'VALIDADO';
+      const subEstado = est === 'ABIERTO'
+        ? '<br><small style="color:#1d4ed8; font-weight:600;">Toca para agregar gastos</small>'
+        : validable
+          ? '<br><small style="color:var(--warning); font-weight:700;">Pendiente de contabilidad</small>'
+          : depositable
+            ? '<br><small style="color:#15803d; font-weight:700;">Listo para Depositar</small>'
+            : '';
       return `
-      <tr ${aprobable ? `onclick="cajaAbrirAprobacion(${i})" title="Aprobar reintegro"` : 'style="cursor:default;"'}>
-        <td>${fechaHora(x.fecha_solicitud)}</td>
-        <td><strong>${esc(x.usuariosolicita || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(x.resp_identificacion || '')}</small></td>
-        <td>${esc(x.regional || '-')}</td>
-        <td>${esc(x.operacion || '-')}</td>
-        <td style="text-align:right;"><strong>${pesos(x.valor)}</strong></td>
-        <td><span class="caja-chip ${chip}">${esc(x.estado)}</span>${aprobable ? '<br><small style="color:var(--accent); font-weight:700;">Toca para aprobar</small>' : ''}</td>
+      <tr onclick="cajaAbrirReintegro('${esc(x.idreintegro)}')" title="${est === 'ABIERTO' ? 'Abrir reintegro para ver y registrar gastos' : 'Ver detalle y gastos del reintegro'}">
+        <td>${fechaHora(x.fecha_solicitud)}<br><small style="color:var(--text-muted);">por ${esc(x.usuariosolicita || '—')}</small></td>
+        <td>${celdaCaja(x)}</td>
+        <td><strong>${esc(x.responsable || '-')}</strong><br><small style="color:var(--text-muted);">C.C. ${esc(x.resp_identificacion || '')}</small></td>
+        <td>${esc(x.operacion || '-')}<br><small style="color:var(--text-muted);">${esc(x.regional || '')}</small></td>
+        <td style="text-align:right;"><strong>${num(x.num_gastos)}</strong> gasto(s)${num(x.num_no_aplica) ? `<br><small style="color:var(--text-muted);">${num(x.num_no_aplica)} no aplica</small>` : ''}</td>
+        <td style="text-align:right;"><strong>${pesos(valorRein(x))}</strong></td>
+        <td>${chipEstadoRein(est)}${subEstado}</td>
         <td>${fechaHora(x.fecha_reintegro)}</td>
         <td>${esc(x.usuarioaprueba || '—')}</td>
-        <td title="${esc((x.observaciones_solicitante || '') + ' / ' + (x.observaciones_aprobador || ''))}"><small><b>Sol:</b> ${esc(x.observaciones_solicitante || '—')}<br><b>Aprob:</b> ${esc(x.observaciones_aprobador || '—')}</small></td>
+        <td title="${esc((x.observaciones_solicitante || '') + ' / ' + (x.observaciones_aprobador || ''))}"><small><b>Sol:</b> ${esc(x.observaciones_solicitante || '—')}<br><b>Cont:</b> ${esc(x.observaciones_aprobador || '—')}</small></td>
       </tr>`;
     }).join('');
   };
@@ -1345,16 +1659,17 @@
     document.getElementById('rsError').style.display = 'none';
     document.getElementById('rsInfo').style.display = 'none';
     document.getElementById('rsAviso').style.display = 'none';
+    document.getElementById('rsEnviar').disabled = true;
     const sel = document.getElementById('rsResponsable');
-    sel.innerHTML = '<option value="">Cargando responsables...</option>';
+    sel.innerHTML = '<option value="">Cargando cajas...</option>';
     abrirModal('modalCajaSolicitud');
     try {
       const r = await fetch(`/cajaoperativa/api/responsables?usuario=${encodeURIComponent(usuario())}`);
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar los responsables.');
+      if (!r.ok) throw new Error(d.error || 'No se pudieron cargar las cajas.');
       st.respSolicitud = d;
-      sel.innerHTML = '<option value="">Seleccione responsable...</option>' +
-        d.map((x, i) => `<option value="${i}">${esc(x.usuario)} (${esc(x.operacionprincipal || '')})</option>`).join('');
+      sel.innerHTML = '<option value="">Seleccione la caja...</option>' +
+        d.map((x, i) => `<option value="${i}">${x.numero_caja != null ? 'Caja N° ' + esc(x.numero_caja) + ' — ' : ''}${esc(x.usuario)} (${esc(x.operacionprincipal || '')})</option>`).join('');
       if (d.length === 1) { sel.value = '0'; window.cajaInfoReintegro(); }
     } catch (e) {
       sel.innerHTML = '<option value="">—</option>';
@@ -1369,15 +1684,33 @@
     const btn = document.getElementById('rsEnviar');
     if (i === '') { info.style.display = 'none'; aviso.style.display = 'none'; btn.disabled = true; return; }
     const x = st.respSolicitud[Number(i)];
-    const uso = num(x.porcentaje_uso);
     const kpi = (lbl, val, color) => `<div class="caja-kpi"><div class="lbl">${lbl}</div><div class="val"${color ? ` style="color:${color}"` : ''}>${val}</div></div>`;
-    info.innerHTML = kpi('Base autorizada', pesos(x.base_autorizada)) + kpi('Saldo disponible', pesos(x.saldo)) +
-      kpi('Uso', `${uso.toFixed(1).replace('.', ',')}%`, uso > 70 ? '#ef4444' : uso >= 60 ? '#f59e0b' : '#16a34a');
+    info.innerHTML = kpi('Base autorizada', pesos(x.base_autorizada)) +
+      kpi('Saldo disponible', pesos(x.saldo), num(x.saldo) < 0 ? 'var(--danger)' : null) +
+      kpi(`Gastos en curso (${num(x.en_curso_n)})`, pesos(x.en_curso)) +
+      kpi('Por reintegrar', pesos(x.por_reintegrar), 'var(--accent)');
     info.style.display = 'grid';
-    const bloqueado = uso < 60;
-    aviso.style.display = bloqueado ? 'block' : 'none';
-    aviso.textContent = 'El reintegro se puede solicitar cuando el uso de la caja llega al 60% o más.';
-    btn.disabled = bloqueado;
+
+    const pendVal = num(x.abierto_pend_validar);
+    const pendFir = num(x.abierto_pend_firmar);
+    if (x.reintegro_abierto && (pendVal > 0 || pendFir > 0)) {
+      const partes = [];
+      if (pendVal > 0) partes.push(`${pendVal} gasto(s) sin validar por el responsable`);
+      if (pendFir > 0) partes.push(`${pendFir} firma(s) pendiente(s) en Transporte/Alimentación`);
+      aviso.style.display = 'block';
+      aviso.textContent = `No puedes abrir otro reintegro todavía: el reintegro actual tiene ${partes.join(' y ')}.`;
+      btn.disabled = true;
+      return;
+    }
+
+    if (x.reintegro_abierto) {
+      aviso.style.display = 'block';
+      aviso.textContent = `Esta caja tiene un reintegro ABIERTO (${num(x.en_curso_n)} gasto(s) validados por ${pesos(x.en_curso)}). Al crear el nuevo reintegro, el anterior se cerrará automáticamente (estado CERRADO) y se notificará a Contabilidad. El valor no se sumará a la caja hasta que Contabilidad confirme el depósito.`;
+    } else {
+      aviso.style.display = 'none';
+      aviso.textContent = '';
+    }
+    btn.disabled = false;
   };
   window.cajaEnviarSolicitud = async function () {
     const i = document.getElementById('rsResponsable').value;
@@ -1392,48 +1725,103 @@
         body: JSON.stringify({ usuario: usuario(), idresponsable: x.idresponsable, observaciones_solicitante: document.getElementById('rsObs').value.trim() }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudo enviar la solicitud.');
+      if (!r.ok) throw new Error(d.error || 'No se pudo crear el reintegro.');
       window.cajaCerrarModal('modalCajaSolicitud');
       await window.cargarCajaReintegros();
+      if (st.flujoIniciado) window.cargarCajaFlujo();
+      if (st.respIniciado) window.cargarCajaResponsables();
+      // Abre automáticamente el nuevo reintegro ABIERTO para empezar a agregar gastos
+      if (d.idreintegro) await window.cajaAbrirReintegro(d.idreintegro);
     } catch (e) {
       err.textContent = e.message;
       err.style.display = 'block';
-    } finally {
       btn.disabled = false;
     }
   };
-  window.cajaAbrirAprobacion = function (i) {
-    const x = st.reinVista[i];
+  window.cajaAbrirAprobacionObj = async function (x) {
     st.reinAprobar = x;
+    const verFlujo = Boolean(st.acceso.Caja_Flujo);
     document.getElementById('raResumen').innerHTML = `
-      <b>Caja de:</b> ${esc(x.usuariosolicita)} (C.C. ${esc(x.resp_identificacion || '')})<br>
-      <b>Ubicación:</b> ${esc(x.regional || '')} — ${esc(x.operacion || '')}<br>
+      <b>Caja:</b> ${x.numero_caja != null ? 'N° ' + esc(x.numero_caja) : '—'}${x.co_siesa ? ' · CO ' + esc(x.co_siesa) : ''} — ${esc(x.operacion || '')} (${esc(x.regional || '')})<br>
+      <b>Responsable:</b> ${esc(x.responsable || '')} (C.C. ${esc(x.resp_identificacion || '')})<br>
       <b>Base autorizada:</b> ${pesos(x.base_autorizada)}<br>
-      <b>Solicitado:</b> ${fechaHora(x.fecha_solicitud)}<br>
+      <b>Abierto el:</b> ${fechaHora(x.fecha_solicitud)} por ${esc(x.usuariosolicita || '')}<br>
+      <b>Gastos validados del reintegro:</b> ${num(x.num_gastos)} (${pesos(x.total_gastos)})${num(x.num_no_aplica) ? ` · ${num(x.num_no_aplica)} no aplica` : ''}
+      ${verFlujo ? `· <a href="#" onclick="event.preventDefault(); cajaCerrarModal('modalCajaAprobar'); cajaCerrarModal('modalCajaPeriodo'); cajaVerReintegroEnFlujo('${esc(x.idreintegro)}')">Ver en Flujo</a>` : ''}<br>
       <b>Observaciones:</b> ${esc(x.observaciones_solicitante || '—')}`;
-    document.getElementById('raValor').value = Math.round(num(x.valor));
+    document.getElementById('raValor').value = Math.round(valorRein(x));
     document.getElementById('raObs').value = '';
     document.getElementById('raError').style.display = 'none';
+
+    // Cargar gastos del reintegro para permitir trasladar anulados / no aprobados al siguiente reintegro
+    const wrap = document.getElementById('raTrasladarWrap');
+    const listaEl = document.getElementById('raTrasladarLista');
+    st.gastosAprobar = [];
+    if (wrap && listaEl) {
+      wrap.style.display = 'none';
+      listaEl.innerHTML = '';
+      try {
+        const rg = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(x.idreintegro)}/gastos?usuario=${encodeURIComponent(usuario())}`);
+        if (rg.ok) {
+          const gs = await rg.json();
+          st.gastosAprobar = gs;
+          if (gs.length) {
+            wrap.style.display = 'block';
+            listaEl.innerHTML = gs.map((g) => {
+              const marcado = g.valida_contable === 'No aplica';
+              const tag = marcado ? '<span class="caja-chip no">No aplica</span>' : (g.valida_contable === 'Confirmado' ? '<span class="caja-chip ok">Confirmado</span>' : '<span class="caja-chip pend">Pendiente</span>');
+              return `<label style="display:flex;align-items:center;gap:8px;font-size:.78rem;padding:5px 8px;border:1px solid var(--border);border-radius:6px;cursor:pointer;background:var(--card-bg);">
+                <input type="checkbox" class="ra-trasladar-chk" value="${esc(g.idgasto)}" ${marcado ? 'checked' : ''} onchange="cajaRecalcularValorValidar()">
+                <span style="flex:1;min-width:0;"><strong>${esc(g.tercero || g.numero_identificacion || '—')}</strong> · ${esc(g.descripcion || g.tipo_gasto || '—')} ${tag}</span>
+                <strong>${pesos(g.valor)}</strong>
+              </label>`;
+            }).join('');
+            window.cajaRecalcularValorValidar();
+          }
+        }
+      } catch (e) { /* */ }
+    }
     abrirModal('modalCajaAprobar');
+  };
+  window.cajaRecalcularValorValidar = function () {
+    const marcados = new Set([...document.querySelectorAll('.ra-trasladar-chk:checked')].map(c => c.value));
+    const total = (st.gastosAprobar || [])
+      .filter(g => !marcados.has(g.idgasto) && gastoCuenta(g))
+      .reduce((a, g) => a + num(g.valor), 0);
+    document.getElementById('raValor').value = Math.round(total);
+  };
+  window.cajaAbrirAprobacion = function (i) {
+    const x = st.reinVista[i];
+    if (x) window.cajaAbrirAprobacionObj(x);
   };
   window.cajaAprobarReintegro = async function () {
     const x = st.reinAprobar;
     const valor = document.getElementById('raValor').value;
     const err = document.getElementById('raError');
-    if (!valor || num(valor) <= 0) { err.textContent = 'Ingrese el valor a reintegrar.'; err.style.display = 'block'; return; }
+    if (valor === '' || num(valor) < 0) { err.textContent = 'Ingrese el valor a validar.'; err.style.display = 'block'; return; }
+    const trasladar_ids = [...document.querySelectorAll('.ra-trasladar-chk:checked')].map(c => c.value);
     const btn = document.getElementById('raAprobar');
     btn.disabled = true;
     try {
       const r = await fetch(`/cajaoperativa/api/reintegros/${encodeURIComponent(x.idreintegro)}/aprobar`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ usuario: usuario(), valor, observaciones_aprobador: document.getElementById('raObs').value.trim() }),
+        body: JSON.stringify({
+          usuario: usuario(),
+          valor,
+          observaciones_aprobador: document.getElementById('raObs').value.trim(),
+          trasladar_ids,
+        }),
       });
       const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'No se pudo aprobar.');
+      if (!r.ok) throw new Error(d.error || 'No se pudo validar.');
       window.cajaCerrarModal('modalCajaAprobar');
       await window.cargarCajaReintegros();
       if (st.flujoIniciado) window.cargarCajaFlujo();
       if (st.respIniciado) window.cargarCajaResponsables();
+      if (document.getElementById('modalCajaPeriodo').classList.contains('active') && st.reintegroActual && st.reintegroActual.idreintegro === x.idreintegro) {
+        await window.cajaAbrirReintegro(x.idreintegro);
+      }
+      if (d.trasladados) alert(`Reintegro validado. Se trasladaron ${d.trasladados} gasto(s) al siguiente reintegro para corrección. Recuerda presionar "💰 Depositar" cuando se realice el depósito.`);
     } catch (e) {
       err.textContent = e.message;
       err.style.display = 'block';

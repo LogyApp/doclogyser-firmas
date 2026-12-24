@@ -18,15 +18,23 @@ const metaResponsable = (id, motivo) => metaCaja('Responsables', 'Maestro_respon
 const { subirSoporteGasto, storage } = require('../services/storage');
 const { computarAccesoContabilidad } = require('../services/accesoContabilidad');
 const { requerirSesion } = require('../middleware/sesion');
+const cajaReintegroDocs = require('../services/cajaReintegroDocs');
+
+function obtenerBaseUrlCaja(req) {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return `${proto}://${req.get('host')}`;
+}
 
 const router = express.Router();
 
 // Rutas públicas de reembolso de trabajadores (/reembolso y sus endpoints sin login de ERP)
+// y enlaces firmados con token HMAC de soportes/documentos de reintegro
 function esRutaPublicaReembolso(req) {
   const p = req.path || '';
   if (req.baseUrl === '/reembolso' && p === '/') return true;
   if (p === '/reembolso') return true;
   if (p === '/api/soportes/ver') return true;
+  if (/^\/reintegro\/[^/]+\/documentos\/?$/.test(p)) return true;
   if (p.startsWith('/api/reembolsos/gasto-trabajador/')) return true;
   if (p.startsWith('/api/reembolsos/firmar-gasto-trabajador/')) return true;
   return false;
@@ -101,6 +109,43 @@ async function puedeValidarContable(rol) {
     if (r.length) lista = r[0].Parametro == null ? '' : String(r[0].Parametro);
   } catch (e) {
     console.error('[CajaOperativa] No se pudo leer Config_Parametros:', e.message);
+  }
+  const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return lista.split(',').some(x => n(x) === n(rol));
+}
+
+// Umbral en pesos para resaltar y filtrar gastos que superan el tope (Config_Parametros contabilidad / Caja Operativa).
+// No bloquea el registro; 0 = desactiva el filtro; vacío o ausente = 100000.
+async function valorMaximoGasto() {
+  let max = 100000;
+  try {
+    const [r] = await pool.execute(
+      'SELECT Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ? AND Concepto = ? LIMIT 1',
+      ['contabilidad', 'Caja Operativa', 'Valor máximo permitido por gasto']
+    );
+    if (r.length && r[0].Parametro != null && String(r[0].Parametro).trim() !== '') {
+      const n = Number(String(r[0].Parametro).replace(/[^\d.]/g, ''));
+      if (Number.isFinite(n) && n >= 0) max = n;
+    }
+  } catch (e) {
+    console.error('[CajaOperativa] No se pudo leer Valor máximo permitido por gasto:', e.message);
+  }
+  return max;
+}
+
+// Roles que ven en Flujo de Caja el filtro de gastos que superan el tope (default: Contabilidad, Subgerente, Sistema)
+async function puedeVerFiltroTope(rol) {
+  let lista = 'Contabilidad, Subgerente, Sistema';
+  try {
+    const [r] = await pool.execute(
+      'SELECT Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ? AND Concepto = ? LIMIT 1',
+      ['contabilidad', 'Caja Operativa', 'Roles que ven filtro de gastos superiores al tope']
+    );
+    if (r.length && r[0].Parametro != null && String(r[0].Parametro).trim() !== '') {
+      lista = String(r[0].Parametro);
+    }
+  } catch (e) {
+    console.error('[CajaOperativa] No se pudo leer Roles filtro tope:', e.message);
   }
   const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
   return lista.split(',').some(x => n(x) === n(rol));
@@ -349,7 +394,7 @@ async function recalcularTodosLosSaldosResponsable(idresponsable, conn = pool) {
          JOIN Dynamic_gastos_periodo gp ON gp.idresponsable = r.idresponsable
          JOIN Maestro_Fechas mf ON mf.Fecha = DATE(r.fecha_reintegro)
          WHERE gp.idperiodo = ?
-           AND r.estado = 'APROBADO'
+           AND r.estado IN ('DEPOSITADO', 'APROBADO')
            AND mf.Quincena = gp.quincena
            AND mf.Año = gp.año`,
         [idperiodo]
@@ -390,6 +435,127 @@ async function recalcularTodosLosSaldosResponsable(idresponsable, conn = pool) {
   } catch (err) {
     console.error('[CajaOperativa] Error recalculating all periods for responsible:', err);
   }
+}
+
+// ═════ SALDO DE CADA CAJA Y VALOR DEL REINTEGRO ═════
+// El flujo de caja se agrupa por reintegros (Dynamic_gastos.idreintegro):
+//   - ABIERTO: reintegro actual de la caja; recibe gastos nuevos.
+//   - CERRADO (o PENDIENTE legado): cerrado por el responsable para revisión de Contabilidad.
+//   - VALIDADO: revisado/aprobado por Contabilidad, pendiente de presionar "Depositar".
+//   - DEPOSITADO (o APROBADO legado): dinero depositado; recién aquí se suma al saldo de la caja.
+// Reglas:
+//   - Solo suman al reintegro los gastos VALIDADOS por el responsable (valida_operacion = 'Confirmado')
+//     y que Contabilidad no haya marcado como 'No aplica'.
+//   - El saldo puede quedar en negativo si los gastos superan la base de caja.
+const SQL_GASTO_CUENTA = "g.valida_operacion = 'Confirmado' AND g.valida_contable <> 'No aplica'";
+
+async function verificarRequisitosCierreReintegro(conn, idreintegro) {
+  const [[pendVal]] = await conn.execute(
+    `SELECT COUNT(*) AS n FROM Dynamic_gastos g
+      WHERE g.idreintegro = ? AND COALESCE(g.valida_operacion, 'PENDIENTE') = 'PENDIENTE'`,
+    [idreintegro]
+  );
+  const [[pendFir]] = await conn.execute(
+    `SELECT COUNT(*) AS n
+       FROM Dynamic_gasto_trabajador gt
+       JOIN Dynamic_gastos g ON g.idgasto = gt.idgasto
+      WHERE g.idreintegro = ?
+        AND g.tipo_gasto IN ('Transporte', 'Alimentación')
+        AND g.valida_operacion <> 'No aplica'
+        AND g.valida_contable <> 'No aplica'
+        AND (gt.firma IS NULL OR TRIM(gt.firma) = '')`,
+    [idreintegro]
+  );
+  const pendientesValidar = Number(pendVal.n || 0);
+  const pendientesFirmar = Number(pendFir.n || 0);
+  return {
+    ok: pendientesValidar === 0 && pendientesFirmar === 0,
+    pendientesValidar,
+    pendientesFirmar,
+  };
+}
+
+async function sincronizarValorReintegro(idreintegro, conn = pool) {
+  if (!idreintegro) return;
+  try {
+    await conn.execute(
+      `UPDATE Dynamic_gastos_reintegro r
+          SET r.valor = (SELECT COALESCE(SUM(g.valor), 0) FROM Dynamic_gastos g
+                          WHERE g.idreintegro = r.idreintegro AND ${SQL_GASTO_CUENTA})
+        WHERE r.idreintegro = ? AND r.estado IN ('ABIERTO', 'CERRADO', 'PENDIENTE')`,
+      [idreintegro]
+    );
+  } catch (err) {
+    console.error('[CajaOperativa] Error sincronizando valor del reintegro:', err.message);
+  }
+}
+
+async function estadoCajas(conn = pool, idresponsable = null) {
+  const gastosDe = (extra) => `(SELECT COALESCE(SUM(g.valor), 0) FROM Dynamic_gastos g
+       JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
+       LEFT JOIN Dynamic_gastos_reintegro ri ON ri.idreintegro = g.idreintegro
+      WHERE p.idresponsable = resp.idresponsable AND ${SQL_GASTO_CUENTA}${extra})`;
+  const [rows] = await conn.query(
+    `SELECT resp.idresponsable, resp.base_autorizada,
+            ${gastosDe('')} AS gastado,
+            ${gastosDe(" AND (g.idreintegro IS NULL OR ri.estado = 'ABIERTO')")} AS en_curso,
+            (SELECT COUNT(*) FROM Dynamic_gastos g
+               JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
+               LEFT JOIN Dynamic_gastos_reintegro ri ON ri.idreintegro = g.idreintegro
+              WHERE p.idresponsable = resp.idresponsable AND (g.idreintegro IS NULL OR ri.estado = 'ABIERTO')) AS en_curso_n,
+            (SELECT COALESCE(SUM(r.valor), 0) FROM Dynamic_gastos_reintegro r
+              WHERE r.idresponsable = resp.idresponsable AND r.estado IN ('DEPOSITADO', 'APROBADO')) AS reintegrado,
+            (SELECT r.idreintegro FROM Dynamic_gastos_reintegro r
+              WHERE r.idresponsable = resp.idresponsable AND r.estado = 'ABIERTO'
+              ORDER BY r.fecha_solicitud DESC LIMIT 1) AS reintegro_abierto,
+            (SELECT r.idreintegro FROM Dynamic_gastos_reintegro r
+              WHERE r.idresponsable = resp.idresponsable AND r.estado IN ('CERRADO', 'PENDIENTE')
+              ORDER BY r.fecha_solicitud DESC LIMIT 1) AS reintegro_pendiente,
+            (SELECT r.idreintegro FROM Dynamic_gastos_reintegro r
+              WHERE r.idresponsable = resp.idresponsable AND r.estado = 'VALIDADO'
+              ORDER BY r.fecha_solicitud DESC LIMIT 1) AS reintegro_validado,
+            (SELECT COUNT(*) FROM Dynamic_gastos g
+               JOIN Dynamic_gastos_reintegro r ON r.idreintegro = g.idreintegro
+              WHERE r.idresponsable = resp.idresponsable AND r.estado = 'ABIERTO'
+                AND COALESCE(g.valida_operacion, 'PENDIENTE') = 'PENDIENTE') AS abierto_pend_validar,
+            (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt
+               JOIN Dynamic_gastos g ON g.idgasto = gt.idgasto
+               JOIN Dynamic_gastos_reintegro r ON r.idreintegro = g.idreintegro
+              WHERE r.idresponsable = resp.idresponsable AND r.estado = 'ABIERTO'
+                AND g.tipo_gasto IN ('Transporte', 'Alimentación')
+                AND g.valida_operacion <> 'No aplica' AND g.valida_contable <> 'No aplica'
+                AND (gt.firma IS NULL OR TRIM(gt.firma) = '')) AS abierto_pend_firmar
+       FROM Maestro_responsablegastos resp
+      ${idresponsable ? 'WHERE resp.idresponsable = ?' : ''}`,
+    idresponsable ? [idresponsable] : []
+  );
+  const mapa = {};
+  rows.forEach(r => {
+    const base = Number(r.base_autorizada) || 0;
+    const gastado = Number(r.gastado) || 0;
+    const reintegrado = Number(r.reintegrado) || 0;
+    const saldo = base - gastado + reintegrado;
+    mapa[r.idresponsable] = {
+      base, gastado, reintegrado, saldo,
+      en_curso: Number(r.en_curso) || 0,
+      en_curso_n: Number(r.en_curso_n) || 0,
+      por_reintegrar: gastado - reintegrado,
+      reintegro_abierto: r.reintegro_abierto || null,
+      reintegro_pendiente: r.reintegro_pendiente || null,
+      reintegro_validado: r.reintegro_validado || null,
+      abierto_pend_validar: Number(r.abierto_pend_validar || 0),
+      abierto_pend_firmar: Number(r.abierto_pend_firmar || 0),
+      porcentaje_uso: base > 0 ? ((base - saldo) / base) * 100 : 0,
+    };
+  });
+  return mapa;
+}
+
+// ¿La caja está dentro del alcance del usuario? (mismo criterio de la lista de responsables)
+function cajaEnAlcance(acceso, resp) {
+  if (!acceso || !resp) return false;
+  if (acceso.sinFiltro) return true;
+  return Boolean(acceso.opsPorRegional[resp.regional] && acceso.opsPorRegional[resp.regional].includes(resp.operacionprincipal));
 }
 
 async function recargarSaldosPeriodo(idperiodo, conn = pool) {
@@ -437,6 +603,8 @@ router.get('/api/acceso', async (req, res) => {
       ...acceso,
       puedeValidarContable: await puedeValidarContable(acceso.rol),
       puedeEditarResponsables: await puedeEditarResponsables(acceso.rol),
+      valorMaximoGasto: await valorMaximoGasto(),
+      puedeVerFiltroTope: await puedeVerFiltroTope(acceso.rol),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -540,30 +708,14 @@ router.get('/api/responsables', async (req, res) => {
     const idents = [...new Set(filteredRows.map(r => r.identificacion).filter(Boolean))];
     const namesMap = await obtenerNombresResponsables(idents);
 
-    const processed = [];
-    for (const r of filteredRows) {
-      const [pRows] = await pool.execute(
-        'SELECT idperiodo, saldo_final FROM Dynamic_gastos_periodo WHERE idresponsable = ? ORDER BY fecha_registro DESC LIMIT 1',
-        [r.idresponsable]
-      );
-      
-      let saldo = Number(r.base_autorizada);
-      if (pRows.length) {
-        saldo = Number(pRows[0].saldo_final);
-      }
-
-      const totalUsado = Number(r.base_autorizada) - saldo;
-      const porcentaje = Number(r.base_autorizada) > 0 ? (totalUsado / Number(r.base_autorizada)) * 100 : 0;
-      const resolvedName = namesMap[r.identificacion] || r.usuario;
-
-      processed.push({
-        ...r,
-        usuario: resolvedName,
-        co_siesa: coCaja(coMapa, r.co_caja, r.operacionprincipal),
-        saldo,
-        porcentaje_uso: porcentaje
-      });
-    }
+    // Saldo de la caja y valor por reintegrar (gastado - reintegrado); ya no depende de la quincena
+    const estados = await estadoCajas();
+    const processed = filteredRows.map(r => ({
+      ...r,
+      ...(estados[r.idresponsable] || { saldo: Number(r.base_autorizada), porcentaje_uso: 0, por_reintegrar: 0, en_curso: 0, en_curso_n: 0, reintegro_pendiente: null }),
+      usuario: namesMap[r.identificacion] || r.usuario,
+      co_siesa: coCaja(coMapa, r.co_caja, r.operacionprincipal),
+    }));
 
     res.json(processed);
   } catch (err) {
@@ -680,6 +832,8 @@ router.delete('/api/responsables/:id', async (req, res) => {
 });
 
 // ── 2. REINTEGROS ENDPOINTS ──
+// Cada reintegro agrupa los gastos de una caja que estaban "En curso" cuando se solicitó.
+// Su valor es lo gastado por la caja que aún no se ha reintegrado (base autorizada - saldo).
 
 router.get('/api/reintegros', async (req, res) => {
   try {
@@ -688,7 +842,11 @@ router.get('/api/reintegros', async (req, res) => {
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
     let query = `
-      SELECT r.*, resp.regional, resp.operacionprincipal AS operacion, resp.identificacion AS resp_identificacion, resp.base_autorizada
+      SELECT r.*, resp.regional, resp.operacionprincipal AS operacion, resp.identificacion AS resp_identificacion,
+             resp.base_autorizada, resp.numero_caja, resp.co_caja,
+             (SELECT COUNT(*) FROM Dynamic_gastos g WHERE g.idreintegro = r.idreintegro) AS num_gastos,
+             (SELECT COALESCE(SUM(g.valor), 0) FROM Dynamic_gastos g WHERE g.idreintegro = r.idreintegro AND ${SQL_GASTO_CUENTA}) AS total_gastos,
+             (SELECT COUNT(*) FROM Dynamic_gastos g WHERE g.idreintegro = r.idreintegro AND NOT (${SQL_GASTO_CUENTA})) AS num_no_aplica
       FROM Dynamic_gastos_reintegro r
       JOIN Maestro_responsablegastos resp ON r.idresponsable = resp.idresponsable
     `;
@@ -713,12 +871,18 @@ router.get('/api/reintegros', async (req, res) => {
     // Resolve full names from Maestro_Vinculación
     const idents = [...new Set(rows.map(r => r.resp_identificacion).filter(Boolean))];
     const namesMap = await obtenerNombresResponsables(idents);
+    const coMapa = await mapaCoSiesa();
+    const estados = await estadoCajas();
 
     const processed = rows.map(r => {
-      const resolvedName = namesMap[r.resp_identificacion] || r.usuariosolicita;
+      const esFijo = ['VALIDADO', 'DEPOSITADO', 'APROBADO'].includes(r.estado);
       return {
         ...r,
-        usuariosolicita: resolvedName
+        // El responsable de la caja (dato para Contabilidad); quien solicitó queda en usuariosolicita
+        responsable: namesMap[r.resp_identificacion] || r.resp_identificacion,
+        co_siesa: coCaja(coMapa, r.co_caja, r.operacion),
+        // En ABIERTO y CERRADO el valor sugerido es la suma actual de sus gastos validados por el responsable
+        valor_sugerido: esFijo ? Number(r.valor) : Number(r.total_gastos || 0),
       };
     });
 
@@ -728,109 +892,128 @@ router.get('/api/reintegros', async (req, res) => {
   }
 });
 
-router.post('/api/reintegros/solicitar', async (req, res) => {
+// Gastos pertenecientes a un reintegro específico (modal de detalle del reintegro)
+router.get('/api/reintegros/:idreintegro/gastos', async (req, res) => {
   try {
-    const { usuario, idresponsable, observaciones_solicitante } = req.body;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
+    const { usuario } = req.query;
+    const { idreintegro } = req.params;
+    const acceso = (await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros'))
+      || (await computarAccesoCajaOperativa(usuario, 'Caja_Flujo'));
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
-    // Validate that this responsible exists
-    const [respRows] = await pool.execute(
-      'SELECT base_autorizada FROM Maestro_responsablegastos WHERE idresponsable = ? LIMIT 1',
-      [idresponsable]
+    const [rRows] = await pool.execute(
+      `SELECT r.idreintegro, r.idresponsable, resp.regional, resp.operacionprincipal
+         FROM Dynamic_gastos_reintegro r
+         JOIN Maestro_responsablegastos resp ON resp.idresponsable = r.idresponsable
+        WHERE r.idreintegro = ? LIMIT 1`,
+      [idreintegro]
     );
-    if (!respRows.length) return res.status(400).json({ error: 'Responsable no encontrado.' });
-    const baseAutorizada = Number(respRows[0].base_autorizada);
+    if (!rRows.length) return res.status(404).json({ error: 'Reintegro no encontrado.' });
+    if (!cajaEnAlcance(acceso, rRows[0])) return res.status(403).json({ error: 'Esta caja no está en su alcance.' });
 
-    // Calculate current usage percentage in the active period
-    const [pRows] = await pool.execute(
-      'SELECT idperiodo, saldo_final FROM Dynamic_gastos_periodo WHERE idresponsable = ? ORDER BY fecha_registro DESC LIMIT 1',
-      [idresponsable]
+    const [rows] = await pool.execute(
+      `SELECT g.*, p.quincena, p.año,
+              COALESCE(
+                (SELECT razon_social FROM Maestro_proveedorcompra WHERE nit = g.numero_identificacion LIMIT 1),
+                (SELECT CASE WHEN Trabajador LIKE '% ** %' THEN SUBSTRING_INDEX(Trabajador, ' ** ', -1) ELSE Trabajador END
+                   FROM Maestro_Vinculación WHERE Identificación = g.numero_identificacion
+                  ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1)
+              ) AS tercero,
+              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto) AS firmas_total,
+              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto AND gt.firma IS NOT NULL) AS firmas_hechas,
+              ri.estado AS reintegro_estado, ri.fecha_solicitud AS reintegro_solicitud
+         FROM Dynamic_gastos g
+         JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
+         LEFT JOIN Dynamic_gastos_reintegro ri ON ri.idreintegro = g.idreintegro
+        WHERE g.idreintegro = ?
+        ORDER BY g.fechamovimiento DESC`,
+      [idreintegro]
     );
-    let saldo = baseAutorizada;
-    if (pRows.length) {
-      const idperiodo = pRows[0].idperiodo;
-      await recargarSaldosPeriodo(idperiodo);
-      const [updatedPeriod] = await pool.execute(
-        'SELECT saldo_final FROM Dynamic_gastos_periodo WHERE idperiodo = ? LIMIT 1',
-        [idperiodo]
-      );
-      saldo = Number(updatedPeriod[0].saldo_final);
-    }
-    const totalUsado = baseAutorizada - saldo;
-    const porcentaje = baseAutorizada > 0 ? (totalUsado / baseAutorizada) * 100 : 0;
-
-    if (porcentaje < 60) {
-      return res.status(400).json({ 
-        error: `No se puede solicitar reintegro. El porcentaje de uso actual es del ${porcentaje.toFixed(1)}%, y debe ser igual o superior al 60%.` 
-      });
-    }
-
-    const idreintegro = uuidv4();
-    await pool.execute(
-      `INSERT INTO Dynamic_gastos_reintegro 
-       (idreintegro, fecha_solicitud, valor, idresponsable, observaciones_solicitante, usuariosolicita, estado)
-       VALUES (?, NOW(), ?, ?, ?, ?, 'PENDIENTE')`,
-      [idreintegro, baseAutorizada, idresponsable, observaciones_solicitante || null, acceso.usuarioNombre]
-    );
-
-    res.json({ ok: true, idreintegro });
+    res.json(rows.map(r => ({
+      ...r,
+      url_soporte: transformUrlSoporte(r.url_soporte, usuario),
+    })));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-router.post('/api/reintegros/:id/aprobar', async (req, res) => {
+// Crea un nuevo reintegro ABIERTO para la caja. Si la caja ya tenía un reintegro ABIERTO,
+// ese anterior se cierra automáticamente (estado = 'CERRADO') para revisión de Contabilidad.
+router.post('/api/reintegros/solicitar', async (req, res) => {
   try {
-    const { usuario, valor, observaciones_aprobador } = req.body;
-    const { id } = req.params;
+    const { usuario, idresponsable, observaciones_solicitante } = req.body;
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
-    if (!acceso || !acceso.sinFiltro) {
-      return res.status(403).json({ error: 'No autorizado para aprobar reintegros.' });
-    }
-
-    const [rRows] = await pool.execute(
-      'SELECT idresponsable, estado FROM Dynamic_gastos_reintegro WHERE idreintegro = ? LIMIT 1',
-      [id]
-    );
-    if (!rRows.length) return res.status(404).json({ error: 'Reintegro no encontrado.' });
-    if (rRows[0].estado === 'APROBADO') return res.status(400).json({ error: 'El reintegro ya ha sido aprobado.' });
-
-    const idresponsable = rRows[0].idresponsable;
-
-    // Resolve active quincena period for this responsible today
-    const dateStr = getBogotaDateString();
-    const [mfRows] = await pool.execute(
-      'SELECT Quincena, Año FROM Maestro_Fechas WHERE Fecha = ? LIMIT 1',
-      [dateStr]
-    );
-    if (!mfRows.length) return res.status(400).json({ error: 'No se pudo mapear la fecha actual a una quincena.' });
-    const { Quincena, Año } = mfRows[0];
-
-    const [pRows] = await pool.execute(
-      'SELECT idperiodo FROM Dynamic_gastos_periodo WHERE idresponsable = ? AND quincena = ? AND año = ? LIMIT 1',
-      [idresponsable, Quincena, Año]
-    );
-    if (!pRows.length) return res.status(400).json({ error: 'No existe un período activo de flujo de caja para este responsable hoy.' });
-    const idperiodo = pRows[0].idperiodo;
-
-    const approvedVal = Number(valor);
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+    if (!idresponsable) return res.status(400).json({ error: 'Seleccione la caja (responsable).' });
 
     const conn = await pool.getConnection();
+    let idreintegro, cerroAnterior = false, anteriorId = null, anteriorValor = 0;
     try {
       await conn.beginTransaction();
+      const [respRows] = await conn.execute(
+        'SELECT idresponsable, regional, operacionprincipal FROM Maestro_responsablegastos WHERE idresponsable = ? FOR UPDATE',
+        [idresponsable]
+      );
+      if (!respRows.length) { await conn.rollback(); return res.status(400).json({ error: 'Responsable no encontrado.' }); }
+      if (!cajaEnAlcance(acceso, respRows[0])) { await conn.rollback(); return res.status(403).json({ error: 'Esta caja no está en su alcance.' }); }
 
-      // 1. Update reintegro status
-      await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
-        metaCaja('Reintegros', 'Dynamic_gastos_reintegro', 'idreintegro', id, (f) => f && f.idresponsable, 'Reintegro aprobado'),
-        (c) => c.execute(
-          `UPDATE Dynamic_gastos_reintegro 
-           SET estado = 'APROBADO', fecha_reintegro = NOW(), valor = ?, observaciones_aprobador = ?, usuarioaprueba = ?
-           WHERE idreintegro = ?`,
-          [approvedVal, observaciones_aprobador || null, acceso.usuarioNombre, id]
-        ));
+      // Si hay un reintegro ABIERTO previo de esta caja, validar firmas y validación del responsable antes de cerrarlo
+      const [abiertos] = await conn.execute(
+        `SELECT idreintegro FROM Dynamic_gastos_reintegro
+          WHERE idresponsable = ? AND estado = 'ABIERTO'
+          ORDER BY fecha_solicitud DESC`,
+        [idresponsable]
+      );
+      if (abiertos.length) {
+        const reqCierre = await verificarRequisitosCierreReintegro(conn, abiertos[0].idreintegro);
+        if (!reqCierre.ok) {
+          await conn.rollback();
+          const partes = [];
+          if (reqCierre.pendientesValidar > 0) partes.push(`${reqCierre.pendientesValidar} gasto(s) sin validar por el responsable`);
+          if (reqCierre.pendientesFirmar > 0) partes.push(`${reqCierre.pendientesFirmar} firma(s) pendiente(s) en Transporte/Alimentación`);
+          return res.status(400).json({
+            error: `No puedes abrir un nuevo reintegro todavía: el reintegro actual tiene ${partes.join(' y ')}.`,
+          });
+        }
+        cerroAnterior = true;
+        anteriorId = abiertos[0].idreintegro;
+        for (const ab of abiertos) {
+          const [sumRows] = await conn.execute(
+            `SELECT COALESCE(SUM(g.valor), 0) AS total FROM Dynamic_gastos g
+              WHERE g.idreintegro = ? AND ${SQL_GASTO_CUENTA}`,
+            [ab.idreintegro]
+          );
+          const totalAb = Math.round((Number(sumRows[0].total) || 0) * 100) / 100;
+          if (ab.idreintegro === anteriorId) anteriorValor = totalAb;
+          await conn.execute(
+            `UPDATE Dynamic_gastos_reintegro SET estado = 'CERRADO', valor = ? WHERE idreintegro = ?`,
+            [totalAb, ab.idreintegro]
+          );
+        }
+      }
 
-      // Recalculation will be handled by recargarSaldosPeriodo right after committing
+      // Crea el nuevo reintegro en estado ABIERTO con consecutivo por caja
+      const [[mx]] = await conn.execute(
+        'SELECT COALESCE(MAX(consecutivo), 0) AS m FROM Dynamic_gastos_reintegro WHERE idresponsable = ?',
+        [idresponsable]
+      );
+      const consecutivo = Number(mx.m || 0) + 1;
+      idreintegro = uuidv4();
+      await conn.execute(
+        `INSERT INTO Dynamic_gastos_reintegro 
+         (idreintegro, consecutivo, fecha_solicitud, valor, idresponsable, observaciones_solicitante, usuariosolicita, estado)
+         VALUES (?, ?, NOW(), 0, ?, ?, ?, 'ABIERTO')`,
+        [idreintegro, consecutivo, idresponsable, observaciones_solicitante || null, acceso.usuarioNombre]
+      );
+      // Si había gastos trasladados previamente sin reintegro abierto (idreintegro IS NULL), se amarran al nuevo
+      await conn.execute(
+        `UPDATE Dynamic_gastos g JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
+            SET g.idreintegro = ?
+          WHERE p.idresponsable = ? AND g.idreintegro IS NULL`,
+        [idreintegro, idresponsable]
+      );
+      await sincronizarValorReintegro(idreintegro, conn);
       await conn.commit();
     } catch (err) {
       await conn.rollback();
@@ -839,10 +1022,266 @@ router.post('/api/reintegros/:id/aprobar', async (req, res) => {
       conn.release();
     }
 
-    // Recalculate balances
-    await recargarSaldosPeriodo(idperiodo);
+    let docsAnterior = null;
+    if (cerroAnterior && anteriorId) {
+      try {
+        const d = await cajaReintegroDocs.generarYNotificarReintegro(anteriorId, {
+          baseUrl: obtenerBaseUrlCaja(req),
+          acceso,
+        });
+        docsAnterior = {
+          formatoUsado: d.formatoUsado,
+          urlRein: d.urlRein,
+          urlPlanilla: d.urlPlanilla,
+          correoEnviado: d.correoEnviado,
+        };
+      } catch (docErr) {
+        console.error('[CajaOperativa] Error generando PDFs/correo del reintegro cerrado:', docErr.message);
+      }
+    }
 
-    res.json({ ok: true });
+    res.json({ ok: true, idreintegro, cerroAnterior, anteriorId, anteriorValor, docsAnterior });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Cierra manualmente un reintegro ABIERTO (pasa a CERRADO para revisión de Contabilidad)
+router.post('/api/reintegros/:id/cerrar', async (req, res) => {
+  try {
+    const { usuario } = req.body;
+    const { id } = req.params;
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const [rRows] = await pool.execute(
+      `SELECT r.idreintegro, r.estado, r.idresponsable, resp.regional, resp.operacionprincipal
+         FROM Dynamic_gastos_reintegro r
+         JOIN Maestro_responsablegastos resp ON resp.idresponsable = r.idresponsable
+        WHERE r.idreintegro = ? LIMIT 1`,
+      [id]
+    );
+    if (!rRows.length) return res.status(404).json({ error: 'Reintegro no encontrado.' });
+    if (!cajaEnAlcance(acceso, rRows[0])) return res.status(403).json({ error: 'Esta caja no está en su alcance.' });
+    if (rRows[0].estado !== 'ABIERTO') return res.status(400).json({ error: 'Solo se puede cerrar un reintegro que esté ABIERTO.' });
+
+    const reqCierre = await verificarRequisitosCierreReintegro(pool, id);
+    if (!reqCierre.ok) {
+      const partes = [];
+      if (reqCierre.pendientesValidar > 0) partes.push(`${reqCierre.pendientesValidar} gasto(s) sin validar por el responsable`);
+      if (reqCierre.pendientesFirmar > 0) partes.push(`${reqCierre.pendientesFirmar} firma(s) pendiente(s) en Transporte/Alimentación`);
+      return res.status(400).json({
+        error: `No puedes cerrar este reintegro todavía: tiene ${partes.join(' y ')}.`,
+      });
+    }
+
+    const [sumRows] = await pool.execute(
+      `SELECT COALESCE(SUM(g.valor), 0) AS total FROM Dynamic_gastos g WHERE g.idreintegro = ? AND ${SQL_GASTO_CUENTA}`,
+      [id]
+    );
+    const total = Math.round((Number(sumRows[0].total) || 0) * 100) / 100;
+
+    await auditoria.editarFila(auditoria.contexto(req, acceso),
+      metaCaja('Reintegros', 'Dynamic_gastos_reintegro', 'idreintegro', id, (f) => f && f.idresponsable, 'Reintegro cerrado para revisión contable'),
+      (conn) => conn.execute(
+        `UPDATE Dynamic_gastos_reintegro SET estado = 'CERRADO', valor = ? WHERE idreintegro = ? AND estado = 'ABIERTO'`,
+        [total, id]
+      ));
+
+    let docs = null;
+    try {
+      const d = await cajaReintegroDocs.generarYNotificarReintegro(id, {
+        baseUrl: obtenerBaseUrlCaja(req),
+        acceso,
+      });
+      docs = {
+        formatoUsado: d.formatoUsado,
+        url_formato_reintegro: d.urlRein,
+        url_planilla_transporte: d.urlPlanilla,
+        correoEnviado: d.correoEnviado,
+      };
+    } catch (docErr) {
+      console.error('[CajaOperativa] Error generando PDFs/correo al cerrar reintegro:', docErr.message);
+    }
+
+    res.json({ ok: true, valor: total, docs });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Regenerar PDFs de un reintegro (y opcionalmente reenviar correo)
+router.post('/api/reintegros/:id/generar-documentos', async (req, res) => {
+  try {
+    const { usuario, enviarCorreo } = req.body || {};
+    const { id } = req.params;
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const d = enviarCorreo
+      ? await cajaReintegroDocs.generarYNotificarReintegro(id, { baseUrl: obtenerBaseUrlCaja(req), acceso })
+      : await cajaReintegroDocs.generarDocumentosReintegro(id, { baseUrl: obtenerBaseUrlCaja(req), usuarioNombre: acceso.usuarioNombre });
+
+    res.json({
+      ok: true,
+      formatoUsado: d.formatoUsado,
+      url_formato_reintegro: d.urlRein,
+      url_planilla_transporte: d.urlPlanilla,
+      urlPortal: d.urlPortal,
+      correoEnviado: Boolean(d.correoEnviado),
+    });
+  } catch (err) {
+    console.error('[CajaOperativa] Error regenerando documentos:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Vista pública (con token HMAC ?rt=) con los PDFs y todas las facturas/soportes del reintegro
+router.get('/reintegro/:idreintegro/documentos', async (req, res) => {
+  try {
+    const { idreintegro } = req.params;
+    const { rt } = req.query;
+    const validoToken = cajaReintegroDocs.validarTokenReintegro(`docs:${idreintegro}`, rt);
+    if (!validoToken) {
+      return res.status(403).send('Enlace no válido o sin autorización.');
+    }
+    const datos = await cajaReintegroDocs.cargarDatosReintegro(idreintegro);
+    if (!datos) return res.status(404).send('Reintegro no encontrado.');
+    res.send(cajaReintegroDocs.renderVistaDocumentosReintegro(datos, obtenerBaseUrlCaja(req)));
+  } catch (err) {
+    res.status(500).send('Error cargando los documentos del reintegro.');
+  }
+});
+
+router.post('/api/reintegros/:id/aprobar', async (req, res) => {
+  try {
+    const { usuario, valor, observaciones_aprobador, trasladar_ids } = req.body;
+    const { id } = req.params;
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
+    if (!acceso || !acceso.sinFiltro) {
+      return res.status(403).json({ error: 'No autorizado para validar reintegros.' });
+    }
+
+    const [rRows] = await pool.execute(
+      'SELECT idresponsable, estado FROM Dynamic_gastos_reintegro WHERE idreintegro = ? LIMIT 1',
+      [id]
+    );
+    if (!rRows.length) return res.status(404).json({ error: 'Reintegro no encontrado.' });
+    if (!['CERRADO', 'PENDIENTE'].includes(rRows[0].estado)) {
+      return res.status(400).json({ error: `Solo se pueden validar reintegros cerrados (estado actual: ${rRows[0].estado}).` });
+    }
+    const idresponsable = rRows[0].idresponsable;
+    const idsTrasladar = [...new Set((Array.isArray(trasladar_ids) ? trasladar_ids : []).map(x => String(x || '').trim()).filter(Boolean))];
+
+    const conn = await pool.getConnection();
+    let trasladados = 0;
+    try {
+      await conn.beginTransaction();
+
+      // 1. Si Contabilidad marcó gastos anulados/rechazados para trasladar al siguiente reintegro
+      let idDestino = null;
+      if (idsTrasladar.length) {
+        const [abRows] = await conn.execute(
+          `SELECT idreintegro FROM Dynamic_gastos_reintegro
+            WHERE idresponsable = ? AND estado = 'ABIERTO' AND idreintegro <> ?
+            ORDER BY fecha_solicitud DESC LIMIT 1`,
+          [idresponsable, id]
+        );
+        idDestino = abRows.length ? abRows[0].idreintegro : null;
+        const ph = idsTrasladar.map(() => '?').join(',');
+        const [updT] = await conn.query(
+          `UPDATE Dynamic_gastos
+              SET idreintegro = ?, valida_operacion = 'PENDIENTE', valida_contable = 'PENDIENTE'
+            WHERE idreintegro = ? AND idgasto IN (${ph})`,
+          [idDestino, id, ...idsTrasladar]
+        );
+        trasladados = updT.affectedRows || 0;
+        if (idDestino) await sincronizarValorReintegro(idDestino, conn);
+      }
+
+      // 2. Valor a validar: si no se envió explícito, suma de los gastos validados que quedan en este reintegro
+      let approvedVal = Number(valor);
+      if (valor === undefined || valor === null || String(valor).trim() === '') {
+        const [sumRows] = await conn.execute(
+          `SELECT COALESCE(SUM(g.valor), 0) AS total FROM Dynamic_gastos g WHERE g.idreintegro = ? AND ${SQL_GASTO_CUENTA}`,
+          [id]
+        );
+        approvedVal = Number(sumRows[0].total || 0);
+      }
+      if (!Number.isFinite(approvedVal) || approvedVal < 0) {
+        await conn.rollback();
+        return res.status(400).json({ error: 'Ingrese un valor válido para el reintegro.' });
+      }
+
+      // 3. Pasa a VALIDADO (aún NO se suma al saldo de la caja hasta presionar "Depositar")
+      await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+        metaCaja('Reintegros', 'Dynamic_gastos_reintegro', 'idreintegro', id, (f) => f && f.idresponsable,
+          `Reintegro validado por contabilidad${trasladados ? ` (${trasladados} gasto(s) trasladados al siguiente reintegro)` : ''}`),
+        (c) => c.execute(
+          `UPDATE Dynamic_gastos_reintegro 
+           SET estado = 'VALIDADO', valor = ?, observaciones_aprobador = ?, usuarioaprueba = ?
+           WHERE idreintegro = ? AND estado IN ('CERRADO', 'PENDIENTE')`,
+          [approvedVal, observaciones_aprobador || null, acceso.usuarioNombre, id]
+        ));
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+
+    res.json({ ok: true, trasladados });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Confirma el depósito del dinero del reintegro: pasa de VALIDADO → DEPOSITADO y recién aquí suma al saldo de caja
+router.post('/api/reintegros/:id/depositar', async (req, res) => {
+  try {
+    const { usuario, observaciones_deposito } = req.body || {};
+    const { id } = req.params;
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros');
+    if (!acceso || !acceso.sinFiltro) {
+      return res.status(403).json({ error: 'No autorizado para registrar depósitos de reintegro.' });
+    }
+
+    const [rRows] = await pool.execute(
+      'SELECT idresponsable, estado, valor, observaciones_aprobador FROM Dynamic_gastos_reintegro WHERE idreintegro = ? LIMIT 1',
+      [id]
+    );
+    if (!rRows.length) return res.status(404).json({ error: 'Reintegro no encontrado.' });
+    if (rRows[0].estado !== 'VALIDADO') {
+      return res.status(400).json({ error: `Solo se puede depositar un reintegro en estado VALIDADO (estado actual: ${rRows[0].estado}).` });
+    }
+    const idresponsable = rRows[0].idresponsable;
+    const obsFinal = observaciones_deposito && String(observaciones_deposito).trim()
+      ? [rRows[0].observaciones_aprobador, `Depósito: ${String(observaciones_deposito).trim()}`].filter(Boolean).join(' | ')
+      : rRows[0].observaciones_aprobador;
+
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+        metaCaja('Reintegros', 'Dynamic_gastos_reintegro', 'idreintegro', id, (f) => f && f.idresponsable, 'Depósito de reintegro confirmado'),
+        (c) => c.execute(
+          `UPDATE Dynamic_gastos_reintegro
+              SET estado = 'DEPOSITADO', fecha_reintegro = NOW(), observaciones_aprobador = ?, usuarioaprueba = COALESCE(usuarioaprueba, ?)
+            WHERE idreintegro = ? AND estado = 'VALIDADO'`,
+          [obsFinal || null, acceso.usuarioNombre, id]
+        ));
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+
+    // Recién al depositar se suma al saldo de la caja
+    await recalcularTodosLosSaldosResponsable(idresponsable);
+    res.json({ ok: true, valor: Number(rRows[0].valor || 0) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -870,7 +1309,7 @@ router.get('/api/periodos', async (req, res) => {
               FROM Dynamic_gastos_reintegro r
               JOIN Maestro_Fechas mf ON mf.Fecha = DATE(r.fecha_reintegro)
               WHERE r.idresponsable = p.idresponsable
-                AND r.estado = 'APROBADO'
+                AND r.estado IN ('DEPOSITADO', 'APROBADO')
                 AND mf.Quincena = p.quincena
                 AND mf.Año = p.año) AS reintegros
       FROM Dynamic_gastos_periodo p
@@ -947,10 +1386,13 @@ router.get('/api/gastos', async (req, res) => {
                   ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1)
               ) AS tercero,
               (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto) AS firmas_total,
-              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto AND gt.firma IS NOT NULL) AS firmas_hechas
+              (SELECT COUNT(*) FROM Dynamic_gasto_trabajador gt WHERE gt.idgasto = g.idgasto AND gt.firma IS NOT NULL) AS firmas_hechas,
+              ri.estado AS reintegro_estado, ri.fecha_solicitud AS reintegro_solicitud, ri.fecha_reintegro AS reintegro_aprobacion,
+              ri.valor AS reintegro_valor, ri.usuariosolicita AS reintegro_solicita, ri.usuarioaprueba AS reintegro_aprueba
          FROM Dynamic_gastos g
          JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
          JOIN Maestro_responsablegastos resp ON resp.idresponsable = p.idresponsable
+         LEFT JOIN Dynamic_gastos_reintegro ri ON ri.idreintegro = g.idreintegro
         ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
         ORDER BY g.fechamovimiento DESC`,
       params
@@ -979,14 +1421,16 @@ function transformUrlSoporte(url, usuarioId) {
 
 router.get('/api/soportes/ver', async (req, res) => {
   try {
-    const { usuario, path: filePath } = req.query;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Flujo');
-    if (!acceso) {
-      return res.status(403).json({ error: 'No autorizado' });
-    }
-
+    const { usuario, path: filePath, rt } = req.query;
     if (!filePath) {
       return res.status(400).json({ error: 'Falta el parámetro path.' });
+    }
+    const autorizadoPorToken = cajaReintegroDocs.validarTokenReintegro(`sop:${filePath}`, rt);
+    if (!autorizadoPorToken) {
+      const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Flujo');
+      if (!acceso) {
+        return res.status(403).json({ error: 'No autorizado' });
+      }
     }
 
     const bucketName = 'logyser-cloud';
@@ -1037,8 +1481,10 @@ router.get('/api/periodos/:idperiodo/gastos', async (req, res) => {
                 FROM Maestro_Vinculación 
                 WHERE Identificación = g.numero_identificacion 
                 ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1)
-             ) AS tercero
+             ) AS tercero,
+             ri.estado AS reintegro_estado, ri.fecha_solicitud AS reintegro_solicitud
       FROM Dynamic_gastos g
+      LEFT JOIN Dynamic_gastos_reintegro ri ON ri.idreintegro = g.idreintegro
       WHERE g.idperiodo = ?
       ORDER BY g.fechamovimiento DESC
     `;
@@ -1085,14 +1531,59 @@ router.get('/api/periodos/:idperiodo/soportes', async (req, res) => {
 router.post('/api/gastos/registrar', async (req, res) => {
   try {
     const {
-      usuario, idperiodo, regional, operacion, fechamovimiento, tipo_gasto,
+      usuario, idperiodo: idperiodoBody, idreintegro, regional: regionalBody, operacion, fechamovimiento, tipo_gasto,
       tipo_identificacion, numero_identificacion, descripcion, valor,
       observaciones, url_soporte, tipo_transporte, placa, origen, destino,
       idreembolso_pendiente, firma_trabajador
     } = req.body;
 
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Flujo');
+    const acceso = (await computarAccesoCajaOperativa(usuario, 'Caja_Flujo'))
+      || (await computarAccesoCajaOperativa(usuario, 'Caja_Reintegros'));
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    if (!idreintegro) {
+      return res.status(400).json({ error: 'Debe seleccionar un reintegro abierto para registrar el gasto.' });
+    }
+
+    // Validar que el reintegro exista, esté ABIERTO y dentro del alcance del usuario
+    const [reinRows] = await pool.execute(
+      `SELECT r.idreintegro, r.estado, r.idresponsable, resp.regional, resp.operacionprincipal
+         FROM Dynamic_gastos_reintegro r
+         JOIN Maestro_responsablegastos resp ON resp.idresponsable = r.idresponsable
+        WHERE r.idreintegro = ? LIMIT 1`,
+      [idreintegro]
+    );
+    if (!reinRows.length) {
+      return res.status(404).json({ error: 'Reintegro no encontrado.' });
+    }
+    const rein = reinRows[0];
+    if (!cajaEnAlcance(acceso, rein)) {
+      return res.status(403).json({ error: 'Esta caja no está en su alcance.' });
+    }
+    if (rein.estado !== 'ABIERTO') {
+      return res.status(400).json({ error: 'Este reintegro está cerrado. Solo se pueden agregar gastos a un reintegro ABIERTO.' });
+    }
+
+    // Resolver el periodo actual de la caja si no se envió explícitamente
+    let idperiodo = idperiodoBody;
+    if (!idperiodo) {
+      await verificarYGenerarPeriodos();
+      let [pUlt] = await pool.execute(
+        'SELECT idperiodo FROM Dynamic_gastos_periodo WHERE idresponsable = ? ORDER BY fecha_registro DESC LIMIT 1',
+        [rein.idresponsable]
+      );
+      if (!pUlt.length) {
+        lastPeriodVerificationDate = null;
+        await verificarYGenerarPeriodos();
+        [pUlt] = await pool.execute(
+          'SELECT idperiodo FROM Dynamic_gastos_periodo WHERE idresponsable = ? ORDER BY fecha_registro DESC LIMIT 1',
+          [rein.idresponsable]
+        );
+      }
+      if (pUlt.length) idperiodo = pUlt[0].idperiodo;
+    }
+
+    const regional = regionalBody || rein.regional;
 
     if (!idperiodo || !regional || !operacion || !fechamovimiento || !tipo_gasto || !tipo_identificacion || !numero_identificacion || !valor) {
       return res.status(400).json({ error: 'Faltan campos obligatorios para registrar el gasto.' });
@@ -1159,15 +1650,15 @@ router.post('/api/gastos/registrar', async (req, res) => {
     try {
       await conn.beginTransaction();
 
-      // 1. Insert gasto record (without "tercero" or deleted plaque/origin/destination columns)
+      // 1. Insert gasto record amarrado directamente al reintegro ABIERTO
       await conn.execute(
         `INSERT INTO Dynamic_gastos 
-         (idgasto, idperiodo, regional, operacion, fechamovimiento, tipo_identificacion,
+         (idgasto, idperiodo, idreintegro, regional, operacion, fechamovimiento, tipo_identificacion,
           numero_identificacion, tipo_gasto, descripcion, valor, url_soporte,
           observaciones, valida_operacion, valida_contable, usuario)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', 'PENDIENTE', ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDIENTE', 'PENDIENTE', ?)`,
         [
-          idgasto, idperiodo, regional, operacion, fechamovimiento, tipo_identificacion,
+          idgasto, idperiodo, idreintegro, regional, operacion, fechamovimiento, tipo_identificacion,
           numero_identificacion, tipo_gasto, descripcion || '', valor, uploadUrl,
           observaciones || null, acceso.usuarioNombre
         ]
@@ -1210,10 +1701,11 @@ router.post('/api/gastos/registrar', async (req, res) => {
       conn.release();
     }
 
-    // Refresh balances
+    // Refresh balances y valor del reintegro
+    await sincronizarValorReintegro(idreintegro);
     await recargarSaldosPeriodo(idperiodo);
 
-    res.json({ ok: true, idgasto });
+    res.json({ ok: true, idgasto, idreintegro });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1355,11 +1847,14 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
       } else {
         return res.status(403).json({ error: 'Este gasto está confirmado por contabilidad y solo el rol Sistema puede editarlo.' });
       }
+    } else if (existing.valida_contable === 'No aplica') {
+      // Si Contabilidad lo rechazó / marcó "No aplica", el responsable puede corregirlo completo
+      allowedMode = 'ALL';
     } else if (existing.valida_operacion === 'Confirmado') {
       if (isContabilidadOrSistema) {
         allowedMode = 'ALL';
       } else {
-        allowedMode = 'SUPPORT_ONLY';
+        return res.status(403).json({ error: 'Este gasto ya fue validado por el responsable. Solo puedes editarlo si Contabilidad lo marca como "No aplica".' });
       }
     }
 
@@ -1389,6 +1884,7 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
         (conn) => conn.execute('UPDATE Dynamic_gastos SET url_soporte = ? WHERE idgasto = ?', [finalSoporte, idgasto]));
     } else {
       // mode is ALL
+      const reenviarValidacion = existing.valida_contable === 'No aplica' && !isContabilidadOrSistema;
       let finalSoporte = eliminar_soporte ? null : (url_soporte || existing.url_soporte);
       if (url_soporte && url_soporte.startsWith('data:')) {
         const [periodRows] = await pool.execute(
@@ -1436,10 +1932,11 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
       try {
         await conn.beginTransaction();
 
-        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso), metaGasto(idgasto), (c) => c.execute(
+        await auditoria.editarFilaEn(conn, auditoria.contexto(req, acceso),
+          metaGasto(idgasto, reenviarValidacion ? 'Corrección del responsable tras rechazo de Contabilidad' : undefined), (c) => c.execute(
           `UPDATE Dynamic_gastos 
            SET fechamovimiento = ?, tipo_identificacion = ?, numero_identificacion = ?,
-               tipo_gasto = ?, descripcion = ?, valor = ?, url_soporte = ?, observaciones = ?
+               tipo_gasto = ?, descripcion = ?, valor = ?, url_soporte = ?, observaciones = ?${reenviarValidacion ? ", valida_operacion = 'PENDIENTE', valida_contable = 'PENDIENTE'" : ''}
            WHERE idgasto = ?`,
           [
             fechamovimiento, tipo_identificacion, numero_identificacion,
@@ -1490,6 +1987,7 @@ router.put('/api/gastos/:idgasto', async (req, res) => {
       }
     }
 
+    if (existing.idreintegro) await sincronizarValorReintegro(existing.idreintegro);
     await recargarSaldosPeriodo(existing.idperiodo);
     res.json({ ok: true });
   } catch (err) {
@@ -1560,7 +2058,7 @@ router.post('/api/gastos/validar-masivo', async (req, res) => {
 
     const ph = lista.map(() => '?').join(',');
     const [rows] = await pool.query(
-      `SELECT g.idgasto, g.idperiodo, g.operacion, g.valida_contable, resp.operacionprincipal
+      `SELECT g.idgasto, g.idperiodo, g.idreintegro, g.operacion, g.valida_contable, resp.operacionprincipal
        FROM Dynamic_gastos g
        LEFT JOIN Dynamic_gastos_periodo p ON p.idperiodo = g.idperiodo
        LEFT JOIN Maestro_responsablegastos resp ON resp.idresponsable = p.idresponsable
@@ -1581,6 +2079,7 @@ router.post('/api/gastos/validar-masivo', async (req, res) => {
       await auditoria.editarFilas(auditoria.contexto(req, acceso), {
         ...metaGasto(null, area === 'operacion' ? 'Validación de operación (masiva)' : 'Validación contable (masiva)'), ids: idsAplicables,
       }, (conn) => conn.query(`UPDATE Dynamic_gastos SET ${columna} = ? WHERE idgasto IN (${ph2})`, [estado, ...idsAplicables]));
+      for (const idr of new Set(aplicables.map(r => r.idreintegro).filter(Boolean))) await sincronizarValorReintegro(idr);
       for (const idp of new Set(aplicables.map(r => r.idperiodo))) await recargarSaldosPeriodo(idp);
     }
     res.json({ ok: true, actualizados: aplicables.map(r => r.idgasto), omitidos: lista.length - aplicables.length });

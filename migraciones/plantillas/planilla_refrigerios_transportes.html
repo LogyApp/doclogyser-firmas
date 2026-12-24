@@ -1,0 +1,82 @@
+<style>
+  /* Planilla Control de Refrigerios y Transportes (horizontal / landscape) */
+  @page { size: A4 landscape; margin: 10mm 12mm; }
+  .planrt { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif; color: #0f172a; font-size: 8.2pt; line-height: 1.35; -webkit-font-smoothing: antialiased }
+  .planrt * { box-sizing: border-box }
+
+  .planrt .doc-header-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; border: 1px solid #cbd5e1 }
+  .planrt .doc-header-table td { border: 1px solid #cbd5e1; vertical-align: middle }
+  .planrt .header-logo-cell { width: 22%; text-align: center; padding: 6px 10px; background: #ffffff }
+  .planrt .logo-img { height: 38px; max-width: 165px; object-fit: contain; display: block; margin: 0 auto }
+  .planrt .header-title-cell { width: 58%; background: #e6edf7; text-align: center; padding: 7px 12px }
+  .planrt .doc-title { font-size: 10.5pt; font-weight: 800; color: #000b59; letter-spacing: 0.4px; text-transform: uppercase }
+  .planrt .doc-subtitle { font-size: 8pt; font-weight: 700; color: #c2410c; margin-top: 2px; text-transform: uppercase }
+  .planrt .doc-subdetail { font-size: 7pt; color: #475569; font-weight: 600; margin-top: 2px }
+  .planrt .header-meta-cell { width: 20%; padding: 5px 10px; font-size: 7.8pt; text-align: center; background: #f8fafc; color: #1e293b; line-height: 1.35 }
+  .planrt .meta-code { font-weight: 800; color: #000b59; font-size: 8.5pt }
+  .planrt .meta-ver { color: #334155 }
+  .planrt .meta-date { color: #64748b; font-size: 7.2pt }
+
+  .planrt .tabla { width: 100%; border-collapse: collapse; font-size: 7.6pt; border: 1px solid #cbd5e1 }
+  .planrt .tabla th { background: #1B2A5E; color: #ffffff; font-size: 7pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; text-align: left; padding: 6px 6px; border: 1px solid #1B2A5E }
+  .planrt .tabla td { padding: 5px 6px; border: 1px solid #e2e8f0; vertical-align: middle }
+  .planrt .tabla tbody tr:nth-child(even) td { background: #f8fafc }
+  .planrt .tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums }
+  .planrt .tabla .ctr { text-align: center }
+  .planrt .firma-img { max-height: 30px; max-width: 110px; display: block; margin: 0 auto; object-fit: contain }
+  .planrt .firma-pend { color: #94a3b8; font-style: italic; font-size: 7pt }
+  .planrt .tabla tfoot td { font-weight: 800; color: #000b59; background: #e6edf7; border: 1px solid #cbd5e1; padding: 6px 6px; font-size: 8.2pt }
+
+  .planrt .doc-footer { margin-top: 12px; text-align: center }
+  .planrt .doc-footer .line { height: 2px; background: #f55400; border-radius: 1px; margin-bottom: 5px }
+  .planrt .doc-footer .addr { color: #000b59; font-size: 7.2pt }
+  .planrt .doc-footer .legal { color: #94a3b8; font-size: 6.5pt; margin-top: 2px }
+</style>
+
+<div class="planrt">
+  <table class="doc-header-table">
+    <tr>
+      <td class="header-logo-cell"><img src="{{logo_src}}" alt="LOG&amp;SER" class="logo-img"></td>
+      <td class="header-title-cell">
+        <div class="doc-title">Planilla Control de Refrigerios y Transportes</div>
+        <div class="doc-subtitle">{{operacion}} &bull; Caja N&deg; {{numero_caja}}</div>
+        <div class="doc-subdetail">Reembolso Nro. {{consecutivo}} &bull; Responsable: {{responsable}} &bull; Fecha: {{fecha_reembolso}}</div>
+      </td>
+      <td class="header-meta-cell">
+        <div class="meta-code">{{codigo_formato}}</div>
+        <div class="meta-ver">Versi&oacute;n {{version_formato}}</div>
+        <div class="meta-date">{{fecha_formato}}</div>
+      </td>
+    </tr>
+  </table>
+
+  <table class="tabla">
+    <thead>
+      <tr>
+        <th style="width:9%;">Fecha entrega dinero</th>
+        <th style="width:18%;">Nombre</th>
+        <th style="width:10%;">NIT / C&eacute;dula</th>
+        <th style="width:9%;">Fecha servicio</th>
+        <th style="width:23%;">Descripci&oacute;n del gasto / servicio</th>
+        <th style="width:10%;">Tel&eacute;fono</th>
+        <th class="ctr" style="width:13%;">Firma</th>
+        <th class="num" style="width:8%;">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{filas_planilla}}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td colspan="7" style="text-align:right;">TOTAL PLANILLA ({{num_registros}} registro(s))</td>
+        <td class="num">{{total_planilla}}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="doc-footer">
+    <div class="line"></div>
+    <div class="addr">LOG&amp;SER S.A.S. &bull; Gesti&oacute;n Contable y Caja Operativa &bull; Regional {{regional}}</div>
+    <div class="legal">Planilla generada autom&aacute;ticamente desde LogyApp el {{fecha_generacion}}.</div>
+  </div>
+</div>
