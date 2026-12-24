@@ -22,6 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=1">
+  <script src="/js/tabla-tarjetas.js?v=1"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -1948,7 +1950,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasServicios.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-servicios">
+          <table class="data-table tarjetas-movil" id="tabla-servicios">
             <thead>
               <tr id="tabla-servicios-head"></tr>
             </thead>
@@ -2229,7 +2231,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasRecibos.js) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-recibos">
+          <table class="data-table tarjetas-movil" id="tabla-recibos">
             <thead>
               <tr id="tabla-recibos-head"></tr>
             </thead>
@@ -2351,7 +2353,7 @@
             </div>
             <div class="table-container">
               <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
-              <table class="data-table" id="tabla-det-recibo-servicios">
+              <table class="data-table tarjetas-movil" id="tabla-det-recibo-servicios">
                 <thead>
                   <tr id="det-recib-servicios-head"></tr>
                 </thead>

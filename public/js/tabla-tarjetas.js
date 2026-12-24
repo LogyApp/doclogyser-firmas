@@ -1,0 +1,119 @@
+/*
+ * Tarjetas en el celular (componente común). Ver /css/tabla-tarjetas.css.
+ * Uso: <table class="tarjetas-movil"> y cargar este script en el <head>.
+ * - Pone data-label en cada celda con el nombre de su columna (del <thead>), y lo actualiza
+ *   cada vez que la tabla se vuelve a pintar. Un <th data-label="..."> manda sobre el texto.
+ * - Marca como título de la tarjeta la primera celda con datos (o la que tenga .tt-titulo-col
+ *   en su <th>).
+ * - Pone arriba de la tabla el selector Tarjetas / Filas (solo se ve en el celular). La
+ *   elección se guarda en el equipo y vale para todas las tablas.
+ */
+(function () {
+  'use strict';
+  const CLAVE = 'logyser-vista-movil';
+  const root = document.documentElement;
+
+  function leerVista() {
+    try { return localStorage.getItem(CLAVE) === 'filas' ? 'filas' : 'tarjetas'; } catch (e) { return 'tarjetas'; }
+  }
+  root.setAttribute('data-vista-movil', leerVista());
+
+  function textoEncabezado(th) {
+    if (th.dataset && th.dataset.label !== undefined) return th.dataset.label;
+    const copia = th.cloneNode(true);
+    copia.querySelectorAll('.sort-indicator, .th-resize, input, select, button, svg').forEach((n) => n.remove());
+    return copia.textContent.replace(/[▲▼↑↓⇅]/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function etiquetar(tabla) {
+    const fila = tabla.tHead && tabla.tHead.rows[tabla.tHead.rows.length - 1];
+    if (!fila) return;
+    const etiquetas = [];
+    let columnaTitulo = -1;
+    Array.from(fila.cells).forEach((th) => {
+      const span = th.colSpan || 1;
+      const texto = textoEncabezado(th);
+      if (th.classList.contains('tt-titulo-col') && columnaTitulo < 0) columnaTitulo = etiquetas.length;
+      for (let i = 0; i < span; i++) etiquetas.push(texto);
+    });
+    Array.from(tabla.tBodies).forEach((tbody) => {
+      Array.from(tbody.rows).forEach((tr) => {
+        let col = 0;
+        let titulo = null;
+        Array.from(tr.cells).forEach((td) => {
+          const etiqueta = td.hasAttribute('colspan') && td.colSpan > 1 ? '' : (etiquetas[col] || '');
+          if (td.dataset.label !== etiqueta) td.dataset.label = etiqueta;
+          td.classList.remove('tt-titulo');
+          if (!titulo && !td.classList.contains('col-sel') && !(td.colSpan > 1)) {
+            if (columnaTitulo >= 0 ? col === columnaTitulo : td.textContent.trim() !== '') titulo = td;
+          }
+          col += td.colSpan || 1;
+        });
+        if (titulo) titulo.classList.add('tt-titulo');
+      });
+    });
+  }
+
+  const ICONOS = {
+    tarjetas: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>',
+    filas: '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>',
+  };
+
+  function pintarSelectores() {
+    const vista = leerVista();
+    document.querySelectorAll('.tt-selector button').forEach((b) => {
+      const activo = b.dataset.vista === vista;
+      b.classList.toggle('activo', activo);
+      b.setAttribute('aria-pressed', activo ? 'true' : 'false');
+    });
+  }
+
+  function cambiarVista(vista) {
+    try { localStorage.setItem(CLAVE, vista); } catch (e) {}
+    root.setAttribute('data-vista-movil', vista);
+    pintarSelectores();
+  }
+
+  function ponerSelector(tabla) {
+    const caja = tabla.closest('.table-container') || tabla;
+    if (caja.previousElementSibling && caja.previousElementSibling.classList.contains('tt-selector')) return;
+    const div = document.createElement('div');
+    div.className = 'tt-selector';
+    div.setAttribute('role', 'group');
+    div.setAttribute('aria-label', 'Forma de ver la tabla');
+    div.innerHTML = '<span class="tt-texto">Ver como</span>'
+      + `<button type="button" data-vista="tarjetas" title="Ver en tarjetas" aria-label="Ver en tarjetas">${ICONOS.tarjetas}</button>`
+      + `<button type="button" data-vista="filas" title="Ver en filas" aria-label="Ver en filas">${ICONOS.filas}</button>`;
+    div.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-vista]');
+      if (b) cambiarVista(b.dataset.vista);
+    });
+    caja.parentNode.insertBefore(div, caja);
+  }
+
+  const registradas = new WeakSet();
+  function registrar(tabla) {
+    if (!tabla || registradas.has(tabla)) return;
+    registradas.add(tabla);
+    ponerSelector(tabla);
+    etiquetar(tabla);
+    let pendiente = false;
+    new MutationObserver(() => {
+      if (pendiente) return;
+      pendiente = true;
+      requestAnimationFrame(() => { pendiente = false; etiquetar(tabla); });
+    }).observe(tabla, { childList: true, subtree: true });
+    pintarSelectores();
+  }
+
+  function iniciar() { document.querySelectorAll('table.tarjetas-movil').forEach(registrar); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar);
+  else iniciar();
+
+  // Otra pestaña cambió la vista
+  window.addEventListener('storage', (e) => {
+    if (e.key === CLAVE) { root.setAttribute('data-vista-movil', leerVista()); pintarSelectores(); }
+  });
+
+  window.TablaTarjetas = { registrar, etiquetar, cambiarVista };
+})();
