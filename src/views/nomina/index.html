@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
 <link rel="stylesheet" href="/css/carga-suave.css?v=1">
 <script src="/js/carga-suave.js?v=2"></script>
+<link rel="stylesheet" href="/css/tabla-tarjetas.css?v=3">
+<script src="/js/tabla-tarjetas.js?v=3"></script>
 <title>Nómina — LOG&amp;SER</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2371,25 +2373,25 @@
           </div>
         </div>
         <div class="table-container" style="max-height: 600px; overflow-y: auto;">
-          <table class="retiros-table" id="asistenciaTable">
+          <table class="retiros-table tarjetas-movil" id="asistenciaTable">
             <thead>
               <tr id="asistenciaHeaderRow">
-                <th id="asisThAcciones" style="width:95px; text-align:center;">
+                <th id="asisThAcciones" class="tt-acciones" style="width:95px; text-align:center;">
                   <input type="checkbox" id="asisChkSelectAll" onchange="toggleSelectAllAsistencias(this.checked)" title="Seleccionar todos para eliminar" style="cursor:pointer; vertical-align:middle; margin-right:4px;">
                   Acciones
                 </th>
                 <th style="width:110px">Día</th>
-                <th style="width:125px">Quincena</th>
+                <th class="tt-ocultar" style="width:125px">Quincena</th>
                 <th style="width:140px">Operación</th>
-                <th style="width:120px">Área Origen</th>
-                <th style="width:150px">Área Apoyo</th>
-                <th style="width:230px">Colaborador</th>
+                <th class="tt-ocultar" style="width:120px">Área Origen</th>
+                <th class="tt-ocultar" style="width:150px">Área Apoyo</th>
+                <th class="tt-titulo-col" style="width:230px">Colaborador</th>
                 <th style="width:160px">Novedad</th>
                 <th style="width:170px">Horario</th>
                 <th style="width:80px">Tiempo</th>
-                <th style="width:180px">Observación / Diagnóstico</th>
+                <th class="tt-ocultar" style="width:180px">Observación / Diagnóstico</th>
                 <th style="width:90px">Soportes</th>
-                <th style="width:130px">Registrado Por</th>
+                <th class="tt-ocultar" style="width:130px">Registrado Por</th>
               </tr>
             </thead>
             <tbody id="asistenciaBody"></tbody>
@@ -11117,7 +11119,7 @@
 <script src="/js/nomina-asistencia.js?v=20261222h"></script>
 <script src="/js/nomina-control-quincena.js?v=20261118a"></script>
 <script src="/js/nomina-tickets-admin.js?v=20261222g"></script>
-<script src="/js/nomina-informes-disciplinarios.js?v=20261218d"></script>
+<script src="/js/nomina-informes-disciplinarios.js?v=20261224a"></script>
 <script src="/js/nomina-reportes-indicadores.js?v=20261222g"></script>
 <script src="/js/modal-back.js" defer></script>
 </body>

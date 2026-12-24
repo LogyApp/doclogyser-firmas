@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
-  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=2">
-  <script src="/js/tabla-tarjetas.js?v=2"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=3">
+  <script src="/js/tabla-tarjetas.js?v=3"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -2766,16 +2766,16 @@
 
         <!-- Tabla de Clientes Crédito (Redimensionable y Ordenable) -->
         <div class="table-container">
-          <table class="data-table" id="tabla-clientes">
+          <table class="data-table tarjetas-movil" id="tabla-clientes">
             <thead>
               <tr>
                 <th style="width: 80px; text-align: center;" data-sort="bloqueo">Bloqueo<span id="cliSort-bloqueo" class="sort-indicator"></span></th>
                 <th style="width: 260px;" data-sort="clienteAFacturar">Cliente a Facturar<span id="cliSort-clienteAFacturar" class="sort-indicator"></span></th>
                 <th style="width: 130px;" data-sort="nit">NIT<span id="cliSort-nit" class="sort-indicator"></span></th>
-                <th style="width: 280px;" data-sort="nombre">Nombre / Razón Social<span id="cliSort-nombre" class="sort-indicator"></span></th>
+                <th style="width: 280px;" class="tt-titulo-col" data-sort="nombre">Nombre / Razón Social<span id="cliSort-nombre" class="sort-indicator"></span></th>
                 <th style="width: 140px; text-align: center;" data-sort="totalServicios">Servicios<span id="cliSort-totalServicios" class="sort-indicator"></span></th>
-                <th style="width: 140px;" data-sort="usuario">Usuario<span id="cliSort-usuario" class="sort-indicator"></span></th>
-                <th style="width: 160px;" data-sort="fechaRegistro">Fecha Registro<span id="cliSort-fechaRegistro" class="sort-indicator"></span></th>
+                <th style="width: 140px;" class="tt-ocultar" data-sort="usuario">Usuario<span id="cliSort-usuario" class="sort-indicator"></span></th>
+                <th style="width: 160px;" class="tt-ocultar" data-sort="fechaRegistro">Fecha Registro<span id="cliSort-fechaRegistro" class="sort-indicator"></span></th>
               </tr>
             </thead>
             <tbody id="tabla-clientes-body">
@@ -2864,18 +2864,18 @@
 
         <!-- Tabla Maestro_Transportadora -->
         <div class="table-container">
-          <table class="data-table" id="tabla-transportadoras">
+          <table class="data-table tarjetas-movil" id="tabla-transportadoras">
             <thead>
               <tr>
-                <th style="width: 40px; text-align: center;">
+                <th class="tt-sel" style="width: 40px; text-align: center;">
                   <input type="checkbox" id="mtransp-chk-all" onchange="toggleSelectAllCat('transportadora', this.checked)">
                 </th>
-                <th style="width: 100px; text-align: center;">Acciones</th>
-                <th style="width: 110px;" data-sort="id">ID<span id="mtranspSort-id" class="sort-indicator"></span></th>
-                <th style="width: 320px;" data-sort="transportadora">Transportadora<span id="mtranspSort-transportadora" class="sort-indicator"></span></th>
+                <th class="tt-acciones" style="width: 100px; text-align: center;">Acciones</th>
+                <th style="width: 110px;" class="tt-ocultar" data-sort="id">ID<span id="mtranspSort-id" class="sort-indicator"></span></th>
+                <th style="width: 320px;" class="tt-titulo-col" data-sort="transportadora">Transportadora<span id="mtranspSort-transportadora" class="sort-indicator"></span></th>
                 <th style="width: 140px; text-align: center;" data-sort="totalServicios">Servicios<span id="mtranspSort-totalServicios" class="sort-indicator"></span></th>
-                <th style="width: 200px;" data-sort="usuario">Usuario<span id="mtranspSort-usuario" class="sort-indicator"></span></th>
-                <th style="width: 160px;" data-sort="fechaIngreso">Fecha Ingreso<span id="mtranspSort-fechaIngreso" class="sort-indicator"> ▼</span></th>
+                <th style="width: 200px;" class="tt-ocultar" data-sort="usuario">Usuario<span id="mtranspSort-usuario" class="sort-indicator"></span></th>
+                <th style="width: 160px;" class="tt-ocultar" data-sort="fechaIngreso">Fecha Ingreso<span id="mtranspSort-fechaIngreso" class="sort-indicator"> ▼</span></th>
               </tr>
             </thead>
             <tbody id="tabla-transportadoras-body">
@@ -2968,18 +2968,18 @@
 
         <!-- Tabla Maestro_Proveedor -->
         <div class="table-container">
-          <table class="data-table" id="tabla-proveedores">
+          <table class="data-table tarjetas-movil" id="tabla-proveedores">
             <thead>
               <tr>
-                <th style="width: 40px; text-align: center;">
+                <th class="tt-sel" style="width: 40px; text-align: center;">
                   <input type="checkbox" id="mprov-chk-all" onchange="toggleSelectAllCat('proveedor', this.checked)">
                 </th>
-                <th style="width: 100px; text-align: center;">Acciones</th>
-                <th style="width: 110px;" data-sort="id">ID<span id="mprovSort-id" class="sort-indicator"></span></th>
-                <th style="width: 320px;" data-sort="proveedor">Proveedor<span id="mprovSort-proveedor" class="sort-indicator"></span></th>
+                <th class="tt-acciones" style="width: 100px; text-align: center;">Acciones</th>
+                <th style="width: 110px;" class="tt-ocultar" data-sort="id">ID<span id="mprovSort-id" class="sort-indicator"></span></th>
+                <th style="width: 320px;" class="tt-titulo-col" data-sort="proveedor">Proveedor<span id="mprovSort-proveedor" class="sort-indicator"></span></th>
                 <th style="width: 140px; text-align: center;" data-sort="totalServicios">Servicios<span id="mprovSort-totalServicios" class="sort-indicator"></span></th>
-                <th style="width: 200px;" data-sort="usuario">Usuario<span id="mprovSort-usuario" class="sort-indicator"></span></th>
-                <th style="width: 160px;" data-sort="fechaIngreso">Fecha Ingreso<span id="mprovSort-fechaIngreso" class="sort-indicator"> ▼</span></th>
+                <th style="width: 200px;" class="tt-ocultar" data-sort="usuario">Usuario<span id="mprovSort-usuario" class="sort-indicator"></span></th>
+                <th style="width: 160px;" class="tt-ocultar" data-sort="fechaIngreso">Fecha Ingreso<span id="mprovSort-fechaIngreso" class="sort-indicator"> ▼</span></th>
               </tr>
             </thead>
             <tbody id="tabla-proveedores-body">
@@ -3101,23 +3101,23 @@
 
         <!-- Tabla Maestro_Placas -->
         <div class="table-container">
-          <table class="data-table" id="tabla-placas">
+          <table class="data-table tarjetas-movil" id="tabla-placas">
             <thead>
               <tr>
-                <th style="width: 40px; text-align: center;">
+                <th class="tt-sel" style="width: 40px; text-align: center;">
                   <input type="checkbox" id="mplaca-chk-all" onchange="toggleSelectAllCat('placa', this.checked)">
                 </th>
-                <th style="width: 100px; text-align: center;">Acciones</th>
-                <th style="width: 110px;" data-sort="id">ID<span id="mplacaSort-id" class="sort-indicator"></span></th>
-                <th style="width: 120px;" data-sort="placa">Placa<span id="mplacaSort-placa" class="sort-indicator"></span></th>
+                <th class="tt-acciones" style="width: 100px; text-align: center;">Acciones</th>
+                <th style="width: 110px;" class="tt-ocultar" data-sort="id">ID<span id="mplacaSort-id" class="sort-indicator"></span></th>
+                <th style="width: 120px;" class="tt-titulo-col" data-sort="placa">Placa<span id="mplacaSort-placa" class="sort-indicator"></span></th>
                 <th style="width: 130px;" data-sort="tipoCliente">Tipo Cliente<span id="mplacaSort-tipoCliente" class="sort-indicator"></span></th>
                 <th style="width: 200px;" data-sort="clienteCredito">Cliente Crédito<span id="mplacaSort-clienteCredito" class="sort-indicator"></span></th>
                 <th style="width: 280px;" data-sort="cliente">Cliente<span id="mplacaSort-cliente" class="sort-indicator"></span></th>
                 <th style="width: 130px; text-align: center;" data-sort="totalServicios">Servicios<span id="mplacaSort-totalServicios" class="sort-indicator"></span></th>
                 <th style="width: 150px;" data-sort="tipoVehiculo">Tipo Vehículo<span id="mplacaSort-tipoVehiculo" class="sort-indicator"></span></th>
-                <th style="width: 200px;" data-sort="empleado">Empleado<span id="mplacaSort-empleado" class="sort-indicator"></span></th>
-                <th style="width: 180px;" data-sort="usuario">Usuario<span id="mplacaSort-usuario" class="sort-indicator"></span></th>
-                <th style="width: 160px;" data-sort="fechaRegistro">Fecha Registro<span id="mplacaSort-fechaRegistro" class="sort-indicator"> ▼</span></th>
+                <th style="width: 200px;" class="tt-ocultar" data-sort="empleado">Empleado<span id="mplacaSort-empleado" class="sort-indicator"></span></th>
+                <th style="width: 180px;" class="tt-ocultar" data-sort="usuario">Usuario<span id="mplacaSort-usuario" class="sort-indicator"></span></th>
+                <th style="width: 160px;" class="tt-ocultar" data-sort="fechaRegistro">Fecha Registro<span id="mplacaSort-fechaRegistro" class="sort-indicator"> ▼</span></th>
               </tr>
             </thead>
             <tbody id="tabla-placas-body">

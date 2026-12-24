@@ -5,6 +5,8 @@
  *   cada vez que la tabla se vuelve a pintar. Un <th data-label="..."> manda sobre el texto.
  * - Marca como título de la tarjeta la primera celda con datos (o la que tenga .tt-titulo-col
  *   en su <th>).
+ * - Marcas por columna en el <th>: tt-ocultar (no sale en la tarjeta), tt-acciones (sale al
+ *   final, sin nombre: botones), tt-sel (casilla de selección, en la esquina).
  * - Campos fijos: si la tabla tiene la clase "tt-campos", la tarjeta muestra solo las celdas
  *   <td class="tt-campo" data-label="..."> que la página agrega al final de cada fila (más la
  *   casilla .col-sel y las celdas .tt-siempre). En filas y en computador esas celdas no se ven.
@@ -32,12 +34,18 @@
     const fila = tabla.tHead && tabla.tHead.rows[tabla.tHead.rows.length - 1];
     if (!fila) return;
     const etiquetas = [];
+    const marcas = [];
     let columnaTitulo = -1;
     Array.from(fila.cells).forEach((th) => {
       const span = th.colSpan || 1;
       const texto = textoEncabezado(th);
+      const m = {
+        ocultar: th.classList.contains('tt-ocultar'),
+        acciones: th.classList.contains('tt-acciones'),
+        sel: th.classList.contains('tt-sel'),
+      };
       if (th.classList.contains('tt-titulo-col') && columnaTitulo < 0) columnaTitulo = etiquetas.length;
-      for (let i = 0; i < span; i++) etiquetas.push(texto);
+      for (let i = 0; i < span; i++) { etiquetas.push(texto); marcas.push(m); }
     });
     const conCampos = tabla.classList.contains('tt-campos');
     Array.from(tabla.tBodies).forEach((tbody) => {
@@ -50,10 +58,15 @@
             if (conCampos && !titulo) titulo = td;
             return;
           }
-          const etiqueta = td.hasAttribute('colspan') && td.colSpan > 1 ? '' : (etiquetas[col] || '');
+          const unaCelda = !(td.hasAttribute('colspan') && td.colSpan > 1);
+          const m = (unaCelda && marcas[col]) || {};
+          const etiqueta = unaCelda && !m.acciones && !m.sel ? (etiquetas[col] || '') : '';
           if (td.dataset.label !== etiqueta) td.dataset.label = etiqueta;
           td.classList.remove('tt-titulo');
-          if (!conCampos && !titulo && !td.classList.contains('col-sel') && !(td.colSpan > 1)) {
+          td.classList.toggle('tt-oculto', !!m.ocultar);
+          if (m.acciones) td.classList.add('tt-siempre');
+          td.classList.toggle('tt-sel-celda', !!m.sel);
+          if (!conCampos && !titulo && !td.classList.contains('col-sel') && !m.ocultar && !m.acciones && !m.sel && unaCelda) {
             if (columnaTitulo >= 0 ? col === columnaTitulo : td.textContent.trim() !== '') titulo = td;
           }
           col += td.colSpan || 1;
