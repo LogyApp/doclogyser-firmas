@@ -21,6 +21,12 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch (e) {}
   }
 
+  // Densidad de las tablas: data-densidad en <html>; theme-tokens.css hace el resto.
+  function aplicarDensidad(densidad) {
+    document.documentElement.setAttribute('data-densidad', densidad === 'compacta' ? 'compacta' : 'comoda');
+  }
+  function densidadValida(d) { return d === 'compacta' ? 'compacta' : 'comoda'; }
+
   function resolverTema(pref) {
     if (pref === 'claro' || pref === 'oscuro') return pref;
     const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -275,14 +281,23 @@
     const temaValido = ['claro', 'oscuro', 'sistema'].includes(tema) ? tema : 'sistema';
     const hexValido = /^#[0-9A-Fa-f]{6}$/.test(colorAcentoHex || '') ? colorAcentoHex : '#F55400';
 
+    const densidad = densidadValida(opts.densidad !== undefined ? opts.densidad : (leerCache() || {}).densidad);
+
     aplicarVariables(resolverTema(temaValido), hexValido);
-    guardarCache({ tema: temaValido, colorAcento: hexValido });
+    aplicarDensidad(densidad);
+    guardarCache({ tema: temaValido, colorAcento: hexValido, densidad });
     suscribirSistema(temaValido, hexValido);
 
     if (!opts.sinGuardar) {
       const uid = usuario || (window.CONFIG && window.CONFIG.usuarioId) || (window.APP_CONFIG && window.APP_CONFIG.usuarioId) || '';
-      guardarConDebounce({ usuario: uid, tema: temaValido, colorAcento: hexValido });
+      guardarConDebounce({ usuario: uid, tema: temaValido, colorAcento: hexValido, densidad });
     }
+  };
+
+  // Solo cambia la densidad de las tablas (Mi perfil › Apariencia), conservando tema y color.
+  window.aplicarDensidadUI = function aplicarDensidadUI(densidad, opts) {
+    const c = leerCache() || { tema: 'sistema', colorAcento: '#F55400' };
+    window.aplicarPreferenciasUI(c.tema, c.colorAcento, Object.assign({}, opts || {}, { densidad: densidadValida(densidad) }));
   };
 
   // Aplicación inicial: cache local primero (sin esperar red, complementa al
@@ -290,6 +305,7 @@
   // contra el valor autoritativo de BD y se reaplica solo si difiere.
   const cache = leerCache() || { tema: 'sistema', colorAcento: '#F55400' };
   aplicarVariables(resolverTema(cache.tema), cache.colorAcento);
+  aplicarDensidad(cache.densidad);
   suscribirSistema(cache.tema, cache.colorAcento);
 
   const qsPrefs = usuario ? `?usuario=${encodeURIComponent(usuario)}` : '';
@@ -297,8 +313,9 @@
     .then(res => (res.ok ? res.json() : null))
     .then(data => {
       if (!data || !data.ok) return;
-      if (data.tema !== cache.tema || data.colorAcento !== cache.colorAcento) {
-        window.aplicarPreferenciasUI(data.tema, data.colorAcento, { sinGuardar: true });
+      const densidadBd = densidadValida(data.densidad);
+      if (data.tema !== cache.tema || data.colorAcento !== cache.colorAcento || densidadBd !== densidadValida(cache.densidad)) {
+        window.aplicarPreferenciasUI(data.tema, data.colorAcento, { sinGuardar: true, densidad: densidadBd });
       }
     })
     .catch(() => {});
@@ -310,6 +327,7 @@
         const nueva = JSON.parse(event.newValue);
         if (nueva && nueva.tema && nueva.colorAcento) {
           aplicarVariables(resolverTema(nueva.tema), nueva.colorAcento);
+          aplicarDensidad(nueva.densidad);
           suscribirSistema(nueva.tema, nueva.colorAcento);
         }
       } catch (e) {}

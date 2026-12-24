@@ -47,15 +47,32 @@ async function obtenerPerfilPropio(usuarioId) {
 // guardar su tema/acento sin pasar por la validación de perfil completo.
 const TEMAS_VALIDOS = ['claro', 'oscuro', 'sistema'];
 const HEX_REGEX = /^#[0-9A-Fa-f]{6}$/;
+// Densidad de las tablas: 'comoda' (por defecto, la de siempre) o 'compacta'.
+const DENSIDADES_VALIDAS = ['comoda', 'compacta'];
 
 async function obtenerPreferenciasUI(usuarioId) {
-  if (!usuarioId) return { tema: 'sistema', colorAcento: '#F55400' };
-  const [rows] = await pool.execute(
-    'SELECT Tema, ColorAcento FROM Maestro_Preferencias_UI WHERE ID = ? LIMIT 1',
-    [usuarioId]
-  );
-  if (!rows.length) return { tema: 'sistema', colorAcento: '#F55400' };
-  return { tema: rows[0].Tema, colorAcento: rows[0].ColorAcento };
+  const porDefecto = { tema: 'sistema', colorAcento: '#F55400', densidad: 'comoda' };
+  if (!usuarioId) return porDefecto;
+  let rows;
+  try {
+    [rows] = await pool.execute(
+      'SELECT Tema, ColorAcento, Densidad FROM Maestro_Preferencias_UI WHERE ID = ? LIMIT 1',
+      [usuarioId]
+    );
+  } catch (err) {
+    // Antes de la migración 2026-12-24 no existe la columna Densidad
+    if (err.code !== 'ER_BAD_FIELD_ERROR') throw err;
+    [rows] = await pool.execute(
+      'SELECT Tema, ColorAcento FROM Maestro_Preferencias_UI WHERE ID = ? LIMIT 1',
+      [usuarioId]
+    );
+  }
+  if (!rows.length) return porDefecto;
+  return {
+    tema: rows[0].Tema,
+    colorAcento: rows[0].ColorAcento,
+    densidad: DENSIDADES_VALIDAS.includes(rows[0].Densidad) ? rows[0].Densidad : 'comoda',
+  };
 }
 
 router.get('/api/preferencias', async (req, res) => {
@@ -75,7 +92,7 @@ router.get('/api/preferencias', async (req, res) => {
 router.post('/api/preferencias', async (req, res) => {
   try {
     const usuario = (req.sesion && req.sesion.id) || (req.body && req.body.usuario);
-    const { tema, colorAcento } = req.body || {};
+    const { tema, colorAcento, densidad } = req.body || {};
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const [uRows] = await pool.execute('SELECT ID FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuario]);
     if (!uRows.length) return res.status(403).json({ error: 'Usuario no registrado' });
@@ -89,7 +106,18 @@ router.post('/api/preferencias', async (req, res) => {
       [usuario, temaValido, acentoValido]
     );
 
-    res.json({ ok: true, tema: temaValido, colorAcento: acentoValido });
+    // Densidad: solo si llega (columna de la migración 2026-12-24_preferencias_densidad.sql)
+    let densidadValida;
+    if (densidad !== undefined) {
+      densidadValida = DENSIDADES_VALIDAS.includes(densidad) ? densidad : 'comoda';
+      try {
+        await pool.execute('UPDATE Maestro_Preferencias_UI SET Densidad = ? WHERE ID = ?', [densidadValida, usuario]);
+      } catch (err) {
+        if (err.code !== 'ER_BAD_FIELD_ERROR') throw err;
+      }
+    }
+
+    res.json({ ok: true, tema: temaValido, colorAcento: acentoValido, densidad: densidadValida });
   } catch (err) {
     console.error('[perfil] POST /api/preferencias', err);
     res.status(500).json({ error: 'No se pudieron guardar las preferencias.' });
