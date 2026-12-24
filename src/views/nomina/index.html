@@ -19,7 +19,7 @@
     } catch (e) {}
   })();
 </script>
-<link rel="stylesheet" href="/css/theme-tokens.css?v=2">
+<link rel="stylesheet" href="/css/theme-tokens.css?v=3">
 <link rel="stylesheet" href="/css/carga-suave.css?v=1">
 <script src="/js/carga-suave.js?v=2"></script>
 <title>Nómina — LOG&amp;SER</title>
@@ -3765,6 +3765,12 @@
               <input type="text" id="nominaColorAcentoHex" maxlength="7" placeholder="#F55400" aria-label="Color de acento en hexadecimal">
             </div>
             <small style="color:var(--text-muted);font-size:.76rem;display:block">Se aplica al instante en todos los módulos; el contraste se ajusta automáticamente si hace falta.</small>
+            <div style="margin:10px 0 4px;font-weight:600">Densidad de las tablas</div>
+            <div class="profile-theme-options">
+              <label class="profile-theme-opt"><input type="radio" name="nominaDensidad" value="comoda"><span>Cómoda</span></label>
+              <label class="profile-theme-opt"><input type="radio" name="nominaDensidad" value="compacta"><span>Compacta</span></label>
+            </div>
+            <small style="display:block;color:var(--text-muted);margin-bottom:6px">Compacta muestra más filas en pantalla. En el celular las tablas siempre se ven cómodas.</small>
             <button class="btn-reset" type="button" id="btnResetAparienciaNomina" style="margin-top:8px;font-size:0.8rem;padding:6px 12px">Restablecer apariencia por defecto</button>
           </div>
         </div>
@@ -4158,6 +4164,8 @@
     } catch (e) {}
     const temaInput = document.querySelector(`input[name="nominaTema"][value="${prefs.tema}"]`);
     if (temaInput) temaInput.checked = true;
+    const densidadInput = document.querySelector(`input[name="nominaDensidad"][value="${prefs.densidad === 'compacta' ? 'compacta' : 'comoda'}"]`);
+    if (densidadInput) densidadInput.checked = true;
     document.getElementById('nominaColorAcento').value = prefs.colorAcento;
     document.getElementById('nominaColorAcentoHex').value = prefs.colorAcento;
   }
@@ -4172,6 +4180,9 @@
     if (window.aplicarPreferenciasUI) window.aplicarPreferenciasUI(tema, hex);
   }
   document.querySelectorAll('input[name="nominaTema"]').forEach(r => r.addEventListener('change', aplicarAparienciaNomina));
+  document.querySelectorAll('input[name="nominaDensidad"]').forEach(r => r.addEventListener('change', () => {
+    if (window.aplicarDensidadUI) window.aplicarDensidadUI(r.value);
+  }));
   document.getElementById('nominaColorAcento').addEventListener('input', () => {
     document.getElementById('nominaColorAcentoHex').value = document.getElementById('nominaColorAcento').value;
     aplicarAparienciaNomina();
@@ -4183,6 +4194,9 @@
     document.getElementById('nominaColorAcento').value = '#F55400';
     document.getElementById('nominaColorAcentoHex').value = '#F55400';
     aplicarAparienciaNomina();
+    const comoda = document.querySelector('input[name="nominaDensidad"][value="comoda"]');
+    if (comoda) comoda.checked = true;
+    if (window.aplicarDensidadUI) window.aplicarDensidadUI('comoda');
   });
 
   function cambiarVistaFirmaPerfil(formato) {
@@ -11095,9 +11109,9 @@
     }
   });
 </script>
-<script src="/js/theme.js" defer></script>
+<script src="/js/theme.js?v=20261224a" defer></script>
 <script src="/js/firma-correo.js?v=20261120b" defer></script>
-<script src="/js/app-launcher-profile.js?v=20261218a" defer></script>
+<script src="/js/app-launcher-profile.js?v=20261224a" defer></script>
 <script src="/js/ticket-boton.js?v=20261201a" defer></script>
 <script src="/js/boton-sync.js" defer></script>
 <script src="/js/nomina-asistencia.js?v=20261222h"></script>

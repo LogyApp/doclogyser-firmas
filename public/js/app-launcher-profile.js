@@ -9,7 +9,7 @@
   const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const norm = value => String(value == null ? '' : value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
   let profile = null;
-  let preferenciasUI = { tema: 'sistema', colorAcento: '#F55400' };
+  let preferenciasUI = { tema: 'sistema', colorAcento: '#F55400', densidad: 'comoda' };
   let recentSignature = null;
   let signatureChanged = false;
   let canvasReady = false;
@@ -316,6 +316,14 @@
                   <input type="text" name="colorAcentoHex" maxlength="7" placeholder="#F55400" aria-label="Color de acento en hexadecimal">
                 </div>
                 <small class="alp-field-hint">Se aplica al instante en todos los módulos; el contraste se ajusta automáticamente si hace falta.</small>
+              </div>
+              <div class="alp-field">
+                <label>Densidad de las tablas</label>
+                <div class="alp-theme-options">
+                  <label class="alp-theme-opt"><input type="radio" name="densidad" value="comoda"><span>Cómoda</span></label>
+                  <label class="alp-theme-opt"><input type="radio" name="densidad" value="compacta"><span>Compacta</span></label>
+                </div>
+                <small class="alp-field-hint">Compacta muestra más filas en pantalla. En el celular las tablas siempre se ven cómodas.</small>
                 <button class="alp-button" type="button" data-reset-appearance style="margin-top:8px">Restablecer apariencia por defecto</button>
               </div>
             </section>
@@ -350,6 +358,8 @@
       selectSignTab('html');
       const temaInput = form.querySelector(`[name="tema"][value="${preferenciasUI.tema}"]`);
       if (temaInput) temaInput.checked = true;
+      const densidadInput = form.querySelector(`[name="densidad"][value="${preferenciasUI.densidad === 'compacta' ? 'compacta' : 'comoda'}"]`);
+      if (densidadInput) densidadInput.checked = true;
       form.querySelector('[name="colorAcento"]').value = preferenciasUI.colorAcento;
       form.querySelector('[name="colorAcentoHex"]').value = preferenciasUI.colorAcento;
     });
@@ -362,12 +372,16 @@
     function aplicarDesdeForm(temaOverride) {
       const tema = temaOverride || form.querySelector('[name="tema"]:checked')?.value || 'sistema';
       const hex = /^#[0-9A-Fa-f]{6}$/.test(colorHexInput.value) ? colorHexInput.value : colorPicker.value;
-      preferenciasUI = { tema, colorAcento: hex };
+      preferenciasUI = { ...preferenciasUI, tema, colorAcento: hex };
       colorPicker.value = hex;
       colorHexInput.value = hex;
       window.aplicarPreferenciasUI(tema, hex);
     }
     form.querySelectorAll('[name="tema"]').forEach(radio => radio.addEventListener('change', () => aplicarDesdeForm()));
+    form.querySelectorAll('[name="densidad"]').forEach(radio => radio.addEventListener('change', () => {
+      preferenciasUI = { ...preferenciasUI, densidad: radio.value };
+      if (typeof window.aplicarDensidadUI === 'function') window.aplicarDensidadUI(radio.value);
+    }));
     colorPicker.addEventListener('input', () => { colorHexInput.value = colorPicker.value; aplicarDesdeForm(); });
     colorHexInput.addEventListener('change', () => aplicarDesdeForm());
     form.querySelector('[data-reset-appearance]').addEventListener('click', () => {
@@ -375,6 +389,9 @@
       colorPicker.value = '#F55400';
       colorHexInput.value = '#F55400';
       aplicarDesdeForm('sistema');
+      const comoda = form.querySelector('[name="densidad"][value="comoda"]');
+      if (comoda) { comoda.checked = true; preferenciasUI = { ...preferenciasUI, densidad: 'comoda' }; }
+      if (typeof window.aplicarDensidadUI === 'function') window.aplicarDensidadUI('comoda');
     });
 
     const fields = ['nombre', 'cargo', 'direccion', 'email', 'celular'];
@@ -560,7 +577,7 @@
       const data = await response.json();
       if (!data.ok || !data.perfil) return;
       profile = data.perfil; recentSignature = data.firmaDigital || null; renderProfileCard();
-      if (data.preferenciasUI) preferenciasUI = data.preferenciasUI;
+      if (data.preferenciasUI) preferenciasUI = { densidad: 'comoda', ...preferenciasUI, ...data.preferenciasUI };
       paintRecentSignature(recentSignature);
       profileModal.paintPng(profile.firma_url);
     } catch (error) { console.warn('[módulos] No se pudo cargar el perfil:', error); }

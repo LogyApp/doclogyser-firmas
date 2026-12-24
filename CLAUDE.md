@@ -128,6 +128,10 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
 - **Forma:** interfaz de tarjetas (`card`), plana y minimalista. Esquinas con `--radius-sm/md/lg`,
   sombras con `--shadow-sm/md/lg`, foco con `--focus-ring`, animaciones con `--transition`.
 - **Tablas:** las cifras ya salen alineadas (`tabular-nums` en la base). Números a la derecha.
+- **Densidad de las tablas:** cada usuario elige Cómoda o Compacta en Mi perfil (`data-densidad`
+  en `<html>`, regla en `theme-tokens.css`). No uses `!important` en el `padding` de `td`/`th` de una
+  tabla nueva, para no romperla. Una tabla que no deba cambiar (por ejemplo, un formato para imprimir)
+  lleva la clase `no-densidad`.
 - **Cargas sin pantalla en blanco (componente común "carga suave"):** carga
   `<link rel="stylesheet" href="/css/carga-suave.css?v=N">` y `<script src="/js/carga-suave.js?v=N"></script>`
   (en el `<head>`). Al cambiar de pestaña, filtro o página de una tabla, envuelve la carga:
