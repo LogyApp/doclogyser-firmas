@@ -183,6 +183,7 @@ table.tt-campos td.tt-campo { display: none; }
     box-shadow: none;
   }
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr:active { transform: scale(.995); }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.tt-sel-celda,
   :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.col-sel {
     position: static;
     order: -2;
@@ -235,7 +236,8 @@ table.tt-campos td.tt-campo { display: none; }
     line-height: 1.25;
     color: var(--text);
   }
-  .ttc-linea1 strong { font-weight: 700; white-space: nowrap; }
+  .ttc-linea1 { overflow: hidden; }
+  .ttc-linea1 strong { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .ttc-linea1 span {
     font-size: .78rem;
     color: var(--text-muted);

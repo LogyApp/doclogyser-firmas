@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
-  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=7">
-  <script src="/js/tabla-tarjetas.js?v=5"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=8">
+  <script src="/js/tabla-tarjetas.js?v=6"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -2819,7 +2819,7 @@
 
         <!-- Tabla de Clientes Crédito (Redimensionable y Ordenable) -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil" id="tabla-clientes">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-clientes">
             <thead>
               <tr>
                 <th style="width: 80px; text-align: center;" data-sort="bloqueo">Bloqueo<span id="cliSort-bloqueo" class="sort-indicator"></span></th>
@@ -2917,7 +2917,7 @@
 
         <!-- Tabla Maestro_Transportadora -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil" id="tabla-transportadoras">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-transportadoras">
             <thead>
               <tr>
                 <th class="tt-sel" style="width: 40px; text-align: center;">
@@ -3021,7 +3021,7 @@
 
         <!-- Tabla Maestro_Proveedor -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil" id="tabla-proveedores">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-proveedores">
             <thead>
               <tr>
                 <th class="tt-sel" style="width: 40px; text-align: center;">
@@ -3154,7 +3154,7 @@
 
         <!-- Tabla Maestro_Placas -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil" id="tabla-placas">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-placas">
             <thead>
               <tr>
                 <th class="tt-sel" style="width: 40px; text-align: center;">
@@ -6922,6 +6922,13 @@
             <td style="text-align: center;">${badgeServicios}</td>
             <td>${esc(t.usuario) || '—'}</td>
             <td style="font-size: 0.82rem; color: var(--text-muted);">${esc(t.fechaIngreso) || '—'}</td>
+            ${celdaContacto({
+              avatar: avatarIniciales(t.transportadora, cnt > 0 ? 'info' : ''),
+              linea1: esc(t.transportadora || '—'),
+              linea2: `ID ${esc(t.id)}`,
+              lado: subServicios(cnt),
+              menu: `menuCatalogoTarjeta(this, 'transportadora', '${esc(t.id)}')`,
+            })}
           `;
           frag.appendChild(tr);
         });
@@ -7128,6 +7135,13 @@
             <td style="text-align: center;">${badgeServicios}</td>
             <td>${esc(p.usuario) || '—'}</td>
             <td style="font-size: 0.82rem; color: var(--text-muted);">${esc(p.fechaIngreso) || '—'}</td>
+            ${celdaContacto({
+              avatar: avatarIniciales(p.proveedor, cnt > 0 ? 'info' : ''),
+              linea1: esc(p.proveedor || '—'),
+              linea2: `ID ${esc(p.id)}`,
+              lado: subServicios(cnt),
+              menu: `menuCatalogoTarjeta(this, 'proveedor', '${esc(p.id)}')`,
+            })}
           `;
           frag.appendChild(tr);
         });
@@ -8252,6 +8266,13 @@
             <td>${esc(p.empleado) || '—'}</td>
             <td style="font-size: 0.82rem; color: var(--text-muted);">${esc(p.usuario) || '—'}</td>
             <td style="font-size: 0.8rem; color: var(--text-muted);">${esc(p.fechaRegistro) || '—'}</td>
+            ${celdaContacto({
+              avatar: avatarPlaca(p.placa, tUp === 'CREDITO' ? 'Blue' : (tUp === 'CONTADO' ? 'Green' : '')),
+              linea1: esc(p.clienteCredito || p.cliente || 'Sin cliente'),
+              linea2: [esc(p.tipoCliente || ''), esc(p.tipoVehiculo || '')].filter(Boolean).join(' · ') + (largo !== 6 ? ` · <span style="color:var(--warning-dark)">${largo} caracteres</span>` : ''),
+              lado: subServicios(cnt),
+              menu: `menuCatalogoTarjeta(this, 'placa', '${esc(p.id)}')`,
+            })}
           `;
           frag.appendChild(tr);
         });
@@ -9002,6 +9023,14 @@
           <td style="text-align: center;">${badgeServicios}</td>
           <td style="font-size: 0.85rem; color: var(--text-muted);">${esc(usrNom)}</td>
           <td style="font-size: 0.8rem; color: var(--text-muted);">${esc(fReg)}</td>
+          ${celdaContacto({
+            avatar: avatarIniciales(cFNom, c.bloqueo === 1 ? 'success' : 'danger'),
+            linea1: esc(cFNom),
+            linea2: `<span style="color:var(--${c.bloqueo === 1 ? 'success' : 'danger'}-dark, var(--${c.bloqueo === 1 ? 'success' : 'danger'}));font-weight:700">${c.bloqueo === 1 ? 'Habilitado' : 'Deshabilitado'}</span>${c.nit ? ` · NIT ${esc(c.nit)}` : ''}`,
+            linea3: esc(c.nombre || ''),
+            lado: subServicios(cntServ),
+            menu: `menuClienteTarjeta(this, '${esc(c.id)}')`,
+          })}
         `;
         tbody.appendChild(tr);
       });
@@ -9871,6 +9900,55 @@
       if (accion === 'duplicar') return duplicarServicioDesdeDetalle();
       if (accion === 'verde') return pasarServicioAVerde();
       if (accion === 'anular') return abrirModalAnularServicio();
+    }
+
+    // Cuadro con iniciales (clientes, proveedores, transportadoras)
+    function avatarIniciales(texto, tono) {
+      const palabras = String(texto || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+      const ini = palabras.length ? (palabras[0][0] + (palabras[1] ? palabras[1][0] : (palabras[0][1] || ''))).toUpperCase() : '—';
+      return `<span class="ttc-avatar"${tono ? ` data-tono="${tono}"` : ''}>${esc(ini)}</span>`;
+    }
+    // Celda tipo contacto genérica: { avatar, linea1, linea2, linea3, lado, menu } (HTML ya escapado;
+    // menu = código JS del botón ⋯, o vacío si no hay acciones)
+    function celdaContacto(o) {
+      return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">
+        ${o.avatar || ''}
+        <div class="ttc-cuerpo">
+          <div class="ttc-linea1"><strong>${o.linea1 || '—'}</strong></div>
+          ${o.linea2 ? `<div class="ttc-linea2">${o.linea2}</div>` : ''}
+          ${o.linea3 ? `<div class="ttc-linea2">${o.linea3}</div>` : ''}
+        </div>
+        ${o.lado ? `<div class="ttc-lado">${o.lado}</div>` : ''}
+        ${o.menu ? `<button type="button" class="ttc-menu" aria-label="Acciones" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation(); ${o.menu}">${ICONO_MAS_ACCIONES}</button>` : ''}
+      </div></td>`;
+    }
+    const subServicios = (n) => `<span class="ttc-total">${(Number(n) || 0).toLocaleString('es-CO')}</span><span class="ttc-sub">serv.</span>`;
+
+    // Menú ⋯ de Placas, Proveedores y Transportadoras (mismas acciones y permisos de la fila)
+    function menuCatalogoTarjeta(boton, tipo, id) {
+      const listas = { placa: allPlacas, proveedor: allProveedores, transportadora: allTransportadoras };
+      const r = (listas[tipo] || []).find(x => String(x.id) === String(id)) || {};
+      const nombre = tipo === 'placa' ? nombrePlacaCat(r) : (r[tipo] || '');
+      const items = [];
+      if (tipo !== 'placa' || PUEDE_GESTIONAR_MAESTROS) {
+        items.push({ icono: '✏️', texto: 'Editar', accion: () => (tipo === 'placa' ? abrirModalEditarPlaca(id) : abrirModalEditarCat(tipo, id)) });
+      }
+      if (Number(r.totalServicios) > 0) items.push({ icono: '📊', texto: 'Ver servicios', accion: () => verServiciosAsociados(tipo, id, nombre) });
+      if (PUEDE_DEPURAR_MAESTROS) items.push({ icono: '🗑️', texto: 'Eliminar', peligro: true, accion: () => abrirMenuEliminarFila(tipo, id) });
+      TablaTarjetas.abrirMenu(boton, items);
+    }
+    // Menú ⋯ de Clientes crédito
+    function menuClienteTarjeta(boton, id) {
+      const c = (allClientes || []).find(x => String(x.id) === String(id));
+      if (!c) return;
+      const items = [];
+      if (PUEDE_GESTIONAR_CLIENTES_CREDITO) {
+        items.push({ icono: '✏️', texto: 'Ver y editar', accion: () => abrirModalEditarCliente(c) });
+        const habilitado = Number(c.bloqueo) === 1;
+        items.push({ icono: habilitado ? '🔒' : '🔓', texto: habilitado ? 'Deshabilitar' : 'Habilitar', peligro: habilitado, accion: () => toggleClienteBloqueo(c.id, !habilitado) });
+      }
+      if (Number(c.totalServicios) > 0) items.push({ icono: '📊', texto: 'Ver servicios', accion: () => verServiciosClienteCredito(c.id) });
+      TablaTarjetas.abrirMenu(boton, items);
     }
 
     // Servicios: placa en el cuadro, fecha arriba; consecutivo, cantidad y unidad abajo;
