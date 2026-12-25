@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
   <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=8">
-  <script src="/js/tabla-tarjetas.js?v=6"></script>
+  <script src="/js/tabla-tarjetas.js?v=7"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -2736,7 +2736,7 @@
 
         <!-- Tabla Maestro_Clientes -->
         <div class="table-container">
-          <table class="data-table" id="tabla-maestro-clientes">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-maestro-clientes">
             <thead>
               <tr>
                 <th style="width: 110px;" data-sort="solicitarActualizacion">Actualización<span id="mcliSort-solicitarActualizacion" class="sort-indicator"></span></th>
@@ -6263,6 +6263,7 @@
             <td style="font-size: 0.82rem; color: var(--text-muted);">${esc(c.usuario) || '—'}</td>
             <td style="font-size: 0.8rem; color: var(--text-muted);">${esc(c.fechaRegistro) || '—'}</td>
             <td style="font-size: 0.8rem; color: var(--text-muted);">${esc(c.observaciones) || '—'}</td>
+            ${celdaContactoMaestroCliente(c, cntServ)}
           `;
           frag.appendChild(tr);
         });
@@ -9917,6 +9918,7 @@
           <div class="ttc-linea1"><strong>${o.linea1 || '—'}</strong></div>
           ${o.linea2 ? `<div class="ttc-linea2">${o.linea2}</div>` : ''}
           ${o.linea3 ? `<div class="ttc-linea2">${o.linea3}</div>` : ''}
+          ${o.linea4 ? `<div class="ttc-linea2">${o.linea4}</div>` : ''}
         </div>
         ${o.lado ? `<div class="ttc-lado">${o.lado}</div>` : ''}
         ${o.menu ? `<button type="button" class="ttc-menu" aria-label="Acciones" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation(); ${o.menu}">${ICONO_MAS_ACCIONES}</button>` : ''}
@@ -9938,6 +9940,37 @@
       TablaTarjetas.abrirMenu(boton, items);
     }
     // Menú ⋯ de Clientes crédito
+    // Clientes (Maestro_Clientes): identificación, nombre, teléfono, correo y crédito/contado
+    function celdaContactoMaestroCliente(c, cntServ) {
+      const cond = String(c.condicionPago || '').trim();
+      const credito = /CR[EÉ]D/i.test(cond);
+      const contado = /CONTADO/i.test(cond);
+      const tono = credito ? 'info' : (contado ? 'success' : '');
+      const nuevo = (c.solicitarActualizacion || '').trim().toUpperCase() === 'NUEVO'
+        ? '<span style="color:var(--warning-dark, var(--warning));font-weight:700">Nuevo</span> · ' : '';
+      const condTxt = cond
+        ? ` · <span style="color:var(--${tono || 'text-muted'}${tono ? '-dark, var(--' + tono + ')' : ''});font-weight:700">${esc(cond.charAt(0).toUpperCase() + cond.slice(1).toLowerCase())}</span>` : '';
+      return celdaContacto({
+        avatar: avatarIniciales(c.razonSocial || c.codigo, tono),
+        linea1: esc(c.razonSocial || '—'),
+        linea2: nuevo + (c.codigo ? `NIT ${esc(c.codigo)}` : 'Sin identificación') + condTxt,
+        linea3: c.telefono ? `📞 ${esc(c.telefono)}` : 'Sin teléfono',
+        linea4: c.correoFE ? `✉️ ${esc(c.correoFE)}` : 'Sin correo',
+        menu: `menuMaestroClienteTarjeta(this, '${esc(String(c.codigo || '')).replace(/'/g, "\\'")}')`
+      });
+    }
+    function menuMaestroClienteTarjeta(boton, codigo) {
+      const c = (allMaestroClientes || []).find(x => String(x.codigo) === String(codigo));
+      if (!c) return;
+      const items = [];
+      if (PUEDE_GESTIONAR_MAESTROS || PUEDE_ELIMINAR_CLIENTES) items.push({ icono: '✏️', texto: 'Ver y editar', accion: () => abrirModalEditarMaestroCliente(c.codigo) });
+      if (c.telefono) items.push({ icono: '📞', texto: 'Llamar', accion: () => { window.location.href = 'tel:' + String(c.telefono).replace(/[^\d+]/g, ''); } });
+      if (c.correoFE) items.push({ icono: '✉️', texto: 'Escribir correo', accion: () => { window.location.href = 'mailto:' + String(c.correoFE).split(/[;, ]/)[0]; } });
+      if (Number(c.totalServicios) > 0) items.push({ icono: '📊', texto: 'Ver servicios', accion: () => verServiciosCliente(c.codigo) });
+      if (!items.length) items.push({ icono: '🔒', texto: 'Sin acciones disponibles', accion: () => {} });
+      TablaTarjetas.abrirMenu(boton, items);
+    }
+
     function menuClienteTarjeta(boton, id) {
       const c = (allClientes || []).find(x => String(x.id) === String(id));
       if (!c) return;
