@@ -103,9 +103,14 @@
     div.className = 'tt-selector';
     div.setAttribute('role', 'group');
     div.setAttribute('aria-label', 'Forma de ver la tabla');
-    div.innerHTML = '<span class="tt-texto">Ver como</span>'
-      + `<button type="button" data-vista="tarjetas" title="Ver en tarjetas" aria-label="Ver en tarjetas">${ICONOS.tarjetas}</button>`
+    const botones = `<button type="button" data-vista="tarjetas" title="Ver en tarjetas" aria-label="Ver en tarjetas">${ICONOS.tarjetas}</button>`
       + `<button type="button" data-vista="filas" title="Ver en filas" aria-label="Ver en filas">${ICONOS.filas}</button>`;
+    if (tabla.classList.contains('tt-contacto')) {
+      div.classList.add('tt-segmentado');
+      div.innerHTML = `<span class="tt-texto">Ver como</span><span class="tt-grupo">${botones}</span>`;
+    } else {
+      div.innerHTML = '<span class="tt-texto">Ver como</span>' + botones;
+    }
     div.addEventListener('click', (e) => {
       const b = e.target.closest('button[data-vista]');
       if (b) cambiarVista(b.dataset.vista);
