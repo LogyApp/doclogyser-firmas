@@ -255,9 +255,9 @@
 
   function pintarFabSiNecesario() {
     if (document.getElementById('vc-fab')) return;
-    // En módulos que no tienen el modal estándar de app-launcher-profile (Nómina y Portal Colaborador),
-    // mostramos un botón flotante discreto para abrir "Ver como" en 1 clic.
-    const requiereFab = esPortalEmpleado || rutaActual === '/nomina' || rutaActual.startsWith('/nomina/');
+    // Solo el Portal Colaborador no tiene el modal estándar de app-launcher-profile: ahí se muestra
+    // un botón flotante para abrir "Ver como". En el ERP (Nómina incluida) se abre desde Mi perfil.
+    const requiereFab = esPortalEmpleado;
     if (!requiereFab) return;
 
     inyectarEstilos();

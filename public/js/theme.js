@@ -337,7 +337,7 @@
   // Cargar módulo "Ver como usuario" (solo se activa si el usuario tiene permiso en Config_Parametros)
   if (!document.querySelector('script[src*="/js/ver-como.js"]')) {
     const vcScript = document.createElement('script');
-    vcScript.src = '/js/ver-como.js?v=20261223a';
+    vcScript.src = '/js/ver-como.js?v=20261225a';
     vcScript.defer = true;
     (document.body || document.head).appendChild(vcScript);
   }
