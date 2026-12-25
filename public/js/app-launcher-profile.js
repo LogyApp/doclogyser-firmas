@@ -604,7 +604,6 @@
       document.body.appendChild(iaScript);
     }
 
-    if (currentModule === 'nomina') return;
     if (!document.querySelector('link[data-app-launcher-profile-style]')) {
       const style = document.createElement('link');
       style.rel = 'stylesheet';
