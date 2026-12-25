@@ -9888,7 +9888,7 @@
           <div class="ttc-linea2">${linea2 || '&nbsp;'}</div>
         </div>
         <div class="ttc-lado">
-          ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''}>${esc(fp)}</span>` : ''}
+          ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''} title="${esc(fp)}">${esc(fp === 'TRANSFERENCIA' ? 'TRANSF.' : fp)}</span>` : ''}
           ${total ? `<span class="ttc-total">${total}</span>` : ''}
         </div>
         <button type="button" class="ttc-menu" aria-label="Acciones del servicio" aria-haspopup="menu" aria-expanded="false"
