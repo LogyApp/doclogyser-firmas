@@ -288,13 +288,14 @@
             <div class="alp-field"><label>Correo electrónico *</label><input name="email" type="email" maxlength="100" required></div>
             <div class="alp-field"><label>Celular *</label><input name="celular" maxlength="20" required></div>
             <div class="alp-field"><label>Fotografía de perfil</label><div class="alp-photo-edit"><img class="alp-photo-preview" alt="Previsualización"><input name="foto" type="file" accept="image/png,image/jpeg,image/webp"></div></div>
-            <section class="alp-section">
+            <div class="alp-preview" data-sin-trabajador-aviso style="display:none"><small>Esta cuenta no está enlazada a un trabajador: puedes cambiar tus datos y tu foto. La firma PNG y la firma digital para documentos solo están disponibles para cuentas enlazadas a un trabajador.</small></div>
+            <section class="alp-section" data-solo-trabajador>
               <div class="alp-section-title">Firma corporativa</div>
               <div class="alp-sign-tabs"><button class="alp-sign-tab alp-active" type="button" data-sign-tab="html">Firma para correo</button><button class="alp-sign-tab" type="button" data-sign-tab="png">Imagen PNG</button></div>
               <div class="alp-preview" data-sign-panel="html"><div data-html-signature></div><div class="alp-actions"><small>Se actualiza con los datos del formulario.</small><button class="alp-button" type="button" data-copy-signature>Copiar firma HTML</button></div></div>
               <div class="alp-preview" data-sign-panel="png" style="display:none"><div data-png-empty>Guarda para generar o actualizar la firma PNG.</div><img class="alp-sign-image" alt="Firma corporativa" style="display:none"><div class="alp-actions" data-png-actions style="display:none"><span>Firma PNG generada</span><a data-png-download download="firma_corporativa.png">Descargar PNG</a></div></div>
             </section>
-            <section class="alp-section">
+            <section class="alp-section" data-solo-trabajador>
               <div class="alp-section-title">Firma digital para documentos</div>
               <div class="alp-actions" style="justify-content:flex-start"><img class="alp-sign-image" data-recent-signature alt="Firma digital registrada" style="display:none"><span data-no-recent-signature>No hay firma guardada.</span><button type="button" class="alp-button" data-draw>Crear nueva firma</button></div>
               <div class="alp-canvas-wrap"><canvas class="alp-canvas" aria-label="Dibuja aquí tu firma digital"></canvas><div class="alp-actions"><small>Usa mouse, lápiz o pantalla táctil.</small><button type="button" class="alp-button" data-clear-canvas>Borrar trazo</button></div></div>
@@ -559,6 +560,11 @@
       profileModal.view.querySelector('.alp-photo-large').onerror = event => { event.currentTarget.src = defaultPhoto; };
       profileModal.view.querySelector('.alp-view-name').textContent = profile.nombre || usuario;
       profileModal.view.querySelector('.alp-view-cargo').textContent = profile.cargo || 'Cargo no registrado';
+      // Cuenta sin trabajador enlazado (p. ej. Sistema): sin firma PNG ni firma digital
+      const sinTrabajador = Boolean(profile.sinTrabajador);
+      profileModal.form.querySelectorAll('[data-solo-trabajador]').forEach(el => { el.style.display = sinTrabajador ? 'none' : ''; });
+      const aviso = profileModal.form.querySelector('[data-sin-trabajador-aviso]');
+      if (aviso) aviso.style.display = sinTrabajador ? 'block' : 'none';
       ['direccion', 'email', 'celular'].forEach(key => profileModal.view.querySelector(`[data-profile="${key}"]`).textContent = profile[key] || 'No registrado');
     }
   }
@@ -604,7 +610,6 @@
       document.body.appendChild(iaScript);
     }
 
-    if (currentModule === 'nomina') return;
     if (!document.querySelector('link[data-app-launcher-profile-style]')) {
       const style = document.createElement('link');
       style.rel = 'stylesheet';

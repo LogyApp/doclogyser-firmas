@@ -1,7 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const pool = require('../services/db');
-const { guardarEmpleadoFirma, asegurarFirmaPngActual } = require('../services/firmaSyncService');
+const { guardarEmpleadoFirma, asegurarFirmaPngActual, subirFotoEmpleado } = require('../services/firmaSyncService');
 const { obtenerFirmaBase64Reciente, subirFirma } = require('../services/storage');
 const { menuDelRol } = require('../services/maestroMenu');
 const { requerirSesion } = require('../middleware/sesion');
@@ -38,6 +38,38 @@ async function obtenerPerfilPropio(usuarioId) {
     [ids[0]]
   );
   return { perfil: perfiles[0] || null, user };
+}
+
+// ─── Perfil de usuarios sin trabajador enlazado ─────────────────────────────
+// Cuentas como "Sistema" no tienen Colaborador en Maestro_Usuarios, así que no tienen ficha en
+// Maestro_firma_corporativa (que va por cédula). Su perfil (datos y foto) se guarda en
+// Maestro_Perfil_Usuario (migraciones/2026-12-25_perfil_usuario_sin_trabajador.sql).
+// No tienen firma PNG ni firma digital, porque esas van por cédula.
+async function obtenerPerfilSinTrabajador(user) {
+  let fila = null;
+  try {
+    const [rows] = await pool.execute(
+      'SELECT nombre, cargo, direccion, email, celular, foto_url FROM Maestro_Perfil_Usuario WHERE ID = ? LIMIT 1',
+      [user.ID]
+    );
+    fila = rows[0] || null;
+  } catch (err) {
+    if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+  }
+  return {
+    identificacion: user.ID || '',
+    nombre: (fila && fila.nombre) || user.Nombre || user.ID || 'Usuario del Sistema',
+    cargo: (fila && fila.cargo) || user.Rol || 'Administrador',
+    regional: 'Nacional',
+    operacion: 'General',
+    area: 'Sistemas',
+    direccion: (fila && fila.direccion) || '',
+    email: (fila && fila.email) || '',
+    celular: (fila && fila.celular) || '',
+    foto_url: (fila && fila.foto_url) || null,
+    firma_url: null,
+    sinTrabajador: true,
+  };
 }
 
 // ─── Preferencias de UI (tema/color de acento) ──────────────────────────────
@@ -153,24 +185,7 @@ router.get('/api', async (req, res) => {
     if (result.error) return res.status(result.status).json({ error: result.error });
     const preferenciasUI = await obtenerPreferenciasUI(result.user?.ID);
     if (!result.perfil) {
-      return res.json({
-        ok: true,
-        perfil: {
-          identificacion: result.user?.ID || '',
-          nombre: result.user?.Nombre || result.user?.ID || 'Usuario del Sistema',
-          cargo: result.user?.Rol || 'Administrador',
-          regional: 'Nacional',
-          operacion: 'General',
-          area: 'Sistemas',
-          direccion: '',
-          email: '',
-          celular: '',
-          foto_url: null,
-          firma_url: null
-        },
-        firmaDigital: null,
-        preferenciasUI
-      });
+      return res.json({ ok: true, perfil: await obtenerPerfilSinTrabajador(result.user), firmaDigital: null, preferenciasUI });
     }
 
     result.perfil.firma_url = await asegurarFirmaPngActual(result.perfil);
@@ -193,7 +208,6 @@ router.post('/api', (req, res, next) => {
   try {
     const result = await obtenerPerfilPropio((req.sesion && req.sesion.id) || req.body.usuario);
     if (result.error) return res.status(result.status).json({ error: result.error });
-    if (!result.perfil) return res.status(404).json({ error: 'No se encontró un perfil corporativo relacionado con este usuario.' });
     if (req.file && !['image/png', 'image/jpeg', 'image/webp'].includes(req.file.mimetype)) {
       return res.status(400).json({ error: 'La foto debe ser PNG, JPG o WEBP.' });
     }
@@ -212,6 +226,25 @@ router.post('/api', (req, res, next) => {
     const limits = { nombre: 100, cargo: 100, direccion: 255, email: 100, celular: 20 };
     const longField = Object.entries(fields).find(([key, value]) => value.length > limits[key]);
     if (longField) return res.status(400).json({ error: `${longField[0]} supera el máximo de ${limits[longField[0]]} caracteres.` });
+
+    // Usuario sin trabajador enlazado: guarda datos y foto en Maestro_Perfil_Usuario
+    if (!result.perfil) {
+      const anterior = await obtenerPerfilSinTrabajador(result.user);
+      let fotoUrl = anterior.foto_url;
+      if (req.file) {
+        const prefijo = 'usuario-' + String(result.user.ID).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
+        fotoUrl = await subirFotoEmpleado(prefijo || 'usuario', req.file.buffer, req.file.mimetype, req.file.originalname);
+      }
+      await pool.execute(
+        `INSERT INTO Maestro_Perfil_Usuario (ID, nombre, cargo, direccion, email, celular, foto_url, usuario_actualiza)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE nombre = VALUES(nombre), cargo = VALUES(cargo), direccion = VALUES(direccion),
+           email = VALUES(email), celular = VALUES(celular), foto_url = VALUES(foto_url),
+           usuario_actualiza = VALUES(usuario_actualiza)`,
+        [result.user.ID, fields.nombre, fields.cargo, fields.direccion || null, fields.email, fields.celular, fotoUrl, result.user.ID]
+      );
+      return res.json({ ok: true, perfil: { ...anterior, ...fields, foto_url: fotoUrl }, firmaDigital: null, preferenciasUI: null });
+    }
 
     let digitalPng = null;
     if (req.body.firmaDigital) {
