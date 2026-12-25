@@ -157,6 +157,10 @@ Toda página, pestaña, sección o módulo nuevo (incluido el módulo de IA: `sr
   Para que la tarjeta muestre solo algunos datos, agrega también la clase `tt-campos` y al final de cada
   fila las celdas `<td class="tt-campo" data-label="Nombre">` (solo se ven en tarjetas); `.tt-siempre`
   deja visible otra celda, como los botones. Ejemplo: `CAMPOS_TARJETA` en `src/views/facturacion/index.html`.
+  Variante **tipo contacto** (tarjeta baja: cuadro de color, dos o tres líneas y datos a la derecha):
+  clase `tt-contacto` y una sola celda `<td class="tt-campo tt-contacto-celda">` con el HTML `.ttc`
+  (ejemplos: `celdaContactoServicio` y `celdaContactoRecibo` en `src/views/facturacion/index.html`).
+  Las acciones de una tarjeta van en el botón ⋯ (`.ttc-menu`), que abre `TablaTarjetas.abrirMenu(boton, items)`.
   Úsalo en las tablas que se consultan desde el celular; no en hojas de carga masiva ni de configuración.
 - **Celular** (líderes en zonas industriales y trabajadores que firman): campos de al menos
   16 px, botones de al menos 44 px, buen contraste, sin transparencias ni grises claros sobre blanco.

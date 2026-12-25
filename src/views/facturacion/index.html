@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
-  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=6">
-  <script src="/js/tabla-tarjetas.js?v=4"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=7">
+  <script src="/js/tabla-tarjetas.js?v=5"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -2406,7 +2406,7 @@
             </div>
             <div class="table-container">
               <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
-              <table class="data-table tarjetas-movil tt-campos" id="tabla-det-recibo-servicios">
+              <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-det-recibo-servicios">
                 <thead>
                   <tr id="det-recib-servicios-head"></tr>
                 </thead>
@@ -9845,9 +9845,37 @@
         .replace(',', ' ·').replace(/ de /g, ' ').replace(/(\p{L})\./u, '$1');
     }
 
+    const ICONO_MAS_ACCIONES = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
+
+    // Menú ⋯ de la tarjeta de un servicio. idRecibo: viene del detalle de un recibo (null en Servicios).
+    // Las acciones son las mismas del detalle del servicio y respetan los mismos permisos.
+    function menuServicioTarjeta(boton, idServicio, idRecibo) {
+      const lista = idRecibo ? (filasDetReciboServicios || []) : (allServicios || []);
+      const s = lista.find(x => String(x.idServicio) === String(idServicio)) || {};
+      const items = [{ icono: '✏️', texto: 'Editar', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'editar') },
+        { icono: '📄', texto: 'Duplicar', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'duplicar') }];
+      if (s.estado !== 'Green' && PERMISOS_RECIBOS.crear) items.push({ icono: '🟢', texto: 'Pasar a verde', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'verde') });
+      items.push({ icono: '👁️', texto: 'Ver detalle', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'ver') });
+      if (servicioAnulable({ estado: s.estado, formaDePago: s.formaDePago })) items.push({ icono: '⛔', texto: 'Anular', peligro: true, accion: () => accionServicioTarjeta(idServicio, idRecibo, 'anular') });
+      if (idRecibo && PERMISOS_RECIBOS.eliminarServicios) items.push({ icono: '🗑️', texto: 'Eliminar', peligro: true, accion: () => eliminarServicio(idServicio) });
+      TablaTarjetas.abrirMenu(boton, items);
+    }
+    async function accionServicioTarjeta(idServicio, idRecibo, accion) {
+      // Desde el detalle del recibo, Editar se queda en el recibo (como el lápiz de la tabla)
+      if (idRecibo && accion === 'editar') return abrirModalServicio('editar', idServicio);
+      origenReciboId = idRecibo || null;
+      if (idRecibo) sinHistorial(() => switchMainTab('servicios'));
+      await verDetalleServicio(idServicio);
+      if (servicioDetalleActual?.idServicio !== idServicio) return;
+      if (accion === 'editar') return editarServicioDesdeDetalle();
+      if (accion === 'duplicar') return duplicarServicioDesdeDetalle();
+      if (accion === 'verde') return pasarServicioAVerde();
+      if (accion === 'anular') return abrirModalAnularServicio();
+    }
+
     // Servicios: placa en el cuadro, fecha arriba; consecutivo, cantidad y unidad abajo;
-    // forma de pago y total a la derecha. El consecutivo se resalta en la pestaña Recibos.
-    function celdaContactoServicio(s) {
+    // forma de pago y total a la derecha; menú ⋯ con las acciones. El consecutivo se resalta en Recibos.
+    function celdaContactoServicio(s, idRecibo = null) {
       const cantidad = s.cantidad != null && s.cantidad !== '' ? `<b>${esc(String(s.cantidad))}</b> ${esc(s.unidad || '')}` : esc(s.unidad || '');
       const fp = s.formaDePago != null && s.formaDePago !== '' ? (FORMAS_PAGO_NOMBRES[s.formaDePago] || ('PAGO ' + s.formaDePago)) : '';
       const tonoFp = { 'CRÉDITO': 'info', 'EFECTIVO': 'success', 'TRANSFERENCIA': 'success', 'PENDIENTE': 'warning', 'ANULADO': 'danger' }[fp] || '';
@@ -9863,6 +9891,8 @@
           ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''}>${esc(fp)}</span>` : ''}
           ${total ? `<span class="ttc-total">${total}</span>` : ''}
         </div>
+        <button type="button" class="ttc-menu" aria-label="Acciones del servicio" aria-haspopup="menu" aria-expanded="false"
+          onclick="event.stopPropagation(); menuServicioTarjeta(this, '${esc(s.idServicio)}', ${idRecibo ? `'${esc(idRecibo)}'` : 'null'})">${ICONO_MAS_ACCIONES}</button>
       </div></td>`;
     }
 
@@ -11746,13 +11776,13 @@
         return `
           <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
             data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-            <td class="col-acciones-recibo tt-siempre">
+            <td class="col-acciones-recibo">
               <span style="display:inline-flex; align-items:center; gap:4px;">
                 <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
                 <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
                 ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
               </span>
-            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
+            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdaContactoServicio(s, idRecibo)}
           </tr>`;
       }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
       filtrarServiciosRecibo();

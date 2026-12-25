@@ -283,3 +283,52 @@ table.tt-campos td.tt-campo { display: none; }
   .ttc-chip[data-tono="warning"] { background: var(--warning-soft); color: var(--warning-dark, var(--warning)); border-color: transparent; }
   .ttc-chip[data-tono="danger"]  { background: var(--danger-soft);  color: var(--danger-dark, var(--danger));   border-color: transparent; }
 }
+
+/* ── Menú de acciones de las tarjetas (botón ⋯ y lista flotante) ── */
+.ttc-menu {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 36px;
+  min-width: 36px !important;
+  height: 44px;
+  min-height: 44px !important;
+  margin-right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ttc-menu:active, .ttc-menu[aria-expanded="true"] { background: var(--bg-elevated, var(--bg)); color: var(--text); }
+.tt-menu {
+  position: fixed;
+  z-index: 10050;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .18);
+}
+.tt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: .92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-menu-item:hover, .tt-menu-item:focus-visible { background: var(--bg-elevated, var(--bg)); outline: none; }
+.tt-menu-item.tt-peligro { color: var(--danger); }
+.tt-menu-icono { width: 20px; text-align: center; }

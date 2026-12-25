@@ -142,5 +142,55 @@
     if (e.key === CLAVE) { root.setAttribute('data-vista-movil', leerVista()); pintarSelectores(); }
   });
 
-  window.TablaTarjetas = { registrar, etiquetar, cambiarVista };
+  // ── Menú de acciones (botón ⋯ de las tarjetas) ──
+  // TablaTarjetas.abrirMenu(boton, [{ texto, icono, peligro, accion }]): lista flotante junto al
+  // botón; se cierra al tocar fuera, al desplazar o con Escape.
+  let menuAbierto = null;
+  function cerrarMenu() {
+    if (!menuAbierto) return;
+    menuAbierto.el.remove();
+    if (menuAbierto.boton) menuAbierto.boton.setAttribute('aria-expanded', 'false');
+    menuAbierto = null;
+    document.removeEventListener('pointerdown', alTocarFuera, true);
+    window.removeEventListener('scroll', cerrarMenu, true);
+    window.removeEventListener('resize', cerrarMenu);
+  }
+  function alTocarFuera(e) { if (menuAbierto && !menuAbierto.el.contains(e.target) && e.target !== menuAbierto.boton) cerrarMenu(); }
+  function abrirMenu(boton, items) {
+    const mismo = menuAbierto && menuAbierto.boton === boton;
+    cerrarMenu();
+    if (mismo || !items || !items.length) return;
+    const el = document.createElement('div');
+    el.className = 'tt-menu';
+    el.setAttribute('role', 'menu');
+    items.forEach((it) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tt-menu-item' + (it.peligro ? ' tt-peligro' : '');
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = `<span class="tt-menu-icono" aria-hidden="true">${it.icono || ''}</span><span>${it.texto}</span>`;
+      b.addEventListener('click', (e) => { e.stopPropagation(); cerrarMenu(); try { it.accion(); } catch (err) { console.error(err); } });
+      el.appendChild(b);
+    });
+    document.body.appendChild(el);
+    const r = boton.getBoundingClientRect();
+    const ancho = el.offsetWidth, alto = el.offsetHeight;
+    let top = r.bottom + 6;
+    if (top + alto > window.innerHeight - 8) top = Math.max(8, r.top - alto - 6);
+    const left = Math.max(8, Math.min(r.right - ancho, window.innerWidth - ancho - 8));
+    el.style.top = top + 'px';
+    el.style.left = left + 'px';
+    boton.setAttribute('aria-expanded', 'true');
+    menuAbierto = { el, boton };
+    setTimeout(() => {
+      document.addEventListener('pointerdown', alTocarFuera, true);
+      window.addEventListener('scroll', cerrarMenu, true);
+      window.addEventListener('resize', cerrarMenu);
+    }, 0);
+    const primero = el.querySelector('button');
+    if (primero) primero.focus({ preventScroll: true });
+  }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
+
+  window.TablaTarjetas = { registrar, etiquetar, cambiarVista, abrirMenu, cerrarMenu };
 })();
