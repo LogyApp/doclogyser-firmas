@@ -19,7 +19,7 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <!-- Carga suave común del ERP: atenuar + aviso "Cargando…" + fundido (sin pantalla en blanco) -->
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <link rel="stylesheet" href="/css/clouddocs-renovacion-cobertura.css?v=4">
@@ -185,7 +185,7 @@
       border-radius: var(--radius-sm);
       color: rgba(255, 255, 255, 0.65);
       font-weight: 500;
-      font-size: 0.9rem;
+      font-size: 0.875rem;
       text-decoration: none;
       cursor: pointer;
       transition: var(--transition);
@@ -937,15 +937,15 @@
         font-size: 1rem !important;
       }
       .tab-subtitle {
-        font-size: .68rem !important;
+        font-size: .78rem !important;
       }
       #cd-tab-badge {
-        font-size: .65rem !important;
-        padding: 2px 6px !important;
+        font-size: .72rem !important;
+        padding: 2px 7px !important;
       }
       .tab-actions .btn {
-        padding: 6px 10px !important;
-        font-size: .74rem !important;
+        padding: 7px 11px !important;
+        font-size: .80rem !important;
         border-radius: 6px !important;
       }
       .filters-card {
@@ -954,31 +954,31 @@
         border-radius: 8px !important;
       }
       .filtros-toggle-left {
-        font-size: .78rem !important;
+        font-size: .82rem !important;
       }
       .filtros-badge {
-        font-size: .60rem !important;
-        min-width: 16px !important;
-        height: 16px !important;
+        font-size: .72rem !important;
+        min-width: 18px !important;
+        height: 18px !important;
       }
       .filtros-chevron {
-        font-size: .78rem !important;
+        font-size: .82rem !important;
       }
       .field label {
-        font-size: .66rem !important;
-        margin-bottom: 2px !important;
+        font-size: .76rem !important;
+        margin-bottom: 3px !important;
         font-weight: 600;
       }
       .field select,
       .field input {
-        height: 30px !important;
-        font-size: .74rem !important;
-        padding: 4px 8px !important;
+        height: 36px !important;
+        font-size: .92rem !important;
+        padding: 6px 8px !important;
         border-radius: 6px !important;
       }
       .field .btn-request {
-        height: 30px !important;
-        font-size: .72rem !important;
+        height: 36px !important;
+        font-size: .80rem !important;
       }
       .card {
         padding: 8px 8px !important;
@@ -990,19 +990,19 @@
         border-radius: 6px !important;
       }
       table {
-        font-size: .74rem !important;
+        font-size: .82rem !important;
       }
       th {
-        padding: 6px 8px !important;
-        font-size: .67rem !important;
-      }
-      td {
-        padding: 6px 8px !important;
+        padding: 7px 8px !important;
         font-size: .74rem !important;
       }
+      td {
+        padding: 7px 8px !important;
+        font-size: .82rem !important;
+      }
       .badge-status {
-        font-size: .64rem !important;
-        padding: 1px 6px !important;
+        font-size: .72rem !important;
+        padding: 2px 7px !important;
       }
       .btn-action-icon {
         width: 26px !important;
@@ -6171,7 +6171,7 @@
       const nuevo = document.createElement('iframe');
       ['id', 'class', 'title', 'sandbox'].forEach(a => { if (viejo.hasAttribute(a)) nuevo.setAttribute(a, viejo.getAttribute(a)); });
       viejo.replaceWith(nuevo);
-      const contenido = String(html || '').trim() ? html : '<p style="font-family:sans-serif;color:var(--text-muted);padding:16px;">Esta plantilla no tiene contenido.</p>';
+      const contenido = String(html || '').trim() ? html : '<p style="font-family:var(--font-base);color:var(--text-muted);padding:16px;">Esta plantilla no tiene contenido.</p>';
       requestAnimationFrame(() => {
         if (!nuevo.isConnected) return;
         nuevo.addEventListener('load', () => {

@@ -108,9 +108,15 @@
   --shadow-lg: 0 20px 40px -12px rgba(0, 0, 0, 0.65);
 }
 
-/* Base tipografica comun: letra unica y cifras del mismo ancho en las tablas, para que las
+/* Base tipografica comun: letra unica (incluidos controles de formulario, que por defecto
+   no heredan font-family del body) y cifras del mismo ancho en las tablas, para que las
    columnas de valores (nomina, facturacion, contabilidad) queden alineadas. */
-body { font-family: var(--font-base); }
+body {
+  font-family: var(--font-base);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+button, input, select, textarea { font-family: inherit; }
 table { font-variant-numeric: tabular-nums; }
 
 /* ── Densidad de las tablas (Mi perfil › Apariencia) ──

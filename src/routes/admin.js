@@ -307,9 +307,10 @@ router.get('/traslados/:id/preview', async (req, res) => {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Vista previa — ${trabajador}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: Arial, sans-serif; background: #f0f2f5; }
+    body { margin: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f2f5; }
     .topbar {
       background: #1a1a2e; color: #fff; padding: 10px 24px;
       display: flex; align-items: center; gap: 14px;

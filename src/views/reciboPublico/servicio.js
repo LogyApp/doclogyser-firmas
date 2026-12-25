@@ -20,9 +20,11 @@ function renderServicio(data) {
 <head>
   <meta charset="UTF-8">
   <title>Recibo Provisional - LogyApp</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   ${firmaYaRegistrada ? '' : '<script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>'}
   <style>
-    body{font-family:Arial,sans-serif;margin:20px;color:#333;font-size:14px;}
+    body{font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;margin:20px;color:#333;font-size:14px;}
+    button,input{font-family:inherit;}
     .header-section{text-align:center;padding:2px 5px;background-color:#F55400;border-radius:10px;color:#fff;margin-bottom:10px;}
     .header-section h1{font-size:20px;margin:2px 0;}
     .header-section p{font-size:14px;margin:2px 0;font-weight:bold;}

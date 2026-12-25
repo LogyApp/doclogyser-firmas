@@ -18,7 +18,7 @@ function renderConfirmar({ idRecibo, datos, config }) {
   <title>Confirma tus datos - Logyser</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="/css/theme-tokens.css?v=3">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <style>
     body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-base); }
     .wrap { max-width: 560px; margin: 0 auto; padding: 16px; }

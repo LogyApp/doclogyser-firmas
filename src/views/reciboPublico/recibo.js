@@ -45,6 +45,7 @@ function renderRecibo(data) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=760, initial-scale=1">
   <title>Recibo Provisional - Logyser</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
     :root {
       --azul: #000b59;
@@ -54,7 +55,8 @@ function renderRecibo(data) {
       --whatsapp: #25D366;
     }
 
-    body { font-family: 'Segoe UI', Arial, sans-serif; margin: 20px; color: #333; background: #fff; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 20px; color: #333; background: #fff; }
+    button, input { font-family: inherit; }
     #contenido { max-width: 800px; margin: 0 auto; padding: 20px; border: 1px solid #eee; }
 
     .header-top {

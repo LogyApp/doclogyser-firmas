@@ -671,8 +671,9 @@ router.post('/api/integridad/eliminar', async (req, res) => {
 <head>
   <meta charset="utf-8">
   <title>Certificado de Eliminación — ${identificacion}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background:#f8fafc; color:#1e293b; padding:40px 20px; line-height:1.5; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background:#f8fafc; color:#1e293b; padding:40px 20px; line-height:1.5; }
     .card { max-width:720px; margin:0 auto; background:#fff; border-radius:12px; padding:32px; box-shadow:0 4px 20px rgba(0,0,0,0.06); border:1px solid #e2e8f0; }
     .badge { display:inline-block; padding:4px 10px; border-radius:20px; font-size:12px; font-weight:700; text-transform:uppercase; background:#ede9fe; color:#5b5fc7; }
     h1 { margin:16px 0 6px; font-size:22px; color:#0f172a; }

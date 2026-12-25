@@ -8862,19 +8862,21 @@ router.get('/cliente/qr', async (req, res) => {
     const base = `${proto}://${req.get('host')}`;
     if (!op) {
       const opciones = cfg.operaciones.map(o => `<li><a href="/facturacion/cliente/qr?operacion=${encodeURIComponent(o)}">${esc(o)}</a></li>`).join('');
-      return res.status(cfg.operaciones.length ? 200 : 404).send(`<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <body style="font-family:system-ui,sans-serif;padding:24px;color:#1a1f36"><h2 style="color:#1B2A5E">Códigos QR del registro de servicios</h2>
-        <p>Escoja la operación (solo las habilitadas en Config_Parametros facturacion / Cliente):</p><ul style="line-height:2">${opciones || '<li>No hay operaciones habilitadas.</li>'}</ul></body>`);
+      return res.status(cfg.operaciones.length ? 200 : 404).send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"></head>
+        <body style="font-family:'Inter',system-ui,sans-serif;padding:24px;color:#1a1f36"><h2 style="color:#000b59">Códigos QR del registro de servicios</h2>
+        <p>Escoja la operación (solo las habilitadas en Config_Parametros facturacion / Cliente):</p><ul style="line-height:2">${opciones || '<li>No hay operaciones habilitadas.</li>'}</ul></body></html>`);
     }
     const url = `${base}/facturacion/cliente?operacion=${encodeURIComponent(op.operacion)}`;
     res.set('Cache-Control', 'no-store');
     res.send(`<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>QR · ${esc(op.operacion)}</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   @page { size: letter; margin: 12mm; }
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1f36; background: #eef1f7; }
+  body { margin: 0; font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #1a1f36; background: #eef1f7; }
   .hoja { width: 190mm; min-height: 250mm; margin: 10mm auto; background: #fff; border-radius: 6mm; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 4px 18px rgba(0,0,0,.12); }
   .cabeza { background: #1B2A5E; color: #fff; text-align: center; padding: 10mm 8mm 8mm; }
   .cabeza img { height: 15mm; }

@@ -2257,7 +2257,7 @@ function generarHtmlPortal(uuid, nombre, docs, mapaDocs, pdfUrl, usuario, estado
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>Proceso Bloqueado | Logyser</title>
       <link rel="stylesheet" href="/css/seleccion.css">
-      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+      <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
       <style>
         body { font-family: 'Inter', sans-serif; }
       </style>
@@ -2478,7 +2478,7 @@ function generarHtmlPortal(uuid, nombre, docs, mapaDocs, pdfUrl, usuario, estado
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portal Aspirante | Logyser</title>
     <link rel="stylesheet" href="/css/seleccion.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
       body { font-family: 'Inter', sans-serif; }
     </style>
@@ -3495,7 +3495,7 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestión de Selección | Logyser</title>
     <link rel="stylesheet" href="/css/seleccion.css">
-    <link rel="stylesheet" href="/css/theme-tokens.css">
+    <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
     <script>
       (function () {
         try {
@@ -3509,7 +3509,7 @@ function generarHtmlAdmin(uuid, asp, docsAsp, docsTec, docsFir, mapa, bloqueado,
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
       body { font-family: 'Inter', sans-serif; }
       html.emb .logo-admin { display: none; }

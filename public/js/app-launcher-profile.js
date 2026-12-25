@@ -608,7 +608,7 @@
     if (!document.querySelector('link[data-app-launcher-profile-style]')) {
       const style = document.createElement('link');
       style.rel = 'stylesheet';
-      style.href = '/css/app-launcher-profile.css?v=20261218a';
+      style.href = '/css/app-launcher-profile.css?v=20261224a';
       style.dataset.appLauncherProfileStyle = 'true';
       document.head.appendChild(style);
     }
