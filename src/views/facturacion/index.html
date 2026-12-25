@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
-  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=4">
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=5">
   <script src="/js/tabla-tarjetas.js?v=4"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
@@ -9824,12 +9824,17 @@
     }
 
     // Piloto: tarjeta tipo contacto para la pestaña Servicios en el celular (clase tt-contacto).
-    // Avatar con la placa (color del estado), fecha y placa arriba; consecutivo, cantidad y unidad
+    // Cuadro con la placa completa (color del estado), fecha arriba; consecutivo, cantidad y unidad
     // abajo; forma de pago a la derecha. El consecutivo se resalta en la pestaña Recibos, no aquí.
     function celdaContactoServicio(s) {
       const tono = { Green: 'success', Yellow: 'warning', Red: 'danger', Blue: 'info' }[s.estado] || '';
       const placa = String(s.placa || '').trim();
-      const avatar = placa ? esc(placa.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase()) : '—';
+      // Placa completa dentro del cuadro: tres primeras letras arriba y el resto abajo
+      const placaLimpia = placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const resto = placaLimpia.slice(3);
+      const avatar = placaLimpia
+        ? `<span class="ttc-av1">${esc(placaLimpia.slice(0, 3))}</span>${resto ? `<span class="ttc-av2"${resto.length > 4 ? ' data-largo="1"' : ''}>${esc(resto)}</span>` : ''}`
+        : '—';
       let fecha = '';
       if (s.fechaServicio) {
         const d = new Date(s.fechaServicio);
@@ -9842,9 +9847,9 @@
       const tonoFp = { 'CRÉDITO': 'info', 'EFECTIVO': 'success', 'TRANSFERENCIA': 'success', 'PENDIENTE': 'warning', 'ANULADO': 'danger' }[fp] || '';
       const linea2 = [esc(s.consecutivoRecibo || 'Sin recibo'), cantidad].filter(Boolean).join(' · ');
       return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">
-        <span class="ttc-avatar"${tono ? ` data-tono="${tono}"` : ''}>${avatar}</span>
+        <span class="ttc-avatar ttc-avatar-placa"${tono ? ` data-tono="${tono}"` : ''} title="${esc(placa || 'Sin placa')}">${avatar}</span>
         <div class="ttc-cuerpo">
-          <div class="ttc-linea1"><strong>${fecha || 'Sin fecha'}</strong><span>${esc(placa || 'Sin placa')}</span></div>
+          <div class="ttc-linea1"><strong>${fecha || 'Sin fecha'}</strong></div>
           <div class="ttc-linea2">${linea2 || '&nbsp;'}</div>
         </div>
         ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''}>${esc(fp)}</span>` : ''}

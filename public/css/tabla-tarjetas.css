@@ -216,6 +216,11 @@ table.tt-campos td.tt-campo { display: none; }
     background: var(--bg-elevated, var(--bg));
     color: var(--text-muted);
   }
+  /* Placa en dos líneas: tres letras arriba, el resto abajo */
+  .ttc-avatar-placa { flex-direction: column; gap: 1px; line-height: 1; }
+  .ttc-avatar-placa .ttc-av1 { font-size: .78rem; font-weight: 800; }
+  .ttc-avatar-placa .ttc-av2 { font-size: .74rem; font-weight: 700; opacity: .9; }
+  .ttc-avatar-placa .ttc-av2[data-largo] { font-size: .6rem; letter-spacing: 0; }
   .ttc-avatar[data-tono="success"] { background: var(--success-soft); color: var(--success-dark, var(--success)); }
   .ttc-avatar[data-tono="warning"] { background: var(--warning-soft); color: var(--warning-dark, var(--warning)); }
   .ttc-avatar[data-tono="danger"]  { background: var(--danger-soft);  color: var(--danger-dark, var(--danger)); }
