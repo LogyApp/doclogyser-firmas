@@ -9824,8 +9824,8 @@
     }
 
     // Piloto: tarjeta tipo contacto para la pestaña Servicios en el celular (clase tt-contacto).
-    // Avatar con la placa (color del estado), Consecutivo y Placa arriba; fecha, unidad y cantidad
-    // abajo; forma de pago a la derecha.
+    // Avatar con la placa (color del estado), fecha y placa arriba; consecutivo, cantidad y unidad
+    // abajo; forma de pago a la derecha. El consecutivo se resalta en la pestaña Recibos, no aquí.
     function celdaContactoServicio(s) {
       const tono = { Green: 'success', Yellow: 'warning', Red: 'danger', Blue: 'info' }[s.estado] || '';
       const placa = String(s.placa || '').trim();
@@ -9840,11 +9840,11 @@
       const cantidad = s.cantidad != null && s.cantidad !== '' ? `<b>${esc(String(s.cantidad))}</b> ${esc(s.unidad || '')}` : esc(s.unidad || '');
       const fp = s.formaDePago != null && s.formaDePago !== '' ? (FORMAS_PAGO_NOMBRES[s.formaDePago] || ('PAGO ' + s.formaDePago)) : '';
       const tonoFp = { 'CRÉDITO': 'info', 'EFECTIVO': 'success', 'TRANSFERENCIA': 'success', 'PENDIENTE': 'warning', 'ANULADO': 'danger' }[fp] || '';
-      const linea2 = [fecha, cantidad].filter(Boolean).join(' · ');
+      const linea2 = [esc(s.consecutivoRecibo || 'Sin recibo'), cantidad].filter(Boolean).join(' · ');
       return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">
         <span class="ttc-avatar"${tono ? ` data-tono="${tono}"` : ''}>${avatar}</span>
         <div class="ttc-cuerpo">
-          <div class="ttc-linea1"><strong>${esc(s.consecutivoRecibo || 'Sin recibo')}</strong><span>${esc(placa || 'Sin placa')}</span></div>
+          <div class="ttc-linea1"><strong>${fecha || 'Sin fecha'}</strong><span>${esc(placa || 'Sin placa')}</span></div>
           <div class="ttc-linea2">${linea2 || '&nbsp;'}</div>
         </div>
         ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''}>${esc(fp)}</span>` : ''}
