@@ -192,5 +192,27 @@
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarMenu(); });
 
-  window.TablaTarjetas = { registrar, etiquetar, cambiarVista, abrirMenu, cerrarMenu };
+  // ── Ayudas para la tarjeta tipo contacto (tabla con clases tt-campos tt-contacto) ──
+  const ICONO_MENU = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
+  const escapar = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Cuadro con dos iniciales. tono: success | warning | danger | info
+  function avatarIniciales(texto, tono) {
+    const palabras = String(texto || '').replace(/[^\p{L}\p{N} ]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+    const ini = palabras.length ? (palabras[0][0] + (palabras[1] ? palabras[1][0] : (palabras[0][1] || ''))).toUpperCase() : '—';
+    return `<span class="ttc-avatar"${tono ? ` data-tono="${tono}"` : ''}>${escapar(ini)}</span>`;
+  }
+  // { avatar, linea1, linea2, linea3, linea4, lado, menu }: textos en HTML ya escapado; menu = código JS del
+  // botón ⋯ (vacío si no hay acciones). Devuelve la celda <td class="tt-campo tt-contacto-celda">.
+  function celdaContacto(o) {
+    return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">${o.avatar || ''}`
+      + `<div class="ttc-cuerpo"><div class="ttc-linea1"><strong>${o.linea1 || '—'}</strong></div>`
+      + (o.linea2 ? `<div class="ttc-linea2">${o.linea2}</div>` : '')
+      + (o.linea3 ? `<div class="ttc-linea2">${o.linea3}</div>` : '')
+      + (o.linea4 ? `<div class="ttc-linea2">${o.linea4}</div>` : '')
+      + `</div>${o.lado ? `<div class="ttc-lado">${o.lado}</div>` : ''}`
+      + (o.menu ? `<button type="button" class="ttc-menu" aria-label="Acciones" aria-haspopup="menu" aria-expanded="false" onclick="event.stopPropagation(); ${o.menu}">${ICONO_MENU}</button>` : '')
+      + '</div></td>';
+  }
+
+  window.TablaTarjetas = { registrar, etiquetar, cambiarVista, abrirMenu, cerrarMenu, celdaContacto, avatarIniciales, escapar, ICONO_MENU };
 })();

@@ -87,7 +87,7 @@
       </div>
       <div class="contador-resultados" id="idisContador"></div>
       <div class="table-container">
-        <table class="retiros-table tarjetas-movil" id="idisTabla">
+        <table class="retiros-table tarjetas-movil tt-campos tt-contacto" id="idisTabla">
           <thead><tr>
             <th style="width:110px" data-col="estado">Estado<span class="sort-indicator"></span></th>
             <th style="width:100px" data-col="radicado">Radicado<span class="sort-indicator"></span></th>
@@ -97,7 +97,7 @@
             <th style="width:220px" data-col="tipoFalta">Tipo de falta<span class="sort-indicator"></span></th>
             <th style="width:110px" data-col="fechaHechos">Hechos<span class="sort-indicator"></span></th>
             <th class="tt-ocultar" style="width:190px" data-col="reporta" id="idisThReporta">Reporta<span class="sort-indicator"></span></th>
-            <th class="tt-acciones" style="width:105px;display:none" id="idisThAcciones">Acciones</th>
+            <th style="width:105px;display:none" id="idisThAcciones">Acciones</th>
           </tr></thead>
           <tbody id="idisBody"><tr><td colspan="9" class="empty-state">Cargando informes...</td></tr></tbody>
         </table>
@@ -190,8 +190,37 @@
           ${verAnular && i.estado !== 'Borrador' && i.estado !== 'Anulado' ? `<button type="button" class="idis-btn" style="padding:4px 8px;font-size:.76rem;border-color:#d97706;color:#b45309" title="Anular informe ${esc(i.radicado)}" onclick="idisAnularFila(this, '${esc(i.id)}', '${esc(i.radicado)}', '${esc(i.trabajador || '')}')">&#8856;</button>` : ''}
           ${verEliminar && i.estado !== 'Borrador' ? `<button type="button" class="idis-btn peligro" style="padding:4px 8px;font-size:.76rem;margin-left:4px" title="Eliminar definitivamente ${esc(i.radicado)}" onclick="idisEliminarFila(this, '${esc(i.id)}', '${esc(i.radicado)}', '${esc(i.trabajador || '')}')">&#128465;</button>` : ''}
         </td>
+        ${celdaContactoInforme(i)}
       </tr>`).join('') : `<tr><td colspan="${totalCols}" class="empty-state">${st.informes.length ? 'No hay informes con estos filtros.' : 'Aún no hay informes disciplinarios. Use «+ Nuevo informe» para registrar uno.'}</td></tr>`;
   }
+
+  // Tarjeta tipo contacto en el celular (componente /js/tabla-tarjetas.js): iniciales con el color del
+  // estado, trabajador, tipo de falta y fecha de los hechos, radicado y cargo; estado a la derecha.
+  const TONO_ESTADO_IDIS = { Recibido: 'info', Cerrado: 'success', Anulado: 'danger' };
+  function celdaContactoInforme(i) {
+    if (!window.TablaTarjetas || !TablaTarjetas.celdaContacto) return '';
+    const tono = TONO_ESTADO_IDIS[i.estado] || '';
+    return TablaTarjetas.celdaContacto({
+      avatar: TablaTarjetas.avatarIniciales(i.trabajador || '?', tono),
+      linea1: esc(i.trabajador || 'Sin trabajador'),
+      linea2: [esc(i.tipoFalta || ''), i.fechaHechos ? fecha(i.fechaHechos) : ''].filter(Boolean).join(' · '),
+      linea3: [esc(i.radicado || ''), esc(i.cargo || '')].filter(Boolean).join(' · '),
+      lado: `<span class="ttc-chip"${tono ? ` data-tono="${tono}"` : ''}>${esc((i.estado || '').toUpperCase())}</span>`,
+      menu: `idisMenuTarjeta(this, '${esc(i.id)}')`,
+    });
+  }
+  window.idisMenuTarjeta = (boton, id) => {
+    const i = st.informes.find(x => x.id === id);
+    if (!i) return;
+    const items = [{ icono: '👁️', texto: i.estado === 'Borrador' ? 'Continuar borrador' : 'Ver detalle', accion: () => abrirDetalle(id) }];
+    if (st.permisos.puedeAnular && i.estado !== 'Borrador' && i.estado !== 'Anulado') {
+      items.push({ icono: '⊘', texto: 'Anular', peligro: true, accion: () => window.idisAnularFila(boton, i.id, i.radicado, i.trabajador || '') });
+    }
+    if (st.permisos.puedeEliminar && i.estado !== 'Borrador') {
+      items.push({ icono: '🗑️', texto: 'Eliminar', peligro: true, accion: () => window.idisEliminarFila(boton, i.id, i.radicado, i.trabajador || '') });
+    }
+    TablaTarjetas.abrirMenu(boton, items);
+  };
 
   // ── Formulario ───────────────────────────────────────────────────────────
   function abrirForm(id) {

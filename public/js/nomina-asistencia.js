@@ -1722,9 +1722,43 @@ function renderTablaAsistencias(registros) {
           <div style="font-size:.78rem; font-weight:600;">${esc(r.usuario || '-')}</div>
           <div style="font-size:.72rem; color:var(--text-muted);">${esc(r.fechaRegistro || '')}</div>
         </td>
+        ${celdaContactoAsistencia(r, { esGreen, puedeEditarFila, puedeEliminarFila })}
       </tr>
     `;
   }).join('');
+}
+
+// Tarjeta tipo contacto en el celular (componente /js/tabla-tarjetas.js): iniciales con el color
+// del estado (verde bloqueado por Nómina, amarillo editable), colaborador, día y novedad, horario;
+// el tiempo a la derecha y el menú ⋯ con las mismas acciones y permisos de la fila.
+function celdaContactoAsistencia(r, p) {
+  if (!window.TablaTarjetas || !TablaTarjetas.celdaContacto) return '';
+  const nombre = limpiarNombreColaborador(r.trabajador || r.nombre || '');
+  const horario = (r.horaLlegada || r.horaSalida) ? `${esc(r.horaLlegada || '--:--')} - ${esc(r.horaSalida || '--:--')}` : '';
+  const linea3 = [horario, esc(r.operacion || '')].filter(Boolean).join(' · ');
+  window._asisTarjetas = window._asisTarjetas || {};
+  window._asisTarjetas[r.idAsistencia] = { r, p };
+  return TablaTarjetas.celdaContacto({
+    avatar: TablaTarjetas.avatarIniciales(nombre, p.esGreen ? 'success' : 'warning'),
+    linea1: esc(nombre || 'Sin colaborador'),
+    linea2: [esc(r.dia || ''), esc(r.novedad || '')].filter(Boolean).join(' · '),
+    linea3,
+    lado: r.tiempoLaborado ? `<span class="ttc-total">${esc(r.tiempoLaborado)}</span>` : '',
+    menu: `menuAsistenciaTarjeta(this, '${esc(r.idAsistencia)}')`,
+  });
+}
+function menuAsistenciaTarjeta(boton, id) {
+  const d = (window._asisTarjetas || {})[id];
+  if (!d) return;
+  const { r, p } = d;
+  const items = [];
+  if (p.puedeEditarFila) items.push({ icono: '✏️', texto: 'Editar', accion: () => abrirModalEditarAsistencia(id) });
+  if (r.urlSoporte) items.push({ icono: '📄', texto: 'Ver soporte', accion: () => window.open(r.urlSoporte, '_blank', 'noopener') });
+  if (r.urlIncapacidad) items.push({ icono: '🩹', texto: 'Ver incapacidad', accion: () => window.open(r.urlIncapacidad, '_blank', 'noopener') });
+  if (r.urlHistoriaClinica) items.push({ icono: '🩺', texto: 'Ver historia clínica', accion: () => window.open(r.urlHistoriaClinica, '_blank', 'noopener') });
+  if (p.puedeEliminarFila) items.push({ icono: '🗑️', texto: 'Eliminar', peligro: true, accion: () => eliminarAsistenciaRegistro(id) });
+  if (!items.length) items.push({ icono: 'ℹ️', texto: 'Sin acciones: registro bloqueado', accion: () => {} });
+  TablaTarjetas.abrirMenu(boton, items);
 }// ══════════════════════════════════════════════════════════════════════════
 // MODAL DE REGISTRO INTERACTIVO (INGRESAR EVENTO)
 // ══════════════════════════════════════════════════════════════════════════
