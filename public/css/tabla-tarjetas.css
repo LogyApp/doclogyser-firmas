@@ -253,6 +253,19 @@ table.tt-campos td.tt-campo { display: none; }
     text-overflow: ellipsis;
   }
   .ttc-linea2 b { color: var(--text); font-weight: 600; }
+  /* Columna derecha: etiqueta y total (o total y dato pequeño) */
+  .ttc-lado {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    text-align: right;
+  }
+  .ttc-total { font-size: .86rem; font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ttc-total-fuerte { font-size: .95rem; font-weight: 800; }
+  .ttc-sub { font-size: .74rem; color: var(--text-muted); white-space: nowrap; }
+  .ttc-linea2.ttc-texto { color: var(--text); }
   .ttc-chip {
     flex: 0 0 auto;
     align-self: center;
