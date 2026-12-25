@@ -34,6 +34,22 @@ table.tt-campos td.tt-campo { display: none; }
     border-color: var(--primary);
     color: var(--text-inverse, #fff);
   }
+  /* Tablas tipo contacto: selector segmentado (estilo panel moderno) */
+  .tt-selector.tt-segmentado { gap: 0; }
+  .tt-selector.tt-segmentado .tt-grupo {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--bg-elevated, var(--bg));
+    border: 1px solid var(--border);
+  }
+  .tt-selector.tt-segmentado button { border: none; background: transparent; border-radius: 9px; height: 40px; width: 46px; }
+  .tt-selector.tt-segmentado button.activo {
+    background: var(--card-bg);
+    color: var(--primary);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .12);
+  }
 
   :root[data-vista-movil="tarjetas"] .table-container:has(> table.tarjetas-movil) {
     border: none;
@@ -143,3 +159,176 @@ table.tt-campos td.tt-campo { display: none; }
     min-height: 44px;
   }
 }
+
+/* ── Variante "contacto" (clase tt-contacto en la tabla) ──
+   Tarjeta baja tipo lista de contactos: avatar a la izquierda, dos líneas de texto y una
+   etiqueta a la derecha. La página pinta una sola celda <td class="tt-campo tt-contacto-celda">
+   con este HTML:
+   <div class="ttc"><span class="ttc-avatar" data-tono="success|warning|danger|info">ABC</span>
+     <div class="ttc-cuerpo"><div class="ttc-linea1"><strong>…</strong><span>…</span></div>
+     <div class="ttc-linea2">…</div></div><span class="ttc-chip">…</span></div> */
+@media (max-width: 767px) {
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 8px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    border-color: transparent;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 8px rgba(15, 23, 42, .04);
+  }
+  :root[data-theme="dark"][data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr {
+    border-color: var(--border);
+    box-shadow: none;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr:active { transform: scale(.995); }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.col-sel {
+    position: static;
+    order: -2;
+    flex: 0 0 auto;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.col-sel:empty { display: none; }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.tt-contacto-celda {
+    display: block !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0 !important;
+    border: none !important;
+    text-align: left;
+    font-size: inherit !important;
+  }
+  :root[data-vista-movil="tarjetas"] table.tarjetas-movil.tt-contacto > tbody > tr > td.tt-contacto-celda::before { display: none; }
+
+  .ttc { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .ttc-avatar {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .3px;
+    font-family: var(--font-mono);
+    background: var(--bg-elevated, var(--bg));
+    color: var(--text-muted);
+  }
+  /* Placa en dos líneas: tres letras arriba, el resto abajo */
+  .ttc-avatar-placa { flex-direction: column; gap: 1px; line-height: 1; }
+  .ttc-avatar-placa .ttc-av1 { font-size: .78rem; font-weight: 800; }
+  .ttc-avatar-placa .ttc-av2 { font-size: .74rem; font-weight: 700; opacity: .9; }
+  .ttc-avatar-placa .ttc-av2[data-largo] { font-size: .6rem; letter-spacing: 0; }
+  .ttc-avatar[data-tono="success"] { background: var(--success-soft); color: var(--success-dark, var(--success)); }
+  .ttc-avatar[data-tono="warning"] { background: var(--warning-soft); color: var(--warning-dark, var(--warning)); }
+  .ttc-avatar[data-tono="danger"]  { background: var(--danger-soft);  color: var(--danger-dark, var(--danger)); }
+  .ttc-avatar[data-tono="info"]    { background: var(--info-soft);    color: var(--info-dark, var(--info)); }
+  .ttc-cuerpo { flex: 1 1 auto; min-width: 0; }
+  .ttc-linea1 {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    font-size: .95rem;
+    line-height: 1.25;
+    color: var(--text);
+  }
+  .ttc-linea1 strong { font-weight: 700; white-space: nowrap; }
+  .ttc-linea1 span {
+    font-size: .78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ttc-linea2 {
+    margin-top: 3px;
+    font-size: .8rem;
+    line-height: 1.3;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ttc-linea2 b { color: var(--text); font-weight: 600; }
+  /* Columna derecha: etiqueta y total (o total y dato pequeño) */
+  .ttc-lado {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    text-align: right;
+  }
+  .ttc-total { font-size: .86rem; font-weight: 700; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ttc-total-fuerte { font-size: .95rem; font-weight: 800; }
+  .ttc-sub { font-size: .74rem; color: var(--text-muted); white-space: nowrap; }
+  .ttc-linea2.ttc-texto { color: var(--text); }
+  .ttc-chip {
+    flex: 0 0 auto;
+    align-self: center;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: .68rem;
+    font-weight: 700;
+    letter-spacing: .3px;
+    background: var(--bg-elevated, var(--bg));
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+  }
+  .ttc-chip[data-tono="info"]    { background: var(--info-soft);    color: var(--info-dark, var(--info));       border-color: transparent; }
+  .ttc-chip[data-tono="success"] { background: var(--success-soft); color: var(--success-dark, var(--success)); border-color: transparent; }
+  .ttc-chip[data-tono="warning"] { background: var(--warning-soft); color: var(--warning-dark, var(--warning)); border-color: transparent; }
+  .ttc-chip[data-tono="danger"]  { background: var(--danger-soft);  color: var(--danger-dark, var(--danger));   border-color: transparent; }
+}
+
+/* ── Menú de acciones de las tarjetas (botón ⋯ y lista flotante) ── */
+.ttc-menu {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 36px;
+  min-width: 36px !important;
+  height: 44px;
+  min-height: 44px !important;
+  margin-right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.ttc-menu:active, .ttc-menu[aria-expanded="true"] { background: var(--bg-elevated, var(--bg)); color: var(--text); }
+.tt-menu {
+  position: fixed;
+  z-index: 10050;
+  min-width: 200px;
+  padding: 6px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, .18);
+}
+.tt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: .92rem;
+  text-align: left;
+  cursor: pointer;
+}
+.tt-menu-item:hover, .tt-menu-item:focus-visible { background: var(--bg-elevated, var(--bg)); outline: none; }
+.tt-menu-item.tt-peligro { color: var(--danger); }
+.tt-menu-icono { width: 20px; text-align: center; }

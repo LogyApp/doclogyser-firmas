@@ -22,8 +22,8 @@
   <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
   <link rel="stylesheet" href="/css/carga-suave.css?v=1">
   <script src="/js/carga-suave.js?v=2"></script>
-  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=3">
-  <script src="/js/tabla-tarjetas.js?v=3"></script>
+  <link rel="stylesheet" href="/css/tabla-tarjetas.css?v=7">
+  <script src="/js/tabla-tarjetas.js?v=5"></script>
   <title>Módulo de Facturación — LOG&SER</title>
 
   <!-- Google Fonts: Inter (fuente única del ERP, ver --font-base en theme-tokens.css) -->
@@ -1693,6 +1693,59 @@
       .wrapper { flex: 1; } /* en celular, como antes */
     }
 
+
+    /* ── Piloto: pestaña Servicios en el celular con estilo de panel moderno (dashboard SaaS) ──
+       Solo pantallas < 768 px y solo #tab-content-servicios. Las tarjetas tipo contacto vienen de
+       /css/tabla-tarjetas.css (tt-contacto). */
+    @media (max-width: 767px) {
+      #tab-content-servicios .page-hd { align-items: flex-start; margin-bottom: 10px; }
+      #tab-content-servicios .page-title { font-size: 1.25rem; font-weight: 800; letter-spacing: -.2px; color: var(--text); }
+      #tab-content-servicios .page-sub { display: none; }
+      #tab-content-servicios .card {
+        border: none;
+        border-radius: 16px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 1px 10px rgba(15, 23, 42, .05);
+      }
+      :root[data-theme="dark"] #tab-content-servicios .card { border: 1px solid var(--border); box-shadow: none; }
+      #tab-content-servicios .fq-nav {
+        background: var(--card-bg);
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, .06);
+      }
+      /* Chips de forma de pago: una sola fila que se desliza con el dedo */
+      #tab-content-servicios #servicios-fpago-buttons {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        margin: 0 -4px;
+        padding: 2px 4px 4px;
+        scroll-snap-type: x proximity;
+      }
+      #tab-content-servicios #servicios-fpago-buttons::-webkit-scrollbar { display: none; }
+      #tab-content-servicios .category-chip {
+        scroll-snap-align: start;
+        border-radius: 12px !important;
+        min-width: 104px !important;
+        padding: 7px 10px !important;
+      }
+      #tab-content-servicios .category-chip.active {
+        box-shadow: 0 2px 8px rgba(0, 11, 89, .18);
+      }
+      /* Buscador tipo píldora */
+      #tab-content-servicios .filtros-busqueda {
+        border-radius: 999px !important;
+        background: var(--bg-elevated, var(--bg)) !important;
+        border: 1px solid transparent !important;
+        min-height: 40px;
+        font-size: 16px !important;
+        padding: 8px 14px !important;
+      }
+      #tab-content-servicios .filtros-busqueda:focus { border-color: var(--primary) !important; box-shadow: var(--focus-ring); }
+      /* La lista de tarjetas sin marco: las tarjetas flotan sobre el fondo */
+      #tab-content-servicios .table-container { margin-top: 2px; }
+      #tab-content-servicios .serv-barra-seleccion { border-radius: 14px; }
+    }
   </style>
   <!-- Ícono LogyApp: favicon e ícono de la PWA (ver public/manifest.webmanifest) -->
   <link rel="icon" type="image/png" sizes="32x32" href="/img/icons/logyapp-icon-32.png">
@@ -1950,7 +2003,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasServicios.js) -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil tt-campos" id="tabla-servicios">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-servicios">
             <thead>
               <tr id="tabla-servicios-head"></tr>
             </thead>
@@ -2231,7 +2284,7 @@
         <!-- Tabla redimensionable y ordenable. Las columnas salen de la vista personal del usuario
              (botón ⚙️ Columnas; catálogo en src/services/columnasRecibos.js) -->
         <div class="table-container">
-          <table class="data-table tarjetas-movil tt-campos" id="tabla-recibos">
+          <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-recibos">
             <thead>
               <tr id="tabla-recibos-head"></tr>
             </thead>
@@ -2353,7 +2406,7 @@
             </div>
             <div class="table-container">
               <!-- Columnas de la vista personal de Servicios (⚙️ Columnas en la pestaña Servicios); Acciones al principio -->
-              <table class="data-table tarjetas-movil tt-campos" id="tabla-det-recibo-servicios">
+              <table class="data-table tarjetas-movil tt-campos tt-contacto" id="tabla-det-recibo-servicios">
                 <thead>
                   <tr id="det-recib-servicios-head"></tr>
                 </thead>
@@ -9770,6 +9823,100 @@
       ).join('');
     }
 
+    // ── Tarjetas tipo contacto en el celular (clase tt-contacto, /css/tabla-tarjetas.css) ──
+    const TONO_ESTADO = { Green: 'success', Yellow: 'warning', Red: 'danger', Blue: 'info' };
+    // Cuadro con la placa completa: tres primeras letras arriba y el resto abajo, color del estado
+    function avatarPlaca(placaTexto, estado) {
+      const placa = String(placaTexto || '').trim();
+      const limpia = placa.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+      const resto = limpia.slice(3);
+      const tono = TONO_ESTADO[estado] || '';
+      const interior = limpia
+        ? `<span class="ttc-av1">${esc(limpia.slice(0, 3))}</span>${resto ? `<span class="ttc-av2"${resto.length > 4 ? ' data-largo="1"' : ''}>${esc(resto)}</span>` : ''}`
+        : '—';
+      return `<span class="ttc-avatar ttc-avatar-placa"${tono ? ` data-tono="${tono}"` : ''} title="${esc(placa || 'Sin placa')}">${interior}</span>`;
+    }
+    // "24 dic · 07:15" en hora de Bogotá
+    function fechaCortaTarjeta(v) {
+      if (!v) return '';
+      const d = new Date(v);
+      if (isNaN(d.getTime())) return esc(String(v));
+      return d.toLocaleString('es-CO', { timeZone: 'America/Bogota', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+        .replace(',', ' ·').replace(/ de /g, ' ').replace(/(\p{L})\./u, '$1');
+    }
+
+    const ICONO_MAS_ACCIONES = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"></circle><circle cx="12" cy="12" r="2"></circle><circle cx="19" cy="12" r="2"></circle></svg>';
+
+    // Menú ⋯ de la tarjeta de un servicio. idRecibo: viene del detalle de un recibo (null en Servicios).
+    // Las acciones son las mismas del detalle del servicio y respetan los mismos permisos.
+    function menuServicioTarjeta(boton, idServicio, idRecibo) {
+      const lista = idRecibo ? (filasDetReciboServicios || []) : (allServicios || []);
+      const s = lista.find(x => String(x.idServicio) === String(idServicio)) || {};
+      const items = [{ icono: '✏️', texto: 'Editar', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'editar') },
+        { icono: '📄', texto: 'Duplicar', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'duplicar') }];
+      if (s.estado !== 'Green' && PERMISOS_RECIBOS.crear) items.push({ icono: '🟢', texto: 'Pasar a verde', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'verde') });
+      items.push({ icono: '👁️', texto: 'Ver detalle', accion: () => accionServicioTarjeta(idServicio, idRecibo, 'ver') });
+      if (servicioAnulable({ estado: s.estado, formaDePago: s.formaDePago })) items.push({ icono: '⛔', texto: 'Anular', peligro: true, accion: () => accionServicioTarjeta(idServicio, idRecibo, 'anular') });
+      if (idRecibo && PERMISOS_RECIBOS.eliminarServicios) items.push({ icono: '🗑️', texto: 'Eliminar', peligro: true, accion: () => eliminarServicio(idServicio) });
+      TablaTarjetas.abrirMenu(boton, items);
+    }
+    async function accionServicioTarjeta(idServicio, idRecibo, accion) {
+      // Desde el detalle del recibo, Editar se queda en el recibo (como el lápiz de la tabla)
+      if (idRecibo && accion === 'editar') return abrirModalServicio('editar', idServicio);
+      origenReciboId = idRecibo || null;
+      if (idRecibo) sinHistorial(() => switchMainTab('servicios'));
+      await verDetalleServicio(idServicio);
+      if (servicioDetalleActual?.idServicio !== idServicio) return;
+      if (accion === 'editar') return editarServicioDesdeDetalle();
+      if (accion === 'duplicar') return duplicarServicioDesdeDetalle();
+      if (accion === 'verde') return pasarServicioAVerde();
+      if (accion === 'anular') return abrirModalAnularServicio();
+    }
+
+    // Servicios: placa en el cuadro, fecha arriba; consecutivo, cantidad y unidad abajo;
+    // forma de pago y total a la derecha; menú ⋯ con las acciones. El consecutivo se resalta en Recibos.
+    function celdaContactoServicio(s, idRecibo = null) {
+      const cantidad = s.cantidad != null && s.cantidad !== '' ? `<b>${esc(String(s.cantidad))}</b> ${esc(s.unidad || '')}` : esc(s.unidad || '');
+      const fp = s.formaDePago != null && s.formaDePago !== '' ? (FORMAS_PAGO_NOMBRES[s.formaDePago] || ('PAGO ' + s.formaDePago)) : '';
+      const tonoFp = { 'CRÉDITO': 'info', 'EFECTIVO': 'success', 'TRANSFERENCIA': 'success', 'PENDIENTE': 'warning', 'ANULADO': 'danger' }[fp] || '';
+      const linea2 = [esc(s.consecutivoRecibo || 'Sin recibo'), cantidad].filter(Boolean).join(' · ');
+      const total = s.totalPago != null && s.totalPago !== '' ? `$ ${formatMiles(s.totalPago)}` : '';
+      return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">
+        ${avatarPlaca(s.placa, s.estado)}
+        <div class="ttc-cuerpo">
+          <div class="ttc-linea1"><strong>${fechaCortaTarjeta(s.fechaServicio) || 'Sin fecha'}</strong></div>
+          <div class="ttc-linea2">${linea2 || '&nbsp;'}</div>
+        </div>
+        <div class="ttc-lado">
+          ${fp ? `<span class="ttc-chip"${tonoFp ? ` data-tono="${tonoFp}"` : ''} title="${esc(fp)}">${esc(fp === 'TRANSFERENCIA' ? 'TRANSF.' : fp)}</span>` : ''}
+          ${total ? `<span class="ttc-total">${total}</span>` : ''}
+        </div>
+        <button type="button" class="ttc-menu" aria-label="Acciones del servicio" aria-haspopup="menu" aria-expanded="false"
+          onclick="event.stopPropagation(); menuServicioTarjeta(this, '${esc(s.idServicio)}', ${idRecibo ? `'${esc(idRecibo)}'` : 'null'})">${ICONO_MAS_ACCIONES}</button>
+      </div></td>`;
+    }
+
+    // Recibos: placa en el cuadro; consecutivo resaltado, cliente y fecha; total y número de
+    // servicios a la derecha. Cliente: en Crédito el Cliente Crédito, en Recaudo la razón social.
+    function celdaContactoRecibo(r) {
+      const credito = ['CREDITO', 'CRÉDITO'].includes(String(r.modalidad || '').toUpperCase());
+      const cliente = credito ? (r.cliente_credito || r.nombres) : (r.nombres || r.cliente_credito);
+      const n = Number(r.n_servicios) || 0;
+      const total = r.total != null && r.total !== '' ? `$ ${formatMiles(r.total)}` : '';
+      return `<td class="tt-campo tt-contacto-celda" data-label=""><div class="ttc">
+        ${avatarPlaca(r.placa, r.estado)}
+        <div class="ttc-cuerpo">
+          <div class="ttc-linea1"><strong>${esc(r.consecutivo_recibo || 'Sin consecutivo')}</strong></div>
+          <div class="ttc-linea2 ttc-texto">${esc(cliente || 'Sin cliente')}</div>
+          <div class="ttc-linea2">${fechaCortaTarjeta(r.fecha_servicio) || 'Sin fecha'}</div>
+        </div>
+        <div class="ttc-lado">
+          ${total ? `<span class="ttc-total ttc-total-fuerte">${total}</span>` : ''}
+          <span class="ttc-sub">${n} ${n === 1 ? 'servicio' : 'servicios'}</span>
+        </div>
+      </div></td>`;
+    }
+
     // Celda de Servicios o Recibos según el tipo de columna del catálogo
     function celdaTabla(c, fila) {
       const v = fila[c.clave];
@@ -10081,7 +10228,7 @@
       const conSeleccion = conSeleccionServicios();
       tbody.innerHTML = allServicios.map(s => `
           <tr onclick="origenReciboId = null; verDetalleServicio('${esc(s.idServicio)}')" style="cursor: pointer;" title="Clic para ver detalle del servicio">
-            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
+            ${conSeleccion ? celdaSeleccionServicio(s) : ''}${cols.map(c => celdaTabla(c, s)).join('')}${celdaContactoServicio(s)}
           </tr>
         `).join('');
       pintarBarraSeleccionServicios();
@@ -11167,7 +11314,7 @@
       const cols = colsVista('recibos');
       tbody.innerHTML = allRecibos.map(r => `
           <tr onclick="verDetalleRecibo('${esc(r.idrecibo)}')" style="cursor: pointer;" title="Clic para ver detalle de este recibo">
-            ${cols.map(c => celdaTabla(c, r)).join('')}${celdasTarjeta('recibos', r)}
+            ${cols.map(c => celdaTabla(c, r)).join('')}${celdaContactoRecibo(r)}
           </tr>
         `).join('');
     }
@@ -11629,13 +11776,13 @@
         return `
           <tr onclick="abrirDetalleServicioDesdeRecibo('${id}', '${esc(idRecibo)}')" style="cursor: pointer;" title="Clic para ver el detalle del servicio"
             data-buscar="${esc(textoBusquedaServicioRecibo(s))}">
-            <td class="col-acciones-recibo tt-siempre">
+            <td class="col-acciones-recibo">
               <span style="display:inline-flex; align-items:center; gap:4px;">
                 <span role="img" title="${nombresEstado[s.estado] || 'Sin estado'}" style="display:inline-block; width:12px; height:12px; border-radius:50%; background:${sc.color}; flex:none;"></span>
                 <button type="button" onclick="event.stopPropagation(); abrirModalServicio('editar', '${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Editar">✏️</button>
                 ${puedeEliminarSrv ? `<button type="button" onclick="event.stopPropagation(); eliminarServicio('${id}')" style="background:none; border:none; cursor:pointer; font-size:0.95rem; padding:2px;" title="Eliminar servicio">🗑️</button>` : ''}
               </span>
-            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdasTarjeta('servicios', s)}
+            </td>${cols.map(c => celdaTabla(c, s)).join('')}${celdaContactoServicio(s, idRecibo)}
           </tr>`;
       }).join('') : `<tr><td colspan="${colspanServiciosRecibo()}" style="text-align: left; color: var(--text-muted); padding: 16px;">No hay servicios registrados para este recibo.</td></tr>`;
       filtrarServiciosRecibo();
