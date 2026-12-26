@@ -1538,6 +1538,413 @@
       color: #fff;
     }
 
+    /* ══════════════════════════════════════════════════════════════════════
+       PILOTO DASHBOARD SaaS — Pestaña Clientes y sus 5 subpestañas
+       Estética limpia (Linear/Stripe): superficies planas con bordes de 1px,
+       subpestañas con línea inferior, encabezados neutros y acento contenido.
+       Encapsulado en #tab-content-clientes.saas-pilot para no afectar otras pestañas.
+    ══════════════════════════════════════════════════════════════════════ */
+    #tab-content-clientes.saas-pilot .clientes-subtabs {
+      background: transparent;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+      gap: 4px;
+      margin-bottom: 20px;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn {
+      position: relative;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      font-weight: 500;
+      gap: 7px;
+      box-shadow: none;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      opacity: 0.75;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn:hover {
+      background: var(--bg-elevated);
+      color: var(--text);
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn:hover svg {
+      opacity: 1;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn.active {
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: none;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn.active svg {
+      color: var(--accent);
+      opacity: 1;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn.active::after {
+      content: '';
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: -1px;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: var(--accent);
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-count {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #tab-content-clientes.saas-pilot .clientes-subtab-btn.active .clientes-subtab-count {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* En modo oscuro: barra redondeada con píldora activa en degradado de dos tonos */
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtabs {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      gap: 6px;
+      box-shadow: var(--shadow-sm);
+    }
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtab-btn {
+      border-radius: 8px;
+      padding: 8px 14px;
+    }
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtab-btn.active {
+      background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent) 100%);
+      color: var(--accent-contrast);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 3px 12px var(--accent-soft);
+    }
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtab-btn.active::after {
+      display: none;
+    }
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtab-btn.active svg {
+      color: var(--accent-contrast);
+      opacity: 1;
+    }
+    :root[data-theme="oscuro"] #tab-content-clientes.saas-pilot .clientes-subtab-btn.active .clientes-subtab-count {
+      background: rgba(255, 255, 255, 0.2);
+      color: var(--accent-contrast);
+    }
+
+    /* Cabecera SaaS */
+    #tab-content-clientes.saas-pilot .page-hd {
+      margin-bottom: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    #tab-content-clientes.saas-pilot .saas-eyebrow {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-muted);
+      margin-bottom: 3px;
+    }
+    #tab-content-clientes.saas-pilot .page-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--text);
+      line-height: 1.2;
+    }
+    #tab-content-clientes.saas-pilot .page-sub {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    #tab-content-clientes.saas-pilot .saas-hd-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    /* Botones con jerarquía SaaS */
+    #tab-content-clientes.saas-pilot .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 0.83rem;
+      font-weight: 600;
+      background: var(--accent);
+      color: var(--accent-contrast);
+      border: 1px solid transparent;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+    #tab-content-clientes.saas-pilot .btn-primary:hover {
+      background: var(--accent-dark);
+      transform: translateY(-1px);
+    }
+    #tab-content-clientes.saas-pilot .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      background: var(--card-bg);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot .btn-secondary:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+    #tab-content-clientes.saas-pilot .btn-primary svg,
+    #tab-content-clientes.saas-pilot .btn-secondary svg {
+      width: 14px;
+      height: 14px;
+      flex-shrink: 0;
+    }
+    #tab-content-clientes.saas-pilot .saas-btn-pill-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-left: 2px;
+    }
+    #tab-content-clientes.saas-pilot .saas-btn-pill-warn {
+      background: var(--warning-soft);
+      color: var(--warning-dark);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-left: 2px;
+    }
+
+    /* Barra de selección masiva estilo SaaS */
+    #tab-content-clientes.saas-pilot .saas-bulk-bar {
+      background: var(--card-bg);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Barra de búsqueda y filtros SaaS */
+    #tab-content-clientes.saas-pilot .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+      padding: 10px 14px;
+      margin-bottom: 14px;
+    }
+    #tab-content-clientes.saas-pilot .filtros-toggle {
+      gap: 10px;
+      align-items: center;
+    }
+    #tab-content-clientes.saas-pilot .filtros-toggle-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--card-bg);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text);
+      transition: background 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot .filtros-toggle-left:hover {
+      background: var(--bg-elevated);
+    }
+    #tab-content-clientes.saas-pilot .filtros-busqueda {
+      flex: 1 1 260px;
+      max-width: 440px;
+      height: 36px;
+      padding: 0 12px;
+      font-size: 0.84rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+      color: var(--text);
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot .filtros-busqueda:focus {
+      background: var(--card-bg);
+      border-color: var(--accent);
+      box-shadow: var(--focus-ring);
+    }
+    #tab-content-clientes.saas-pilot .filtros-chevron {
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+    #tab-content-clientes.saas-pilot .filtros-body {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    #tab-content-clientes.saas-pilot .filtro-field label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    #tab-content-clientes.saas-pilot .filtro-field select,
+    #tab-content-clientes.saas-pilot .filtro-field input {
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      font-size: 0.84rem;
+      background: var(--card-bg);
+    }
+    #tab-content-clientes.saas-pilot .btn-reset {
+      background: transparent;
+      border: 1px solid var(--border-strong);
+      color: var(--text-muted);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    #tab-content-clientes.saas-pilot .btn-reset:hover {
+      background: var(--bg-elevated);
+      color: var(--text);
+    }
+
+    /* Segmentos de clasificación (Clientes) */
+    #tab-content-clientes.saas-pilot .category-filter-section {
+      border-bottom: 1px solid var(--border) !important;
+      padding-bottom: 14px !important;
+      margin-bottom: 14px !important;
+      margin-top: 2px !important;
+    }
+    #tab-content-clientes.saas-pilot .category-chip {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 13px;
+      min-width: 126px;
+      text-align: left;
+      box-shadow: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot .category-chip:hover {
+      background: var(--bg-elevated);
+      border-color: var(--border-strong);
+    }
+    #tab-content-clientes.saas-pilot .category-chip .chip-title {
+      font-size: 0.74rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text);
+    }
+    #tab-content-clientes.saas-pilot .category-chip .chip-sub {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    #tab-content-clientes.saas-pilot .category-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      box-shadow: none;
+    }
+    #tab-content-clientes.saas-pilot .category-chip.active .chip-title,
+    #tab-content-clientes.saas-pilot .category-chip.active .chip-sub {
+      color: var(--accent);
+    }
+
+    /* Tabla SaaS limpia (respeta data-densidad sin !important en padding) */
+    #tab-content-clientes.saas-pilot .table-container {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+      background: var(--card-bg);
+    }
+    #tab-content-clientes.saas-pilot table.data-table thead th {
+      background-color: var(--bg-elevated);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      box-shadow: none;
+      transition: color 0.15s ease;
+    }
+    #tab-content-clientes.saas-pilot table.data-table thead th:hover {
+      color: var(--text);
+    }
+    #tab-content-clientes.saas-pilot table.data-table tbody tr {
+      transition: background-color 0.12s ease;
+    }
+    #tab-content-clientes.saas-pilot table.data-table tbody td {
+      font-size: 0.84rem;
+      border-bottom: 1px solid var(--border);
+    }
+    #tab-content-clientes.saas-pilot .table-footer-bar {
+      padding: 10px 4px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    @media (max-width: 600px) {
+      #tab-content-clientes.saas-pilot .clientes-subtabs {
+        gap: 2px !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 12px;
+      }
+      #tab-content-clientes.saas-pilot .clientes-subtab-btn {
+        padding: 9px 11px !important;
+        font-size: 0.8rem !important;
+      }
+      #tab-content-clientes.saas-pilot .page-hd {
+        padding-bottom: 10px;
+        margin-bottom: 10px;
+      }
+      #tab-content-clientes.saas-pilot .btn-primary,
+      #tab-content-clientes.saas-pilot .btn-secondary {
+        height: 36px;
+        font-size: 0.8rem;
+      }
+    }
+
     /* Looker Reports Grid & Cards */
     .looker-grid {
       display: grid;
@@ -2615,28 +3022,33 @@
     <!-- ──────────────────────────────────────────────────────────
          PESTAÑA 2: CLIENTES Y CATÁLOGOS (Clientes, Clientes Crédito, Transportadoras, Proveedores, Placas)
     ────────────────────────────────────────────────────────── -->
-    <div id="tab-content-clientes" style="display: none;">
+    <div id="tab-content-clientes" class="saas-pilot" style="display: none;">
 
       <!-- Barra de Subpestañas -->
       <div class="clientes-subtabs" id="clientes-subtabs-bar">
         <button type="button" class="clientes-subtab-btn active" id="subtab-btn-clientes" onclick="switchSubTabClientes('clientes')">
-          <span>🏢 Clientes</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/><path d="M9 9h.01M9 13h.01M9 17h.01"/></svg>
+          <span>Clientes</span>
           <span class="clientes-subtab-count" id="subtab-count-clientes">...</span>
         </button>
         <button type="button" class="clientes-subtab-btn" id="subtab-btn-credito" onclick="switchSubTabClientes('credito')">
-          <span>💳 Clientes Crédito</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>Clientes Crédito</span>
           <span class="clientes-subtab-count" id="subtab-count-credito">...</span>
         </button>
         <button type="button" class="clientes-subtab-btn" id="subtab-btn-transportadoras" onclick="switchSubTabClientes('transportadoras')">
-          <span>🚚 Transportadoras</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1" y="4" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 17 16 17 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span>Transportadoras</span>
           <span class="clientes-subtab-count" id="subtab-count-transportadoras">...</span>
         </button>
         <button type="button" class="clientes-subtab-btn" id="subtab-btn-proveedores" onclick="switchSubTabClientes('proveedores')">
-          <span>🏭 Proveedores</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <span>Proveedores</span>
           <span class="clientes-subtab-count" id="subtab-count-proveedores">...</span>
         </button>
         <button type="button" class="clientes-subtab-btn" id="subtab-btn-placas" onclick="switchSubTabClientes('placas')">
-          <span>🪪 Placas</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><line x1="7" y1="12" x2="17" y2="12"/></svg>
+          <span>Placas</span>
           <span class="clientes-subtab-count" id="subtab-count-placas">...</span>
         </button>
       </div>
@@ -2645,51 +3057,53 @@
            SUBPESTAÑA 1 (PRINCIPAL): CLIENTES (Maestro_Clientes)
       ══════════════════════════════════════════════════════════ -->
       <div id="subtab-content-clientes">
-        <div class="page-hd" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div class="page-hd">
           <div>
-            <div class="page-title">Facturación · Clientes</div>
-            <div class="page-sub">Directorio general de clientes (Maestro_Clientes), datos de facturación electrónica, ubicación y retenciones</div>
+            <div class="saas-eyebrow">Catálogos · Facturación</div>
+            <div class="page-title">Clientes</div>
+            <div class="page-sub">Directorio general, facturación electrónica, ubicación y retenciones</div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-primary" id="btn-agregar-cliente" onclick="abrirModalCrearCliente()" style="display: none; font-weight: 600;">
-              ➕ Nuevo Cliente
+          <div class="saas-hd-actions">
+            <button type="button" class="btn-primary" id="btn-agregar-cliente" onclick="abrirModalCrearCliente()" style="display: none;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Nuevo cliente</span>
             </button>
           </div>
         </div>
 
         <!-- Filtros Plegables (con Resumen y Clasificación como filtros principales adentro, estilo Inventario) -->
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card">
           <div class="filtros-toggle" id="mcliFiltrosToggle" onclick="toggleFiltrosCat('mcli')">
             <span class="filtros-toggle-left">
               Filtros
               <span class="filtros-badge" id="mcliFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="mcli-filtro-q" placeholder="&#128269; Buscar: 900123456, PEPSICO, Bogotá, 3101234567..." title="Buscar por Código / NIT, Razón Social, Ciudad, Dirección / Operación, Teléfono, Correo F.E. o Usuario" aria-label="Buscar por Código / NIT, Razón Social, Ciudad, Dirección / Operación, Teléfono, Correo F.E. o Usuario" oninput="onMaestroClientesFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="mcli-filtro-q" placeholder="Buscar por NIT, razón social, ciudad, teléfono o correo..." title="Buscar por Código / NIT, Razón Social, Ciudad, Dirección / Operación, Teléfono, Correo F.E. o Usuario" aria-label="Buscar por Código / NIT, Razón Social, Ciudad, Dirección / Operación, Teléfono, Correo F.E. o Usuario" oninput="onMaestroClientesFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="mcliFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="mcliFiltrosBody" style="display: none;">
-            <!-- Filtros principales: Resumen y Clasificación de Clientes (Chips estilo Categorías de Inventario) -->
-            <div class="category-filter-section" style="border-bottom: 1px dashed var(--border); padding-bottom: 16px; margin-bottom: 16px; margin-top: 12px;">
-              <label style="display: block; font-weight: 700; font-size: 0.82rem; color: var(--text); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">Resumen y Clasificación de Clientes</label>
+            <!-- Filtros principales: Resumen y Clasificación de Clientes -->
+            <div class="category-filter-section">
+              <label style="display: block; font-weight: 600; font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;">Clasificación de clientes</label>
               <div id="mcli-chips-container" style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button type="button" class="category-chip active" id="mcli-chip-todos" onclick="seleccionarChipMaestroClientes('')">
-                  <span class="chip-title">📌 TODOS</span>
+                  <span class="chip-title">Todos</span>
                   <span class="chip-sub" id="mcli-chip-todos-sub">0 registros</span>
                 </button>
                 <button type="button" class="category-chip" id="mcli-chip-contado" onclick="seleccionarChipMaestroClientes('CONTADO')">
-                  <span class="chip-title">💵 CONTADO</span>
+                  <span class="chip-title">Contado</span>
                   <span class="chip-sub" id="mcli-chip-contado-sub">0 registros</span>
                 </button>
                 <button type="button" class="category-chip" id="mcli-chip-credito" onclick="seleccionarChipMaestroClientes('CREDITO')">
-                  <span class="chip-title">💳 CRÉDITO</span>
+                  <span class="chip-title">Crédito</span>
                   <span class="chip-sub" id="mcli-chip-credito-sub">0 registros</span>
                 </button>
                 <button type="button" class="category-chip" id="mcli-chip-nuevo" onclick="seleccionarChipMaestroClientes('NUEVO')">
-                  <span class="chip-title">🆕 NUEVOS (POR ACTUALIZAR)</span>
+                  <span class="chip-title">Nuevos por actualizar</span>
                   <span class="chip-sub" id="mcli-chip-nuevo-sub">0 registros</span>
                 </button>
                 <button type="button" class="category-chip" id="mcli-chip-retenciones" onclick="seleccionarChipMaestroClientes('RETENCIONES')">
-                  <span class="chip-title">🧾 CON RETENCIONES</span>
+                  <span class="chip-title">Con retenciones</span>
                   <span class="chip-sub" id="mcli-chip-retenciones-sub">0 registros</span>
                 </button>
               </div>
@@ -2775,23 +3189,27 @@
       <div id="subtab-content-credito" style="display: none;">
         <div class="page-hd">
           <div>
-            <div class="page-title">Facturación · Clientes Crédito</div>
-            <div class="page-sub">Administración de clientes crédito y selección predeterminada para bloqueo de datos</div>
+            <div class="saas-eyebrow">Catálogos · Facturación</div>
+            <div class="page-title">Clientes Crédito</div>
+            <div class="page-sub">Administración de clientes crédito y configuración de bloqueo de datos</div>
           </div>
-          <button class="btn-primary" id="btn-agregar-cliente" onclick="abrirModalCliente()">
-            ➕ Agregar Cliente Crédito
-          </button>
+          <div class="saas-hd-actions">
+            <button type="button" class="btn-primary" id="btn-agregar-cliente" onclick="abrirModalCliente()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Agregar cliente crédito</span>
+            </button>
+          </div>
         </div>
         <span id="count-clientes-total" style="display: none;">0</span>
 
         <!-- Filtros Plegables Clientes Crédito -->
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card">
           <div class="filtros-toggle" id="ccredFiltrosToggle" onclick="toggleFiltrosCat('ccred')">
             <span class="filtros-toggle-left">
               Filtros
               <span class="filtros-badge" id="ccredFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="buscar-cliente" placeholder="&#128269; Buscar cliente, NIT, razón social o usuario..." title="Buscar por Cliente a Facturar, NIT, Razón Social o Usuario" aria-label="Buscar por Cliente a Facturar, NIT, Razón Social o Usuario" oninput="renderClientesTable()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="buscar-cliente" placeholder="Buscar por cliente, NIT, razón social o usuario..." title="Buscar por Cliente a Facturar, NIT, Razón Social o Usuario" aria-label="Buscar por Cliente a Facturar, NIT, Razón Social o Usuario" oninput="renderClientesTable()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="ccredFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="ccredFiltrosBody" style="display: none;">
@@ -2842,54 +3260,57 @@
            SUBPESTAÑA 3: TRANSPORTADORAS (Maestro_Transportadora)
       ══════════════════════════════════════════════════════════ -->
       <div id="subtab-content-transportadoras" style="display: none;">
-        <div class="page-hd" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+        <div class="page-hd">
           <div>
-            <div class="page-title">Facturación · Transportadoras</div>
-            <div class="page-sub">Catálogo maestro de transportadoras registradas en la operación (Maestro_Transportadora)</div>
+            <div class="saas-eyebrow">Catálogos · Facturación</div>
+            <div class="page-title">Transportadoras</div>
+            <div class="page-sub">Catálogo maestro de transportadoras registradas en la operación</div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-primary" id="btn-agregar-transportadora" onclick="abrirModalAgregarCat('transportadora')" style="font-weight: 600;">
-              <span>➕</span> Agregar Transportadora
+          <div class="saas-hd-actions">
+            <button type="button" class="btn-secondary" id="btn-duplicados-transportadora" onclick="abrirModalDuplicados('transportadora')">
+              <span>Duplicados</span>
+              <span class="saas-btn-pill-danger" id="badge-duplicados-transportadora" style="display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-duplicados-transportadora" onclick="abrirModalDuplicados('transportadora')" style="font-weight: 600;">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-transportadora" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
+            <button type="button" class="btn-secondary" id="btn-normalizar-transportadora" onclick="abrirModalNormalizar('transportadora')" style="display: none;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
+              <span>Normalizar servicios</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-normalizar-transportadora" onclick="abrirModalNormalizar('transportadora')" style="display: none; border-color: rgba(16,185,129,0.4); color: var(--success); font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
-              <span>🧹</span> Normalizar Textos en Servicios
+            <button type="button" class="btn-secondary" id="btn-mayus-transportadora" data-btn-mayus="1" onclick="convertirMayusculas('transportadora')" style="display: none;" title="Provisional mientras se migran los procesos de AppSheet">
+              <span>A mayúsculas</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-mayus-transportadora" data-btn-mayus="1" onclick="convertirMayusculas('transportadora')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
-              <span>🔠</span> A Mayúsculas
+            <button type="button" class="btn-primary" id="btn-agregar-transportadora" onclick="abrirModalAgregarCat('transportadora')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Agregar transportadora</span>
             </button>
           </div>
         </div>
 
         <!-- Barra flotante de acciones masivas Transportadoras (Solo Sistema) -->
-        <div id="mtransp-bulk-bar" style="display: none; background: rgba(99,102,241,0.08); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 16px; margin-bottom: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div id="mtransp-bulk-bar" class="saas-bulk-bar" style="display: none;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="badge" id="mtransp-bulk-cnt" style="background: var(--accent); color: #fff; font-weight: 700;">0 seleccionados</span>
-            <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
+            <span class="badge" id="mtransp-bulk-cnt" style="background: var(--accent); color: var(--accent-contrast); font-weight: 700;">0 seleccionados</span>
+            <span style="font-size: 0.83rem; color: var(--text-muted);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('transportadora')">
-              🗑️ Eliminar masivo (Dejar servicios en blanco)
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: var(--danger-soft);" onclick="abrirConfirmarEliminarMasivo('transportadora')">
+              Eliminar masivo
             </button>
-            <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('transportadora')">
-              🔄 Eliminar y Reemplazar por otro...
+            <button type="button" class="btn-primary" onclick="abrirModalEliminarReemplazar('transportadora')">
+              Eliminar y reemplazar...
             </button>
-            <button type="button" class="btn-reset" style="margin: 0; padding: 4px 10px; font-size: 0.82rem;" onclick="desmarcarTodosCat('transportadora')">
+            <button type="button" class="btn-reset" onclick="desmarcarTodosCat('transportadora')">
               Deseleccionar
             </button>
           </div>
         </div>
 
         <!-- Filtros Plegables Transportadoras -->
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card">
           <div class="filtros-toggle" id="mtranspFiltrosToggle" onclick="toggleFiltrosCat('mtransp')">
             <span class="filtros-toggle-left">
               Filtros
               <span class="filtros-badge" id="mtranspFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="mtransp-filtro-q" placeholder="&#128269; Buscar: FRIOTRANS, fffa2888, Carlos..." title="Buscar por ID, Transportadora o Usuario" aria-label="Buscar por ID, Transportadora o Usuario" oninput="onTransportadorasFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="mtransp-filtro-q" placeholder="Buscar por ID, transportadora o usuario..." title="Buscar por ID, Transportadora o Usuario" aria-label="Buscar por ID, Transportadora o Usuario" oninput="onTransportadorasFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="mtranspFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="mtranspFiltrosBody" style="display: none;">
@@ -2946,54 +3367,57 @@
            SUBPESTAÑA 4: PROVEEDORES (Maestro_Proveedor)
       ══════════════════════════════════════════════════════════ -->
       <div id="subtab-content-proveedores" style="display: none;">
-        <div class="page-hd" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px;">
+        <div class="page-hd">
           <div>
-            <div class="page-title">Facturación · Proveedores</div>
-            <div class="page-sub">Catálogo maestro de proveedores registrados en la operación (Maestro_Proveedor)</div>
+            <div class="saas-eyebrow">Catálogos · Facturación</div>
+            <div class="page-title">Proveedores</div>
+            <div class="page-sub">Catálogo maestro de proveedores registrados en la operación</div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-primary" id="btn-agregar-proveedor" onclick="abrirModalAgregarCat('proveedor')" style="font-weight: 600;">
-              <span>➕</span> Agregar Proveedor
+          <div class="saas-hd-actions">
+            <button type="button" class="btn-secondary" id="btn-duplicados-proveedor" onclick="abrirModalDuplicados('proveedor')">
+              <span>Duplicados</span>
+              <span class="saas-btn-pill-danger" id="badge-duplicados-proveedor" style="display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-duplicados-proveedor" onclick="abrirModalDuplicados('proveedor')" style="font-weight: 600;">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-proveedor" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
+            <button type="button" class="btn-secondary" id="btn-normalizar-proveedor" onclick="abrirModalNormalizar('proveedor')" style="display: none;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
+              <span>Normalizar servicios</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-normalizar-proveedor" onclick="abrirModalNormalizar('proveedor')" style="display: none; border-color: rgba(16,185,129,0.4); color: var(--success); font-weight: 600;" title="Normaliza nombres en Dynamic_Servicios a su ID oficial">
-              <span>🧹</span> Normalizar Textos en Servicios
+            <button type="button" class="btn-secondary" id="btn-mayus-proveedor" data-btn-mayus="1" onclick="convertirMayusculas('proveedor')" style="display: none;" title="Provisional mientras se migran los procesos de AppSheet">
+              <span>A mayúsculas</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-mayus-proveedor" data-btn-mayus="1" onclick="convertirMayusculas('proveedor')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
-              <span>🔠</span> A Mayúsculas
+            <button type="button" class="btn-primary" id="btn-agregar-proveedor" onclick="abrirModalAgregarCat('proveedor')">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Agregar proveedor</span>
             </button>
           </div>
         </div>
 
         <!-- Barra flotante de acciones masivas Proveedores (Solo Sistema) -->
-        <div id="mprov-bulk-bar" style="display: none; background: rgba(99,102,241,0.08); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 16px; margin-bottom: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div id="mprov-bulk-bar" class="saas-bulk-bar" style="display: none;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="badge" id="mprov-bulk-cnt" style="background: var(--accent); color: #fff; font-weight: 700;">0 seleccionados</span>
-            <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
+            <span class="badge" id="mprov-bulk-cnt" style="background: var(--accent); color: var(--accent-contrast); font-weight: 700;">0 seleccionados</span>
+            <span style="font-size: 0.83rem; color: var(--text-muted);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('proveedor')">
-              🗑️ Eliminar masivo (Dejar servicios en blanco)
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: var(--danger-soft);" onclick="abrirConfirmarEliminarMasivo('proveedor')">
+              Eliminar masivo
             </button>
-            <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('proveedor')">
-              🔄 Eliminar y Reemplazar por otro...
+            <button type="button" class="btn-primary" onclick="abrirModalEliminarReemplazar('proveedor')">
+              Eliminar y reemplazar...
             </button>
-            <button type="button" class="btn-reset" style="margin: 0; padding: 4px 10px; font-size: 0.82rem;" onclick="desmarcarTodosCat('proveedor')">
+            <button type="button" class="btn-reset" onclick="desmarcarTodosCat('proveedor')">
               Deseleccionar
             </button>
           </div>
         </div>
 
         <!-- Filtros Plegables Proveedores -->
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card">
           <div class="filtros-toggle" id="mprovFiltrosToggle" onclick="toggleFiltrosCat('mprov')">
             <span class="filtros-toggle-left">
               Filtros
               <span class="filtros-badge" id="mprovFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="mprov-filtro-q" placeholder="&#128269; Buscar: PEDRO MORENO, ffe7ed06, Diego..." title="Buscar por ID, Proveedor o Usuario" aria-label="Buscar por ID, Proveedor o Usuario" oninput="onProveedoresFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="mprov-filtro-q" placeholder="Buscar por ID, proveedor o usuario..." title="Buscar por ID, Proveedor o Usuario" aria-label="Buscar por ID, Proveedor o Usuario" oninput="onProveedoresFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="mprovFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="mprovFiltrosBody" style="display: none;">
@@ -3052,52 +3476,56 @@
       <div id="subtab-content-placas" style="display: none;">
         <div class="page-hd">
           <div>
-            <div class="page-title">Facturación · Placas</div>
-            <div class="page-sub">Catálogo maestro de placas de vehículos, tipo de cliente, NIT y terceros asociados (Maestro_Placas)</div>
+            <div class="saas-eyebrow">Catálogos · Facturación</div>
+            <div class="page-title">Placas</div>
+            <div class="page-sub">Vehículos registrados, tipo de cliente, NIT y terceros asociados</div>
           </div>
-          <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-            <button type="button" class="btn-primary" id="btn-agregar-placa" onclick="abrirModalAgregarPlaca()" style="font-weight: 600;">
-              <span>➕</span> Agregar Placa
+          <div class="saas-hd-actions">
+            <button type="button" class="btn-secondary" id="btn-duplicados-placa" onclick="abrirModalDuplicados('placa')" title="Misma Placa y Nit">
+              <span>Duplicados</span>
+              <span class="saas-btn-pill-danger" id="badge-duplicados-placa" style="display: none;">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-duplicados-placa" onclick="abrirModalDuplicados('placa')" style="font-weight: 600;" title="Misma Placa y Nit">
-              <span>🔍</span> Ver Duplicados <span class="badge" id="badge-duplicados-placa" style="background: rgba(239,68,68,0.15); color: var(--danger); margin-left: 4px; display: none;">0</span>
+            <button type="button" class="btn-secondary" id="btn-longitud-placa" onclick="verPlacasLongitudDistinta()" title="Provisional: placas con menos o más de 6 caracteres">
+              <span>Placas ≠ 6</span>
+              <span class="saas-btn-pill-warn" id="badge-longitud-placa">0</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-longitud-placa" onclick="verPlacasLongitudDistinta()" style="font-weight: 600; border-color: rgba(245,158,11,0.45); color: var(--warning-dark);" title="Provisional: placas con menos o más de 6 caracteres">
-              <span>📏</span> Placas ≠ 6 <span class="badge" id="badge-longitud-placa" style="background: rgba(245,158,11,0.16); color: var(--warning-dark); margin-left: 4px;">0</span>
+            <button type="button" class="btn-secondary" id="btn-mayus-placa" data-btn-mayus="1" onclick="convertirMayusculas('placa')" style="display: none;" title="Provisional mientras se migran los procesos de AppSheet">
+              <span>A mayúsculas</span>
             </button>
-            <button type="button" class="btn-secondary" id="btn-mayus-placa" data-btn-mayus="1" onclick="convertirMayusculas('placa')" style="display: none; border-color: rgba(99,102,241,0.4); color: var(--accent); font-weight: 600;" title="Provisional mientras se migran los procesos de AppSheet">
-              <span>🔠</span> A Mayúsculas
+            <button type="button" class="btn-primary" id="btn-agregar-placa" onclick="abrirModalAgregarPlaca()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Agregar placa</span>
             </button>
           </div>
         </div>
 
         <!-- Barra de acciones masivas Placas (roles de depurar maestros) -->
-        <div id="mplaca-bulk-bar" style="display: none; background: rgba(99,102,241,0.08); border: 1px solid var(--accent); border-radius: 8px; padding: 10px 16px; margin-bottom: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div id="mplaca-bulk-bar" class="saas-bulk-bar" style="display: none;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="badge" id="mplaca-bulk-cnt" style="background: var(--accent); color: #fff; font-weight: 700;">0 seleccionados</span>
-            <span style="font-size: 0.85rem; color: var(--text);">Acciones de depuración:</span>
+            <span class="badge" id="mplaca-bulk-cnt" style="background: var(--accent); color: var(--accent-contrast); font-weight: 700;">0 seleccionados</span>
+            <span style="font-size: 0.83rem; color: var(--text-muted);">Acciones de depuración:</span>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: rgba(239,68,68,0.3); font-size: 0.82rem; font-weight: 600;" onclick="abrirConfirmarEliminarMasivo('placa')">
-              🗑️ Eliminar
+            <button type="button" class="btn-secondary" style="color: var(--danger); border-color: var(--danger-soft);" onclick="abrirConfirmarEliminarMasivo('placa')">
+              Eliminar
             </button>
-            <button type="button" class="btn-primary" style="font-size: 0.82rem; background: #6366f1; border-color: #6366f1;" onclick="abrirModalEliminarReemplazar('placa')">
-              🔄 Eliminar y Reemplazar
+            <button type="button" class="btn-primary" onclick="abrirModalEliminarReemplazar('placa')">
+              Eliminar y reemplazar
             </button>
-            <button type="button" class="btn-reset" style="margin: 0; padding: 4px 10px; font-size: 0.82rem;" onclick="desmarcarTodosCat('placa')">
+            <button type="button" class="btn-reset" onclick="desmarcarTodosCat('placa')">
               Deseleccionar
             </button>
           </div>
         </div>
 
         <!-- Filtros Plegables Placas -->
-        <div class="card" style="margin-bottom: 16px;">
+        <div class="card">
           <div class="filtros-toggle" id="mplacaFiltrosToggle" onclick="toggleFiltrosCat('mplaca')">
             <span class="filtros-toggle-left">
               Filtros
               <span class="filtros-badge" id="mplacaFiltrosBadge">0</span>
             </span>
-            <input type="search" class="filtros-busqueda" id="mplaca-filtro-q" placeholder="&#128269; Buscar: QPO622, PEPSICO, 890920304..." title="Buscar por Placa, ID, Cliente (Nit o Razón social), Cliente Crédito, Empleado o Usuario" aria-label="Buscar por Placa, ID, Cliente (Nit o Razón social), Cliente Crédito, Empleado o Usuario" oninput="onPlacasFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+            <input type="search" class="filtros-busqueda" id="mplaca-filtro-q" placeholder="Buscar por placa, NIT, razón social o cliente crédito..." title="Buscar por Placa, ID, Cliente (Nit o Razón social), Cliente Crédito, Empleado o Usuario" aria-label="Buscar por Placa, ID, Cliente (Nit o Razón social), Cliente Crédito, Empleado o Usuario" oninput="onPlacasFilterChange()" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
             <span class="filtros-chevron" id="mplacaFiltrosChevron">▸</span>
           </div>
           <div class="filtros-body" id="mplacaFiltrosBody" style="display: none;">
