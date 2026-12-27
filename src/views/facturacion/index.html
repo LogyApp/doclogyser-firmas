@@ -5848,7 +5848,7 @@
           // Conservar la subpestaña pedida (?subtab=...), que esta vista inicial escribe en la dirección
           const subInicial = (p.get('subtab') || '').toLowerCase().trim();
           if (SUBTABS_CLIENTES.includes(subInicial)) activeSubTabClientes = subInicial;
-          if (['diario', 'reportes'].includes(subInicial)) activeSubTabResumen = subInicial;
+          if (['diario', 'reportes', 'indicadores'].includes(subInicial)) activeSubTabResumen = subInicial;
           if (['lista', 'dashboard'].includes(subInicial) && (p.get('tab') || '').toLowerCase().startsWith('ticket')) activeSubTabTickets = subInicial;
           switchMainTab(TAB_INICIAL[(p.get('tab') || '').toLowerCase().trim()] || 'recibos', { soloVista: true });
         }
@@ -6100,7 +6100,7 @@
       } else if (tabParam === 'ajustes') {
         switchMainTab('ajustes');
       } else if (tabParam === 'resumen') {
-        if (['diario', 'reportes'].includes(subtabParam)) {
+        if (['diario', 'reportes', 'indicadores'].includes(subtabParam)) {
           activeSubTabResumen = subtabParam;
         }
         switchMainTab('resumen');
@@ -18398,7 +18398,8 @@
   <script src="/js/app-launcher-profile.js?v=20261225b" defer></script>
   <script src="/js/ticket-boton.js?v=20261201a" defer></script>
   <script src="/js/modal-back.js" defer></script>
-  <script src="/js/facturacion-resumen.js?v=20261222i" defer></script>
+  <script src="/js/facturacion-resumen.js?v=20261226a" defer></script>
+  <script src="/js/facturacion-indicadores.js?v=20261226a" defer></script>
   <script src="/js/facturacion-tickets-dashboard.js?v=20261222i" defer></script>
   <script src="/js/facturacion-tarifas.js?v=20261203c" defer></script>
   <script src="/js/facturacion-offline.js?v=20261222g" defer></script>
