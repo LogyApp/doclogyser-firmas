@@ -224,9 +224,339 @@
     if (document.querySelector('link[data-ticket-boton-style]')) return;
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/css/ticket-boton.css?v=20261121b';
+    link.href = '/css/ticket-boton.css?v=20261228a';
     link.dataset.ticketBotonStyle = 'true';
     document.head.appendChild(link);
+  }
+
+  // ── Estado y helpers de la subpestaña LIA (Asistente IA) ─────────────────
+  let liaDisponible = false;
+  let liaBootstrap = null;
+  let liaNombre = 'LIA';
+  let liaConversacionId = null;
+  let liaEnviando = false;
+  let liaInicializadoPanel = false;
+
+  const ICONO_LIA_SVG = `<svg class="tkb-icon-lia" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M12 2.5L14.3 8.7L20.5 11L14.3 13.3L12 19.5L9.7 13.3L3.5 11L9.7 8.7L12 2.5Z" fill="currentColor"/>
+    <path d="M19 3.5L19.9 5.6L22 6.5L19.9 7.4L19 9.5L18.1 7.4L16 6.5L18.1 5.6L19 3.5Z" fill="currentColor" opacity="0.88"/>
+    <path d="M5.5 16L6.2 17.6L7.8 18.3L6.2 19L5.5 20.6L4.8 19L3.2 18.3L4.8 17.6L5.5 16Z" fill="currentColor" opacity="0.82"/>
+  </svg>`;
+
+  function formatearTextoLia(texto) {
+    return esc(texto)
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code style="background:#f1f5f9;padding:1px 4px;border-radius:4px;font-size:.86em">$1</code>');
+  }
+
+  function claveLiaConv() {
+    const uid = liaBootstrap && liaBootstrap.usuario ? liaBootstrap.usuario.id : (cfg && cfg.usuarioId) || 'anon';
+    return `logyser-ia-widget-conv-${uid}`;
+  }
+  function claveLiaOpen() {
+    const uid = liaBootstrap && liaBootstrap.usuario ? liaBootstrap.usuario.id : (cfg && cfg.usuarioId) || 'anon';
+    return `logyser-ia-widget-open-${uid}`;
+  }
+
+  function actualizarEnlaceLiaAbrir() {
+    const link = document.getElementById('tkb-lia-abrir');
+    if (!link) return;
+    link.href = liaConversacionId ? `/ia?conv=${encodeURIComponent(liaConversacionId)}` : '/ia';
+  }
+
+  function guardarEstadoLia({ abierto } = {}) {
+    try {
+      if (liaConversacionId) sessionStorage.setItem(claveLiaConv(), String(liaConversacionId));
+      else sessionStorage.removeItem(claveLiaConv());
+      if (abierto !== undefined) sessionStorage.setItem(claveLiaOpen(), abierto ? '1' : '0');
+    } catch (_) {}
+    actualizarEnlaceLiaAbrir();
+  }
+
+  function agregarMensajeLia({ tipo, texto, herramientas = [], accionesNavegacion = [], propuestas = [], modelo = '' }) {
+    const bodyEl = document.getElementById('tkb-lia-mensajes');
+    if (!bodyEl) return null;
+    const div = document.createElement('div');
+    div.className = 'tkb-lia-msg ' + tipo;
+
+    let propHtml = '';
+    if (tipo === 'bot' && Array.isArray(propuestas) && propuestas.length) {
+      propHtml = propuestas.map((p) => `
+        <div class="tkb-lia-prop-card" data-prop-id="${p.id}">
+          <div style="font-weight:700;font-size:.8rem;margin-bottom:3px">📋 ${esc(p.titulo)}</div>
+          <div style="font-size:.77rem;color:#64748b">${esc(p.resumen)}</div>
+          <div class="tkb-lia-prop-actions">
+            <button type="button" class="tkb-lia-prop-ok" data-lia-confirm="${p.id}">Confirmar</button>
+            <button type="button" class="tkb-lia-prop-no" data-lia-cancel="${p.id}">Cancelar</button>
+          </div>
+        </div>`).join('');
+    }
+
+    let navHtml = '';
+    if (tipo === 'bot' && Array.isArray(accionesNavegacion) && accionesNavegacion.length) {
+      navHtml = `<div class="tkb-lia-nav-wrap">${
+        accionesNavegacion.map((a) =>
+          `<a href="${esc(a.url)}" class="tkb-lia-nav-link">Abrir ${esc(a.modulo)} › ${esc(a.etiqueta)} ↗</a>`
+        ).join('')
+      }</div>`;
+    }
+
+    let metaHtml = '';
+    if (tipo === 'bot' && (herramientas.length || modelo)) {
+      const tags = herramientas.map((h) => `<span class="tkb-lia-tag">${esc(h.modulo)}: ${esc(h.nombre)}</span>`).join('');
+      metaHtml = `<div class="tkb-lia-meta">${tags}${modelo ? `<span style="margin-left:auto">${esc(modelo)}</span>` : ''}</div>`;
+    }
+
+    div.innerHTML = `<div>${formatearTextoLia(texto)}</div>${propHtml}${navHtml}${metaHtml}`;
+
+    if (propHtml) {
+      div.querySelectorAll('[data-lia-confirm]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const actions = btn.closest('.tkb-lia-prop-card').querySelector('.tkb-lia-prop-actions');
+          actions.innerHTML = '<span style="font-size:.76rem;color:#64748b">Ejecutando…</span>';
+          try {
+            const r = await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.liaConfirm)}/confirmar`, { method: 'POST' });
+            const d = await r.json();
+            actions.innerHTML = d.ok
+              ? `<span style="font-size:.78rem;font-weight:700;color:#15803d">✓ ${esc(d.mensaje || 'Confirmado')}</span>`
+              : `<span style="font-size:.78rem;color:#b91c1c">✕ ${esc(d.error || 'No se pudo confirmar')}</span>`;
+          } catch (_) {
+            actions.innerHTML = '<span style="font-size:.78rem;color:#b91c1c">Error de conexión</span>';
+          }
+        });
+      });
+      div.querySelectorAll('[data-lia-cancel]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const actions = btn.closest('.tkb-lia-prop-card').querySelector('.tkb-lia-prop-actions');
+          await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.liaCancel)}/cancelar`, { method: 'POST' }).catch(() => {});
+          actions.innerHTML = '<span style="font-size:.76rem;color:#64748b">✕ Cancelada</span>';
+        });
+      });
+    }
+
+    bodyEl.appendChild(div);
+    bodyEl.scrollTop = bodyEl.scrollHeight;
+    return div;
+  }
+
+  function pintarBienvenidaLia() {
+    const bodyEl = document.getElementById('tkb-lia-mensajes');
+    if (!bodyEl || !liaBootstrap) return;
+    bodyEl.innerHTML = '';
+    const primerNombre = String(liaBootstrap.usuario?.nombre || '').split(' ')[0] || 'hola';
+    agregarMensajeLia({
+      tipo: 'bot',
+      texto: `Hola ${primerNombre}, soy ${liaNombre}. Puedo ayudarte con consultas en tiempo real sobre tus módulos autorizados (${(liaBootstrap.modulosActivos || []).join(', ')}) o explicarte procesos del ERP. ¿Qué necesitas revisar?`,
+    });
+  }
+
+  function montarPanelLia() {
+    if (liaInicializadoPanel) return;
+    const panel = document.getElementById('tkb-panel-lia');
+    if (!panel) return;
+    liaInicializadoPanel = true;
+    panel.innerHTML = `
+      <div class="tkb-lia-mensajes" id="tkb-lia-mensajes"></div>
+      <form class="tkb-lia-composer" id="tkb-lia-form">
+        <textarea class="tkb-lia-input" id="tkb-lia-input" rows="1" placeholder="Pregúntale a ${esc(liaNombre)} sobre tus módulos o procesos…"></textarea>
+        <button type="submit" class="tkb-lia-send" id="tkb-lia-send">Enviar</button>
+      </form>`;
+
+    const inputEl = document.getElementById('tkb-lia-input');
+    const ajustarAltura = () => {
+      inputEl.style.height = 'auto';
+      inputEl.style.height = `${Math.min(inputEl.scrollHeight, 156)}px`;
+    };
+    inputEl.addEventListener('input', ajustarAltura);
+
+    document.getElementById('tkb-lia-mensajes').addEventListener('click', (e) => {
+      if (e.target && e.target.closest && e.target.closest('.tkb-lia-nav-link')) {
+        guardarEstadoLia({ abierto: true });
+      }
+    });
+
+    async function enviarLia() {
+      if (liaEnviando) return;
+      const mensaje = inputEl.value.trim();
+      if (!mensaje) return;
+
+      liaEnviando = true;
+      const sendBtn = document.getElementById('tkb-lia-send');
+      sendBtn.disabled = true;
+      inputEl.value = '';
+      ajustarAltura();
+
+      agregarMensajeLia({ tipo: 'usr', texto: mensaje });
+      const pensando = agregarMensajeLia({ tipo: 'bot', texto: `${liaNombre} está consultando el ERP…` });
+
+      try {
+        const modActual = (cfg && cfg.moduloErp) || (window.location.pathname.split('/').filter(Boolean)[0] || 'home');
+        const r = await fetch('/ia/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mensaje,
+            conversacionId: liaConversacionId,
+            moduloContexto: modActual,
+            rutaActual: `${window.location.pathname}${window.location.search}`,
+          }),
+        });
+        const data = await r.json();
+        if (pensando) pensando.remove();
+        if (!data.ok) {
+          agregarMensajeLia({ tipo: 'err', texto: data.error || 'No se pudo procesar la consulta.' });
+        } else {
+          liaConversacionId = data.conversacionId;
+          guardarEstadoLia({ abierto: true });
+          agregarMensajeLia({
+            tipo: 'bot',
+            texto: data.respuesta,
+            herramientas: data.herramientasUsadas || [],
+            accionesNavegacion: data.accionesNavegacion || [],
+            propuestas: data.propuestas || [],
+            modelo: data.modelo || '',
+          });
+        }
+      } catch (_) {
+        if (pensando) pensando.remove();
+        agregarMensajeLia({ tipo: 'err', texto: 'Error de conexión con el servidor.' });
+      } finally {
+        liaEnviando = false;
+        sendBtn.disabled = false;
+        inputEl.focus();
+      }
+    }
+
+    document.getElementById('tkb-lia-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      enviarLia();
+    });
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        enviarLia();
+      }
+    });
+  }
+
+  async function restaurarConversacionLia({ reabrirSiEstabaAbierto = false } = {}) {
+    montarPanelLia();
+    let guardada = null;
+    let estabaAbierto = false;
+    try {
+      guardada = sessionStorage.getItem(claveLiaConv());
+      estabaAbierto = sessionStorage.getItem(claveLiaOpen()) === '1';
+    } catch (_) {}
+
+    if (guardada && Number(guardada) > 0) {
+      try {
+        const r = await fetch(`/ia/api/conversaciones/${encodeURIComponent(guardada)}`);
+        const data = await r.json();
+        if (data.ok && Array.isArray(data.mensajes) && data.mensajes.length) {
+          liaConversacionId = Number(guardada);
+          actualizarEnlaceLiaAbrir();
+          const bodyEl = document.getElementById('tkb-lia-mensajes');
+          if (bodyEl) bodyEl.innerHTML = '';
+          data.mensajes.forEach((m) => {
+            agregarMensajeLia({
+              tipo: m.emisor === 'USUARIO' ? 'usr' : 'bot',
+              texto: m.contenido,
+              herramientas: m.herramientasUsadas || [],
+              modelo: m.modelo || '',
+            });
+          });
+          if (reabrirSiEstabaAbierto && estabaAbierto) {
+            abrir(null, 'lia');
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+
+    pintarBienvenidaLia();
+    if (reabrirSiEstabaAbierto && estabaAbierto) {
+      abrir(null, 'lia');
+    }
+  }
+
+  function claveLiaBtnCache() {
+    const uid = (cfg && cfg.usuarioId) || 'anon';
+    return `logyser-lia-btn-${uid}`;
+  }
+
+  function leerCacheBtnLia() {
+    try {
+      const raw = sessionStorage.getItem(claveLiaBtnCache());
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function guardarCacheBtnLia(valor) {
+    try {
+      if (valor) sessionStorage.setItem(claveLiaBtnCache(), JSON.stringify(valor));
+      else sessionStorage.removeItem(claveLiaBtnCache());
+    } catch (_) {}
+  }
+
+  function pintarBotonComoLia(nombre) {
+    const boton = document.getElementById('tkb-boton');
+    if (boton) {
+      const iconoEl = boton.querySelector('.tkb-btn-icon');
+      const labelEl = boton.querySelector('.tkb-label');
+      if (iconoEl) iconoEl.innerHTML = ICONO_LIA_SVG;
+      if (labelEl) labelEl.textContent = nombre;
+      boton.title = `${nombre} · Asistente IA y Tickets`;
+    }
+    const tabLia = document.getElementById('tkb-tab-lia');
+    if (tabLia) {
+      tabLia.innerHTML = `${ICONO_LIA_SVG} <span>${esc(nombre)}</span>`;
+      tabLia.style.display = '';
+    }
+  }
+
+  function pintarBotonComoTicket() {
+    const boton = document.getElementById('tkb-boton');
+    if (boton) {
+      const iconoEl = boton.querySelector('.tkb-btn-icon');
+      const labelEl = boton.querySelector('.tkb-label');
+      if (iconoEl) iconoEl.textContent = '🎫';
+      if (labelEl) labelEl.textContent = 'Ticket';
+      boton.title = 'Reportar un ticket';
+    }
+    const tabLia = document.getElementById('tkb-tab-lia');
+    if (tabLia) tabLia.style.display = 'none';
+  }
+
+  async function verificarAccesoLia() {
+    if (window.location.pathname.startsWith('/ia')) return;
+    try {
+      const r = await fetch('/ia/api/bootstrap');
+      if (!r.ok) {
+        liaDisponible = false;
+        guardarCacheBtnLia(null);
+        pintarBotonComoTicket();
+        return;
+      }
+      const data = await r.json();
+      if (!data.ok || !data.config || !data.config.habilitado || !data.permisos?.puedeUsarAsistente) {
+        liaDisponible = false;
+        guardarCacheBtnLia(null);
+        pintarBotonComoTicket();
+        return;
+      }
+
+      liaDisponible = true;
+      liaBootstrap = data;
+      liaNombre = String(data.config.nombreAsistente || 'LIA').trim() || 'LIA';
+      guardarCacheBtnLia({ ok: true, nombre: liaNombre });
+      pintarBotonComoLia(liaNombre);
+
+      await restaurarConversacionLia({ reabrirSiEstabaAbierto: true });
+    } catch (_) {
+      // Silencioso: ante error de red no sobrescribe el estado previo
+    }
   }
 
   function crearMarkup() {
@@ -237,7 +567,7 @@
     boton.id = 'tkb-boton';
     boton.className = 'tkb-flotante';
     boton.title = 'Reportar un ticket';
-    boton.innerHTML = '<span style="font-size:1.1rem;">🎫</span> <span class="tkb-label">Ticket</span>'
+    boton.innerHTML = '<span class="tkb-btn-icon" style="display:inline-flex;align-items:center;font-size:1.1rem;">🎫</span> <span class="tkb-label">Ticket</span>'
       + '<span class="tkb-punto-boton" id="tkb-boton-calificar" title="Tickets por calificar"></span>';
     document.body.appendChild(boton);
 
@@ -245,16 +575,22 @@
     overlay.id = 'tkb-overlay';
     overlay.className = 'tkb-overlay';
     overlay.innerHTML = `
-      <div class="tkb-card">
+      <div class="tkb-card" id="tkb-card">
         <div class="tkb-header">
-          <span>🎫 Tickets</span>
-          <button type="button" class="tkb-close" id="tkb-cerrar-x">&times;</button>
+          <span id="tkb-header-titulo" style="display:inline-flex;align-items:center;gap:8px;">🎫 Tickets</span>
+          <div class="tkb-header-actions">
+            <button type="button" class="tkb-lia-hd-btn" id="tkb-lia-nueva" style="display:none;" title="Nueva conversación">Nueva</button>
+            <a class="tkb-lia-hd-btn" id="tkb-lia-abrir" href="/ia" style="display:none;" title="Abrir vista completa">Abrir ↗</a>
+            <button type="button" class="tkb-close" id="tkb-cerrar-x">&times;</button>
+          </div>
         </div>
         <div class="tkb-tabs" role="tablist">
+          <button type="button" class="tkb-tab" data-tkb-tab="lia" id="tkb-tab-lia" role="tab" style="display:none;align-items:center;justify-content:center;gap:6px;">✦ LIA</button>
           <button type="button" class="tkb-tab tkb-tab-activa" data-tkb-tab="nuevo" role="tab">＋ Nuevo ticket</button>
           <button type="button" class="tkb-tab" data-tkb-tab="mis" role="tab">📋 Mis tickets <span class="tkb-tab-badge" id="tkb-mis-badge" style="display:none;"></span><span class="tkb-tab-badge tkb-badge-calificar" id="tkb-calificar-badge" style="display:none;" title="Por calificar"></span></button>
         </div>
         <div class="tkb-body">
+          <div id="tkb-panel-lia" class="tkb-panel-lia" style="display:none;"></div>
           <div id="tkb-panel-mis" style="display:none;"></div>
           <form id="tkb-form" onsubmit="return false;">
             <div class="tkb-group" id="tkb-recibo-contexto-wrap" style="display:none;">
@@ -337,6 +673,13 @@
     hacerMovible(boton);
     document.getElementById('tkb-cerrar-x').addEventListener('click', cerrar);
     document.getElementById('tkb-cerrar-mis').addEventListener('click', cerrar);
+    document.getElementById('tkb-lia-nueva').addEventListener('click', () => {
+      liaConversacionId = null;
+      guardarEstadoLia({ abierto: true });
+      pintarBienvenidaLia();
+      const inp = document.getElementById('tkb-lia-input');
+      if (inp) inp.focus();
+    });
     overlay.querySelectorAll('[data-tkb-tab]').forEach(b => b.addEventListener('click', () => mostrarPestana(b.dataset.tkbTab)));
     document.getElementById('tkb-panel-mis').addEventListener('click', onClickMis);
     document.getElementById('tkb-cancelar').addEventListener('click', cerrar);
@@ -497,8 +840,9 @@
   // ── Apertura / cierre ──────────────────────────────────────────────────
   // prefill (abrirDesdeUrl): { modulo, regional, operacion, consecutivo } — llena esos campos y deja
   // el formulario listo para el Motivo y la Descripción. Con prefill no se usa el registro abierto.
-  async function abrir(prefill = null) {
-    mostrarPestana('nuevo');
+  async function abrir(prefill = null, tabForzada = null) {
+    const tabInicial = tabForzada || (prefill ? 'nuevo' : (liaDisponible ? 'lia' : 'nuevo'));
+    mostrarPestana(tabInicial);
     cargarMisTickets(false);
     document.getElementById('tkb-form').reset();
     resetearReciboCombobox('— Seleccione primero la Operación —');
@@ -513,8 +857,14 @@
     selModulo.innerHTML = '<option value="">Cargando...</option>';
     document.getElementById('tkb-overlay').classList.add('tkb-open');
 
+    if (tabInicial === 'lia') {
+      guardarEstadoLia({ abierto: true });
+      const inp = document.getElementById('tkb-lia-input');
+      if (inp) setTimeout(() => inp.focus(), 60);
+    }
+
     const descripcionEl = document.getElementById('tkb-descripcion');
-    if (contexto?.descripcionPrefill) {
+    if (tabInicial === 'nuevo' && contexto?.descripcionPrefill) {
       descripcionEl.focus();
       descripcionEl.setSelectionRange(descripcionEl.value.length, descripcionEl.value.length);
     }
@@ -634,6 +984,7 @@
   function cerrar() {
     document.getElementById('tkb-overlay').classList.remove('tkb-open');
     cerrarListaRecibos();
+    if (liaDisponible) guardarEstadoLia({ abierto: false });
   }
 
   // ── Módulo / Regional / Operación ───────────────────────────────────────
@@ -900,14 +1251,37 @@
 
   function mostrarPestana(tab) {
     const overlay = document.getElementById('tkb-overlay');
-    overlay.querySelectorAll('[data-tkb-tab]').forEach(b => b.classList.toggle('tkb-tab-activa', b.dataset.tkbTab === tab));
-    const esMis = tab === 'mis';
-    document.getElementById('tkb-form').style.display = esMis ? 'none' : '';
+    const card = document.getElementById('tkb-card');
+    const tabReal = (tab === 'lia' && !liaDisponible) ? 'nuevo' : tab;
+    overlay.querySelectorAll('[data-tkb-tab]').forEach(b => b.classList.toggle('tkb-tab-activa', b.dataset.tkbTab === tabReal));
+    const esLia = tabReal === 'lia';
+    const esMis = tabReal === 'mis';
+    const esNuevo = tabReal === 'nuevo';
+
+    if (card) card.classList.toggle('tkb-modo-lia', esLia);
+    const panelLia = document.getElementById('tkb-panel-lia');
+    if (panelLia) panelLia.style.display = esLia ? 'flex' : 'none';
+    document.getElementById('tkb-form').style.display = esNuevo ? '' : 'none';
     document.getElementById('tkb-panel-mis').style.display = esMis ? '' : 'none';
-    document.getElementById('tkb-footer-nuevo').style.display = esMis ? 'none' : '';
+    document.getElementById('tkb-footer-nuevo').style.display = esNuevo ? '' : 'none';
     document.getElementById('tkb-footer-mis').style.display = esMis ? '' : 'none';
+
+    const tituloEl = document.getElementById('tkb-header-titulo');
+    if (tituloEl) {
+      tituloEl.innerHTML = esLia ? `${ICONO_LIA_SVG} <span>${esc(liaNombre)}</span>` : '🎫 Tickets';
+    }
+    const btnNueva = document.getElementById('tkb-lia-nueva');
+    const btnAbrir = document.getElementById('tkb-lia-abrir');
+    if (btnNueva) btnNueva.style.display = esLia ? '' : 'none';
+    if (btnAbrir) btnAbrir.style.display = esLia ? '' : 'none';
+
     document.getElementById('tkb-link-historial').href =
       `/directorio-corporativo?usuario=${encodeURIComponent(cfg.usuarioId)}&tab=tickets`;
+    if (esLia) {
+      montarPanelLia();
+      const inp = document.getElementById('tkb-lia-input');
+      if (inp) setTimeout(() => inp.focus(), 40);
+    }
     if (esMis) {
       misVista = { tipo: 'lista', ticket: null };
       if (misTickets) renderMis(); else cargarMisTickets(true);
@@ -941,7 +1315,8 @@
     const punto = document.getElementById('tkb-boton-calificar');
     punto.textContent = n;
     punto.classList.toggle('tkb-visible', n > 0);
-    document.getElementById('tkb-boton').title = n ? `Reportar un ticket · ${n} por calificar` : 'Reportar un ticket';
+    const baseTitle = liaDisponible ? `${liaNombre} · Asistente IA y Tickets` : 'Reportar un ticket';
+    document.getElementById('tkb-boton').title = n ? `${baseTitle} · ${n} por calificar` : baseTitle;
   }
 
   const estrellasTexto = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -1240,9 +1615,18 @@
     };
     cargarCSS();
     crearMarkup();
+    // Evitar parpadeo "Ticket -> LIA" al navegar entre módulos: si en esta sesión
+    // ya se confirmó acceso a LIA, pintar el botón como LIA desde el primer frame
+    // mientras verificarAccesoLia() revalida contra el servidor.
+    const cacheLia = !window.location.pathname.startsWith('/ia') ? leerCacheBtnLia() : null;
+    if (cacheLia && cacheLia.ok) {
+      liaNombre = String(cacheLia.nombre || 'LIA').trim() || 'LIA';
+      pintarBotonComoLia(liaNombre);
+    }
     document.getElementById('tkb-boton').classList.add('tkb-visible');
     yaInicializado = true;
     cargarOperacionesSiFaltan().then(abrirDesdeUrl).catch((e) => console.warn('[ticket-boton] accion=nuevo-ticket:', e.message));
     cargarMisTickets(false);
+    verificarAccesoLia();
   };
 })();

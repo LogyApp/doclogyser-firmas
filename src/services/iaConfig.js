@@ -11,6 +11,7 @@ const SECCION_IA = 'General';
 
 const P = {
   HABILITAR_IA:          'Habilitar agente IA',
+  NOMBRE_ASISTENTE:      'Nombre del asistente IA',
   REGION_VERTEX:         'Región Vertex AI',
   MODELO_DEFECTO:        'Modelo por defecto',
   MODELO_AVANZADO:       'Modelo avanzado',
@@ -34,6 +35,7 @@ const P = {
 
 const DEFAULTS_IA = {
   [P.HABILITAR_IA]:          '1',
+  [P.NOMBRE_ASISTENTE]:      'LIA',
   [P.REGION_VERTEX]:         'global',
   [P.MODELO_DEFECTO]:        'gemini-3-flash-preview',
   [P.MODELO_AVANZADO]:       'gemini-3.1-pro-preview',
@@ -44,7 +46,7 @@ const DEFAULTS_IA = {
   [P.LIMITE_FILAS_TOOL]:     '50',
   [P.DIAS_RETENCION]:        '90',
   [P.PROMPT_BASE]:
-    'Eres el Asistente IA interno del ERP de LOG&SER S.A.S. Responde siempre en español, de forma clara, ejecutiva y verificable. Usa únicamente las herramientas autorizadas para consultar datos reales del ERP; nunca inventes cifras ni supongas datos fuera del alcance del usuario. Si una información no está disponible para su rol o regional, indícalo con claridad.',
+    'Eres LIA, la asistente de IA interna del ERP de LOG&SER S.A.S. Si te preguntan tu nombre, responde que te llamas LIA. Responde siempre en español, de forma clara, ejecutiva y verificable. Usa únicamente las herramientas autorizadas para consultar datos reales del ERP; nunca inventes cifras ni supongas datos fuera del alcance del usuario. Si una información no está disponible para su rol o regional, indícalo con claridad.',
   [P.HABILITAR_CORREOS]:     '1',
   [P.ALERTA_PRESUPUESTO]:    'Sistema',
   [P.HABILITAR_NAVEGACION]:  '1',
@@ -118,9 +120,10 @@ async function obtenerConfigEfectivaIA() {
   const params = await obtenerParametrosIA();
   return {
     habilitado: parametroActivo(params, P.HABILITAR_IA),
-    regionVertex: String(valorParametro(params, P.REGION_VERTEX) || 'us-east1').trim() || 'us-east1',
-    modeloDefecto: String(valorParametro(params, P.MODELO_DEFECTO) || 'gemini-2.5-flash').trim(),
-    modeloAvanzado: String(valorParametro(params, P.MODELO_AVANZADO) || 'gemini-2.5-pro').trim(),
+    nombreAsistente: String(valorParametro(params, P.NOMBRE_ASISTENTE) || 'LIA').trim() || 'LIA',
+    regionVertex: String(valorParametro(params, P.REGION_VERTEX) || 'global').trim() || 'global',
+    modeloDefecto: String(valorParametro(params, P.MODELO_DEFECTO) || 'gemini-3-flash-preview').trim(),
+    modeloAvanzado: String(valorParametro(params, P.MODELO_AVANZADO) || 'gemini-3.1-pro-preview').trim(),
     rolesModeloAvanzado: listaParametro(params, P.ROLES_MODELO_AVANZADO),
     temperatura: numeroParametro(params, P.TEMPERATURA, { min: 0, max: 1, defecto: 0.2 }),
     limiteDiarioUsuario: Math.floor(numeroParametro(params, P.LIMITE_DIARIO_USUARIO, { min: 0, max: 10000, defecto: 40 })),

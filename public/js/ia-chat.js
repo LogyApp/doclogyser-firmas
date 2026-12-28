@@ -425,6 +425,13 @@
     }
     estado.bootstrap = data;
 
+    const nombreLia = (data.config && data.config.nombreAsistente) ? data.config.nombreAsistente : 'LIA';
+    document.title = `${nombreLia} — LOG&SER`;
+    const brandTitle = $('brand-title-ia');
+    if (brandTitle) brandTitle.innerHTML = `✦ ${esc(nombreLia)} <span class="brand-badge">Gemini</span>`;
+    const topbarTitle = $('topbar-title');
+    if (topbarTitle) topbarTitle.textContent = `${nombreLia} · Asistente IA de LOG&SER`;
+
     $('usr-nombre').textContent = data.usuario.nombre || data.usuario.id;
     $('usr-alcance').textContent = `Rol: ${data.usuario.rol}${data.usuario.regional ? ' · ' + data.usuario.regional : ''}`;
     actualizarQuotaUI();

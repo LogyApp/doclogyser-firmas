@@ -104,6 +104,7 @@ router.get('/api/bootstrap', async (req, res) => {
       perfil,
       config: {
         habilitado: config.habilitado,
+        nombreAsistente: config.nombreAsistente,
         regionVertex: config.regionVertex,
         modeloDefecto: config.modeloDefecto,
         modeloAvanzado: config.modeloAvanzado,
