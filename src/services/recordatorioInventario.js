@@ -2,7 +2,7 @@
  * recordatorioInventario.js
  * Correo general de recordatorio de la confirmación de inventario del mes. Se envía el día de inicio
  * de la ventana ("Día de inicio de confirmación de inventario", 7:50 AM hora de Bogotá; ver
- * iniciarProgramadorRecordatorioInventario) o a mano con scripts/enviar-recordatorio-inventario.js.
+ * iniciarProgramadorRecordatorioInventario), desde Historial de Confirmaciones o con el script manual.
  *
  * Config_Parametros (Modulo 'inventario', Seccion 'Inventario'):
  *   - Habilitar recordatorio de confirmación de inventario
@@ -89,13 +89,18 @@ ${encabezadoLogo(COLOR_ENCABEZADO_AZUL)}
 
 /**
  * Envía el recordatorio general de confirmación del inventario del mes de `fecha`.
- * @returns {Promise<{ enviados: number, para: string[], copia: string[], motivo?: string }>}
+ * @returns {Promise<{ enviados: number, para: string[], copia: string[], motivo?: string, codigo?: string }>}
  *          enviados = cantidad de correos distintos (Para + Copia) a los que se envió.
  */
-async function enviarRecordatorioInventario({ fecha = new Date() } = {}) {
+async function enviarRecordatorioInventario({ fecha = new Date(), copiaUsuario } = {}) {
   const d = await obtenerDestinatariosRecordatorio();
-  if (!d.habilitado) return { enviados: 0, para: [], copia: [], motivo: 'Recordatorio deshabilitado en Config_Parametros' };
-  if (!d.para.length) return { enviados: 0, para: [], copia: d.copia, motivo: 'Sin destinatarios en el Para' };
+  if (!d.habilitado) return { enviados: 0, para: [], copia: [], codigo: 'DESHABILITADO', motivo: 'Recordatorio deshabilitado en Config_Parametros' };
+  if (!d.para.length) return { enviados: 0, para: [], copia: d.copia, codigo: 'SIN_DESTINATARIOS', motivo: 'Sin destinatarios en el Para' };
+  const copia = [...d.copia];
+  const correoUsuario = String(copiaUsuario || '').trim();
+  if (EMAIL_VALIDO.test(correoUsuario) && ![...d.para, ...copia].some((c) => c.toLowerCase() === correoUsuario.toLowerCase())) {
+    copia.push(correoUsuario);
+  }
 
   const h = hoyBogota(fecha);
   const mesTexto = nombreMes(h.mesClave);
@@ -105,13 +110,13 @@ async function enviarRecordatorioInventario({ fecha = new Date() } = {}) {
   await transporter.sendMail({
     from: EMAIL_FROM,
     to: d.para.join(','),
-    cc: d.copia.length ? d.copia.join(',') : undefined,
+    cc: copia.length ? copia.join(',') : undefined,
     subject: `Recordatorio: confirmación de inventario de ${mesTexto}`,
     html: construirHtml({ mesTexto, categorias, plazo }),
     attachments: [LOGO_HEADER_ATTACHMENT],
   });
-  console.log(`[recordatorioInventario] Recordatorio de ${mesTexto} enviado a ${d.para.length} (Para) + ${d.copia.length} (Copia).`);
-  return { enviados: d.para.length + d.copia.length, para: d.para, copia: d.copia };
+  console.log(`[recordatorioInventario] Recordatorio de ${mesTexto} enviado a ${d.para.length} (Para) + ${copia.length} (Copia).`);
+  return { enviados: d.para.length + copia.length, para: d.para, copia };
 }
 
 // Revisa cada 10 minutos; el día de inicio de la ventana, desde las 7:50 AM hora de Bogotá, envía

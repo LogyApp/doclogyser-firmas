@@ -21,6 +21,7 @@ const P = {
   RECORDATORIO_PARA:  'Recordatorio de confirmación de inventario - Para:',
   RECORDATORIO_COPIA: 'Recordatorio de confirmación de inventario - Copia:',
   HABILITAR_RECORDATORIO: 'Habilitar recordatorio de confirmación de inventario',
+  REENVIAR_RECORDATORIO: 'Roles que pueden reenviar el recordatorio de confirmación de inventario',
   // Seccion 'General'
   CATEGORIAS_RESTRINGIDAS: 'Categorías permitidas en acceso restringido',
   // Seccion 'Kardex'
@@ -116,6 +117,7 @@ const DEFAULTS = {
     [P.RECORDATORIO_PARA]: 'Coordinador, CoordinadorR, Auxiliar, AuxiliarR, AuxSst, AnaSst, AuxiliarRSst',
     [P.RECORDATORIO_COPIA]: 'Cuentas, Inventario, subgerente, Directorth',
     [P.HABILITAR_RECORDATORIO]: '1',
+    [P.REENVIAR_RECORDATORIO]: 'Inventario, Sistema',
   },
   General: {
     [P.CATEGORIAS_RESTRINGIDAS]: 'EPP, DOTACIÓN',
@@ -242,6 +244,7 @@ async function obtenerConfigPestanaInventario(rol) {
     // Ventana de confirmación: del día de inicio al último día del mes en curso (null = sin ventana)
     diaInicioConfirmacion: diaInicio >= 1 && diaInicio <= 31 ? diaInicio : null,
     puedeConfirmarFueraVentana: enLista(valor(p, 'Inventario', P.FUERA_VENTANA), rol),
+    puedeReenviarRecordatorio: enLista(valor(p, 'Inventario', P.REENVIAR_RECORDATORIO), rol),
   };
   cfg.ventanaConfirmacion = ventanaConfirmacion(cfg);
   return cfg;

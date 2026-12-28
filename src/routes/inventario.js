@@ -25,6 +25,7 @@ const { generarToken } = require('../services/token');
 const { generarXlsx, encabezadoCsv, filaCsv, nombreArchivo } = require('../services/exportarReporte');
 const { construirHtmlActaConfirmacion } = require('../services/actaConfirmacionInventario');
 const { prepararCalificacionTicket, SQL_POR_CALIFICAR, SQL_ETIQUETA_CALIFICACION, ordenarFacetaCalificacion } = require('../services/calificacionTickets');
+const { enviarRecordatorioInventario } = require('../services/recordatorioInventario');
 const {
   obtenerConfigPestanaInventario,
   validarMesConfirmacion,
@@ -812,6 +813,31 @@ router.get('/api/confirmaciones', async (req, res) => {
   } catch (err) {
     console.error('[inventario] GET /api/confirmaciones:', err);
     res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/api/confirmaciones/recordatorio', async (req, res) => {
+  try {
+    const usuario = req.sesion.id;
+    const acceso = await computarAccesoInventario(usuario, 'Inventario');
+    if (!acceso) return res.status(403).json({ error: 'Usuario no autorizado.' });
+    const cfg = await obtenerConfigPestanaInventario(acceso.rol);
+    if (!cfg.puedeReenviarRecordatorio) {
+      return res.status(403).json({ error: 'Su rol no tiene permiso para reenviar el recordatorio.' });
+    }
+
+    const resultado = await enviarRecordatorioInventario({ copiaUsuario: req.sesion.email });
+    if (resultado.codigo) {
+      const deshabilitado = resultado.codigo === 'DESHABILITADO';
+      return res.status(deshabilitado ? 409 : 422).json({
+        error: deshabilitado ? 'El recordatorio está deshabilitado en los parámetros de Inventario.' : 'No hay destinatarios configurados en el Para del recordatorio.',
+      });
+    }
+    console.log(`[inventario] Recordatorio de confirmación reenviado por ${usuario}: ${resultado.enviados} correo(s).`);
+    return res.json({ ok: true, enviados: resultado.enviados });
+  } catch (err) {
+    console.error('[inventario] POST /api/confirmaciones/recordatorio:', err);
+    return res.status(502).json({ error: 'No se pudo enviar el recordatorio. Intente nuevamente.' });
   }
 });
 

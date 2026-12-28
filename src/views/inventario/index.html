@@ -1168,6 +1168,36 @@
       padding: 24px;
     }
 
+    .history-recordatorio {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .history-recordatorio-btn {
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 16px;
+      border: none;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--accent-contrast);
+      font: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .history-recordatorio-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .history-recordatorio-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+    .history-recordatorio-estado { margin: 0 0 12px; font-size: 0.82rem; color: var(--text-muted); }
+    .history-recordatorio-estado.error { color: var(--danger); }
+    .history-recordatorio-estado.exito { color: var(--success); }
+
     .history-table-container {
       max-height: 60vh;
       overflow-y: auto;
@@ -3465,8 +3495,17 @@
     <!-- Pestaña 2: Historial de Confirmaciones -->
     <div class="tab-content" id="tab-content-historial">
       <div class="history-card">
-        <h2 style="font-size: 1.1rem; color: var(--text); margin-bottom: 6px;">Historial de Confirmaciones Mensuales</h2>
-        <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 20px;">Registro de actas de confirmación cargadas al sistema (empezando en Julio de 2026).</p>
+        <div class="history-recordatorio">
+          <div>
+            <h2 style="font-size: 1.1rem; color: var(--text); margin-bottom: 6px;">Historial de Confirmaciones Mensuales</h2>
+            <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0;">Registro de actas de confirmación cargadas al sistema (empezando en Julio de 2026).</p>
+          </div>
+          <button type="button" class="history-recordatorio-btn" id="btn-reenviar-recordatorio-inventario" style="display: none;" aria-describedby="historial-recordatorio-ayuda">
+            <span aria-hidden="true">✉️</span> Reenviar recordatorio por correo
+          </button>
+        </div>
+        <p class="history-recordatorio-estado" id="historial-recordatorio-ayuda" hidden>Envía nuevamente el recordatorio general del mes actual a los destinatarios configurados, sin importar los filtros del historial. Quien lo envía queda en copia.</p>
+        <p class="history-recordatorio-estado" id="historial-recordatorio-estado" role="status" aria-live="polite" hidden></p>
 
         <!-- Filters card for history -->
         <div class="filters-card" style="margin-bottom: 16px;">
@@ -9048,6 +9087,14 @@
       if (isHistoryInitialized) return;
       isHistoryInitialized = true;
 
+      const btnRecordatorio = document.getElementById('btn-reenviar-recordatorio-inventario');
+      const ayudaRecordatorio = document.getElementById('historial-recordatorio-ayuda');
+      if (btnRecordatorio && CONFIG.inventario && CONFIG.inventario.puedeReenviarRecordatorio) {
+        btnRecordatorio.style.display = 'inline-flex';
+        if (ayudaRecordatorio) ayudaRecordatorio.hidden = false;
+        btnRecordatorio.addEventListener('click', reenviarRecordatorioInventario);
+      }
+
       // Collapsible Filters Toggle
       const toggle = document.getElementById('history-filtros-toggle');
       const body = document.getElementById('history-filtros-body');
@@ -9110,6 +9157,31 @@
 
       // Trigger initial history fetch
       fetchConfirmacionesHistorial();
+    }
+
+    async function reenviarRecordatorioInventario() {
+      const btn = document.getElementById('btn-reenviar-recordatorio-inventario');
+      const estado = document.getElementById('historial-recordatorio-estado');
+      if (!btn || btn.disabled || !confirm('¿Reenviar el recordatorio de confirmación del inventario del mes actual a todos los destinatarios configurados?')) return;
+      btn.disabled = true;
+      const texto = btn.innerHTML;
+      btn.textContent = 'Enviando recordatorio…';
+      estado.hidden = false;
+      estado.className = 'history-recordatorio-estado';
+      estado.textContent = 'Enviando el recordatorio…';
+      try {
+        const res = await fetch('/inventario/api/confirmaciones/recordatorio', { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'No se pudo enviar el recordatorio.');
+        estado.className = 'history-recordatorio-estado exito';
+        estado.textContent = `Recordatorio enviado a ${data.enviados} destinatario(s).`;
+      } catch (err) {
+        estado.className = 'history-recordatorio-estado error';
+        estado.textContent = err.message || 'No se pudo enviar el recordatorio. Intente nuevamente.';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = texto;
+      }
     }
 
     function updateHistoryOperacionesDropdown() {
