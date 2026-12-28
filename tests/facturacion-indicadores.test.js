@@ -2,10 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calcularIndicadores, leerMaximos, rangoMeses } = require('../src/services/indicadoresServicios');
+const { calcularIndicadores, leerMaximos, rangoMeses, cedulasDe } = require('../src/services/indicadoresServicios');
 
 const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
-const CONFIG = { actividades: ['DESCARGUE', 'CARGUE'], maximos: leerMaximos('CUPO=100, TONELADA=100') };
+const CONFIG = { actividades: ['DESCARGUE', 'CARGUE'], maximos: leerMaximos('CUPO=100, TONELADA=100'), minutosMin: 6, minutosMax: 720, horasDesde: '2025-01-01' };
 const TODO = { sinFiltro: true, operacionesFiltro: [] };
 const fila = (x) => ({ dia: '2026-11-03', operacion: 'Cedi Vegas', regional: 'ANTIOQUIA', actividad: 'DESCARGUE', unidad: 'CAJA', cantidad: 10, placa: 'p1', ...x });
 
@@ -49,6 +49,37 @@ test('actividad: por defecto, todas o una; sin lista por defecto cuenta todas', 
   assert.equal(calcularIndicadores(filas, TODO, {}, { ...CONFIG, actividades: [] }).total.servicios, 3);
 });
 
+test('tiempos y franjas: solo horas reales y duraciones válidas', () => {
+  const r = calcularIndicadores([
+    fila({ hora: '08:10:00', minutos: '20.0000' }), fila({ hora: '08:40:00', minutos: 60 }), fila({ hora: '14:00:00', minutos: 130, actividad: 'CARGUE' }),
+    fila({ hora: '00:00:00', minutos: 60 }), fila({ hora: '09:00:00', minutos: 2 }), fila({ hora: '10:00:00', minutos: 721 }), fila({ hora: '11:00:00', minutos: null }),
+    fila({ dia: '2024-11-05', hora: '08:00:00', minutos: 60 }),
+  ], TODO, {}, CONFIG);
+  assert.equal(r.total.servicios, 8);
+  assert.deepEqual([r.tiempos.conTiempo, r.tiempos.promedio, r.tiempos.mediana], [3, 70, 60]);
+  assert.deepEqual(r.tiempos.rangos.map((x) => x.servicios), [1, 1, 0, 1]);
+  assert.equal(r.tiempos.cargue.mediana, 130);
+  assert.equal(r.franjas.conHora, 6);
+  assert.equal(r.franjas.dias[1][8], 2); // 2026-11-03 es martes
+});
+
+test('auxiliares: por cédula, sin publicar nombres ni cédulas', () => {
+  const a = cedulasDe('1020304050 ** ANA P, 98765432 ** LUIS R, 1020304050 ** ANA P');
+  assert.deepEqual(a, ['1020304050', '98765432']);
+  assert.deepEqual(cedulasDe(null), []);
+  const r = calcularIndicadores([fila({ auxiliares: a }), fila({ auxiliares: ['1020304050'] }), fila()], TODO, {}, CONFIG);
+  assert.deepEqual(r.auxiliares, { conAuxiliares: 2, participaciones: 3, personas: 2, porServicio: 1.5 });
+  assert.doesNotMatch(JSON.stringify(r), /1020304050|98765432/);
+});
+
+test('proveedores: distintos, filtro exacto primero y por parte del nombre si no hay exacto', () => {
+  const filas = [fila({ proveedor: 'ITALCOL' }), fila({ proveedor: 'ITALCOL SUR' }), fila({ proveedor: 'ALAMO' }), fila({ proveedor: null })];
+  const r = calcularIndicadores(filas, TODO, {}, CONFIG);
+  assert.deepEqual([r.proveedores.distintos, r.proveedores.conProveedor], [3, 3]);
+  assert.equal(calcularIndicadores(filas, TODO, { proveedor: 'italcol' }, CONFIG).total.servicios, 1);
+  assert.equal(calcularIndicadores(filas, TODO, { proveedor: 'italc' }, CONFIG).total.servicios, 2);
+});
+
 test('por semana agrupa desde el lunes', () => {
   const r = calcularIndicadores([fila({ dia: '2026-11-02' }), fila({ dia: '2026-11-08' }), fila({ dia: '2026-11-09' })], TODO, {}, CONFIG, { porSemana: true });
   assert.deepEqual(r.periodos.map((p) => [p.dia, p.servicios]), [['2026-11-02', 2], ['2026-11-09', 1]]);
@@ -67,7 +98,9 @@ test('la API exige sesión y el acceso Indicadores; la migración se puede repet
   assert.match(ruta, /router\.use\(requerirSesion\(\)\)/);
   assert.match(ruta, /'\/api\/resumen\/indicadores'[\s\S]{0,400}computarAccesoFacturacion\(usuario, 'Indicadores'\)/);
   assert.match(ruta, /resumen_indicadores: resumenAcceso\(accesoIndicadores\)/);
-  const sql = leer('migraciones', '2026-12-26_facturacion_resumen_indicadores.sql');
-  assert.equal((sql.match(/^INSERT INTO/gm) || []).length, (sql.match(/WHERE NOT EXISTS/g) || []).length);
-  assert.doesNotMatch(sql, /\b(DELETE|DROP|TRUNCATE|UPDATE)\b/);
+  ['2026-12-26_facturacion_resumen_indicadores.sql', '2026-12-27_facturacion_indicadores_tiempos.sql'].forEach((archivo) => {
+    const sql = leer('migraciones', archivo);
+    assert.equal((sql.match(/^INSERT INTO/gm) || []).length, (sql.match(/WHERE NOT EXISTS/g) || []).length);
+    assert.doesNotMatch(sql, /\b(DELETE|DROP|TRUNCATE|UPDATE)\b/);
+  });
 });
