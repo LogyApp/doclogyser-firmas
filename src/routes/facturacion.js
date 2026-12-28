@@ -3096,13 +3096,13 @@ router.get('/api/resumen', async (req, res) => {
 });
 
 // ── GET /api/resumen/indicadores (subpestaña Indicadores) ───────────────────────
-// Servicios, vehículos y cantidades por unidad (reglas en src/services/indicadoresServicios.js).
+// Servicios, vehículos, cantidades, tiempos, franjas, proveedores y auxiliares (reglas en src/services/indicadoresServicios.js).
 // Alcance por rol: Maestro_Menu facturacion / Indicadores (1 todo, 2 su regional, 3 sus operaciones).
 // periodo: 'quincena' (valor = nombre de Maestro_Fechas), 'mes' (1-12) o 'trimestre' (1-4), con anio.
-// Filtros: regional, operacion, actividad ('' = las de por defecto, 'todas') y unidad.
+// Filtros: regional, operacion, actividad ('' = las de por defecto, 'todas'), unidad y proveedor.
 router.get('/api/resumen/indicadores', async (req, res) => {
   try {
-    const { usuario, periodo, valor, regional, operacion, actividad, unidad } = req.query;
+    const { usuario, periodo, valor, regional, operacion, actividad, unidad, proveedor } = req.query;
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const acceso = await computarAccesoFacturacion(usuario, 'Indicadores');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
@@ -3121,6 +3121,7 @@ router.get('/api/resumen/indicadores', async (req, res) => {
     res.json({
       ...indicadoresServicios.calcularIndicadores(filas, acceso, {
         regional: texto(regional), operacion: texto(operacion), actividad: texto(actividad), unidad: texto(unidad),
+        proveedor: texto(proveedor),
       }, config, { porSemana: periodo === 'trimestre' }),
       desde: rango.inicio,
       hasta: rango.fin,

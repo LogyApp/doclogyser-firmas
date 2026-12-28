@@ -1,7 +1,7 @@
 /* Facturación › Resumen › Indicadores
- * Servicios y vehículos cargados o descargados y cantidades por unidad de medida, por quincena, mes o
- * trimestre. El servidor aplica el alcance del rol (Maestro_Menu facturacion / Indicadores), los filtros
- * y las reglas (src/services/indicadoresServicios.js). Clic en una unidad u operación = filtrar por ella.
+ * Servicios y vehículos cargados o descargados, cantidades por unidad, tiempos de atención, franjas
+ * horarias, proveedores y auxiliares por servicio (solo cantidades), por quincena, mes o trimestre. El servidor aplica el alcance del rol (Maestro_Menu facturacion / Indicadores), los filtros
+ * y las reglas (src/services/indicadoresServicios.js). Clic en una unidad, operación o proveedor = filtrar por él.
  * API: /facturacion/api/resumen/indicadores. Usa del index de Facturación: CONFIG, esc(),
  * facNombreQuincena(), facQuincenaDeHoy(). La pestaña la monta /js/facturacion-resumen.js.
  */
@@ -21,13 +21,15 @@
     { k: 'operacion', l: 'Operación', todos: 'Todas las operaciones' },
     { k: 'actividad', l: 'Actividad' },
     { k: 'unidad', l: 'Unidad', todos: 'Todas las unidades' },
+    { k: 'proveedor', l: 'Proveedor', texto: true },
   ];
+  const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   // Periodos por año de cada opción de "Ver por"
   const POR_ANIO = { quincena: 24, mes: 12, trimestre: 4 };
 
   const st = {
     iniciado: false, carga: 0, data: null, periodo: 'quincena', anio: 0, n: 1,
-    filtros: { regional: '', operacion: '', actividad: '', unidad: '' }, orden: { col: 'servicios', dir: 'desc' },
+    filtros: { regional: '', operacion: '', actividad: '', unidad: '', proveedor: '' }, orden: { col: 'servicios', dir: 'desc' },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -36,6 +38,15 @@
   const entero = (n) => Math.round(Number(n) || 0).toLocaleString('es-CO');
   const plural = (n, uno, varios) => `${entero(n)} ${Number(n) === 1 ? uno : varios}`;
   const titulo = (t) => { const s = String(t || '').toLowerCase(); return s.charAt(0).toUpperCase() + s.slice(1); };
+
+  function duracion(min) {
+    if (min == null) return '—';
+    if (min < 60) return `${Math.round(min)} min`;
+    const h = Math.floor(min / 60);
+    const m = Math.round(min % 60);
+    return m ? `${h} h ${m} min` : `${h} h`;
+  }
+  const pct = (n, d) => (d ? `${Math.round((n / d) * 100)} %` : '—');
 
   // ── Periodo ──────────────────────────────────────────────────────────────
   function periodoDeHoy(periodo) {
@@ -60,7 +71,8 @@
   function montar() {
     $('subtab-content-res-indicadores').innerHTML = `
       <style>
-        .ind-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+        .ind-kpis { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+        .ind-kpis > * { flex: 1 1 200px; }
         .ind-kpi, .ind-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); min-width: 0; }
         .ind-kpi { padding: 14px 16px; }
         .ind-kpi .num { font-size: 1.55rem; font-weight: 800; color: var(--text); line-height: 1.1; font-variant-numeric: tabular-nums; }
@@ -80,18 +92,35 @@
         .ind-detalle { min-height: 20px; margin-top: 10px; font-size: 0.82rem; font-weight: 600; color: var(--text); }
         .ind-leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78rem; color: var(--text); margin-bottom: 10px; }
         .ind-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+        .ind-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+        .ind-barra { display: grid; grid-template-columns: 118px 1fr 104px; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.82rem; color: var(--text); }
+        .ind-barra .pista { height: 14px; background: var(--bg-elevated); border-radius: 4px; overflow: hidden; }
+        .ind-barra .pista span { display: block; height: 100%; background: var(--info); }
+        .ind-barra .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .ind-lista { margin: 0; display: grid; gap: 0; }
+        .ind-lista div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 0.84rem; }
+        .ind-lista div:last-child { border-bottom: 0; }
+        .ind-lista dt { color: var(--text-muted); }
+        .ind-lista dd { margin: 0; font-weight: 700; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+        .ind-calor-caja { overflow-x: auto; }
+        .ind-calor { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 0.74rem; }
+        .ind-calor th { font-weight: 600; color: var(--text-muted); padding: 3px 4px; text-align: center; }
+        .ind-calor tbody th { position: sticky; left: 0; background: var(--card-bg); text-align: left; }
+        .ind-calor td { min-width: 36px; height: 30px; text-align: center; border-radius: 4px; color: var(--text); font-variant-numeric: tabular-nums; }
+        @media (max-width: 1000px) { .ind-dos { grid-template-columns: minmax(0, 1fr); gap: 0; } }
         .ind-aviso { background: var(--warning-soft); border: 1px solid var(--warning); border-radius: var(--radius-sm); color: var(--text); padding: 10px 14px; font-size: 0.82rem; margin-bottom: 16px; }
         .ind-vacio { text-align: center; padding: 28px 12px; color: var(--text-muted); font-size: 0.86rem; }
         #subtab-content-res-indicadores .table-container { max-height: none !important; height: auto; }
         .ind-tabla tbody tr { cursor: pointer; }
         .ind-tabla tbody tr.sel td { background: var(--accent-soft); }
+        #subtab-content-res-indicadores .ind-tabla :is(td, th) { white-space: normal; overflow-wrap: break-word; }
         .ind-tabla th.num, .ind-tabla td.num { text-align: right; }
         .ind-tabla th[data-ord] { cursor: pointer; }
         .ind-chips { display: flex; flex-wrap: wrap; gap: 8px; }
         .ind-chip { padding: 5px 12px; border-radius: 14px; font: inherit; font-size: 0.78rem; font-weight: 700; background: var(--accent-soft); color: var(--text); border: 1px solid var(--accent); cursor: pointer; }
         @media (max-width: 767px) {
-          .ind-kpis { grid-template-columns: 1fr 1fr; }
-          #subtab-content-res-indicadores .filtro-field select { font-size: 16px; min-height: 44px; }
+          .ind-kpis > * { flex: 1 1 40%; }
+          #subtab-content-res-indicadores .filtro-field select, #subtab-content-res-indicadores .filtro-field input { font-size: 16px; min-height: 44px; }
           #subtab-content-res-indicadores .fq-nav button, .ind-chip, #ind-limpiar { min-height: 44px; min-width: 44px; }
         }
       </style>
@@ -99,7 +128,7 @@
       <div class="page-hd">
         <div>
           <div class="page-title">Facturación · Indicadores</div>
-          <div class="page-sub">Servicios, vehículos y cantidades cargadas o descargadas</div>
+          <div class="page-sub">Servicios, cantidades, tiempos, horarios, proveedores y auxiliares</div>
         </div>
         <div class="fq-acciones">
           <div class="fq-nav">
@@ -118,7 +147,9 @@
             </select></div>
           <div class="filtro-field"><label for="ind-anio">Año</label><select id="ind-anio" onchange="indPeriodo()"></select></div>
           <div class="filtro-field"><label for="ind-n">Periodo</label><select id="ind-n" onchange="indPeriodo()"></select></div>
-          ${FILTROS.map((f) => `<div class="filtro-field"><label for="ind-f-${f.k}">${f.l}</label><select id="ind-f-${f.k}" onchange="indFiltro('${f.k}', this.value)"></select></div>`).join('')}
+          ${FILTROS.map((f) => `<div class="filtro-field"><label for="ind-f-${f.k}">${f.l}</label>${f.texto
+            ? `<input type="search" id="ind-f-${f.k}" list="ind-l-${f.k}" placeholder="Todos · escribe el nombre" autocomplete="off" onchange="indFiltro('${f.k}', this.value.trim())"><datalist id="ind-l-${f.k}"></datalist>`
+            : `<select id="ind-f-${f.k}" onchange="indFiltro('${f.k}', this.value)"></select>`}</div>`).join('')}
         </div>
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
           <div class="ind-chips" id="ind-chips"></div>
@@ -145,23 +176,57 @@
               <thead><tr><th class="tt-titulo-col">Unidad</th><th class="num">Cantidad</th><th class="num">Promedio por servicio</th><th class="num">Servicios</th><th class="num">Por revisar</th></tr></thead>
               <tbody></tbody></table></div>
           </div>
+          <div class="ind-dos">
+            <div class="ind-card">
+              <h3>Tiempo de atención</h3>
+              <p class="ind-hint" id="ind-tiempos-hint"></p>
+              <div id="ind-tiempos"></div>
+            </div>
+            <div class="ind-card">
+              <h3>Auxiliares en el servicio</h3>
+              <p class="ind-hint" id="ind-aux-hint"></p>
+              <dl class="ind-lista" id="ind-aux"></dl>
+            </div>
+          </div>
+          <div class="ind-card">
+            <h3>Franjas horarias</h3>
+            <p class="ind-hint" id="ind-franjas-hint"></p>
+            <div class="ind-calor-caja"><table class="ind-calor no-densidad" id="ind-franjas"></table></div>
+          </div>
+          <div class="ind-card">
+            <h3>Proveedores más atendidos</h3>
+            <p class="ind-hint" id="ind-prov-hint"></p>
+            <div class="table-container"><table class="data-table ind-tabla tarjetas-movil" id="ind-proveedores">
+              <thead><tr><th class="tt-titulo-col" style="width: 32%;">Proveedor</th><th class="num">Servicios</th><th class="num">Vehículos</th><th style="width: 30%;">Cantidades</th><th class="num">Tiempo típico</th></tr></thead>
+              <tbody></tbody></table></div>
+          </div>
           <div class="ind-card">
             <h3>Por operación</h3>
             <p class="ind-hint">Toca una fila para filtrar por esa operación, o un encabezado para ordenar.</p>
             <div class="table-container"><table class="data-table ind-tabla tarjetas-movil" id="ind-operaciones"><thead></thead><tbody></tbody></table></div>
           </div>
+          <div class="ind-card">
+            <h3>Tiempos y auxiliares por operación</h3>
+            <p class="ind-hint">Los porcentajes dicen en cuántos servicios está el dato. Si es bajo, no compares esa operación con las demás.</p>
+            <div class="table-container"><table class="data-table ind-tabla tarjetas-movil" id="ind-op-tiempos">
+              <thead><tr><th class="tt-titulo-col" style="width: 20%;">Operación</th><th class="num">Servicios</th><th class="num">Tiempo típico</th><th class="num">Promedio</th><th class="num">Con tiempo</th><th class="num">Auxiliares por servicio</th><th class="num">Personas</th><th class="num">Con auxiliares</th></tr></thead>
+              <tbody></tbody></table></div>
+          </div>
         </div>
       </div>`;
-    if (window.TablaTarjetas) ['ind-unidades', 'ind-operaciones'].forEach((id) => TablaTarjetas.registrar($(id)));
+    if (window.TablaTarjetas) ['ind-unidades', 'ind-operaciones', 'ind-proveedores', 'ind-op-tiempos'].forEach((id) => TablaTarjetas.registrar($(id)));
     $('ind-operaciones').addEventListener('click', (ev) => {
       const th = ev.target.closest('th[data-ord]');
       if (th) return ordenar(th.dataset.ord);
       const tr = ev.target.closest('tr[data-valor]');
       if (tr) indFiltro('operacion', st.filtros.operacion === tr.dataset.valor ? '' : tr.dataset.valor);
     });
-    $('ind-unidades').addEventListener('click', (ev) => {
-      const tr = ev.target.closest('tr[data-valor]');
-      if (tr) indFiltro('unidad', st.filtros.unidad === tr.dataset.valor ? '' : tr.dataset.valor);
+    // Clic en una fila = filtrar; otro clic en la misma quita el filtro
+    [['ind-unidades', 'unidad'], ['ind-proveedores', 'proveedor'], ['ind-op-tiempos', 'operacion']].forEach(([id, clave]) => {
+      $(id).addEventListener('click', (ev) => {
+        const tr = ev.target.closest('tr[data-valor]');
+        if (tr) indFiltro(clave, st.filtros[clave] === tr.dataset.valor ? '' : tr.dataset.valor);
+      });
     });
     $('ind-cols').addEventListener('click', (ev) => {
       const col = ev.target.closest('.ind-col');
@@ -227,6 +292,11 @@
     FILTROS.forEach((f) => {
       const lista = st.data.opciones[f.k].slice();
       const actual = st.filtros[f.k];
+      if (f.texto) {
+        $(`ind-l-${f.k}`).innerHTML = lista.map((o) => `<option value="${e(o.valor)}"></option>`).join('');
+        $(`ind-f-${f.k}`).value = actual;
+        return;
+      }
       if (actual && actual !== 'todas' && !lista.some((o) => o.valor === actual)) lista.push({ valor: actual, n: 0 });
       const fijas = f.k === 'actividad'
         ? `<option value="">${e(textoDefecto())}</option>${st.data.actividadesDefecto.length ? '<option value="todas">Todas las actividades</option>' : ''}`
@@ -249,7 +319,12 @@
     pintarAviso(total);
     pintarColumnas();
     pintarUnidades();
+    pintarTiempos();
+    pintarAuxiliares();
+    pintarFranjas();
+    pintarProveedores();
     pintarOperaciones();
+    pintarOperacionesTiempos();
   }
 
   function pintarKpis(t) {
@@ -259,7 +334,82 @@
       kpi(entero(t.servicios), 'Servicios', `En ${plural(t.operaciones, 'operación', 'operaciones')}`),
       kpi(entero(t.vehiculos), 'Vehículos', t.sinPlaca ? `Sin contar ${plural(t.sinPlaca, 'servicio', 'servicios')} sin placa` : 'Una placa por operación y día'),
       ...GRUPOS.filter((g) => t[g.k]).map((g) => kpi(entero(t[g.k]), g.l, parte(t[g.k]))),
+      kpi(duracion(st.data.tiempos.mediana), 'Tiempo típico', st.data.tiempos.conTiempo
+        ? `Promedio: ${duracion(st.data.tiempos.promedio)}` : 'Sin horas confiables'),
+      kpi(entero(st.data.proveedores.distintos), 'Proveedores', `Dato en el ${pct(st.data.proveedores.conProveedor, t.servicios)} de los servicios`),
+      kpi(st.data.auxiliares.porServicio == null ? '—' : fmt(st.data.auxiliares.porServicio), 'Auxiliares por servicio', `Dato en el ${pct(st.data.auxiliares.conAuxiliares, t.servicios)} de los servicios`),
     ].join('');
+  }
+
+  function pintarTiempos() {
+    const t = st.data.tiempos;
+    const { servicios } = st.data.total;
+    $('ind-tiempos-hint').textContent = `De Hora Inicio a Hora Final, en ${entero(t.conTiempo)} de ${plural(servicios, 'servicio', 'servicios')} (${pct(t.conTiempo, servicios)}). `
+      + `No entran los que empiezan a las 00:00 exactas ni los que duran menos de ${fmt(t.minutosMin)} minutos o más de ${duracion(t.minutosMax).replace(/ h$/, ' horas')}.`;
+    if (!t.conTiempo) { $('ind-tiempos').innerHTML = '<div class="ind-vacio">No hay horas confiables en este periodo.</div>'; return; }
+    const max = Math.max(1, ...t.rangos.map((r) => r.servicios));
+    const linea = (nombre, x) => (x.conTiempo ? `<div><dt>${nombre}</dt><dd>${duracion(x.mediana)} · promedio ${duracion(x.promedio)}</dd></div>` : '');
+    $('ind-tiempos').innerHTML = t.rangos.map((r) => `
+      <div class="ind-barra"><span>${r.rango}</span><div class="pista"><span style="width: ${(r.servicios / max) * 100}%;"></span></div>
+        <span class="val">${entero(r.servicios)} · ${pct(r.servicios, t.conTiempo)}</span></div>`).join('')
+      + `<dl class="ind-lista" style="margin-top: 8px;">${linea('Descargue, tiempo típico', t.descargue)}${linea('Cargue, tiempo típico', t.cargue)}</dl>
+        <p class="ind-hint" style="margin-bottom: 0;">Tiempo típico: la mitad de los servicios dura menos y la otra mitad, más.</p>`;
+  }
+
+  function pintarAuxiliares() {
+    const a = st.data.auxiliares;
+    const { servicios } = st.data.total;
+    $('ind-aux-hint').textContent = `Calculado sobre los ${entero(a.conAuxiliares)} servicios que tienen auxiliares registrados (${pct(a.conAuxiliares, servicios)} del total).`;
+    const fila = (n, v) => `<div><dt>${n}</dt><dd>${v}</dd></div>`;
+    $('ind-aux').innerHTML = a.conAuxiliares ? [
+      fila('Auxiliares por servicio, en promedio', fmt(a.porServicio)),
+      fila('Personas distintas', entero(a.personas)),
+      fila('Participaciones (persona por servicio)', entero(a.participaciones)),
+      fila('Servicios sin auxiliares registrados', entero(servicios - a.conAuxiliares)),
+    ].join('') : '<div class="ind-vacio">No hay auxiliares registrados en este periodo.</div>';
+  }
+
+  function pintarFranjas() {
+    const { conHora, dias } = st.data.franjas;
+    const porHora = Array.from({ length: 24 }, (_, h) => dias.reduce((s, d) => s + d[h], 0));
+    const tabla = $('ind-franjas');
+    if (!conHora) {
+      $('ind-franjas-hint').textContent = 'Servicios según su Hora Inicio.';
+      tabla.innerHTML = '<tbody><tr><td class="ind-vacio">No hay horas confiables en este periodo.</td></tr></tbody>';
+      return;
+    }
+    const pico = porHora.indexOf(Math.max(...porHora));
+    $('ind-franjas-hint').textContent = `Hora con más servicios: ${pico}:00 a ${pico + 1}:00, con ${entero(porHora[pico])} (${pct(porHora[pico], conHora)}). `
+      + `Se cuentan ${entero(conHora)} servicios con hora real, según su Hora Inicio.`;
+    const max = Math.max(1, ...dias.flat());
+    const horas = porHora.map((n, h) => h).filter((h) => porHora[h]);
+    const visibles = Array.from({ length: horas[horas.length - 1] - horas[0] + 1 }, (_, i) => horas[0] + i);
+    tabla.innerHTML = `<thead><tr><th></th>${visibles.map((h) => `<th>${h} h</th>`).join('')}</tr></thead>
+      <tbody>${dias.map((d, i) => `<tr><th>${DIAS_SEMANA[i]}</th>${visibles.map((h) => `<td title="${DIAS_SEMANA[i]} ${h}:00 a ${h + 1}:00 · ${plural(d[h], 'servicio', 'servicios')}" style="background: ${d[h]
+        ? `color-mix(in srgb, var(--accent) ${Math.round(8 + (d[h] / max) * 52)}%, var(--card-bg))` : 'var(--bg-elevated)'};">${d[h] ? entero(d[h]) : ''}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  }
+
+  const textoCantidades = (us) => us.slice(0, 3).map((u) => `${fmt(u.cantidad)} ${e(u.unidad.toLowerCase())}`).join(' · ')
+    + (us.length > 3 ? ` · y ${us.length - 3} más` : '');
+
+  function pintarProveedores() {
+    const p = st.data.proveedores;
+    $('ind-prov-hint').textContent = `${plural(p.distintos, 'proveedor', 'proveedores')} en total${p.distintos > p.lista.length ? `; se muestran los ${p.lista.length} con más servicios` : ''}. `
+      + `El ${pct(p.conProveedor, st.data.total.servicios)} de los servicios tiene proveedor. Toca una fila para filtrar por él.`;
+    $('ind-proveedores').tBodies[0].innerHTML = p.lista.length ? p.lista.map((f) => `
+      <tr data-valor="${e(f.proveedor)}" class="${st.filtros.proveedor === f.proveedor ? 'sel' : ''}">
+        <td><strong>${e(f.proveedor)}</strong></td><td class="num"><strong>${entero(f.servicios)}</strong></td><td class="num">${entero(f.vehiculos)}</td>
+        <td>${textoCantidades(f.unidades)}</td><td class="num">${duracion(f.mediana)}</td>
+      </tr>`).join('') : '<tr><td colspan="5" class="ind-vacio">Ningún servicio tiene proveedor con estos filtros.</td></tr>';
+  }
+
+  function pintarOperacionesTiempos() {
+    $('ind-op-tiempos').tBodies[0].innerHTML = st.data.operaciones.map((f) => `
+      <tr data-valor="${e(f.operacion)}" class="${st.filtros.operacion === f.operacion ? 'sel' : ''}">
+        <td><strong>${e(f.operacion)}</strong></td><td class="num">${entero(f.servicios)}</td>
+        <td class="num"><strong>${duracion(f.mediana)}</strong></td><td class="num">${duracion(f.promedio)}</td><td class="num">${pct(f.conTiempo, f.servicios)}</td>
+        <td class="num"><strong>${f.porServicio == null ? '—' : fmt(f.porServicio)}</strong></td><td class="num">${f.personas ? entero(f.personas) : '—'}</td><td class="num">${pct(f.conAuxiliares, f.servicios)}</td>
+      </tr>`).join('');
   }
 
   function pintarAviso(t) {
@@ -313,6 +463,7 @@
     ];
   }
 
+  const ANCHOS = { operacion: '18%', regional: '14%', unidades: '22%' };
   function pintarOperaciones() {
     const cols = columnasOperacion();
     if (!cols.some((c) => c.k === st.orden.col)) st.orden = { col: 'servicios', dir: 'desc' };
@@ -320,14 +471,12 @@
     const signo = dir === 'asc' ? 1 : -1;
     const filas = st.data.operaciones.slice().sort((a, b) => signo * (typeof a[col] === 'number'
       ? a[col] - b[col] : String(a[col]).localeCompare(String(b[col]), 'es')));
-    const cantidades = (us) => us.slice(0, 3).map((u) => `${fmt(u.cantidad)} ${e(u.unidad.toLowerCase())}`).join(' · ')
-      + (us.length > 3 ? ` · y ${us.length - 3} más` : '');
     const tabla = $('ind-operaciones');
-    tabla.tHead.innerHTML = `<tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}${c.k === 'operacion' ? ' tt-titulo-col' : ''}" data-label="${c.l}" ${c.fijo ? '' : `data-ord="${c.k}"`}>${c.l}${c.k === col ? (dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>`;
+    tabla.tHead.innerHTML = `<tr>${cols.map((c) => `<th class="${c.num ? 'num' : ''}${c.k === 'operacion' ? ' tt-titulo-col' : ''}" data-label="${c.l}" ${ANCHOS[c.k] ? `style="width: ${ANCHOS[c.k]};"` : ''} ${c.fijo ? '' : `data-ord="${c.k}"`}>${c.l}${c.k === col ? (dir === 'asc' ? ' ▲' : ' ▼') : ''}</th>`).join('')}</tr>`;
     tabla.tBodies[0].innerHTML = filas.map((f) => `
       <tr data-valor="${e(f.operacion)}" class="${st.filtros.operacion === f.operacion ? 'sel' : ''}">${cols.map((c) => {
         if (c.k === 'operacion') return `<td><strong>${e(f.operacion)}</strong></td>`;
-        if (c.k === 'unidades') return `<td>${cantidades(f.unidades)}</td>`;
+        if (c.k === 'unidades') return `<td>${textoCantidades(f.unidades)}</td>`;
         if (c.k === 'porRevisar') return `<td class="num">${celdaRevisar(f.porRevisar)}</td>`;
         return c.num ? `<td class="num">${entero(f[c.k])}</td>` : `<td>${e(f[c.k])}</td>`;
       }).join('')}</tr>`).join('');
