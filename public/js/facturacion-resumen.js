@@ -36,12 +36,12 @@
     timer: null,
   };
 
-  const SUBTABS_RESUMEN = ['diario', 'reportes', 'indicadores'];
+  const SUBTABS_RESUMEN = ['diario', 'indicadores', 'reportes'];
   function subTabsResumenPermitidas() {
     const permitidas = [];
     if (CONFIG.tabs?.resumen_diario) permitidas.push('diario');
-    if (CONFIG.tabs?.resumen_reportes) permitidas.push('reportes');
     if (CONFIG.tabs?.resumen_indicadores) permitidas.push('indicadores');
+    if (CONFIG.tabs?.resumen_reportes) permitidas.push('reportes');
     if (!permitidas.length && CONFIG.tabs?.resumen) {
       permitidas.push('diario', 'reportes');
     }
@@ -120,12 +120,12 @@
         <button type="button" class="resumen-subtab-btn active" id="subtab-btn-res-diario" onclick="switchSubTabResumen('diario')">
           <span>📊 Facturación Diaria</span>
         </button>
+        <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-indicadores" onclick="switchSubTabResumen('indicadores')">
+          <span>🚚 Indicadores</span>
+        </button>
         <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-reportes" onclick="switchSubTabResumen('reportes')">
           <span>📈 Reportes Looker</span>
           <span class="resumen-subtab-count" id="subtab-count-res-reportes">...</span>
-        </button>
-        <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-indicadores" onclick="switchSubTabResumen('indicadores')">
-          <span>🚚 Indicadores</span>
         </button>
       </div>
 
@@ -258,7 +258,7 @@
         </div>
       </div>
 
-      <!-- SUBPESTAÑA 3: INDICADORES (lógica en /js/facturacion-indicadores.js) -->
+      <!-- SUBPESTAÑA: INDICADORES (lógica en /js/facturacion-indicadores.js) -->
       <div id="subtab-content-res-indicadores" style="display: none;"></div>`;
 
     pintarQuincenas(hoy.nombre);
@@ -480,7 +480,7 @@
     cargar();
   };
 
-  // ── Subpestañas Resumen (Facturación Diaria / Reportes Looker / Indicadores) ────────────────
+  // ── Subpestañas Resumen (Facturación Diaria / Indicadores / Reportes Looker) ────────────────
   function switchSubTabResumen(subtab) {
     const permitidas = subTabsResumenPermitidas();
     if (!permitidas.includes(subtab)) subtab = permitidas[0] || 'diario';

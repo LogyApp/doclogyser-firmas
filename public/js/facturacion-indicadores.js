@@ -2,7 +2,8 @@
  * Servicios y vehículos cargados o descargados, cantidades por unidad, tiempos de atención, franjas
  * horarias, proveedores y auxiliares por servicio (solo cantidades), por quincena, mes o trimestre. El servidor aplica el alcance del rol (Maestro_Menu facturacion / Indicadores), los filtros
  * y las reglas (src/services/indicadoresServicios.js). Clic en una unidad, operación o proveedor = filtrar por él.
- * API: /facturacion/api/resumen/indicadores. Usa del index de Facturación: CONFIG, esc(),
+ * Compara con el periodo anterior, descarga a Excel y lista los servicios con datos por revisar.
+ * API: /facturacion/api/resumen/indicadores (y /revisar, /excel). Usa del index de Facturación: CONFIG, esc(),
  * facNombreQuincena(), facQuincenaDeHoy(). La pestaña la monta /js/facturacion-resumen.js.
  */
 (function () {
@@ -28,7 +29,7 @@
   const POR_ANIO = { quincena: 24, mes: 12, trimestre: 4 };
 
   const st = {
-    iniciado: false, carga: 0, data: null, periodo: 'quincena', anio: 0, n: 1,
+    iniciado: false, carga: 0, revisar: { motivo: '', pagina: 1, carga: 0 }, data: null, periodo: 'quincena', anio: 0, n: 1,
     filtros: { regional: '', operacion: '', actividad: '', unidad: '', proveedor: '' }, orden: { col: 'servicios', dir: 'desc' },
   };
 
@@ -92,6 +93,14 @@
         .ind-detalle { min-height: 20px; margin-top: 10px; font-size: 0.82rem; font-weight: 600; color: var(--text); }
         .ind-leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.78rem; color: var(--text); margin-bottom: 10px; }
         .ind-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+        .ind-kpi .comp { font-size: 0.76rem; font-weight: 700; color: var(--text); margin-top: 6px; }
+        .ind-motivos { display: flex; flex-wrap: wrap; gap: 8px; }
+        .ind-motivo { padding: 7px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--card-bg); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; text-align: left; }
+        .ind-motivo.sel { border-color: var(--accent); background: var(--accent-soft); }
+        .ind-motivo:disabled { color: var(--text-muted); cursor: default; }
+        .ind-pag { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 12px; font-size: 0.82rem; color: var(--text); }
+        #ind-revisar-lista tbody tr { cursor: default; }
+        #ind-revisar-lista a { display: inline-block; padding: 6px 0; color: var(--info); font-weight: 700; }
         .ind-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
         .ind-barra { display: grid; grid-template-columns: 118px 1fr 104px; gap: 10px; align-items: center; padding: 6px 0; font-size: 0.82rem; color: var(--text); }
         .ind-barra .pista { height: 14px; background: var(--bg-elevated); border-radius: 4px; overflow: hidden; }
@@ -121,7 +130,7 @@
         @media (max-width: 767px) {
           .ind-kpis > * { flex: 1 1 40%; }
           #subtab-content-res-indicadores .filtro-field select, #subtab-content-res-indicadores .filtro-field input { font-size: 16px; min-height: 44px; }
-          #subtab-content-res-indicadores .fq-nav button, .ind-chip, #ind-limpiar { min-height: 44px; min-width: 44px; }
+          #subtab-content-res-indicadores .fq-nav button, .ind-chip, .ind-motivo, #ind-limpiar, #ind-excel, .ind-pag button { min-height: 44px; min-width: 44px; }
         }
       </style>
 
@@ -130,7 +139,8 @@
           <div class="page-title">Facturación · Indicadores</div>
           <div class="page-sub">Servicios, cantidades, tiempos, horarios, proveedores y auxiliares</div>
         </div>
-        <div class="fq-acciones">
+        <div class="fq-acciones" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+          <button type="button" class="btn-reset" id="ind-excel" onclick="indExcel()">⬇ Descargar Excel</button>
           <div class="fq-nav">
             <button type="button" onclick="indMover(-1)" id="ind-ant" aria-label="Periodo anterior">‹</button>
             <span id="ind-periodo-txt" class="fq-txt"></span>
@@ -161,6 +171,7 @@
         <div id="ind-mensaje" class="ind-vacio">Cargando indicadores…</div>
         <div id="ind-datos" style="display: none;">
           <div class="ind-kpis" id="ind-kpis"></div>
+          <p class="ind-hint" id="ind-comparacion" style="margin-top: -6px;"></p>
           <div id="ind-aviso"></div>
           <div class="ind-card">
             <h3 id="ind-periodos-tit"></h3>
@@ -212,9 +223,20 @@
               <thead><tr><th class="tt-titulo-col" style="width: 20%;">Operación</th><th class="num">Servicios</th><th class="num">Tiempo típico</th><th class="num">Promedio</th><th class="num">Con tiempo</th><th class="num">Auxiliares por servicio</th><th class="num">Personas</th><th class="num">Con auxiliares</th></tr></thead>
               <tbody></tbody></table></div>
           </div>
+          <div class="ind-card" id="ind-revisar">
+            <h3>Datos por revisar</h3>
+            <p class="ind-hint" id="ind-revisar-hint"></p>
+            <div class="ind-motivos" id="ind-motivos"></div>
+            <div id="ind-revisar-caja" style="display: none; margin-top: 14px;">
+              <div class="table-container"><table class="data-table ind-tabla tarjetas-movil" id="ind-revisar-lista">
+                <thead><tr><th class="tt-titulo-col" style="width: 16%;">Operación</th><th style="width: 9%;">Recibo</th><th style="width: 18%;">Horario</th><th style="width: 13%;">Actividad</th><th class="num" style="width: 12%;">Cantidad</th><th style="width: 10%;">Placa</th><th>Registró</th><th class="tt-acciones" style="width: 9%;">Servicio</th></tr></thead>
+                <tbody></tbody></table></div>
+              <div class="ind-pag" id="ind-revisar-pag"></div>
+            </div>
+          </div>
         </div>
       </div>`;
-    if (window.TablaTarjetas) ['ind-unidades', 'ind-operaciones', 'ind-proveedores', 'ind-op-tiempos'].forEach((id) => TablaTarjetas.registrar($(id)));
+    if (window.TablaTarjetas) ['ind-unidades', 'ind-operaciones', 'ind-proveedores', 'ind-op-tiempos', 'ind-revisar-lista'].forEach((id) => TablaTarjetas.registrar($(id)));
     $('ind-operaciones').addEventListener('click', (ev) => {
       const th = ev.target.closest('th[data-ord]');
       if (th) return ordenar(th.dataset.ord);
@@ -234,6 +256,10 @@
       $('ind-cols').querySelectorAll('.sel').forEach((c) => c.classList.remove('sel'));
       col.classList.add('sel');
       $('ind-detalle').textContent = col.dataset.detalle;
+    });
+    $('ind-motivos').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-motivo]');
+      if (b) verMotivo(b.dataset.motivo);
     });
     $('ind-chips').addEventListener('click', (ev) => {
       const chip = ev.target.closest('[data-filtro]');
@@ -260,6 +286,10 @@
   }
 
   // ── Datos ────────────────────────────────────────────────────────────────
+  const parametros = (extra) => new URLSearchParams({
+    usuario: CONFIG.usuario, periodo: st.periodo, anio: st.anio,
+    valor: st.periodo === 'quincena' ? nombrePeriodo('quincena', st.n) : st.n, ...st.filtros, ...extra,
+  });
   function cargar() {
     pintarPeriodo();
     return window.CargaSuave ? CargaSuave.envolver($('ind-tablero'), _cargar, 'Cargando indicadores…') : _cargar();
@@ -267,11 +297,7 @@
   async function _cargar() {
     const carga = ++st.carga;
     try {
-      const params = new URLSearchParams({
-        usuario: CONFIG.usuario, periodo: st.periodo, anio: st.anio,
-        valor: st.periodo === 'quincena' ? nombrePeriodo('quincena', st.n) : st.n, ...st.filtros,
-      });
-      const res = await fetch(`/facturacion/api/resumen/indicadores?${params}`);
+      const res = await fetch(`/facturacion/api/resumen/indicadores?${parametros()}`);
       const data = await res.json();
       if (carga !== st.carga) return; // llegó otra consulta más reciente
       if (!res.ok) throw new Error(data.error || 'No se pudieron cargar los indicadores');
@@ -325,19 +351,127 @@
     pintarProveedores();
     pintarOperaciones();
     pintarOperacionesTiempos();
+    pintarRevisar();
   }
 
+  // ── Comparación con el periodo anterior ──────────────────────────────────
+  function cambio(actual, anterior, tipo) {
+    if (actual == null || anterior == null || (tipo !== 'minutos' && tipo !== 'unidades' && !anterior)) return '';
+    const dif = actual - anterior;
+    const texto = { minutos: duracion(Math.abs(dif)), unidades: fmt(Math.abs(dif)) }[tipo] || `${fmt(Math.round(Math.abs(dif / anterior) * 1000) / 10)} %`;
+    if (Math.abs(dif) < 0.005) return '<div class="comp">Igual que antes</div>';
+    return `<div class="comp">${dif > 0 ? '▲' : '▼'} ${texto} ${dif > 0 ? 'más' : 'menos'}</div>`;
+  }
+
+  function pintarComparacion() {
+    const c = st.data.comparacion;
+    const f = (iso) => `${fechaCorta(iso)}/${iso.slice(0, 4)}`;
+    $('ind-comparacion').textContent = c
+      ? `▲▼ comparan con el periodo anterior: ${f(c.desde)} a ${f(c.hastaDia)}.${c.parcial ? ' Como este periodo va en curso, se toman los mismos días.' : ''}`
+      : 'No hay servicios en el periodo anterior para comparar.';
+  }
+
+  // ── Datos por revisar ────────────────────────────────────────────────────
+  function pintarRevisar() {
+    const r = st.data.revisar;
+    const { servicios } = st.data.total;
+    $('ind-revisar-hint').textContent = r.servicios
+      ? `${plural(r.servicios, 'servicio tiene', 'servicios tienen')} algún dato por revisar (${pct(r.servicios, servicios)}). Un servicio puede tener varios motivos. Toca un motivo para ver la lista y abrir cada servicio.`
+      : 'Ningún servicio tiene datos por revisar con estos filtros.';
+    if (!r.motivos.some((m) => m.clave === st.revisar.motivo && m.servicios)) st.revisar.motivo = '';
+    pintarMotivos();
+    $('ind-revisar-caja').style.display = 'none';
+    if (st.revisar.motivo) cargarRevisar(1);
+  }
+
+  function pintarMotivos() {
+    $('ind-motivos').innerHTML = st.data.revisar.motivos.map((m) => `
+      <button type="button" class="ind-motivo ${st.revisar.motivo === m.clave ? 'sel' : ''}" data-motivo="${m.clave}" aria-pressed="${st.revisar.motivo === m.clave}" ${m.servicios ? '' : 'disabled'}>${e(m.etiqueta)}: <strong>${entero(m.servicios)}</strong></button>`).join('');
+  }
+
+  function verMotivo(motivo) {
+    const abrir = st.revisar.motivo !== motivo;
+    st.revisar.motivo = abrir ? motivo : '';
+    st.revisar.carga += 1;
+    pintarMotivos();
+    if (abrir) cargarRevisar(1);
+    else $('ind-revisar-caja').style.display = 'none';
+  }
+
+  function cargarRevisar(pagina) {
+    const caja = $('ind-revisar-caja');
+    caja.style.display = '';
+    return window.CargaSuave ? CargaSuave.envolver(caja, () => _cargarRevisar(pagina), 'Cargando servicios…') : _cargarRevisar(pagina);
+  }
+  // '26/11/2026 12:39 a 14:54'; con la fecha final si terminó otro día
+  function horario({ horaInicio, horaFinal }) {
+    const partes = (t) => { const [d, h] = String(t || '').split(' '); return d ? { d: d.split('-').reverse().join('/'), h } : null; };
+    const [a, b] = [partes(horaInicio), partes(horaFinal)];
+    return e(`${a ? `${a.d} ${a.h}` : '—'} a ${!b ? '—' : a && a.d === b.d ? b.h : `${b.d} ${b.h}`}`);
+  }
+  async function _cargarRevisar(pagina) {
+    const carga = ++st.revisar.carga;
+    const cuerpo = $('ind-revisar-lista').tBodies[0];
+    try {
+      const res = await fetch(`/facturacion/api/resumen/indicadores/revisar?${parametros({ motivo: st.revisar.motivo, pagina })}`);
+      const d = await res.json();
+      if (carga !== st.revisar.carga) return;
+      if (!res.ok) throw new Error(d.error || 'No se pudo cargar la lista');
+      cuerpo.innerHTML = d.filas.map((f) => `
+        <tr><td><strong>${e(f.operacion)}</strong></td><td>${e(f.recibo) || '—'}</td><td>${horario(f)}</td><td>${e(f.actividad)}</td>
+          <td class="num">${fmt(f.cantidad)} ${e(f.unidad.toLowerCase())}</td><td>${e(f.placa) || '—'}</td><td>${e(f.usuario) || '—'}</td>
+          <td><a href="/facturacion?tab=servicios&idservicio=${encodeURIComponent(f.id)}" target="_blank" rel="noopener">Abrir ↗</a></td></tr>`).join('');
+      $('ind-revisar-pag').innerHTML = d.paginas > 1 ? `
+        <button type="button" class="btn-reset" onclick="indRevisarPagina(${d.pagina - 1})" ${d.pagina <= 1 ? 'disabled' : ''}>‹ Anterior</button>
+        <span>Página ${entero(d.pagina)} de ${entero(d.paginas)}</span>
+        <button type="button" class="btn-reset" onclick="indRevisarPagina(${d.pagina + 1})" ${d.pagina >= d.paginas ? 'disabled' : ''}>Siguiente ›</button>` : '';
+    } catch (err) {
+      if (carga !== st.revisar.carga) return;
+      cuerpo.innerHTML = `<tr><td colspan="8" class="ind-vacio" style="color: var(--danger);">${e(err.message)}</td></tr>`;
+      $('ind-revisar-pag').innerHTML = '';
+    }
+  }
+  window.indRevisarPagina = (n) => cargarRevisar(n);
+
+  // ── Descarga a Excel ─────────────────────────────────────────────────────
+  window.indExcel = async () => {
+    const btn = $('ind-excel');
+    if (btn.disabled) return;
+    const texto = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Generando…';
+    try {
+      const res = await fetch(`/facturacion/api/resumen/indicadores/excel?${parametros()}`);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo generar el Excel');
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'Indicadores.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = texto;
+    }
+  };
+
   function pintarKpis(t) {
-    const kpi = (num, lbl, sub) => `<div class="ind-kpi"><div class="num">${num}</div><div class="lbl">${lbl}</div><div class="sub">${sub}</div></div>`;
+    const ant = (st.data.comparacion || {}).valores || {};
+    const kpi = (num, lbl, sub, comp = '') => `<div class="ind-kpi"><div class="num">${num}</div><div class="lbl">${lbl}</div><div class="sub">${sub}</div>${comp}</div>`;
+    pintarComparacion();
     const parte = (n) => `${Math.round((n / t.servicios) * 100)} % de los servicios`;
     $('ind-kpis').innerHTML = [
-      kpi(entero(t.servicios), 'Servicios', `En ${plural(t.operaciones, 'operación', 'operaciones')}`),
-      kpi(entero(t.vehiculos), 'Vehículos', t.sinPlaca ? `Sin contar ${plural(t.sinPlaca, 'servicio', 'servicios')} sin placa` : 'Una placa por operación y día'),
-      ...GRUPOS.filter((g) => t[g.k]).map((g) => kpi(entero(t[g.k]), g.l, parte(t[g.k]))),
+      kpi(entero(t.servicios), 'Servicios', `En ${plural(t.operaciones, 'operación', 'operaciones')}`, cambio(t.servicios, ant.servicios)),
+      kpi(entero(t.vehiculos), 'Vehículos', t.sinPlaca ? `Sin contar ${plural(t.sinPlaca, 'servicio', 'servicios')} sin placa` : 'Una placa por operación y día', cambio(t.vehiculos, ant.vehiculos)),
+      ...GRUPOS.filter((g) => t[g.k]).map((g) => kpi(entero(t[g.k]), g.l, parte(t[g.k]), cambio(t[g.k], ant[g.k]))),
       kpi(duracion(st.data.tiempos.mediana), 'Tiempo típico', st.data.tiempos.conTiempo
-        ? `Promedio: ${duracion(st.data.tiempos.promedio)}` : 'Sin horas confiables'),
-      kpi(entero(st.data.proveedores.distintos), 'Proveedores', `Dato en el ${pct(st.data.proveedores.conProveedor, t.servicios)} de los servicios`),
-      kpi(st.data.auxiliares.porServicio == null ? '—' : fmt(st.data.auxiliares.porServicio), 'Auxiliares por servicio', `Dato en el ${pct(st.data.auxiliares.conAuxiliares, t.servicios)} de los servicios`),
+        ? `Promedio: ${duracion(st.data.tiempos.promedio)}` : 'Sin horas confiables', cambio(st.data.tiempos.mediana, ant.tiempoTipico, 'minutos')),
+      kpi(entero(st.data.proveedores.distintos), 'Proveedores', `Dato en el ${pct(st.data.proveedores.conProveedor, t.servicios)} de los servicios`, cambio(st.data.proveedores.distintos, ant.proveedores)),
+      kpi(st.data.auxiliares.porServicio == null ? '—' : fmt(st.data.auxiliares.porServicio), 'Auxiliares por servicio', `Dato en el ${pct(st.data.auxiliares.conAuxiliares, t.servicios)} de los servicios`, cambio(st.data.auxiliares.porServicio, ant.auxiliaresPorServicio, 'unidades')),
     ].join('');
   }
 
