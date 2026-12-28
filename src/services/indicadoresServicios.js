@@ -13,6 +13,7 @@ const pool = require('./db');
 //  - Franja horaria: solo servicios con hora real. Una Hora Inicio de 00:00:00 exactas es una hora por
 //    defecto, y antes de la fecha configurada las horas no son reales (2024 tiene todo en 60 minutos).
 //  - Tiempo de atención: Hora Final - Hora Inicio, con hora real y dentro del mínimo y el máximo.
+//  - Comparación: el periodo anterior del mismo tipo; si el actual va en curso, solo sus mismos días.
 //  - Auxiliares: se cuentan por cédula. Los nombres y las cédulas nunca salen de este archivo.
 const MODULO = 'facturacion';
 const SECCION = 'Resumen';
@@ -109,6 +110,51 @@ function cedulasDe(texto) {
   return texto ? [...new Set(String(texto).match(/\d{5,}/g) || [])] : [];
 }
 
+// Quincena, mes o trimestre anterior: { anio, valor } en el mismo formato que recibe la API
+const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+function periodoAnterior(periodo, anio, valor) {
+  if (periodo === 'mes' || periodo === 'trimestre') {
+    const n = Number(valor);
+    return n > 1 ? { anio, valor: n - 1 } : { anio: anio - 1, valor: periodo === 'mes' ? 12 : 4 };
+  }
+  const m = /^(\d{1,2})\.\s.*Q([12])$/.exec(String(valor || '').trim());
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 12) return null;
+  const mes = Number(m[1]);
+  if (m[2] === '2') return { anio, valor: `${mes}. ${MESES[mes - 1]} Q1` };
+  return mes > 1 ? { anio, valor: `${mes - 1}. ${MESES[mes - 2]} Q2` } : { anio: anio - 1, valor: '12. Diciembre Q2' };
+}
+
+const sumarDias = (dia, n) => new Date(Date.parse(`${dia}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+// Si el periodo va en curso, el anterior se corta en los mismos días transcurridos (contando hoy)
+function recortarAnterior(actual, anterior, hoy) {
+  const manana = sumarDias(hoy, 1);
+  if (actual.fin <= manana || actual.inicio > hoy) return { ...anterior, parcial: false };
+  const fin = sumarDias(anterior.inicio, Math.round((Date.parse(manana) - Date.parse(actual.inicio)) / 86400000));
+  return { inicio: anterior.inicio, fin: fin < anterior.fin ? fin : anterior.fin, parcial: true };
+}
+
+// Cifras del periodo anterior que se comparan en las tarjetas
+function valoresComparables(d) {
+  return {
+    servicios: d.total.servicios, vehiculos: d.total.vehiculos, descargue: d.total.descargue, cargue: d.total.cargue, otras: d.total.otras,
+    tiempoTipico: d.tiempos.mediana, tiempoPromedio: d.tiempos.promedio, proveedores: d.proveedores.distintos,
+    auxiliaresPorServicio: d.auxiliares.porServicio, personas: d.auxiliares.personas, participaciones: d.auxiliares.participaciones,
+  };
+}
+
+// Motivos de "Datos por revisar". Un servicio puede tener varios.
+function motivosRevision(config) {
+  return [
+    { clave: 'tope', etiqueta: 'Cantidad sobre el tope' },
+    { clave: 'sin_cantidad', etiqueta: 'Sin cantidad' },
+    { clave: 'corto', etiqueta: `Dura menos de ${config.minutosMin} minutos o termina antes de empezar` },
+    { clave: 'largo', etiqueta: `Dura más de ${redondear(config.minutosMax / 60)} horas` },
+    { clave: 'sin_hora', etiqueta: 'Empieza a las 00:00 exactas' },
+    { clave: 'sin_placa', etiqueta: 'Sin placa' },
+  ];
+}
+
 // ── Lectura ──────────────────────────────────────────────────────────────────
 // Servicios del periodo, sin alcance de rol: el alcance se aplica siempre en calcularIndicadores().
 // Se guardan un minuto para que cambiar un filtro no repita la consulta.
@@ -121,7 +167,7 @@ function leerServicios({ inicio, fin }) {
   const guardado = cache.get(clave);
   if (guardado && Date.now() - guardado.t < TTL_CACHE) return guardado.promesa;
   const promesa = pool.query(`
-    SELECT DATE_FORMAT(s.\`Hora Inicio\`, '%Y-%m-%d') AS dia, r.\`Operación\` AS operacion, mo.REGIONAL AS regional,
+    SELECT s.IdServicio AS id, DATE_FORMAT(s.\`Hora Inicio\`, '%Y-%m-%d') AS dia, r.\`Operación\` AS operacion, mo.REGIONAL AS regional,
            UPPER(TRIM(a.Actividad)) AS actividad, UPPER(TRIM(s.Unidad)) AS unidad, s.Cantidad AS cantidad,
            TRIM(s.PL1) AS placa, TIME_FORMAT(s.\`Hora Inicio\`, '%H:%i:%s') AS hora,
            TIMESTAMPDIFF(SECOND, s.\`Hora Inicio\`, s.\`Hora Final\`) / 60 AS minutos, s.Auxiliares AS auxiliares,
@@ -145,6 +191,21 @@ function leerServicios({ inicio, fin }) {
   while (cache.size > MAX_CACHE) cache.delete(cache.keys().next().value);
   promesa.catch(() => { if (cache.get(clave)?.promesa === promesa) cache.delete(clave); });
   return promesa;
+}
+
+// Datos para reconocer y corregir los servicios de la lista "Por revisar" (solo los ids ya filtrados por rol)
+async function detalleRevisar(lista, etiquetas) {
+  if (!lista.length) return [];
+  const [rows] = await pool.query(`
+    SELECT s.IdServicio AS id, r.\`Consecutivo Recibo\` AS recibo, DATE_FORMAT(s.\`Hora Inicio\`, '%Y-%m-%d %H:%i') AS horaInicio,
+           DATE_FORMAT(s.\`Hora Final\`, '%Y-%m-%d %H:%i') AS horaFinal, p.Placa AS placa, COALESCE(u.Nombre, s.Usuario) AS usuario
+      FROM Dynamic_Servicios s
+      JOIN Dynamic_Recibos r ON s.IdRecibo = r.IdRecibo
+      LEFT JOIN Maestro_Placas p ON p.ID = s.PL1
+      LEFT JOIN Maestro_Usuarios u ON u.ID = s.Usuario
+     WHERE s.IdServicio IN (?)`, [lista.map((f) => f.id)]);
+  const porId = new Map(rows.map((r) => [r.id, r]));
+  return lista.filter((f) => porId.has(f.id)).map((f) => ({ ...f, ...porId.get(f.id), motivos: f.motivos.map((m) => etiquetas[m]) }));
 }
 
 // ── Cálculo (sin base de datos) ──────────────────────────────────────────────
@@ -216,7 +277,7 @@ const listaUnidades = (mapa) => [...mapa.values()]
  *          'todas' = todas. proveedor = nombre exacto o, si nadie se llama así, parte del nombre.
  * config:  obtenerConfigIndicadores()
  */
-function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false } = {}) {
+function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false, todosProveedores = false, conLista = false } = {}) {
   const permitidas = acceso.sinFiltro ? null : new Set((acceso.operacionesFiltro || []).map(normalizar));
   const porDefecto = new Set(config.actividades.map(normalizar));
   const fActividad = normalizar(filtros.actividad);
@@ -246,6 +307,14 @@ function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false
   const tiemposGrupo = { descargue: [], cargue: [], otras: [] };
   let sinPlaca = 0;
   let conHora = 0;
+  const porMotivo = Object.fromEntries(motivosRevision(config).map((m) => [m.clave, 0]));
+  let serviciosRevisar = 0;
+  const lista = [];
+  const semanas = new Map(); // día → { lunes, posición en la semana }
+  const calendario = (dia) => {
+    if (!semanas.has(dia)) semanas.set(dia, { lunes: lunesDe(dia), n: (new Date(`${dia}T00:00:00Z`).getUTCDay() + 6) % 7 });
+    return semanas.get(dia);
+  };
 
   filas.forEach((r) => {
     if (permitidas && !permitidas.has(normalizar(r.operacion))) return;
@@ -276,13 +345,26 @@ function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false
     f.minutos = horaReal && minutos >= config.minutosMin && minutos <= config.minutosMax ? minutos : null;
     if (horaReal) {
       conHora += 1;
-      franjas[(new Date(`${f.dia}T00:00:00Z`).getUTCDay() + 6) % 7][Number(r.hora.slice(0, 2))] += 1;
+      franjas[calendario(f.dia).n][Number(r.hora.slice(0, 2))] += 1;
     }
     if (f.minutos !== null) tiemposGrupo[f.grupo].push(f.minutos);
 
+    const motivos = [];
+    if (f.revisar) motivos.push('tope');
+    if (f.cantidad <= 0) motivos.push('sin_cantidad');
+    if (horaReal && !(minutos >= config.minutosMin)) motivos.push('corto');
+    if (horaReal && minutos > config.minutosMax) motivos.push('largo');
+    if (r.hora === '00:00:00' && f.dia >= config.horasDesde) motivos.push('sin_hora');
+    if (!f.vehiculo) motivos.push('sin_placa');
+    if (motivos.length) {
+      serviciosRevisar += 1;
+      motivos.forEach((m) => { porMotivo[m] += 1; });
+      if (conLista) lista.push({ id: r.id, dia: f.dia, operacion: f.operacion, actividad: f.actividad, unidad: f.unidad, cantidad: f.cantidad, motivos });
+    }
+
     sumarA(total, f);
     sumarUnidad(unidades, f);
-    const periodo = porSemana ? lunesDe(f.dia) : f.dia;
+    const periodo = porSemana ? calendario(f.dia).lunes : f.dia;
     if (!periodos.has(periodo)) periodos.set(periodo, nuevoGrupo());
     sumarA(periodos.get(periodo), f);
     if (!operaciones.has(f.operacion)) operaciones.set(f.operacion, { ...nuevoGrupo(), regional: f.regional, unidades: new Map() });
@@ -323,7 +405,7 @@ function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false
       distintos: proveedores.size, conProveedor: total.conProveedor,
       lista: [...proveedores]
         .sort(([a, x], [b, y]) => y.servicios - x.servicios || a.localeCompare(b, 'es'))
-        .slice(0, TOP_PROVEEDORES)
+        .slice(0, todosProveedores ? undefined : TOP_PROVEEDORES)
         .map(([proveedor, g]) => ({
           proveedor, servicios: g.servicios, vehiculos: g.placas.size, ...resumenTiempos(g.tiempos),
           unidades: listaUnidades(g.unidades).map(({ unidad, cantidad }) => ({ unidad, cantidad })),
@@ -335,6 +417,11 @@ function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false
         unidades: listaUnidades(g.unidades).map(({ unidad, cantidad }) => ({ unidad, cantidad })),
       }))
       .sort((a, b) => b.servicios - a.servicios),
+    revisar: {
+      servicios: serviciosRevisar,
+      motivos: motivosRevision(config).map((m) => ({ ...m, servicios: porMotivo[m.clave] })),
+    },
+    ...(conLista ? { lista } : {}),
     opciones: Object.fromEntries(Object.entries(opciones).map(([k, m]) => [k,
       [...m].map(([valor, n]) => ({ valor, n })).sort((a, b) => a.valor.localeCompare(b.valor, 'es'))])),
     actividadesDefecto: config.actividades,
@@ -344,4 +431,5 @@ function calcularIndicadores(filas, acceso, filtros, config, { porSemana = false
 
 module.exports = {
   PARAMETROS_INDICADORES: PIND, leerMaximos, obtenerConfigIndicadores, rangoMeses, cedulasDe, leerServicios, calcularIndicadores,
+  periodoAnterior, recortarAnterior, valoresComparables, detalleRevisar, sumarDias,
 };

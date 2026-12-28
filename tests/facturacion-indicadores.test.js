@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { calcularIndicadores, leerMaximos, rangoMeses, cedulasDe } = require('../src/services/indicadoresServicios');
+const { calcularIndicadores, leerMaximos, rangoMeses, cedulasDe, periodoAnterior, recortarAnterior } = require('../src/services/indicadoresServicios');
+
+const { armarLibro } = require('../src/services/indicadoresExcel');
 
 const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const CONFIG = { actividades: ['DESCARGUE', 'CARGUE'], maximos: leerMaximos('CUPO=100, TONELADA=100'), minutosMin: 6, minutosMax: 720, horasDesde: '2025-01-01' };
@@ -80,6 +82,56 @@ test('proveedores: distintos, filtro exacto primero y por parte del nombre si no
   assert.equal(calcularIndicadores(filas, TODO, { proveedor: 'italc' }, CONFIG).total.servicios, 2);
 });
 
+test('periodo anterior: cruza el año y, si va en curso, compara los mismos días', () => {
+  assert.deepEqual(periodoAnterior('quincena', 2026, '1. Enero Q1'), { anio: 2025, valor: '12. Diciembre Q2' });
+  assert.deepEqual(periodoAnterior('quincena', 2026, '12. Diciembre Q2'), { anio: 2026, valor: '12. Diciembre Q1' });
+  assert.deepEqual(periodoAnterior('quincena', 2026, '3. Marzo Q1'), { anio: 2026, valor: '2. Febrero Q2' });
+  assert.deepEqual(periodoAnterior('mes', 2026, '1'), { anio: 2025, valor: 12 });
+  assert.deepEqual(periodoAnterior('trimestre', 2026, '3'), { anio: 2026, valor: 2 });
+  assert.equal(periodoAnterior('quincena', 2026, 'otra'), null);
+  const dic = { inicio: '2026-12-01', fin: '2027-01-01' };
+  const nov = { inicio: '2026-11-01', fin: '2026-12-01' };
+  assert.deepEqual(recortarAnterior(dic, nov, '2026-12-27'), { inicio: '2026-11-01', fin: '2026-11-28', parcial: true });
+  assert.deepEqual(recortarAnterior(dic, nov, '2026-12-31'), { ...nov, parcial: false });
+  assert.deepEqual(recortarAnterior({ inicio: '2026-03-01', fin: '2026-04-01' }, { inicio: '2026-02-01', fin: '2026-03-01' }, '2026-03-30'),
+    { inicio: '2026-02-01', fin: '2026-03-01', parcial: true });
+});
+
+const conHora = (x) => fila({ hora: '08:00:00', minutos: 30, ...x });
+test('datos por revisar: motivos, sin repetir servicios y dentro del alcance del rol', () => {
+  const filas = [
+    conHora({ id: 'a' }), conHora({ id: 'b', unidad: 'CUPO', cantidad: 500, placa: '' }), conHora({ id: 'c', cantidad: 0 }),
+    conHora({ id: 'd', minutos: -5 }), conHora({ id: 'e', minutos: 900 }), conHora({ id: 'f', hora: '00:00:00', minutos: 60 }),
+    conHora({ id: 'g', operacion: 'Cedi Funza', cantidad: 0 }),
+  ];
+  const r = calcularIndicadores(filas, { sinFiltro: false, operacionesFiltro: ['Cedi Vegas'] }, {}, CONFIG, { conLista: true });
+  assert.equal(r.revisar.servicios, 5);
+  assert.deepEqual(Object.fromEntries(r.revisar.motivos.map((m) => [m.clave, m.servicios])),
+    { tope: 1, sin_cantidad: 1, corto: 1, largo: 1, sin_hora: 1, sin_placa: 1 });
+  assert.deepEqual(r.lista.map((x) => x.id), ['b', 'c', 'd', 'e', 'f']);
+  assert.equal('lista' in calcularIndicadores(filas, TODO, {}, CONFIG), false);
+});
+
+test('Excel: hojas, cifras y ninguna cédula', async () => {
+  const datos = calcularIndicadores([conHora({ id: 'a', auxiliares: ['1020304050'], proveedor: 'ALAMO' }), conHora({ id: 'b', cantidad: 0 })], TODO, {}, CONFIG, { conLista: true, todosProveedores: true });
+  const libro = armarLibro({
+    datos, filtros: {}, rango: { inicio: '2026-11-01' }, hastaDia: '2026-11-30', comparacion: null, limiteRevisar: 5000,
+    revisar: { total: 1, filas: [{ ...datos.lista[0], motivos: ['Sin cantidad'], recibo: 'R1' }] },
+  });
+  const copia = new (require('exceljs').Workbook)();
+  await copia.xlsx.load(await libro.xlsx.writeBuffer());
+  assert.deepEqual(copia.worksheets.map((w) => w.name), ['Resumen', 'Por día', 'Unidades', 'Operaciones', 'Proveedores', 'Franjas horarias', 'Por revisar']);
+  assert.equal(copia.getWorksheet('Operaciones').getCell('C2').value, 2);
+  assert.equal(copia.getWorksheet('Por revisar').getCell('A2').value, 'Sin cantidad');
+  copia.eachSheet((w) => w.eachRow((row) => assert.doesNotMatch(JSON.stringify(row.values), /1020304050/)));
+});
+
+test('la subpestaña Indicadores va de segunda, antes de Reportes Looker', () => {
+  const js = leer('public', 'js', 'facturacion-resumen.js');
+  const pos = ['diario', 'indicadores', 'reportes'].map((k) => js.indexOf(`id="subtab-btn-res-${k}"`));
+  assert.ok(pos[0] > 0 && pos[0] < pos[1] && pos[1] < pos[2]);
+});
+
 test('por semana agrupa desde el lunes', () => {
   const r = calcularIndicadores([fila({ dia: '2026-11-02' }), fila({ dia: '2026-11-08' }), fila({ dia: '2026-11-09' })], TODO, {}, CONFIG, { porSemana: true });
   assert.deepEqual(r.periodos.map((p) => [p.dia, p.servicios]), [['2026-11-02', 2], ['2026-11-09', 1]]);
@@ -96,7 +148,8 @@ test('rangos de mes y trimestre, y topes mal escritos', () => {
 test('la API exige sesión y el acceso Indicadores; la migración se puede repetir', () => {
   const ruta = leer('src', 'routes', 'facturacion.js');
   assert.match(ruta, /router\.use\(requerirSesion\(\)\)/);
-  assert.match(ruta, /'\/api\/resumen\/indicadores'[\s\S]{0,400}computarAccesoFacturacion\(usuario, 'Indicadores'\)/);
+  assert.match(ruta, /async function contextoIndicadores[\s\S]{0,300}computarAccesoFacturacion\(usuario, 'Indicadores'\)/);
+  assert.equal((ruta.match(/const ctx = await contextoIndicadores\(req, res\);\n\s+if \(!ctx\) return;/g) || []).length, 3);
   assert.match(ruta, /resumen_indicadores: resumenAcceso\(accesoIndicadores\)/);
   ['2026-12-26_facturacion_resumen_indicadores.sql', '2026-12-27_facturacion_indicadores_tiempos.sql'].forEach((archivo) => {
     const sql = leer('migraciones', archivo);

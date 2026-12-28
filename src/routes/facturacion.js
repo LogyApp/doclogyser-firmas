@@ -29,6 +29,7 @@ const auditoria = require('../services/auditoria');
 const confirmacionRecibo = require('../services/confirmacionRecibo');
 const placasDepuracion = require('../services/placasDepuracion');
 const indicadoresServicios = require('../services/indicadoresServicios');
+const { armarLibro } = require('../services/indicadoresExcel');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
@@ -3100,35 +3101,106 @@ router.get('/api/resumen', async (req, res) => {
 // Alcance por rol: Maestro_Menu facturacion / Indicadores (1 todo, 2 su regional, 3 sus operaciones).
 // periodo: 'quincena' (valor = nombre de Maestro_Fechas), 'mes' (1-12) o 'trimestre' (1-4), con anio.
 // Filtros: regional, operacion, actividad ('' = las de por defecto, 'todas'), unidad y proveedor.
+// Las tres rutas (tablero, lista por revisar y Excel) usan el mismo acceso, periodo y filtros.
+async function rangoIndicadores(periodo, anio, valor) {
+  if (periodo === 'mes' || periodo === 'trimestre') return indicadoresServicios.rangoMeses(periodo, anio, valor);
+  return valor ? (await rangosQuincena(String(valor), anio))[0] || null : null;
+}
+
+// Devuelve null si ya respondió con un error
+async function contextoIndicadores(req, res) {
+  const { usuario, periodo, valor } = req.query;
+  if (!usuario) { res.status(400).json({ error: 'usuario requerido' }); return null; }
+  const acceso = await computarAccesoFacturacion(usuario, 'Indicadores');
+  if (!acceso) { res.status(403).json({ error: 'No autorizado' }); return null; }
+  const anio = parseInt(req.query.anio, 10) || anioActualBogota();
+  const rango = await rangoIndicadores(periodo, anio, valor);
+  if (!rango) { res.status(400).json({ error: 'Periodo no válido' }); return null; }
+  const [config, filas] = await Promise.all([
+    indicadoresServicios.obtenerConfigIndicadores(),
+    indicadoresServicios.leerServicios(rango),
+  ]);
+  const texto = (v) => (typeof v === 'string' ? v.trim() : '');
+  const filtros = Object.fromEntries(['regional', 'operacion', 'actividad', 'unidad', 'proveedor'].map((k) => [k, texto(req.query[k])]));
+  return { acceso, periodo, anio, valor, rango, config, filas, filtros, porSemana: periodo === 'trimestre' };
+}
+
+// Mismas cifras del periodo anterior; null si no hay servicios con qué comparar
+async function compararIndicadores({ acceso, periodo, anio, valor, rango, config, filtros }) {
+  const previo = indicadoresServicios.periodoAnterior(periodo, anio, valor);
+  const rangoPrevio = previo && await rangoIndicadores(periodo, previo.anio, previo.valor);
+  if (!rangoPrevio) return null;
+  const hoy = formatearAhoraBogota().slice(0, 10);
+  const corte = indicadoresServicios.recortarAnterior(rango, rangoPrevio, hoy);
+  const filas = (await indicadoresServicios.leerServicios(rangoPrevio)).filter((f) => f.dia < corte.fin);
+  const datos = indicadoresServicios.calcularIndicadores(filas, acceso, filtros, config);
+  if (!datos.total.servicios) return null;
+  return {
+    desde: corte.inicio, hastaDia: indicadoresServicios.sumarDias(corte.fin, -1), parcial: corte.parcial,
+    valores: indicadoresServicios.valoresComparables(datos),
+  };
+}
+
 router.get('/api/resumen/indicadores', async (req, res) => {
   try {
-    const { usuario, periodo, valor, regional, operacion, actividad, unidad, proveedor } = req.query;
-    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
-    const acceso = await computarAccesoFacturacion(usuario, 'Indicadores');
-    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-
-    const anio = parseInt(req.query.anio, 10) || anioActualBogota();
-    let rango = null;
-    if (periodo === 'mes' || periodo === 'trimestre') rango = indicadoresServicios.rangoMeses(periodo, anio, valor);
-    else if (valor) [rango = null] = await rangosQuincena(String(valor), anio);
-    if (!rango) return res.status(400).json({ error: 'Periodo no válido' });
-
-    const [config, filas] = await Promise.all([
-      indicadoresServicios.obtenerConfigIndicadores(),
-      indicadoresServicios.leerServicios(rango),
-    ]);
-    const texto = (v) => (typeof v === 'string' ? v.trim() : '');
+    const ctx = await contextoIndicadores(req, res);
+    if (!ctx) return;
+    const { acceso, rango, config, filas, filtros, porSemana } = ctx;
+    const comparacion = await compararIndicadores(ctx);
     res.json({
-      ...indicadoresServicios.calcularIndicadores(filas, acceso, {
-        regional: texto(regional), operacion: texto(operacion), actividad: texto(actividad), unidad: texto(unidad),
-        proveedor: texto(proveedor),
-      }, config, { porSemana: periodo === 'trimestre' }),
-      desde: rango.inicio,
-      hasta: rango.fin,
+      ...indicadoresServicios.calcularIndicadores(filas, acceso, filtros, config, { porSemana }),
+      comparacion, desde: rango.inicio, hasta: rango.fin,
     });
   } catch (err) {
     console.error('[facturacion] GET /api/resumen/indicadores:', err);
     res.status(500).json({ error: 'No se pudieron cargar los indicadores' });
+  }
+});
+
+// ── GET /api/resumen/indicadores/revisar ("Datos por revisar") ──────────────────
+// motivo: clave de motivosRevision(); pagina desde 1, de 50 en 50, del más reciente al más antiguo.
+const REVISAR_POR_PAGINA = 50;
+const etiquetasRevision = (datos) => Object.fromEntries(datos.revisar.motivos.map((m) => [m.clave, m.etiqueta]));
+const ordenRevision = (a, b) => b.dia.localeCompare(a.dia) || a.operacion.localeCompare(b.operacion, 'es') || String(a.id).localeCompare(String(b.id));
+
+router.get('/api/resumen/indicadores/revisar', async (req, res) => {
+  try {
+    const ctx = await contextoIndicadores(req, res);
+    if (!ctx) return;
+    const datos = indicadoresServicios.calcularIndicadores(ctx.filas, ctx.acceso, ctx.filtros, ctx.config, { conLista: true });
+    const lista = datos.lista.filter((f) => !req.query.motivo || f.motivos.includes(req.query.motivo)).sort(ordenRevision);
+    const paginas = Math.max(1, Math.ceil(lista.length / REVISAR_POR_PAGINA));
+    const pagina = Math.min(paginas, Math.max(1, parseInt(req.query.pagina, 10) || 1));
+    const parte = lista.slice((pagina - 1) * REVISAR_POR_PAGINA, pagina * REVISAR_POR_PAGINA);
+    res.json({ total: lista.length, pagina, paginas, filas: await indicadoresServicios.detalleRevisar(parte, etiquetasRevision(datos)) });
+  } catch (err) {
+    console.error('[facturacion] GET /api/resumen/indicadores/revisar:', err);
+    res.status(500).json({ error: 'No se pudo cargar la lista por revisar' });
+  }
+});
+
+// ── GET /api/resumen/indicadores/excel (descarga con los filtros de la pantalla) ─
+const LIMITE_REVISAR_EXCEL = 5000;
+router.get('/api/resumen/indicadores/excel', async (req, res) => {
+  try {
+    const ctx = await contextoIndicadores(req, res);
+    if (!ctx) return;
+    const { acceso, rango, config, filas, filtros, porSemana } = ctx;
+    const comparacion = await compararIndicadores(ctx);
+    const datos = indicadoresServicios.calcularIndicadores(filas, acceso, filtros, config, { porSemana, todosProveedores: true, conLista: true });
+    const lista = datos.lista.sort(ordenRevision);
+    const hastaDia = indicadoresServicios.sumarDias(rango.fin, -1);
+    const libro = armarLibro({
+      datos, filtros, rango, hastaDia, comparacion, limiteRevisar: LIMITE_REVISAR_EXCEL,
+      revisar: { total: lista.length, filas: await indicadoresServicios.detalleRevisar(lista.slice(0, LIMITE_REVISAR_EXCEL), etiquetasRevision(datos)) },
+    });
+    const buffer = await libro.xlsx.writeBuffer();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Indicadores_${rango.inicio}_a_${hastaDia}.xlsx"`);
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    console.error('[facturacion] GET /api/resumen/indicadores/excel:', err);
+    res.status(500).json({ error: 'No se pudo generar el Excel' });
   }
 });
 
