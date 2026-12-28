@@ -28,6 +28,7 @@ const facturacionOffline = require('../services/facturacionOffline');
 const auditoria = require('../services/auditoria');
 const confirmacionRecibo = require('../services/confirmacionRecibo');
 const placasDepuracion = require('../services/placasDepuracion');
+const indicadoresServicios = require('../services/indicadoresServicios');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
 const CELDA_MASIVO_POR_CAMPO = {
   area: 'area', actividad: 'actividad', vehiculo: 'vehiculo', unidad: 'unidad', remolque: 'remolque',
@@ -137,15 +138,15 @@ router.get('/', async (req, res) => {
     const [
       accesoServicios, accesoRecibos, accesoBloqueo, accesoClientes, accesoTickets,
       accesoMaestroClientes, accesoProveedor, accesoTransportadora, accesoPlacas, accesoAjustes, accesoResumen, accesoReportes, accesoImpuestos,
-      accesoTarifas
+      accesoTarifas, accesoIndicadores
     ] = await Promise.all([
       'Servicios', 'Recibos', 'Bloqueo_datos', 'Clientes_credito', 'Tickets',
       'Clientes', 'Proveedor', 'Transportadora', 'Placas', 'Ajustes_Servicios', 'Resumen', 'Reportes', 'Impuestos',
-      'Tarifas'
+      'Tarifas', 'Indicadores'
     ].map(seccion => computarAccesoFacturacion(usuario, seccion)));
     const accesoPestanaClientes = accesoMaestroClientes || accesoClientes || accesoProveedor
       || accesoTransportadora || accesoPlacas;
-    const accesoPestanaResumen = accesoResumen || accesoReportes;
+    const accesoPestanaResumen = accesoResumen || accesoReportes || accesoIndicadores;
 
     if (!accesoServicios && !accesoRecibos && !accesoBloqueo && !accesoPestanaClientes && !accesoPestanaResumen && !accesoImpuestos) {
       return res.status(403).send(paginaError('Usuario no autorizado para el módulo de Facturación'));
@@ -230,6 +231,7 @@ router.get('/', async (req, res) => {
         resumen: resumenAcceso(accesoPestanaResumen),
         resumen_diario: resumenAcceso(accesoResumen),
         resumen_reportes: resumenAcceso(accesoReportes || accesoResumen),
+        resumen_indicadores: resumenAcceso(accesoIndicadores), // Maestro_Menu facturacion / Indicadores
         impuestos: resumenAcceso(accesoImpuestos),
         tarifas: resumenAcceso(accesoTarifas), // Maestro_Menu facturacion / Tarifas
       },
@@ -3090,6 +3092,42 @@ router.get('/api/resumen', async (req, res) => {
   } catch (err) {
     console.error('[facturacion] GET /api/resumen:', err);
     res.status(500).json({ error: 'No se pudo cargar el resumen' });
+  }
+});
+
+// ── GET /api/resumen/indicadores (subpestaña Indicadores) ───────────────────────
+// Servicios, vehículos y cantidades por unidad (reglas en src/services/indicadoresServicios.js).
+// Alcance por rol: Maestro_Menu facturacion / Indicadores (1 todo, 2 su regional, 3 sus operaciones).
+// periodo: 'quincena' (valor = nombre de Maestro_Fechas), 'mes' (1-12) o 'trimestre' (1-4), con anio.
+// Filtros: regional, operacion, actividad ('' = las de por defecto, 'todas') y unidad.
+router.get('/api/resumen/indicadores', async (req, res) => {
+  try {
+    const { usuario, periodo, valor, regional, operacion, actividad, unidad } = req.query;
+    if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
+    const acceso = await computarAccesoFacturacion(usuario, 'Indicadores');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+
+    const anio = parseInt(req.query.anio, 10) || anioActualBogota();
+    let rango = null;
+    if (periodo === 'mes' || periodo === 'trimestre') rango = indicadoresServicios.rangoMeses(periodo, anio, valor);
+    else if (valor) [rango = null] = await rangosQuincena(String(valor), anio);
+    if (!rango) return res.status(400).json({ error: 'Periodo no válido' });
+
+    const [config, filas] = await Promise.all([
+      indicadoresServicios.obtenerConfigIndicadores(),
+      indicadoresServicios.leerServicios(rango),
+    ]);
+    const texto = (v) => (typeof v === 'string' ? v.trim() : '');
+    res.json({
+      ...indicadoresServicios.calcularIndicadores(filas, acceso, {
+        regional: texto(regional), operacion: texto(operacion), actividad: texto(actividad), unidad: texto(unidad),
+      }, config, { porSemana: periodo === 'trimestre' }),
+      desde: rango.inicio,
+      hasta: rango.fin,
+    });
+  } catch (err) {
+    console.error('[facturacion] GET /api/resumen/indicadores:', err);
+    res.status(500).json({ error: 'No se pudieron cargar los indicadores' });
   }
 });
 

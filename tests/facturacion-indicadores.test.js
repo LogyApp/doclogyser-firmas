@@ -1,0 +1,73 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { calcularIndicadores, leerMaximos, rangoMeses } = require('../src/services/indicadoresServicios');
+
+const leer = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+const CONFIG = { actividades: ['DESCARGUE', 'CARGUE'], maximos: leerMaximos('CUPO=100, TONELADA=100') };
+const TODO = { sinFiltro: true, operacionesFiltro: [] };
+const fila = (x) => ({ dia: '2026-11-03', operacion: 'Cedi Vegas', regional: 'ANTIOQUIA', actividad: 'DESCARGUE', unidad: 'CAJA', cantidad: 10, placa: 'p1', ...x });
+
+test('cuenta servicios, y una placa por operación y día como un vehículo', () => {
+  const r = calcularIndicadores([
+    fila(), fila({ actividad: 'CARGUE' }), fila({ dia: '2026-11-04' }), fila({ operacion: 'Cedi Funza', regional: 'CENTRO' }), fila({ placa: null }),
+  ], TODO, {}, CONFIG);
+  assert.equal(r.total.servicios, 5);
+  assert.equal(r.total.descargue, 4);
+  assert.equal(r.total.cargue, 1);
+  assert.equal(r.total.vehiculos, 3);
+  assert.equal(r.total.sinPlaca, 1);
+  assert.deepEqual(r.periodos.map((p) => [p.dia, p.servicios, p.vehiculos]), [['2026-11-03', 4, 2], ['2026-11-04', 1, 1]]);
+});
+
+test('no mezcla unidades y deja por fuera las cantidades sobre el tope', () => {
+  const r = calcularIndicadores([
+    fila({ cantidad: 5000 }), fila({ unidad: 'CUPO', cantidad: 1 }), fila({ unidad: 'CUPO', cantidad: 100 }), fila({ unidad: 'CUPO', cantidad: 406848 }), fila({ unidad: 'CUPO', cantidad: 0 }),
+  ], TODO, {}, CONFIG);
+  const cupo = r.unidades.find((u) => u.unidad === 'CUPO');
+  assert.deepEqual(cupo, { unidad: 'CUPO', servicios: 4, cantidad: 101, promedio: 50.5, porRevisar: 1 });
+  assert.equal(r.unidades.find((u) => u.unidad === 'CAJA').cantidad, 5000);
+  assert.equal(r.total.porRevisar, 1);
+});
+
+test('el alcance del rol manda sobre los filtros y sobre las opciones', () => {
+  const filas = [fila(), fila({ operacion: 'Cedi Funza', regional: 'CENTRO' })];
+  const acceso = { sinFiltro: false, operacionesFiltro: ['Cedi Vegas'] };
+  const r = calcularIndicadores(filas, acceso, {}, CONFIG);
+  assert.equal(r.total.servicios, 1);
+  assert.deepEqual(r.opciones.operacion.map((o) => o.valor), ['Cedi Vegas']);
+  assert.equal(calcularIndicadores(filas, acceso, { operacion: 'Cedi Funza' }, CONFIG).total.servicios, 0);
+  assert.equal(calcularIndicadores(filas, { sinFiltro: false, operacionesFiltro: [] }, {}, CONFIG).total.servicios, 0);
+});
+
+test('actividad: por defecto, todas o una; sin lista por defecto cuenta todas', () => {
+  const filas = [fila(), fila({ actividad: 'VINIPELADO' }), fila({ actividad: null })];
+  assert.equal(calcularIndicadores(filas, TODO, {}, CONFIG).total.servicios, 1);
+  assert.equal(calcularIndicadores(filas, TODO, { actividad: 'todas' }, CONFIG).total.otras, 2);
+  assert.equal(calcularIndicadores(filas, TODO, { actividad: 'Vinipelado' }, CONFIG).total.servicios, 1);
+  assert.equal(calcularIndicadores(filas, TODO, {}, { ...CONFIG, actividades: [] }).total.servicios, 3);
+});
+
+test('por semana agrupa desde el lunes', () => {
+  const r = calcularIndicadores([fila({ dia: '2026-11-02' }), fila({ dia: '2026-11-08' }), fila({ dia: '2026-11-09' })], TODO, {}, CONFIG, { porSemana: true });
+  assert.deepEqual(r.periodos.map((p) => [p.dia, p.servicios]), [['2026-11-02', 2], ['2026-11-09', 1]]);
+});
+
+test('rangos de mes y trimestre, y topes mal escritos', () => {
+  assert.deepEqual(rangoMeses('mes', 2026, '12'), { inicio: '2026-12-01', fin: '2027-01-01' });
+  assert.deepEqual(rangoMeses('trimestre', 2026, 4), { inicio: '2026-10-01', fin: '2027-01-01' });
+  assert.equal(rangoMeses('mes', 2026, 13), null);
+  assert.equal(rangoMeses('trimestre', 2026, 5), null);
+  assert.deepEqual([...leerMaximos('CUPO=100, malo, X=abc, M3 = 50')], [['cupo', 100], ['m3', 50]]);
+});
+
+test('la API exige sesión y el acceso Indicadores; la migración se puede repetir', () => {
+  const ruta = leer('src', 'routes', 'facturacion.js');
+  assert.match(ruta, /router\.use\(requerirSesion\(\)\)/);
+  assert.match(ruta, /'\/api\/resumen\/indicadores'[\s\S]{0,400}computarAccesoFacturacion\(usuario, 'Indicadores'\)/);
+  assert.match(ruta, /resumen_indicadores: resumenAcceso\(accesoIndicadores\)/);
+  const sql = leer('migraciones', '2026-12-26_facturacion_resumen_indicadores.sql');
+  assert.equal((sql.match(/^INSERT INTO/gm) || []).length, (sql.match(/WHERE NOT EXISTS/g) || []).length);
+  assert.doesNotMatch(sql, /\b(DELETE|DROP|TRUNCATE|UPDATE)\b/);
+});

@@ -36,11 +36,12 @@
     timer: null,
   };
 
-  const SUBTABS_RESUMEN = ['diario', 'reportes'];
+  const SUBTABS_RESUMEN = ['diario', 'reportes', 'indicadores'];
   function subTabsResumenPermitidas() {
     const permitidas = [];
     if (CONFIG.tabs?.resumen_diario) permitidas.push('diario');
     if (CONFIG.tabs?.resumen_reportes) permitidas.push('reportes');
+    if (CONFIG.tabs?.resumen_indicadores) permitidas.push('indicadores');
     if (!permitidas.length && CONFIG.tabs?.resumen) {
       permitidas.push('diario', 'reportes');
     }
@@ -122,6 +123,9 @@
         <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-reportes" onclick="switchSubTabResumen('reportes')">
           <span>📈 Reportes Looker</span>
           <span class="resumen-subtab-count" id="subtab-count-res-reportes">...</span>
+        </button>
+        <button type="button" class="resumen-subtab-btn" id="subtab-btn-res-indicadores" onclick="switchSubTabResumen('indicadores')">
+          <span>🚚 Indicadores</span>
         </button>
       </div>
 
@@ -252,7 +256,10 @@
           <div style="font-size: 1.05rem; font-weight: 700; color: var(--text); margin-bottom: 6px;">No se encontraron reportes</div>
           <div style="font-size: 0.85rem;">Intenta con otros términos de búsqueda o cambia la categoría seleccionada</div>
         </div>
-      </div>`;
+      </div>
+
+      <!-- SUBPESTAÑA 3: INDICADORES (lógica en /js/facturacion-indicadores.js) -->
+      <div id="subtab-content-res-indicadores" style="display: none;"></div>`;
 
     pintarQuincenas(hoy.nombre);
     pintarEncabezado();
@@ -473,7 +480,7 @@
     cargar();
   };
 
-  // ── Subpestañas Resumen (Facturación Diaria / Reportes Looker) ────────────────
+  // ── Subpestañas Resumen (Facturación Diaria / Reportes Looker / Indicadores) ────────────────
   function switchSubTabResumen(subtab) {
     const permitidas = subTabsResumenPermitidas();
     if (!permitidas.includes(subtab)) subtab = permitidas[0] || 'diario';
@@ -501,6 +508,8 @@
       if (!st.cargado) cargar();
     } else if (subtab === 'reportes') {
       if (!stLooker.iniciado) cargarReportesLooker();
+    } else if (subtab === 'indicadores') {
+      if (typeof window.inicializarIndicadoresFacturacion === 'function') window.inicializarIndicadoresFacturacion();
     }
   }
   window.switchSubTabResumen = switchSubTabResumen;
