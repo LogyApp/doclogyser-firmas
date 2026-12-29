@@ -1,6 +1,6 @@
 const express = require('express');
 const pool = require('../services/db');
-const { validarTokenAutCesantias } = require('../services/token');
+const { validarTokenAutCesantias, diasVigenciaAutCesantias } = require('../services/token');
 const { notificarAutorizacionCesantiasNomina } = require('../services/email');
 const { obtenerUrlFirmaReciente } = require('../services/storage');
 const { LOGO_BASE64 } = require('../services/assets');
@@ -41,8 +41,9 @@ router.get('/:idVinculacion', async (req, res) => {
 
     const resultado = await validarTokenAutCesantias(token, idVinculacion);
     if (!resultado.valido) {
+      const dias = resultado.motivo === 'expirado' ? await diasVigenciaAutCesantias() : 0;
       const msg = resultado.motivo === 'expirado'
-        ? 'El enlace ha expirado (validez de 120 horas). Comuníquese con Nómina o Recursos Humanos para gestionar su solicitud.'
+        ? `El enlace ha expirado (validez de ${dias} ${dias === 1 ? 'día' : 'días'}). Comuníquese con Nómina o Recursos Humanos para que le envíen un enlace nuevo.`
         : 'El enlace no es válido o ya fue utilizado previamente.';
       return res.status(401).send(paginaError(msg));
     }

@@ -280,14 +280,11 @@ router.get('/:idVinculacion', async (req, res) => {
     let urlAutCesantias = null;
     const anioIngresoVin = vin['Fecha de Ingreso'] ? new Date(vin['Fecha de Ingreso']).getFullYear() : null;
     if (anioIngresoVin && anioIngresoVin < new Date().getFullYear()) {
-      if (vin.token_aut_cesantias) {
-        const t = reconstruirToken(vin.token_aut_cesantias, idVinculacion, vin.token_aut_cesantias_expira);
-        const tok = t || await generarTokenAutCesantias(idVinculacion).catch(() => null);
-        if (tok) urlAutCesantias = `${baseUrl}/autorizar-cesantias/${encodeURIComponent(idVinculacion)}?token=${encodeURIComponent(tok)}`;
-      } else {
-        const tok = await generarTokenAutCesantias(idVinculacion).catch(() => null);
-        if (tok) urlAutCesantias = `${baseUrl}/autorizar-cesantias/${encodeURIComponent(idVinculacion)}?token=${encodeURIComponent(tok)}`;
-      }
+      // Solo se muestra en la página: se reutiliza el vigente (no se cambia el enlace que ya tiene el
+      // trabajador). Al enviar o reenviar el correo se renueva si le queda poco (tokenAutCesantiasParaEnvio).
+      const tok = (vin.token_aut_cesantias && reconstruirToken(vin.token_aut_cesantias, idVinculacion, vin.token_aut_cesantias_expira))
+        || await generarTokenAutCesantias(idVinculacion).catch(() => null);
+      if (tok) urlAutCesantias = `${baseUrl}/autorizar-cesantias/${encodeURIComponent(idVinculacion)}?token=${encodeURIComponent(tok)}`;
     }
 
     // ── Evaluación de Retiro (EVR) ────────────────────────────────────────────
