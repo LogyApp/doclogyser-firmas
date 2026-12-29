@@ -219,11 +219,29 @@ async function validarTokenEVR(token, idEvaluacion) {
   return { valido: true };
 }
 
-// ── Token Autorización de Cesantías por Retiro — 120 horas ───────────────
+// ── Token Autorización de Cesantías por Retiro ───────────────────────────
+// Vigencia en Config_Parametros (nomina / Cesantias / "Días de vigencia del enlace de autorización
+// de cesantías por retiro"). Si la fila no existe o está vacía: 5 días (120 horas, como antes).
+const CONCEPTO_DIAS_AUT_CESANTIAS = 'Días de vigencia del enlace de autorización de cesantías por retiro';
+async function diasVigenciaAutCesantias() {
+  try {
+    const [rows] = await pool.execute(
+      "SELECT Parametro FROM Config_Parametros WHERE Modulo = 'nomina' AND Seccion = 'Cesantias' AND Concepto = ? LIMIT 1",
+      [CONCEPTO_DIAS_AUT_CESANTIAS]
+    );
+    const dias = parseFloat(String(rows[0]?.Parametro || '').replace(',', '.'));
+    if (dias > 0) return dias;
+  } catch (err) {
+    console.warn('[diasVigenciaAutCesantias]', err.message);
+  }
+  return PZ_HOURS / 24;
+}
+
 async function generarTokenAutCesantias(idVinculacion) {
+  const horas    = Math.round((await diasVigenciaAutCesantias()) * 24);
   const jti      = crypto.randomBytes(32).toString('hex');
-  const expiraEn = new Date(Date.now() + PZ_HOURS * 3600 * 1000);
-  const token    = jwt.sign({ jti, id: idVinculacion }, SECRET, { expiresIn: `${PZ_HOURS}h` });
+  const expiraEn = new Date(Date.now() + horas * 3600 * 1000);
+  const token    = jwt.sign({ jti, id: idVinculacion }, SECRET, { expiresIn: `${horas}h` });
   await pool.execute(
     'UPDATE `Maestro_Vinculación` SET token_aut_cesantias = ?, token_aut_cesantias_expira = ? WHERE `Id Vinculación` = ?',
     [jti, expiraEn, idVinculacion]
@@ -245,6 +263,21 @@ async function validarTokenAutCesantias(token, idVinculacion) {
   return { valido: true };
 }
 
+// Enlace para enviar o reenviar al trabajador: reutiliza el vigente si le queda al menos la mitad de
+// la vigencia configurada; si le queda menos (o venció), crea uno nuevo con el tiempo completo
+// (el anterior deja de funcionar).
+async function tokenAutCesantiasParaEnvio(idVinculacion, jti, expira) {
+  if (jti && expira) {
+    const msRestante = new Date(expira).getTime() - Date.now();
+    const msMitad = (await diasVigenciaAutCesantias()) * 12 * 3600 * 1000;
+    if (msRestante >= msMitad) {
+      const t = reconstruirToken(jti, idVinculacion, expira);
+      if (t) return t;
+    }
+  }
+  return generarTokenAutCesantias(idVinculacion);
+}
+
 function reconstruirToken(jti, idVinculacion, expira) {
   if (!jti || !expira) return null;
   const msRestante = new Date(expira).getTime() - Date.now();
@@ -261,5 +294,6 @@ module.exports = {
   generarTokenCRS, validarTokenCRS,
   generarTokenEVR, validarTokenEVR,
   generarTokenAutCesantias, validarTokenAutCesantias,
+  tokenAutCesantiasParaEnvio, diasVigenciaAutCesantias,
   reconstruirToken
 };

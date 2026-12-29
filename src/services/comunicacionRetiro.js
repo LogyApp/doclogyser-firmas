@@ -12,7 +12,7 @@ const {
 } = require('./configRetiro');
 const { construirDatosPazYSalvo, esPlantillaPazYSalvoNueva, normalizarAreasRequeridas } = require('./pazYSalvoService');
 const { textoComunicado, fechaCorta, aplicarSelloComunicado } = require('./selloComunicado');
-const { generarTokenEVR, generarTokenAutCesantias, reconstruirToken } = require('./token');
+const { generarTokenEVR, tokenAutCesantiasParaEnvio, reconstruirToken } = require('./token');
 
 // ── Documentación de retiro enviada al trabajador sin pedirle firma ──
 // Motivos de "Motivos con envío de documentos sin firma del trabajador" (Config_Parametros
@@ -144,8 +144,7 @@ async function enlacesTrabajador(vin, baseUrl) {
   const anioIngreso = vin['Fecha de Ingreso'] ? new Date(vin['Fecha de Ingreso']).getFullYear() : null;
   if (anioIngreso && anioIngreso < new Date().getFullYear()) {
     try {
-      const t = (vin.token_aut_cesantias && reconstruirToken(vin.token_aut_cesantias, idVin, vin.token_aut_cesantias_expira))
-        || await generarTokenAutCesantias(idVin);
+      const t = await tokenAutCesantiasParaEnvio(idVin, vin.token_aut_cesantias, vin.token_aut_cesantias_expira);
       urlCesantias = `${baseUrl}/autorizar-cesantias/${encodeURIComponent(idVin)}?token=${encodeURIComponent(t)}`;
     } catch (err) {
       console.warn('[comunicacionRetiro] Sin enlace de cesantías:', err.message);

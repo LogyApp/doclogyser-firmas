@@ -15,7 +15,7 @@ const { notificarRetiro, notificarInicioLegalizacionSinRetirar, notificarDocumen
 const { marcarNotificado } = require('../services/retiroNotifier');
 const { programarRellenoVinculacion } = require('../services/rellenoAsistencia');
 const { resolverRutaFirmaResponsable } = require('../services/firmaPathResolver');
-const { generarTokenPZ, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenAutCesantias, generarTokenEVR, reconstruirToken } = require('../services/token');
+const { generarTokenPZ, generarTokenCT, generarTokenAR, generarTokenEMOE, generarTokenCRS, generarTokenAutCesantias, generarTokenEVR, reconstruirToken, tokenAutCesantiasParaEnvio } = require('../services/token');
 const { determinarNivelYAreasConfig, notificarAreasPendientesPazYSalvo, normalizarAreasRequeridas } = require('../services/pazYSalvoService');
 const { obtenerPermisosActivos } = require('../services/configActivos');
 const { obtenerCondicionesRetiro, obtenerCondicionRetiro, obtenerPrefijoDoc, obtenerPermisosRetiro, nominaDebeMarcarRetirado, obtenerResponsablesConfirmarRetiro, obtenerMotivosOcultosFormulario, normalizarTexto, motivoEnvioSinFirma } = require('../services/configRetiro');
@@ -352,8 +352,10 @@ router.post('/api/enviar-trabajador', async (req, res) => {
       emailUsuario = uRows[0]?.Email || null;
     }
 
-    let urlAutFinal = urlAutCesantias || null;
-    if (!urlAutFinal && idVinculacion) {
+    // El enlace de cesantías se toma de la base al enviar: si le queda menos de la mitad de la
+    // vigencia (o venció) se crea uno nuevo con el tiempo completo.
+    let urlAutFinal = null;
+    if (idVinculacion) {
       try {
         const [vRows] = await pool.execute(
           'SELECT token_aut_cesantias, token_aut_cesantias_expira FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ? LIMIT 1',
@@ -361,13 +363,14 @@ router.post('/api/enviar-trabajador', async (req, res) => {
         );
         if (vRows.length && vRows[0].token_aut_cesantias) {
           const baseUrl = process.env.BASE_URL || `${req.protocol}://${req.get('host')}`;
-          const t = reconstruirToken(vRows[0].token_aut_cesantias, idVinculacion, vRows[0].token_aut_cesantias_expira);
+          const t = await tokenAutCesantiasParaEnvio(idVinculacion, vRows[0].token_aut_cesantias, vRows[0].token_aut_cesantias_expira);
           if (t) urlAutFinal = `${baseUrl}/autorizar-cesantias/${encodeURIComponent(idVinculacion)}?token=${encodeURIComponent(t)}`;
         }
       } catch (errAut) {
         console.warn('[enviar-trabajador-tokenAut]', errAut.message);
       }
     }
+    if (!urlAutFinal) urlAutFinal = urlAutCesantias || null;
 
     await notificarDocumentoRetiroTrabajador({
       emailTrabajador, nombreTrabajador, responsableNombre, responsableCargo,
