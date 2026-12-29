@@ -12,6 +12,7 @@ const { construirHerramientasParaUsuario } = require('../services/iaTools');
 const iaAgent = require('../services/iaAgentService');
 const iaConocimiento = require('../services/iaConocimiento');
 const iaBloqueD = require('../services/iaBloqueD');
+const iaRag = require('../services/iaRag');
 
 const router = express.Router();
 const HTML_VIEW = path.join(__dirname, '../views/ia/index.html');
@@ -79,6 +80,7 @@ router.get('/api/bootstrap', async (req, res) => {
       contextoModulos,
       limiteFilas: config.limiteFilasTool,
       habilitarNavegacion: config.habilitarNavegacion,
+      habilitarRag: config.habilitarRag,
       habilitarSalud: config.habilitarSalud,
       habilitarPerfilApariencia: config.habilitarPerfilApariencia,
       permitirAccionesAsistidas: puedeAccionesAsistidas(config, acceso.rol),
@@ -162,7 +164,57 @@ router.delete('/api/conversaciones/:id', async (req, res) => {
   }
 });
 
-// Enviar mensaje al Agente Gemini
+// Enviar mensaje al Agente Gemini (respuesta progresiva SSE)
+router.post('/api/chat-stream', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res);
+    if (!acceso) return;
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+    let clienteCerrado = false;
+    req.on('close', () => { clienteCerrado = true; });
+
+    const enviarEvento = (obj) => {
+      if (clienteCerrado || res.writableEnded) return;
+      res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    };
+
+    const { mensaje, conversacionId, moduloContexto, rutaActual, usarModeloAvanzado } = req.body || {};
+    const resultado = await iaAgent.procesarMensajeChat({
+      accesoIA: acceso,
+      mensaje,
+      conversacionId: conversacionId || null,
+      moduloContexto: moduloContexto || 'ia',
+      rutaActual: rutaActual || '',
+      usarModeloAvanzado: Boolean(usarModeloAvanzado),
+      ip: obtenerIp(req),
+      onEvento: enviarEvento,
+    });
+
+    if (!resultado.ok) {
+      enviarEvento({ tipo: 'error', error: resultado.error, detalleTecnico: resultado.detalleTecnico });
+    } else {
+      enviarEvento({ tipo: 'fin', ...resultado });
+    }
+    if (!res.writableEnded) res.end();
+  } catch (err) {
+    console.error('[ia] POST /api/chat-stream:', err.message);
+    if (!res.headersSent) {
+      return res.status(500).json({ ok: false, error: 'Error procesando la consulta en streaming.' });
+    }
+    try {
+      res.write(`data: ${JSON.stringify({ tipo: 'error', error: 'Error procesando la consulta.' })}\n\n`);
+      res.end();
+    } catch (_) {}
+  }
+});
+
+// Enviar mensaje al Agente Gemini (JSON clásico de respaldo)
 router.post('/api/chat', async (req, res) => {
   try {
     const acceso = await exigirAccesoIA(req, res);
@@ -332,6 +384,33 @@ router.post('/api/propuestas/:id/cancelar', async (req, res) => {
   } catch (err) {
     console.error('[ia] POST /api/propuestas/:id/cancelar:', err.message);
     return res.status(500).json({ ok: false, error: 'No se pudo cancelar la propuesta.' });
+  }
+});
+
+// ── RAG: Documentos normativos y PDFs corporativos indexados ────────────────
+router.get('/api/documentos', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const documentos = await iaRag.resumenDocumentosIndexados();
+    return res.json({ ok: true, documentos });
+  } catch (err) {
+    console.error('[ia] GET /api/documentos:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudieron consultar los documentos indexados.' });
+  }
+});
+
+router.post('/api/documentos/indexar', async (req, res) => {
+  try {
+    const acceso = await exigirAccesoIA(req, res, { requiereFichas: true });
+    if (!acceso) return;
+    const forzar = Boolean(req.body && req.body.forzar);
+    const reporte = await iaRag.indexarDocumentosCorporativos({ forzar });
+    const documentos = await iaRag.resumenDocumentosIndexados();
+    return res.json({ ok: true, reporte, documentos });
+  } catch (err) {
+    console.error('[ia] POST /api/documentos/indexar:', err.message);
+    return res.status(500).json({ ok: false, error: 'No se pudieron indexar los documentos normativos.' });
   }
 });
 

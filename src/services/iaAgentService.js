@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const pool = require('./db');
 const { obtenerConfigEfectivaIA, puedeUsarModeloAvanzado, puedeAccionesAsistidas } = require('./iaConfig');
-const { generarConGemini, resolverProjectId } = require('./geminiClient');
+const { generarConGemini, generarConGeminiStream, resolverProjectId } = require('./geminiClient');
 const { resolverContextoModulosUsuario } = require('./iaPermisos');
 const { construirHerramientasParaUsuario } = require('./iaTools');
 const { fichasDePantalla, pantallasDesdeMenu } = require('./iaConocimiento');
@@ -297,6 +297,7 @@ async function procesarMensajeChat({
   rutaActual = '',
   usarModeloAvanzado = false,
   ip = null,
+  onEvento = null,
 }) {
   const inicio = Date.now();
   const requestId = crypto.randomUUID();
@@ -416,6 +417,7 @@ async function procesarMensajeChat({
     contextoModulos,
     limiteFilas: config.limiteFilasTool,
     habilitarNavegacion: config.habilitarNavegacion,
+    habilitarRag: config.habilitarRag,
     habilitarSalud: config.habilitarSalud,
     habilitarPerfilApariencia: config.habilitarPerfilApariencia,
     permitirAccionesAsistidas: permitirAcciones,
@@ -438,16 +440,54 @@ async function procesarMensajeChat({
   const herramientasUsadas = [];
   let respuestaFinal = '';
 
+  const emitir = (ev) => {
+    if (typeof onEvento === 'function') {
+      try { onEvento(ev); } catch (_) {}
+    }
+  };
+  const nombresModulo = {
+    home: 'Home',
+    conocimiento: 'Base de conocimiento',
+    normativa: 'Documentos normativos (RAG)',
+    navegacion: 'Navegación',
+    facturacion: 'Facturación',
+    inventario: 'Inventario',
+    talenthub: 'TalentHub',
+    nomina: 'Nómina',
+    sst: 'SST',
+    clouddocs: 'Cloud Docs',
+    contabilidad: 'Contabilidad',
+    acciones: 'Acciones asistidas',
+    preferencias: 'Preferencias',
+    apariencia: 'Apariencia',
+  };
+
   try {
+    emitir({ tipo: 'estado', mensaje: `${config.nombreAsistente} está analizando tu consulta…` });
     for (let ronda = 0; ronda < MAX_RONDAS_HERRAMIENTAS; ronda++) {
-      const resGemini = await generarConGemini({
-        region: config.regionVertex,
-        modelo,
-        systemInstruction,
-        contents,
-        functionDeclarations: declarations,
-        temperatura: config.temperatura,
-      });
+      let resGemini;
+      if (typeof onEvento === 'function') {
+        const restaurador = seudonimizador.crearRestaurador((txt) => emitir({ tipo: 'delta', texto: txt }));
+        resGemini = await generarConGeminiStream({
+          region: config.regionVertex,
+          modelo,
+          systemInstruction,
+          contents,
+          functionDeclarations: declarations,
+          temperatura: config.temperatura,
+          onDelta: (frag) => restaurador.agregar(frag),
+        });
+        restaurador.terminar();
+      } else {
+        resGemini = await generarConGemini({
+          region: config.regionVertex,
+          modelo,
+          systemInstruction,
+          contents,
+          functionDeclarations: declarations,
+          temperatura: config.temperatura,
+        });
+      }
 
       totalTokensIn += resGemini.tokensEntrada;
       totalTokensOut += resGemini.tokensSalida;
@@ -473,6 +513,8 @@ async function procesarMensajeChat({
           resultadoTool = { error: `Herramienta no autorizada para tu rol: ${nombreTool}` };
           herramientasUsadas.push({ nombre: nombreTool, modulo: 'bloqueado', ok: false });
         } else {
+          const modLabel = nombresModulo[tool.modulo] || tool.modulo;
+          emitir({ tipo: 'estado', mensaje: `${config.nombreAsistente} está consultando ${modLabel}…` });
           try {
             resultadoTool = await tool.execute(call.args || {});
             herramientasUsadas.push({ nombre: nombreTool, modulo: tool.modulo, ok: !resultadoTool?.error });
@@ -506,14 +548,29 @@ async function procesarMensajeChat({
           text: 'Con la información recopilada hasta ahora (sin invocar más herramientas), redacta una respuesta clara y útil en español para el usuario. Si faltó algún dato o filtro no disponible, indícalo brevemente.',
         }],
       });
-      const cierre = await generarConGemini({
-        region: config.regionVertex,
-        modelo,
-        systemInstruction,
-        contents,
-        functionDeclarations: [],
-        temperatura: config.temperatura,
-      });
+      let cierre;
+      if (typeof onEvento === 'function') {
+        const restaurador = seudonimizador.crearRestaurador((txt) => emitir({ tipo: 'delta', texto: txt }));
+        cierre = await generarConGeminiStream({
+          region: config.regionVertex,
+          modelo,
+          systemInstruction,
+          contents,
+          functionDeclarations: [],
+          temperatura: config.temperatura,
+          onDelta: (frag) => restaurador.agregar(frag),
+        });
+        restaurador.terminar();
+      } else {
+        cierre = await generarConGemini({
+          region: config.regionVertex,
+          modelo,
+          systemInstruction,
+          contents,
+          functionDeclarations: [],
+          temperatura: config.temperatura,
+        });
+      }
       totalTokensIn += cierre.tokensEntrada;
       totalTokensOut += cierre.tokensSalida;
       totalCostoUsd = Number((totalCostoUsd + cierre.costoEstimadoUsd).toFixed(6));

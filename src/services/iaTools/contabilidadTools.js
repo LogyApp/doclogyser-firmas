@@ -3,7 +3,7 @@
 // ── Herramientas RBAC de solo lectura para Contabilidad y Caja Chica ────────
 // Usa computarAccesoContabilidad (Maestro_Menu Modulo='contabilidad').
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoContabilidad } = require('../accesoContabilidad');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;

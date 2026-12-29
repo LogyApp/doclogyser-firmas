@@ -1,6 +1,6 @@
 'use strict';
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoFacturacion } = require('../accesoFacturacion');
 
 function rangoFechasDefecto(desde, hasta) {

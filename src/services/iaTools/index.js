@@ -18,6 +18,7 @@ function construirHerramientasParaUsuario({
   contextoModulos,
   limiteFilas = 50,
   habilitarNavegacion = true,
+  habilitarRag = true,
   habilitarSalud = false,
   habilitarPerfilApariencia = true,
   permitirAccionesAsistidas = false,
@@ -32,6 +33,7 @@ function construirHerramientasParaUsuario({
     ...crearHerramientasConocimiento({
       contextoModulos,
       habilitarNavegacion,
+      habilitarRag,
       accionesNavegacion,
     }),
     ...crearHerramientasFacturacion({
@@ -78,6 +80,7 @@ function construirHerramientasParaUsuario({
       habilitarPerfilApariencia,
       permitirAccionesAsistidas,
       accesoNomina: contextoModulos.nomina,
+      accesoFacturacion: contextoModulos.facturacion,
       propuestasCreadas,
       cambiosUI,
     }),

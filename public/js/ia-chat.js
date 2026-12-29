@@ -54,9 +54,11 @@
       .map((q) => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`)
       .join('');
 
+    const nombreLia = (estado.bootstrap && estado.bootstrap.config && estado.bootstrap.config.nombreAsistente) || 'LIA';
     $('chat-scroll').innerHTML = `
       <div class="empty-state">
-        <h2>¿En qué te puedo ayudar hoy?</h2>
+        <img src="/img/ia/lia-checklist.png" alt="${esc(nombreLia)}" style="width:74px;height:74px;object-fit:contain;margin-bottom:8px;filter:drop-shadow(0 3px 6px rgba(15,23,42,.15))">
+        <h2>Hola, soy ${esc(nombreLia)}. ¿En qué te ayudo hoy?</h2>
         <p>Solo consulto información real de los módulos y alcance territorial autorizados para tu rol.</p>
         <div class="chips">${chips}</div>
       </div>`;
@@ -108,7 +110,7 @@
           const r = await fetch(`/ia/api/propuestas/${encodeURIComponent(id)}/confirmar`, { method: 'POST' });
           const data = await r.json();
           actions.innerHTML = data.ok
-            ? `<span style="font-size:.82rem;font-weight:700;color:#15803d">✓ ${esc(data.mensaje || 'Confirmado')}</span>`
+            ? `<span style="display:inline-flex;align-items:center;gap:8px;font-size:.82rem;font-weight:700;color:#15803d"><img src="/img/ia/lia-celebrando.png" alt="LIA" style="width:32px;height:32px;object-fit:contain">✓ ${esc(data.mensaje || 'Confirmado')}</span>`
             : `<span style="font-size:.82rem;font-weight:600;color:#b91c1c">✕ ${esc(data.error || 'No se pudo confirmar')}</span>`;
         } catch (_) {
           actions.innerHTML = '<span style="font-size:.82rem;color:#b91c1c">Error de conexión.</span>';
@@ -252,11 +254,17 @@
     ajustarAlturaMensaje();
 
     agregarBurbuja({ emisor: 'USUARIO', contenido: mensaje });
-    const pensando = agregarBurbuja({ emisor: 'ASISTENTE', contenido: 'Consultando ERP con Gemini…' });
+    const nombreLia = (estado.bootstrap && estado.bootstrap.config && estado.bootstrap.config.nombreAsistente) || 'LIA';
+    const cont = $('chat-scroll');
+    const pensando = document.createElement('div');
+    pensando.className = 'msg asistente';
+    pensando.innerHTML = `<div style="display:flex;align-items:center;gap:10px"><img src="/img/ia/lia-pensando.png" alt="${esc(nombreLia)}" style="width:38px;height:38px;object-fit:contain"><span class="ia-stream-status" style="font-weight:600;color:var(--primary)">${esc(nombreLia)} está consultando el ERP…</span></div>`;
+    cont.appendChild(pensando);
+    cont.scrollTop = cont.scrollHeight;
 
     try {
       const usarModeloAvanzado = $('select-modelo').value === 'pro';
-      const r = await fetch('/ia/api/chat', {
+      const r = await fetch('/ia/api/chat-stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -266,31 +274,72 @@
           usarModeloAvanzado,
         }),
       });
-      const data = await r.json();
-      pensando.remove();
 
-      if (!data.ok) {
-        const detalle = data.detalleTecnico ? `\n\nDetalle técnico: ${data.detalleTecnico}` : '';
-        agregarBurbuja({ emisor: 'ASISTENTE', contenido: `${data.error || 'Error en la consulta.'}${detalle}`, esError: true });
-      } else {
-        estado.conversacionId = data.conversacionId;
+      if (!r.ok || !r.body) {
+        const errData = await r.json().catch(() => ({}));
+        pensando.remove();
+        agregarBurbuja({ emisor: 'ASISTENTE', contenido: errData.error || 'Error en la consulta.', esError: true });
+        return;
+      }
+
+      const reader = r.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+      let textoAcum = '';
+      let eventoFinal = null;
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const bloques = buffer.split('\n\n');
+        buffer = bloques.pop() || '';
+        for (const bloque of bloques) {
+          const linea = bloque.split('\n').find((l) => l.startsWith('data: '));
+          if (!linea) continue;
+          let ev;
+          try { ev = JSON.parse(linea.slice(6)); } catch (_) { continue; }
+          if (ev.tipo === 'estado' && !textoAcum) {
+            const st = pensando.querySelector('.ia-stream-status');
+            if (st) st.textContent = ev.mensaje || `${nombreLia} está consultando…`;
+          } else if (ev.tipo === 'delta' && ev.texto) {
+            textoAcum += ev.texto;
+            pensando.innerHTML = `<div>${formatearContenido(textoAcum)}</div>`;
+            cont.scrollTop = cont.scrollHeight;
+          } else if (ev.tipo === 'error') {
+            pensando.remove();
+            const detalle = ev.detalleTecnico ? `\n\nDetalle técnico: ${ev.detalleTecnico}` : '';
+            agregarBurbuja({ emisor: 'ASISTENTE', contenido: `${ev.error || 'Error en la consulta.'}${detalle}`, esError: true });
+            return;
+          } else if (ev.tipo === 'fin') {
+            eventoFinal = ev;
+          }
+        }
+      }
+
+      if (eventoFinal) {
+        pensando.remove();
+        estado.conversacionId = eventoFinal.conversacionId;
         agregarBurbuja({
           emisor: 'ASISTENTE',
-          contenido: data.respuesta,
-          herramientasUsadas: data.herramientasUsadas || [],
-          accionesNavegacion: data.accionesNavegacion || [],
-          propuestas: data.propuestas || [],
-          modelo: data.modelo || '',
-          latenciaMs: data.latenciaMs || 0,
+          contenido: eventoFinal.respuesta || textoAcum,
+          herramientasUsadas: eventoFinal.herramientasUsadas || [],
+          accionesNavegacion: eventoFinal.accionesNavegacion || [],
+          propuestas: eventoFinal.propuestas || [],
+          modelo: eventoFinal.modelo || '',
+          latenciaMs: eventoFinal.latenciaMs || 0,
         });
-        if (data.cambiosUI && data.cambiosUI.perfilActualizado) {
-          aplicarAparienciaPerfil(data.cambiosUI.perfilActualizado);
+        if (eventoFinal.cambiosUI && eventoFinal.cambiosUI.perfilActualizado) {
+          aplicarAparienciaPerfil(eventoFinal.cambiosUI.perfilActualizado);
         }
         if (estado.bootstrap && estado.bootstrap.config) {
           estado.bootstrap.config.consultasHoy = Number(estado.bootstrap.config.consultasHoy || 0) + 1;
           actualizarQuotaUI();
         }
         await refrescarConversaciones();
+      } else if (!textoAcum) {
+        pensando.remove();
+        agregarBurbuja({ emisor: 'ASISTENTE', contenido: 'No se recibió respuesta del servidor.', esError: true });
       }
     } catch (err) {
       pensando.remove();
@@ -493,6 +542,31 @@
   $('tab-consumo').addEventListener('click', () => cambiarTab('consumo'));
   $('btn-refrescar-consumo').addEventListener('click', () => cargarConsumo());
   $('filtro-ficha-estado').addEventListener('change', () => cargarFichas());
+  $('btn-indexar-rag').addEventListener('click', async () => {
+    const btn = $('btn-indexar-rag');
+    btn.disabled = true;
+    const orig = btn.textContent;
+    btn.textContent = 'Indexando PDFs…';
+    try {
+      const r = await fetch('/ia/api/documentos/indexar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forzar: false }),
+      });
+      const data = await r.json();
+      if (!data.ok) alert(data.error || 'No se pudieron indexar los PDFs.');
+      else {
+        const resumen = (data.reporte || []).map((x) => `${x.clave}: ${x.estado}${x.bloques ? ` (${x.bloques} bloques)` : ''}`).join('\n');
+        alert(`Indexación RAG completada:\n${resumen}`);
+      }
+    } catch (_) {
+      alert('Error de conexión al indexar los PDFs.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+
   $('btn-nueva-ficha').addEventListener('click', () => {
     $('form-ficha').reset();
     $('ficha-id').value = '';

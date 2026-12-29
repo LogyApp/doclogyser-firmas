@@ -4,6 +4,8 @@
 
 const pool = require('../db');
 const { computarAccesoNomina } = require('../accesoNomina');
+const { computarAccesoFacturacion } = require('../accesoFacturacion');
+const { obtenerPermisosRecibos } = require('../configFacturacion');
 const {
   guardarPerfilUsuario,
   olvidarPerfilUsuario,
@@ -19,6 +21,7 @@ function crearHerramientasExtras({
   habilitarPerfilApariencia = true,
   permitirAccionesAsistidas = false,
   accesoNomina = null,
+  accesoFacturacion = null,
   propuestasCreadas = [],
   cambiosUI = {},
 }) {
@@ -249,6 +252,111 @@ function crearHerramientasExtras({
           propuestaId: propuesta.id,
           estado: 'PENDIENTE',
           nota: 'Tarjeta de ticket preparada. Indica al usuario que revise los datos y pulse Confirmar.',
+        };
+      },
+    });
+  }
+
+  if (permitirAccionesAsistidas && accesoFacturacion) {
+    tools.push({
+      modulo: 'acciones',
+      declaration: {
+        name: 'proponer_crear_recibo',
+        description:
+          'PREPARA (sin ejecutar) una tarjeta de confirmación para crear un recibo nuevo en Facturación (Dynamic_Recibos). NUNCA guarda en BD hasta que el usuario pulse Confirmar. Exige Operación, Modalidad ("CREDITO" o "RECAUDO"), y clienteAFacturar (si CREDITO) o nit numérico (si RECAUDO).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            operacion: { type: 'STRING', description: 'Nombre exacto de la operación permitida.' },
+            modalidad: { type: 'STRING', description: '"CREDITO" o "RECAUDO".' },
+            clienteAFacturar: { type: 'STRING', description: 'Obligatorio si modalidad es CREDITO (nombre exacto o parcial de Maestro_Clientes_Credito).' },
+            nit: { type: 'STRING', description: 'Obligatorio si modalidad es RECAUDO (NIT numérico en Maestro_Clientes).' },
+            telefono: { type: 'STRING', description: 'Opcional (solo RECAUDO): teléfono de contacto.' },
+            email: { type: 'STRING', description: 'Opcional (solo RECAUDO): correo del cliente.' },
+            observaciones: { type: 'STRING', description: 'Opcional: observaciones del recibo.' },
+          },
+          required: ['operacion', 'modalidad'],
+        },
+      },
+      async execute(args = {}) {
+        const accesoFact =
+          (await computarAccesoFacturacion(accesoIA.usuarioId, 'Recibos')) ||
+          (await computarAccesoFacturacion(accesoIA.usuarioId, 'Servicios'));
+        if (!accesoFact) return { error: 'Sin permiso en Facturación para proponer recibos.' };
+
+        const permRec = await obtenerPermisosRecibos(accesoFact.rol);
+        if (!permRec.crear) return { error: 'Tu rol no tiene permiso para crear recibos en Facturación.' };
+
+        const opBuscada = String(args.operacion || '').trim();
+        const mod = String(args.modalidad || '').trim().toUpperCase();
+        if (!['RECAUDO', 'CREDITO'].includes(mod)) {
+          return { error: 'La modalidad debe ser RECAUDO o CREDITO.' };
+        }
+
+        // Resolver operación exacta dentro del alcance del usuario
+        const opExacta = (accesoFact.operacionesFiltro || []).find(
+          (o) => o.toLowerCase() === opBuscada.toLowerCase()
+        );
+        if (!opExacta && !accesoFact.sinFiltro) {
+          return { error: `La operación "${opBuscada}" no está dentro de tu alcance en Facturación.` };
+        }
+        const operacionFinal = opExacta || opBuscada;
+
+        let clienteFinal = null;
+        let nitNum = null;
+        if (mod === 'CREDITO') {
+          const cli = String(args.clienteAFacturar || '').trim();
+          if (!cli) return { error: 'Para modalidad CREDITO debes indicar el Cliente a Facturar.' };
+          const [cc] = await pool.execute(
+            'SELECT `Cliente a Facturar` AS cli, Bloqueo FROM Maestro_Clientes_Credito WHERE LOWER(`Cliente a Facturar`) LIKE LOWER(?) LIMIT 3',
+            [`%${cli}%`]
+          );
+          if (!cc.length) return { error: `No encontré el cliente crédito "${cli}" en Maestro_Clientes_Credito.` };
+          if (cc.length > 1) {
+            return { error: `Hay varios clientes crédito que coinciden con "${cli}": ${cc.map((x) => x.cli).join(', ')}. Pide al usuario el nombre exacto.` };
+          }
+          if (/^(si|sí|1|true|bloqueado)$/i.test(String(cc[0].Bloqueo || '').trim())) {
+            return { error: `El cliente crédito "${cc[0].cli}" se encuentra bloqueado y no puede recibir nuevos recibos.` };
+          }
+          clienteFinal = cc[0].cli;
+        } else {
+          nitNum = parseInt(String(args.nit || '').replace(/[^0-9]/g, ''), 10) || null;
+          if (!nitNum) return { error: 'Para modalidad RECAUDO debes indicar un NIT numérico válido.' };
+          const [mc] = await pool.execute('SELECT `Código` FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nitNum]);
+          if (!mc.length) return { error: `El Nit ${nitNum} no existe en Maestro_Clientes.` };
+        }
+
+        const obs = String(args.observaciones || '').trim();
+        const resumen = [
+          `Operación: ${operacionFinal}`,
+          `Modalidad: ${mod}`,
+          clienteFinal ? `Cliente: ${clienteFinal}` : `NIT: ${nitNum}`,
+          obs ? `Obs: ${obs.slice(0, 150)}` : null,
+        ].filter(Boolean).join(' · ');
+
+        const propuesta = await crearPropuesta({
+          usuarioId: accesoIA.usuarioId,
+          rol: accesoIA.rol,
+          conversacionId,
+          tipo: 'crear_recibo',
+          titulo: `Crear Recibo ${mod} (${operacionFinal})`,
+          resumen,
+          payload: {
+            operacion: operacionFinal,
+            modalidad: mod,
+            clienteAFacturar: clienteFinal,
+            nit: nitNum,
+            telefono: mod === 'RECAUDO' ? (args.telefono || null) : null,
+            email: mod === 'RECAUDO' ? (args.email || null) : null,
+            observaciones: obs,
+          },
+        });
+        propuestasCreadas.push(propuesta);
+        return {
+          ok: true,
+          propuestaId: propuesta.id,
+          estado: 'PENDIENTE',
+          nota: 'Tarjeta de creación de recibo preparada. Pide al usuario revisar los datos y pulsar Confirmar.',
         };
       },
     });

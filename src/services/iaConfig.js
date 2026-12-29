@@ -31,6 +31,7 @@ const P = {
   HABILITAR_ACCIONES:    'Habilitar acciones asistidas IA',
   ROLES_ACCIONES:        'Roles con acciones asistidas IA',
   HABILITAR_PERFIL:      'Habilitar perfil y apariencia IA',
+  HABILITAR_RAG:         'Habilitar RAG documentos corporativos',
 };
 
 const DEFAULTS_IA = {
@@ -56,6 +57,7 @@ const DEFAULTS_IA = {
   [P.HABILITAR_ACCIONES]:    '1',
   [P.ROLES_ACCIONES]:        'Sistema',
   [P.HABILITAR_PERFIL]:      '1',
+  [P.HABILITAR_RAG]:         '1',
 };
 
 const CACHE_TTL_MS = 30 * 1000;
@@ -140,6 +142,7 @@ async function obtenerConfigEfectivaIA() {
     habilitarAccionesAsistidas: parametroActivo(params, P.HABILITAR_ACCIONES),
     rolesAccionesAsistidas: listaParametro(params, P.ROLES_ACCIONES),
     habilitarPerfilApariencia: parametroActivo(params, P.HABILITAR_PERFIL),
+    habilitarRag: parametroActivo(params, P.HABILITAR_RAG),
     paramsRaw: params,
   };
 }

@@ -5,7 +5,7 @@
 // Respeta el interruptor Config_Parametros "Habilitar salud en consultas IA" (0 por defecto)
 // y la seudonimización de personas hacia Gemini.
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoNomina } = require('../accesoNomina');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;

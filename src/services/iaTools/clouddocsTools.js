@@ -4,7 +4,7 @@
 // Usa computarAccesoCloudDocs (Maestro_Menu Modulo='clouddocs').
 // Nunca expone tokens de firma, URLs firmadas privadas ni datos sensibles.
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoCloudDocs } = require('../clouddocsAccess');
 
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;

@@ -5,8 +5,9 @@ const {
   pantallasDesdeMenu,
   validarDestinoNavegacion,
 } = require('../iaConocimiento');
+const { buscarFragmentosDocumentos } = require('../iaRag');
 
-function crearHerramientasConocimiento({ contextoModulos, habilitarNavegacion = true, accionesNavegacion = [] }) {
+function crearHerramientasConocimiento({ contextoModulos, habilitarNavegacion = true, habilitarRag = true, accionesNavegacion = [] }) {
   const modulosPermitidos = contextoModulos.modulosVisiblesFichas || ['general', 'home'];
   const tools = [
     {
@@ -37,6 +38,36 @@ function crearHerramientasConocimiento({ contextoModulos, habilitarNavegacion = 
       },
     },
   ];
+
+  if (habilitarRag) {
+    tools.push({
+      modulo: 'normativa',
+      declaration: {
+        name: 'buscar_documentos_normativos',
+        description:
+          'Busca en los reglamentos, manuales y políticas corporativas oficiales de LOG&SER indexados desde Cloud Storage (Reglamento Interno de Trabajo RIT 2026, Manual de Convivencia MCL 2026 y Políticas Corporativas). Úsala cuando pregunten por normas laborales internas, faltas, horarios, convivencia, derechos, deberes o políticas. Cita siempre el documento y aclara que es orientación informativa (no asesoría legal).',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            consulta: {
+              type: 'STRING',
+              description: 'Palabras clave del tema normativo a consultar (ej. "llegadas tarde", "faltas graves", "comite convivencia", "horario", "permisos").',
+            },
+          },
+          required: ['consulta'],
+        },
+      },
+      async execute(args = {}) {
+        const consulta = String(args.consulta || '').trim();
+        if (!consulta) return { fragmentos: [] };
+        const fragmentos = await buscarFragmentosDocumentos(consulta, 5);
+        return {
+          totalEncontrados: fragmentos.length,
+          fragmentos,
+        };
+      },
+    });
+  }
 
   const pantallas = habilitarNavegacion ? pantallasDesdeMenu(contextoModulos.menuUsuario) : [];
   if (habilitarNavegacion && pantallas.length) {

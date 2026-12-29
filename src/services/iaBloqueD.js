@@ -10,6 +10,8 @@ const crypto = require('crypto');
 const pool = require('./db');
 const auditoria = require('./auditoria');
 const { computarAccesoNomina } = require('./accesoNomina');
+const { computarAccesoFacturacion } = require('./accesoFacturacion');
+const { obtenerPermisosRecibos } = require('./configFacturacion');
 
 const COLOR_HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -204,6 +206,109 @@ async function confirmarPropuesta(req, accesoIA, propuestaId) {
         [String(err.message || 'Error creando ticket').slice(0, 450), prop.id]
       ).catch(() => {});
       return { ok: false, status: 500, error: `No se pudo crear el ticket: ${err.message}` };
+    } finally {
+      conn.release();
+    }
+  }
+
+  if (prop.tipo === 'crear_recibo') {
+    const accesoFact =
+      (await computarAccesoFacturacion(accesoIA.usuarioId, 'Recibos')) ||
+      (await computarAccesoFacturacion(accesoIA.usuarioId, 'Servicios'));
+    if (!accesoFact) {
+      return { ok: false, status: 403, error: 'Tu rol no tiene acceso a Facturación para crear recibos.' };
+    }
+    const permRec = await obtenerPermisosRecibos(accesoFact.rol);
+    if (!permRec.crear) {
+      return { ok: false, status: 403, error: 'Tu rol no tiene permiso para crear recibos en Facturación.' };
+    }
+
+    const { operacion, modalidad, clienteAFacturar = null, nit = null, telefono = null, email = null, observaciones = '' } = payload;
+    const mod = String(modalidad || '').toUpperCase();
+    if (!operacion || !['RECAUDO', 'CREDITO'].includes(mod)) {
+      return { ok: false, status: 400, error: 'La propuesta de recibo no tiene Operación y Modalidad (RECAUDO/CREDITO) válidas.' };
+    }
+    if (!accesoFact.sinFiltro && !(accesoFact.operacionesFiltro || []).includes(operacion)) {
+      return { ok: false, status: 403, error: `No tienes permiso para crear recibos en la operación ${operacion}.` };
+    }
+
+    let nitNum = null;
+    let clienteFinal = null;
+    if (mod === 'CREDITO') {
+      if (!clienteAFacturar) return { ok: false, status: 400, error: 'Cliente a Facturar obligatorio para CREDITO.' };
+      const [cc] = await pool.execute(
+        'SELECT `Cliente a Facturar` AS cli, Bloqueo FROM Maestro_Clientes_Credito WHERE LOWER(`Cliente a Facturar`) = LOWER(?) LIMIT 1',
+        [String(clienteAFacturar).trim()]
+      );
+      if (!cc.length) return { ok: false, status: 400, error: `El cliente crédito "${clienteAFacturar}" no existe.` };
+      if (/^(si|sí|1|true|bloqueado)$/i.test(String(cc[0].Bloqueo || '').trim())) {
+        return { ok: false, status: 400, error: `El cliente crédito "${cc[0].cli}" se encuentra bloqueado.` };
+      }
+      clienteFinal = cc[0].cli;
+    } else {
+      nitNum = parseInt(String(nit || '').replace(/[^0-9]/g, ''), 10) || null;
+      if (!nitNum) return { ok: false, status: 400, error: 'El NIT es obligatorio para recibos RECAUDO.' };
+      const [mc] = await pool.execute('SELECT `Código` FROM Maestro_Clientes WHERE `Código` = ? LIMIT 1', [nitNum]);
+      if (!mc.length) return { ok: false, status: 400, error: `El Nit ${nitNum} no existe en Maestro_Clientes.` };
+    }
+
+    const idRecibo = crypto.randomBytes(4).toString('hex');
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await conn.execute(
+        `INSERT INTO Dynamic_Recibos
+           (IdRecibo, \`Operación\`, Usuario, Fecha, \`Cliente a Facturar\`, Categoria, Nit, Telefono, Email,
+            Retefuente, ReteIVA, ReteICA, Modalidad, Observaciones)
+         VALUES (?, ?, ?, NOW(), ?, NULL, ?, ?, ?, 'F', 'F', 'F', ?, ?)`,
+        [
+          idRecibo,
+          operacion,
+          accesoIA.usuarioId,
+          clienteFinal,
+          nitNum,
+          mod === 'RECAUDO' ? ((telefono || '').trim() || null) : null,
+          mod === 'RECAUDO' ? ((email || '').trim() || null) : null,
+          mod,
+          (observaciones || '').trim().slice(0, 500) || null,
+        ]
+      );
+
+      const ctxAud = auditoria.contexto(req, {
+        usuarioId: accesoIA.usuarioId,
+        usuarioNombre: accesoIA.usuarioNombre,
+        rol: accesoIA.rol,
+      });
+      await auditoria.registrar(conn, ctxAud, {
+        modulo: 'facturacion',
+        seccion: 'Recibos',
+        tabla: 'Dynamic_Recibos',
+        registroId: idRecibo,
+        referencia: idRecibo,
+        accion: 'CREAR',
+        cambios: {
+          Operacion: { antes: null, despues: operacion },
+          Modalidad: { antes: null, despues: mod },
+          ClienteAFacturar: { antes: null, despues: clienteFinal },
+          Nit: { antes: null, despues: nitNum },
+        },
+        motivo: `Confirmado por usuario vía LIA (propuesta #${prop.id})`,
+      });
+
+      const msgOk = `Recibo ${idRecibo} creado en Facturación (${operacion} · ${mod}).`;
+      await conn.execute(
+        "UPDATE IA_Gemini_Propuestas SET estado = 'CONFIRMADA', ejecutado_en = NOW(3), resultado_msg = ? WHERE id = ?",
+        [msgOk, prop.id]
+      );
+      await conn.commit();
+      return { ok: true, estado: 'CONFIRMADA', mensaje: msgOk, idRecibo };
+    } catch (err) {
+      try { await conn.rollback(); } catch (_) {}
+      await pool.execute(
+        "UPDATE IA_Gemini_Propuestas SET estado = 'ERROR', ejecutado_en = NOW(3), resultado_msg = ? WHERE id = ?",
+        [String(err.message || 'Error creando recibo').slice(0, 450), prop.id]
+      ).catch(() => {});
+      return { ok: false, status: 500, error: `No se pudo crear el recibo: ${err.message}` };
     } finally {
       conn.release();
     }

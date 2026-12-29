@@ -1,6 +1,6 @@
 'use strict';
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoTalenthub } = require('../accesoTalenthub');
 
 function aplicarFiltroOperacion(acceso, colSql, where, params) {

@@ -621,3 +621,30 @@
   font-size: 0.76rem;
   cursor: pointer;
 }
+
+/* ── Poses de la mascota LIA (hormiguita) ─────────────────────────────────── */
+.tkb-lia-welcome-row,
+.tkb-lia-thinking-row,
+.tkb-lia-ok-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tkb-lia-mascot {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.14));
+}
+.tkb-lia-mascot-sm {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.tkb-lia-thinking-txt {
+  color: #4a148c;
+  font-weight: 600;
+  font-size: 0.84rem;
+}

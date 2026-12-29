@@ -4,7 +4,7 @@
 // Usa computarAccesoSst (Maestro_Menu Modulo='sst').
 // Privacidad clínica: nunca expone diagnósticos, recomendaciones ni tokens de firma.
 
-const pool = require('../db');
+const pool = require('../iaDbLectura');
 const { computarAccesoSst } = require('../accesoSst');
 
 function aplicarFiltroOperacion(acceso, colSql, where, params) {

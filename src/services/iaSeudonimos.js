@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 
 const PATRON_ALIAS = /PERSONA_[0-9A-F]{6}/g;
+const PARCIAL_ALIAS = /P(?:E(?:R(?:S(?:O(?:N(?:A(?:_[0-9A-F]{0,5})?)?)?)?)?)?)?$/;
 const SECRETO_PROCESO = crypto.randomBytes(32).toString('hex');
 
 function obtenerSecreto() {
@@ -55,6 +56,34 @@ class SeudonimizadorIA {
   restaurar(texto) {
     if (!this.activo || !this.aliasANombre.size) return String(texto || '');
     return String(texto || '').replace(PATRON_ALIAS, (a) => this.aliasANombre.get(a) || a);
+  }
+
+  /**
+   * Restaurador incremental para streaming: retiene un posible prefijo parcial
+   * de alias ("PERSO" + "NA_1A2B3C") entre chunks y emite texto restaurado seguro.
+   */
+  crearRestaurador(emitir) {
+    let pendiente = '';
+    return {
+      agregar: (fragmento) => {
+        if (!fragmento) return;
+        pendiente += String(fragmento);
+        if (!this.activo || !this.aliasANombre.size) {
+          emitir(pendiente);
+          pendiente = '';
+          return;
+        }
+        const m = pendiente.match(PARCIAL_ALIAS);
+        const corte = m && m[0] ? pendiente.length - m[0].length : pendiente.length;
+        const listo = pendiente.slice(0, corte);
+        pendiente = pendiente.slice(corte);
+        if (listo) emitir(this.restaurar(listo));
+      },
+      terminar: () => {
+        if (pendiente) emitir(this.restaurar(pendiente));
+        pendiente = '';
+      },
+    };
   }
 }
 

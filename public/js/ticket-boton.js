@@ -224,7 +224,7 @@
     if (document.querySelector('link[data-ticket-boton-style]')) return;
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = '/css/ticket-boton.css?v=20261228a';
+    link.href = '/css/ticket-boton.css?v=20261228c';
     link.dataset.ticketBotonStyle = 'true';
     document.head.appendChild(link);
   }
@@ -318,7 +318,7 @@
             const r = await fetch(`/ia/api/propuestas/${encodeURIComponent(btn.dataset.liaConfirm)}/confirmar`, { method: 'POST' });
             const d = await r.json();
             actions.innerHTML = d.ok
-              ? `<span style="font-size:.78rem;font-weight:700;color:#15803d">✓ ${esc(d.mensaje || 'Confirmado')}</span>`
+              ? `<span class="tkb-lia-ok-row"><img class="tkb-lia-mascot-sm" src="/img/ia/lia-celebrando.png" alt="${esc(liaNombre)}"><span style="font-size:.78rem;font-weight:700;color:#15803d">✓ ${esc(d.mensaje || 'Confirmado')}</span></span>`
               : `<span style="font-size:.78rem;color:#b91c1c">✕ ${esc(d.error || 'No se pudo confirmar')}</span>`;
           } catch (_) {
             actions.innerHTML = '<span style="font-size:.78rem;color:#b91c1c">Error de conexión</span>';
@@ -344,10 +344,13 @@
     if (!bodyEl || !liaBootstrap) return;
     bodyEl.innerHTML = '';
     const primerNombre = String(liaBootstrap.usuario?.nombre || '').split(' ')[0] || 'hola';
-    agregarMensajeLia({
-      tipo: 'bot',
-      texto: `Hola ${primerNombre}, soy ${liaNombre}. Puedo ayudarte con consultas en tiempo real sobre tus módulos autorizados (${(liaBootstrap.modulosActivos || []).join(', ')}) o explicarte procesos del ERP. ¿Qué necesitas revisar?`,
-    });
+    const div = document.createElement('div');
+    div.className = 'tkb-lia-msg bot';
+    div.innerHTML = `<div class="tkb-lia-welcome-row">
+      <img class="tkb-lia-mascot" src="/img/ia/lia-checklist.png" alt="${esc(liaNombre)}">
+      <div>Hola <strong>${esc(primerNombre)}</strong>, soy <strong>${esc(liaNombre)}</strong>. Puedo ayudarte con consultas en tiempo real sobre tus módulos autorizados (${esc((liaBootstrap.modulosActivos || []).join(', '))}) o explicarte procesos del ERP. ¿Qué necesitas revisar?</div>
+    </div>`;
+    bodyEl.appendChild(div);
   }
 
   function montarPanelLia() {
@@ -387,11 +390,16 @@
       ajustarAltura();
 
       agregarMensajeLia({ tipo: 'usr', texto: mensaje });
-      const pensando = agregarMensajeLia({ tipo: 'bot', texto: `${liaNombre} está consultando el ERP…` });
+      const bodyEl = document.getElementById('tkb-lia-mensajes');
+      const burbuja = document.createElement('div');
+      burbuja.className = 'tkb-lia-msg bot';
+      burbuja.innerHTML = `<div class="tkb-lia-thinking-row"><img class="tkb-lia-mascot-sm" src="/img/ia/lia-pensando.png" alt="${esc(liaNombre)}"><span class="tkb-lia-thinking-txt">${esc(liaNombre)} está consultando el ERP…</span></div>`;
+      bodyEl.appendChild(burbuja);
+      bodyEl.scrollTop = bodyEl.scrollHeight;
 
       try {
         const modActual = (cfg && cfg.moduloErp) || (window.location.pathname.split('/').filter(Boolean)[0] || 'home');
-        const r = await fetch('/ia/api/chat', {
+        const r = await fetch('/ia/api/chat-stream', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -401,24 +409,66 @@
             rutaActual: `${window.location.pathname}${window.location.search}`,
           }),
         });
-        const data = await r.json();
-        if (pensando) pensando.remove();
-        if (!data.ok) {
-          agregarMensajeLia({ tipo: 'err', texto: data.error || 'No se pudo procesar la consulta.' });
-        } else {
-          liaConversacionId = data.conversacionId;
+
+        if (!r.ok || !r.body) {
+          const errJson = await r.json().catch(() => ({}));
+          burbuja.remove();
+          agregarMensajeLia({ tipo: 'err', texto: errJson.error || 'No se pudo procesar la consulta.' });
+          return;
+        }
+
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+        let textoAcum = '';
+        let eventoFinal = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const bloques = buffer.split('\n\n');
+          buffer = bloques.pop() || '';
+          for (const bloque of bloques) {
+            const linea = bloque.split('\n').find((l) => l.startsWith('data: '));
+            if (!linea) continue;
+            let ev;
+            try { ev = JSON.parse(linea.slice(6)); } catch (_) { continue; }
+            if (ev.tipo === 'estado' && !textoAcum) {
+              const txtEl = burbuja.querySelector('.tkb-lia-thinking-txt');
+              if (txtEl) txtEl.textContent = ev.mensaje || `${liaNombre} está consultando…`;
+            } else if (ev.tipo === 'delta' && ev.texto) {
+              textoAcum += ev.texto;
+              burbuja.innerHTML = `<div>${formatearTextoLia(textoAcum)}</div>`;
+              bodyEl.scrollTop = bodyEl.scrollHeight;
+            } else if (ev.tipo === 'error') {
+              burbuja.remove();
+              agregarMensajeLia({ tipo: 'err', texto: ev.error || 'No se pudo procesar la consulta.' });
+              return;
+            } else if (ev.tipo === 'fin') {
+              eventoFinal = ev;
+            }
+          }
+        }
+
+        if (eventoFinal) {
+          liaConversacionId = eventoFinal.conversacionId;
           guardarEstadoLia({ abierto: true });
+          burbuja.remove();
           agregarMensajeLia({
             tipo: 'bot',
-            texto: data.respuesta,
-            herramientas: data.herramientasUsadas || [],
-            accionesNavegacion: data.accionesNavegacion || [],
-            propuestas: data.propuestas || [],
-            modelo: data.modelo || '',
+            texto: eventoFinal.respuesta || textoAcum,
+            herramientas: eventoFinal.herramientasUsadas || [],
+            accionesNavegacion: eventoFinal.accionesNavegacion || [],
+            propuestas: eventoFinal.propuestas || [],
+            modelo: eventoFinal.modelo || '',
           });
+        } else if (!textoAcum) {
+          burbuja.remove();
+          agregarMensajeLia({ tipo: 'err', texto: 'No se recibió respuesta del servidor.' });
         }
       } catch (_) {
-        if (pensando) pensando.remove();
+        burbuja.remove();
         agregarMensajeLia({ tipo: 'err', texto: 'Error de conexión con el servidor.' });
       } finally {
         liaEnviando = false;

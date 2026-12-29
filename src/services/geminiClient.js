@@ -168,9 +168,99 @@ async function generarConGemini({
   };
 }
 
+/**
+ * Invoca Gemini (Vertex AI) en modo streaming (generateContentStream).
+ * Emite texto progresivo mediante `onDelta(fragmento)` cuando el turno no pide herramientas.
+ */
+async function generarConGeminiStream({
+  region = 'global',
+  modelo = 'gemini-3-flash-preview',
+  systemInstruction = '',
+  contents = [],
+  functionDeclarations = [],
+  temperatura = 0.2,
+  maxOutputTokens = 2048,
+  onDelta = null,
+}) {
+  const ai = await obtenerClienteVertex(region);
+  const config = {
+    temperature: temperatura,
+    maxOutputTokens,
+  };
+  if (systemInstruction) config.systemInstruction = systemInstruction;
+  if (functionDeclarations && functionDeclarations.length) {
+    config.tools = [{ functionDeclarations }];
+  }
+
+  let stream;
+  for (let intento = 1; intento <= 2; intento++) {
+    try {
+      stream = await ai.models.generateContentStream({
+        model: modelo,
+        contents,
+        config,
+      });
+      break;
+    } catch (err) {
+      const msg = String(err?.message || '') + ' ' + String(err?.cause?.code || '');
+      const esTransitorio = /fetch failed|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|503|429/i.test(msg);
+      if (intento < 2 && esTransitorio) {
+        console.warn(`[geminiClient] Error transitorio en stream (${msg.trim()}), reintentando en 800ms...`);
+        await new Promise((r) => setTimeout(r, 800));
+        continue;
+      }
+      throw err;
+    }
+  }
+
+  let textAcum = '';
+  const functionCalls = [];
+  const candidateParts = [];
+  let tokensEntrada = 0;
+  let tokensSalida = 0;
+
+  for await (const chunk of stream) {
+    if (chunk.usageMetadata) {
+      if (chunk.usageMetadata.promptTokenCount != null) tokensEntrada = Number(chunk.usageMetadata.promptTokenCount);
+      if (chunk.usageMetadata.candidatesTokenCount != null) tokensSalida = Number(chunk.usageMetadata.candidatesTokenCount);
+    }
+    const candParts = chunk.candidates?.[0]?.content?.parts;
+    if (Array.isArray(candParts) && candParts.length) {
+      for (const p of candParts) {
+        candidateParts.push(p);
+        if (p.functionCall) {
+          functionCalls.push(p.functionCall);
+        } else if (typeof p.text === 'string' && p.text && !p.thought) {
+          textAcum += p.text;
+          if (typeof onDelta === 'function' && !functionCalls.length) {
+            onDelta(p.text);
+          }
+        }
+      }
+    } else if (Array.isArray(chunk.functionCalls) && chunk.functionCalls.length) {
+      functionCalls.push(...chunk.functionCalls);
+    } else if (typeof chunk.text === 'string' && chunk.text) {
+      textAcum += chunk.text;
+      if (typeof onDelta === 'function' && !functionCalls.length) {
+        onDelta(chunk.text);
+      }
+    }
+  }
+
+  return {
+    text: textAcum,
+    functionCalls,
+    candidateContent: candidateParts.length ? { role: 'model', parts: candidateParts } : null,
+    tokensEntrada,
+    tokensSalida,
+    costoEstimadoUsd: estimarCostoUsd(modelo, tokensEntrada, tokensSalida),
+  };
+}
+
 module.exports = {
   resolverProjectId,
   obtenerClienteVertex,
   estimarCostoUsd,
   generarConGemini,
+  generarConGeminiStream,
 };
