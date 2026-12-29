@@ -85,19 +85,19 @@ INSERT IGNORE INTO Maestro_Inspecciones_Item (formato, orden, grupo, texto) VALU
   ('ambiental', 12, 'Aspectos ambientales', 'Existen los elementos de aseo a disposición del personal del área para realizar la limpieza.');
 
 -- ── Quién ve la subpestaña (Maestro_Menu sst / Inspeccion Ambiental) ─────────
--- Roles de SST como en ATS; los coordinadores ven las de sus operaciones porque firman la inspección.
+-- Roles de SST como en ATS. Los coordinadores firman por enlace; no van aquí hasta que se autorice que inspeccionen.
 INSERT INTO Maestro_Menu (Modulo, Seccion, Rol, Acceso, Etiqueta, Url, Orden, Icono, Descripcion)
 SELECT 'sst', 'Inspeccion Ambiental', 'AdmSst, LiderSst, Sistema, Gerencia', 1, 'Inspección Ambiental', '/sst?tab=inspeccionessst&subtab=ambiental', 11, '＋',
        'Inspección Ambiental, Orden y Aseo (SST-F-07): lista de chequeo por operación con firma del coordinador y de SST.'
 WHERE NOT EXISTS (SELECT 1 FROM Maestro_Menu WHERE Modulo = 'sst' AND Seccion = 'Inspeccion Ambiental' AND Acceso = 1);
 
 INSERT INTO Maestro_Menu (Modulo, Seccion, Rol, Acceso, Etiqueta, Url, Orden, Icono, Descripcion)
-SELECT 'sst', 'Inspeccion Ambiental', 'AuxSst, AuxiliarRSst, CoordinadorR', 2, 'Inspección Ambiental', '/sst?tab=inspeccionessst&subtab=ambiental', 11, '＋',
+SELECT 'sst', 'Inspeccion Ambiental', 'AuxSst, AuxiliarRSst', 2, 'Inspección Ambiental', '/sst?tab=inspeccionessst&subtab=ambiental', 11, '＋',
        'Inspección Ambiental, Orden y Aseo (SST-F-07): lista de chequeo por operación con firma del coordinador y de SST.'
 WHERE NOT EXISTS (SELECT 1 FROM Maestro_Menu WHERE Modulo = 'sst' AND Seccion = 'Inspeccion Ambiental' AND Acceso = 2);
 
 INSERT INTO Maestro_Menu (Modulo, Seccion, Rol, Acceso, Etiqueta, Url, Orden, Icono, Descripcion)
-SELECT 'sst', 'Inspeccion Ambiental', 'AnaSst, Coordinador', 3, 'Inspección Ambiental', '/sst?tab=inspeccionessst&subtab=ambiental', 11, '＋',
+SELECT 'sst', 'Inspeccion Ambiental', 'AnaSst', 3, 'Inspección Ambiental', '/sst?tab=inspeccionessst&subtab=ambiental', 11, '＋',
        'Inspección Ambiental, Orden y Aseo (SST-F-07): lista de chequeo por operación con firma del coordinador y de SST.'
 WHERE NOT EXISTS (SELECT 1 FROM Maestro_Menu WHERE Modulo = 'sst' AND Seccion = 'Inspeccion Ambiental' AND Acceso = 3);
 
