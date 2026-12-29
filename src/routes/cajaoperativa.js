@@ -167,6 +167,22 @@ async function puedeEditarResponsables(rol) {
   return lista.split(',').some(x => n(x) === n(rol));
 }
 
+// Roles que editan y eliminan proveedores en Caja Chica (Config_Parametros contabilidad / Caja Operativa).
+async function puedeGestionarProveedores(rol) {
+  let lista = 'Sistema, Contabilidad';
+  try {
+    const [r] = await pool.execute(
+      'SELECT Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ? AND Concepto = ? LIMIT 1',
+      ['contabilidad', 'Caja Operativa', 'Roles que pueden editar y eliminar proveedores']
+    );
+    if (r.length) lista = r[0].Parametro == null ? '' : String(r[0].Parametro);
+  } catch (e) {
+    console.error('[CajaOperativa] No se pudo leer Config_Parametros (proveedores):', e.message);
+  }
+  const n = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return lista.split(',').some(x => n(x) === n(rol));
+}
+
 // Tipos de gasto en los que el tercero es un trabajador que recibe el dinero y debe firmar.
 const TIPOS_GASTO_TRABAJADOR = ['Transporte', 'Alimentación'];
 const esTipoTrabajador = t => TIPOS_GASTO_TRABAJADOR.includes(String(t || ''));
@@ -603,6 +619,7 @@ router.get('/api/acceso', async (req, res) => {
       ...acceso,
       puedeValidarContable: await puedeValidarContable(acceso.rol),
       puedeEditarResponsables: await puedeEditarResponsables(acceso.rol),
+      puedeGestionarProveedores: await puedeGestionarProveedores(acceso.rol),
       valorMaximoGasto: await valorMaximoGasto(),
       puedeVerFiltroTope: await puedeVerFiltroTope(acceso.rol),
     });
@@ -2212,16 +2229,19 @@ router.get('/api/proveedores', async (req, res) => {
 router.post('/api/proveedores/crear', async (req, res) => {
   try {
     const { usuario, nit, razon_social } = req.body;
-    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Proveedores');
+    const acceso = (await computarAccesoCajaOperativa(usuario, 'Caja_Proveedores')) || (await computarAccesoCajaOperativa(usuario));
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
-    if (!nit || !razon_social) {
+    const trimmedNit = String(nit || '').trim().toUpperCase();
+    const trimmedRazon = String(razon_social || '').trim().toUpperCase();
+
+    if (!trimmedNit || !trimmedRazon) {
       return res.status(400).json({ error: 'NIT y Razón Social son campos obligatorios.' });
     }
 
     const [existing] = await pool.execute(
       'SELECT nit FROM Maestro_proveedorcompra WHERE nit = ? LIMIT 1',
-      [nit.trim()]
+      [trimmedNit]
     );
     if (existing.length) {
       return res.status(400).json({ error: 'Ya existe un proveedor registrado con este NIT.' });
@@ -2229,10 +2249,10 @@ router.post('/api/proveedores/crear', async (req, res) => {
 
     await pool.execute(
       'INSERT INTO Maestro_proveedorcompra (nit, razon_social, usuario) VALUES (?, ?, ?)',
-      [nit.trim(), razon_social.trim(), acceso.usuarioNombre]
+      [trimmedNit, trimmedRazon, acceso.usuarioNombre]
     );
 
-    res.json({ ok: true });
+    res.json({ ok: true, nit: trimmedNit, razon_social: trimmedRazon });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2245,13 +2265,16 @@ router.put('/api/proveedores/:originalNit', async (req, res) => {
 
     const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Proveedores');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-
-    if (!nit || !razon_social) {
-      return res.status(400).json({ error: 'NIT y Razón Social son obligatorios.' });
+    if (!(await puedeGestionarProveedores(acceso.rol))) {
+      return res.status(403).json({ error: 'Tu rol no tiene permiso para editar proveedores.' });
     }
 
-    const trimmedNit = nit.trim();
-    const trimmedRazon = razon_social.trim();
+    const trimmedNit = String(nit || '').trim().toUpperCase();
+    const trimmedRazon = String(razon_social || '').trim().toUpperCase();
+
+    if (!trimmedNit || !trimmedRazon) {
+      return res.status(400).json({ error: 'NIT y Razón Social son obligatorios.' });
+    }
 
     if (trimmedNit !== originalNit) {
       const [exists] = await pool.execute('SELECT nit FROM Maestro_proveedorcompra WHERE nit = ? LIMIT 1', [trimmedNit]);
@@ -2265,6 +2288,10 @@ router.put('/api/proveedores/:originalNit', async (req, res) => {
       await conn.beginTransaction();
 
       const [[antes]] = await conn.execute('SELECT * FROM Maestro_proveedorcompra WHERE nit = ? FOR UPDATE', [originalNit]);
+      if (!antes) {
+        await conn.rollback();
+        return res.status(404).json({ error: 'Proveedor no encontrado.' });
+      }
       await conn.execute(
         'UPDATE Maestro_proveedorcompra SET nit = ?, razon_social = ? WHERE nit = ?',
         [trimmedNit, trimmedRazon, originalNit]
@@ -2276,7 +2303,7 @@ router.put('/api/proveedores/:originalNit', async (req, res) => {
       );
 
       // El NIT es la llave: se registra el cambio con el NIT nuevo y el número de gastos que lo heredaron
-      const cambios = antes ? auditoria.calcularCambios(antes, { ...antes, nit: trimmedNit, razon_social: trimmedRazon }) : null;
+      const cambios = auditoria.calcularCambios(antes, { ...antes, nit: trimmedNit, razon_social: trimmedRazon });
       if (cambios) {
         await auditoria.registrar(conn, auditoria.contexto(req, acceso), {
           ...metaCaja('Proveedores', 'Maestro_proveedorcompra', 'nit', trimmedNit, trimmedRazon,
@@ -2292,6 +2319,47 @@ router.put('/api/proveedores/:originalNit', async (req, res) => {
     } finally {
       conn.release();
     }
+
+    res.json({ ok: true, nit: trimmedNit, razon_social: trimmedRazon });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/api/proveedores/:nit', async (req, res) => {
+  try {
+    const nit = String(req.params.nit || '').trim();
+    const usuario = req.query.usuario || (req.body && req.body.usuario);
+
+    const acceso = await computarAccesoCajaOperativa(usuario, 'Caja_Proveedores');
+    if (!acceso) return res.status(403).json({ error: 'No autorizado' });
+    if (!(await puedeGestionarProveedores(acceso.rol))) {
+      return res.status(403).json({ error: 'Tu rol no tiene permiso para eliminar proveedores.' });
+    }
+
+    const [[prov]] = await pool.execute(
+      'SELECT nit, razon_social FROM Maestro_proveedorcompra WHERE nit = ? LIMIT 1',
+      [nit]
+    );
+    if (!prov) {
+      return res.status(404).json({ error: 'Proveedor no encontrado.' });
+    }
+
+    const [[uso]] = await pool.execute(
+      "SELECT COUNT(*) AS total FROM Dynamic_gastos WHERE tipo_identificacion = 'NIT' AND numero_identificacion = ?",
+      [nit]
+    );
+    if (Number(uso && uso.total) > 0) {
+      return res.status(400).json({
+        error: `No se puede eliminar este proveedor porque tiene ${uso.total} gasto(s) registrado(s) en Caja Chica.`,
+      });
+    }
+
+    await auditoria.eliminarFila(
+      auditoria.contexto(req, acceso),
+      metaCaja('Proveedores', 'Maestro_proveedorcompra', 'nit', prov.nit, prov.razon_social),
+      (conn) => conn.execute('DELETE FROM Maestro_proveedorcompra WHERE nit = ?', [nit])
+    );
 
     res.json({ ok: true });
   } catch (err) {

@@ -1735,6 +1735,7 @@
                   <th data-sort="nit" style="width: 150px;">NIT</th>
                   <th data-sort="razon_social" style="width: 320px;">Razón social</th>
                   <th data-sort="usuario" style="width: 200px;">Registrado por</th>
+                  <th id="pvColAcciones" style="width: 110px; text-align: center; display:none;">Acciones</th>
                 </tr>
               </thead>
               <tbody id="pvBody"><tr><td colspan="3" style="text-align:center; padding:30px; color:var(--text-muted);">Cargando proveedores...</td></tr></tbody>
@@ -2465,8 +2466,8 @@
             </div>
             <div id="cgNuevoProveedor" class="caja-subbloque" style="display:none; margin-top:8px;">
               <div class="form-row">
-                <div class="form-group"><label for="cgNpNit">NIT *</label><input type="text" id="cgNpNit" placeholder="900123456"></div>
-                <div class="form-group"><label for="cgNpRazon">Razón social *</label><input type="text" id="cgNpRazon" placeholder="Ferretería El Tornillo"></div>
+                <div class="form-group"><label for="cgNpNit">NIT *</label><input type="text" id="cgNpNit" placeholder="900123456" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+                <div class="form-group"><label for="cgNpRazon">Razón social (en MAYÚSCULAS) *</label><input type="text" id="cgNpRazon" placeholder="FERRETERÍA EL TORNILLO" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
               </div>
               <div style="display:flex; justify-content:flex-end; gap:6px;">
                 <button type="button" class="btn-action secondary" onclick="document.getElementById('cgNuevoProveedor').style.display='none'">Cancelar</button>
@@ -2639,12 +2640,13 @@
         <button type="button" class="modal-close-btn" onclick="cajaCerrarModal('modalCajaProveedor')">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="form-group"><label for="pvmNit">NIT *</label><input type="text" id="pvmNit" placeholder="900123456"></div>
-        <div class="form-group"><label for="pvmRazon">Razón social *</label><input type="text" id="pvmRazon" placeholder="Ferretería El Tornillo"></div>
+        <div class="form-group"><label for="pvmNit">NIT *</label><input type="text" id="pvmNit" placeholder="900123456" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+        <div class="form-group"><label for="pvmRazon">Razón social (en MAYÚSCULAS) *</label><input type="text" id="pvmRazon" placeholder="FERRETERÍA EL TORNILLO" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
         <div class="caja-nota" id="pvmNota" style="display:none;">Si cambias el NIT, también se actualiza en los gastos ya registrados con ese proveedor.</div>
         <div id="pvmError" style="display:none; color:var(--danger); font-size:0.8rem; font-weight:600;"></div>
       </div>
       <div class="modal-footer">
+        <button type="button" class="btn-action" id="pvmEliminar" style="display:none; margin-right:auto; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca;" onclick="cajaEliminarProveedor()">🗑️ Eliminar</button>
         <button type="button" class="btn-action secondary" onclick="cajaCerrarModal('modalCajaProveedor')">Cancelar</button>
         <button type="button" class="btn-action primary" id="pvmGuardar" onclick="cajaGuardarProveedor()">Guardar</button>
       </div>
@@ -2926,7 +2928,7 @@
   <script src="/js/contabilidad-consignaciones.js?v=20261222i"></script>
   <script src="/js/contabilidad-transferencias.js?v=20261222i"></script>
   <script src="/js/contabilidad-formaspago.js?v=20261222i"></script>
-  <script src="/js/contabilidad-caja.js?v=20261224a"></script>
+  <script src="/js/contabilidad-caja.js?v=20261229a"></script>
   <script src="/js/contabilidad-averias.js?v=20261222i"></script>
 </body>
 </html>

@@ -1203,8 +1203,8 @@
       },
       alCrear: q => {
         const esNit = /^[\d.\-\s]+$/.test(q);
-        document.getElementById('cgNpNit').value = esNit ? q.replace(/[^\d\-]/g, '') : '';
-        document.getElementById('cgNpRazon').value = esNit ? '' : q;
+        document.getElementById('cgNpNit').value = esNit ? q.replace(/[^\d\-]/g, '').toUpperCase() : '';
+        document.getElementById('cgNpRazon').value = esNit ? '' : String(q || '').trim().toUpperCase();
         document.getElementById('cgNuevoProveedor').style.display = 'block';
         document.getElementById(esNit ? 'cgNpRazon' : 'cgNpNit').focus();
       },
@@ -1229,18 +1229,22 @@
     });
   }
   window.cajaCrearProveedor = async function () {
-    const nit = document.getElementById('cgNpNit').value.trim();
-    const razon = document.getElementById('cgNpRazon').value.trim();
+    const nit = document.getElementById('cgNpNit').value.trim().toUpperCase();
+    const razon = document.getElementById('cgNpRazon').value.trim().toUpperCase();
+    document.getElementById('cgNpNit').value = nit;
+    document.getElementById('cgNpRazon').value = razon;
     if (!nit || !razon) return alert('NIT y razón social son obligatorios.');
     try {
       const r = await fetch('/cajaoperativa/api/proveedores/crear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ usuario: usuario(), nit, razon_social: razon }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'No se pudo crear el proveedor.');
+      const nitFinal = d.nit || nit;
+      const razonFinal = d.razon_social || razon;
       document.getElementById('cgNuevoProveedor').style.display = 'none';
       await cargarProveedores();
-      document.getElementById('cgNumId').value = nit;
-      document.getElementById('cgTercero').value = razon;
-      document.getElementById('cgBuscarProveedor').value = `${razon} · NIT ${nit}`;
+      document.getElementById('cgNumId').value = nitFinal;
+      document.getElementById('cgTercero').value = razonFinal;
+      document.getElementById('cgBuscarProveedor').value = `${razonFinal} · NIT ${nitFinal}`;
     } catch (e) { alert('Error: ' + e.message); }
   };
 
@@ -1858,6 +1862,10 @@
   };
   window.cajaRenderProveedores = function () {
     if (!st.prov) return;
+    const gestionar = Boolean((st.acceso.Caja_Proveedores || {}).puedeGestionarProveedores);
+    const colAcc = document.getElementById('pvColAcciones');
+    if (colAcc) colAcc.style.display = gestionar ? '' : 'none';
+    const cols = gestionar ? 4 : 3;
     const q = document.getElementById('pvBuscar').value.trim().toLowerCase();
     let lista = st.prov.filter(x => !q || String(x.nit).toLowerCase().includes(q) || String(x.razon_social || '').toLowerCase().includes(q));
     document.getElementById('pvKpiTotal').textContent = lista.length;
@@ -1866,29 +1874,40 @@
     st.provVista = lista;
     const body = document.getElementById('pvBody');
     if (!lista.length) {
-      body.innerHTML = `<tr><td colspan="3" style="text-align:center; padding:30px; color:var(--text-muted);">${st.prov.length ? 'No hay proveedores con esa búsqueda.' : 'Aún no hay proveedores registrados.'}</td></tr>`;
+      body.innerHTML = `<tr><td colspan="${cols}" style="text-align:center; padding:30px; color:var(--text-muted);">${st.prov.length ? 'No hay proveedores con esa búsqueda.' : 'Aún no hay proveedores registrados.'}</td></tr>`;
       return;
     }
     body.innerHTML = lista.map((x, i) => `
-      <tr onclick="cajaAbrirProveedor(${i})" title="Editar proveedor">
+      <tr${gestionar ? ` onclick="cajaAbrirProveedor(${i})" title="Editar proveedor" style="cursor:pointer;"` : ''}>
         <td><strong>${esc(x.nit)}</strong></td>
         <td>${esc(x.razon_social || '-')}</td>
         <td>${esc(x.usuario || '—')}</td>
+        ${gestionar ? `<td style="text-align:center; white-space:nowrap;" onclick="event.stopPropagation()">
+          <button type="button" class="btn-action secondary" style="padding:4px 8px; font-size:0.78rem;" title="Editar proveedor" onclick="cajaAbrirProveedor(${i})">✏️</button>
+          <button type="button" class="btn-action" style="padding:4px 8px; font-size:0.78rem; margin-left:4px; background:#fee2e2; color:#b91c1c; border:1px solid #fecaca;" title="Eliminar proveedor" onclick="cajaEliminarProveedorPorIndice(${i})">🗑️</button>
+        </td>` : ''}
       </tr>`).join('');
   };
   window.cajaAbrirProveedor = function (i) {
+    const gestionar = Boolean((st.acceso.Caja_Proveedores || {}).puedeGestionarProveedores);
     const x = i == null ? null : st.provVista[i];
+    if (x && !gestionar) return;
     st.provEditando = x ? String(x.nit) : null;
+    st.provEditandoRazon = x ? String(x.razon_social || '') : '';
     document.getElementById('pvmTitulo').textContent = x ? 'Editar proveedor' : 'Nuevo proveedor';
     document.getElementById('pvmNit').value = x ? x.nit : '';
-    document.getElementById('pvmRazon').value = x ? x.razon_social || '' : '';
+    document.getElementById('pvmRazon').value = x ? String(x.razon_social || '').toUpperCase() : '';
     document.getElementById('pvmNota').style.display = x ? 'block' : 'none';
+    const btnElim = document.getElementById('pvmEliminar');
+    if (btnElim) btnElim.style.display = x && gestionar ? '' : 'none';
     document.getElementById('pvmError').style.display = 'none';
     abrirModal('modalCajaProveedor');
   };
   window.cajaGuardarProveedor = async function () {
-    const nit = document.getElementById('pvmNit').value.trim();
-    const razon = document.getElementById('pvmRazon').value.trim();
+    const nit = document.getElementById('pvmNit').value.trim().toUpperCase();
+    const razon = document.getElementById('pvmRazon').value.trim().toUpperCase();
+    document.getElementById('pvmNit').value = nit;
+    document.getElementById('pvmRazon').value = razon;
     const err = document.getElementById('pvmError');
     if (!nit || !razon) { err.textContent = 'NIT y razón social son obligatorios.'; err.style.display = 'block'; return; }
     const btn = document.getElementById('pvmGuardar');
@@ -1901,11 +1920,52 @@
       if (!r.ok) throw new Error(d.error || 'No se pudo guardar el proveedor.');
       window.cajaCerrarModal('modalCajaProveedor');
       await window.cargarCajaProveedores();
+      cargarProveedores().catch(() => null);
     } catch (e) {
       err.textContent = e.message;
       err.style.display = 'block';
     } finally {
       btn.disabled = false;
+    }
+  };
+  window.cajaEliminarProveedorPorIndice = function (i) {
+    const x = st.provVista && st.provVista[i];
+    if (!x) return;
+    window.cajaEliminarProveedor(String(x.nit), String(x.razon_social || ''));
+  };
+  window.cajaEliminarProveedor = async function (nitOpt, razonOpt) {
+    const gestionar = Boolean((st.acceso.Caja_Proveedores || {}).puedeGestionarProveedores);
+    if (!gestionar) return;
+    const nit = nitOpt != null ? String(nitOpt) : st.provEditando;
+    const razon = razonOpt != null ? String(razonOpt) : (st.provEditandoRazon || '');
+    if (!nit) return;
+    const msg = `¿Seguro que deseas eliminar el proveedor "${razon || nit}" (NIT ${nit})?\n\nEsta acción no se puede deshacer.`;
+    if (!confirm(msg)) return;
+    const desdeModal = nitOpt == null;
+    const err = document.getElementById('pvmError');
+    const btnElim = document.getElementById('pvmEliminar');
+    if (desdeModal && btnElim) btnElim.disabled = true;
+    if (desdeModal && err) err.style.display = 'none';
+    try {
+      const r = await fetch(`/cajaoperativa/api/proveedores/${encodeURIComponent(nit)}?usuario=${encodeURIComponent(usuario())}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: usuario() }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'No se pudo eliminar el proveedor.');
+      if (desdeModal) window.cajaCerrarModal('modalCajaProveedor');
+      await window.cargarCajaProveedores();
+      cargarProveedores().catch(() => null);
+    } catch (e) {
+      if (desdeModal && err) {
+        err.textContent = e.message;
+        err.style.display = 'block';
+      } else {
+        alert('Error: ' + e.message);
+      }
+    } finally {
+      if (desdeModal && btnElim) btnElim.disabled = false;
     }
   };
 
