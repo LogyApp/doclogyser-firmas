@@ -37,32 +37,50 @@ async function obtenerDatosAspiranteParaFirma(idAspirante, idConfigDoc) {
   const docItem = await obtenerDocFirma(idConfigDoc);
   const prefijo = docItem ? docItem.prefijo : null;
 
-  // Requisición o vinculación laboral
-  let cargo = 'Colaborador';
+  // Requisición o vinculación laboral: si ya está contratado, prioriza su cargo/operación/regional actuales en Maestro_Vinculación
+  let cargo = '';
   let operacion = '';
   let regional = '';
-  if (aspirante.IdRequisicion) {
-    const [reqRows] = await pool.execute(
-      'SELECT `Cargo Requerido`, `Operación`, `Regional` FROM Dynamic_Requisiciones WHERE IdRequisicion = ? LIMIT 1',
-      [aspirante.IdRequisicion]
-    );
-    if (reqRows.length > 0) {
-      cargo = reqRows[0]['Cargo Requerido'] || cargo;
-      operacion = reqRows[0]['Operación'] || operacion;
-      regional = reqRows[0]['Regional'] || regional;
-    }
-  } else {
-    // Si no tiene requisición vinculada (o viene desde CloudDocs), consultar Maestro_Vinculación
+  const consultarVinculacion = async () => {
     const [vincRows] = await pool.execute(
       'SELECT `Cargo`, `Operación`, `Regional` FROM Maestro_Vinculación WHERE `Identificación` = ? ORDER BY `Fecha de Ingreso` DESC LIMIT 1',
       [aspirante.identificacion]
     );
-    if (vincRows.length > 0) {
-      cargo = vincRows[0]['Cargo'] || cargo;
-      operacion = vincRows[0]['Operación'] || operacion;
-      regional = vincRows[0]['Regional'] || regional;
+    return vincRows.length > 0 ? {
+      cargo: (vincRows[0]['Cargo'] || '').toString().trim(),
+      operacion: (vincRows[0]['Operación'] || '').toString().trim(),
+      regional: (vincRows[0]['Regional'] || '').toString().trim(),
+    } : null;
+  };
+  const consultarRequisicion = async () => {
+    if (!aspirante.IdRequisicion) return null;
+    const [reqRows] = await pool.execute(
+      'SELECT `Cargo Requerido`, `Operación`, `Regional` FROM Dynamic_Requisiciones WHERE IdRequisicion = ? LIMIT 1',
+      [aspirante.IdRequisicion]
+    );
+    return reqRows.length > 0 ? {
+      cargo: (reqRows[0]['Cargo Requerido'] || '').toString().trim(),
+      operacion: (reqRows[0]['Operación'] || '').toString().trim(),
+      regional: (reqRows[0]['Regional'] || '').toString().trim(),
+    } : null;
+  };
+
+  const esContratado = aspirante.estado_proceso === 'contratado';
+  const primero = esContratado ? await consultarVinculacion() : await consultarRequisicion();
+  if (primero) {
+    cargo = primero.cargo || cargo;
+    operacion = primero.operacion || operacion;
+    regional = primero.regional || regional;
+  }
+  if (!cargo || !operacion || !regional) {
+    const respaldo = esContratado ? await consultarRequisicion() : await consultarVinculacion();
+    if (respaldo) {
+      cargo = cargo || respaldo.cargo;
+      operacion = operacion || respaldo.operacion;
+      regional = regional || respaldo.regional;
     }
   }
+  if (!cargo) cargo = 'Colaborador';
 
   if (!aspirante.IdRequisicion && !operacion) {
     throw new Error("El aspirante no tiene una requisición vinculada ni registro laboral.");

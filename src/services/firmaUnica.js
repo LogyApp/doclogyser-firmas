@@ -47,24 +47,41 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false, renova
 
   let operacion = '';
   let cargo = '';
-  if (a.IdRequisicion) {
-    const [req] = await pool.execute(
-      'SELECT `Operación`, `Cargo Requerido` FROM Dynamic_Requisiciones WHERE IdRequisicion = ? LIMIT 1',
-      [a.IdRequisicion]
-    );
-    if (req.length) {
-      operacion = (req[0]['Operación'] || '').toString().trim();
-      cargo = (req[0]['Cargo Requerido'] || '').toString().trim();
-    }
-  } else {
-    // Si no tiene requisición vinculada (o viene desde CloudDocs), consultar Maestro_Vinculación
+  const consultarVinculacion = async () => {
     const [vinc] = await pool.execute(
       'SELECT `Operación`, `Cargo` FROM Maestro_Vinculación WHERE `Identificación` = ? ORDER BY `Fecha de Ingreso` DESC LIMIT 1',
       [a.identificacion]
     );
-    if (vinc.length) {
-      operacion = (vinc[0]['Operación'] || '').toString().trim();
-      cargo = (vinc[0]['Cargo'] || '').toString().trim();
+    return vinc.length ? {
+      operacion: (vinc[0]['Operación'] || '').toString().trim(),
+      cargo: (vinc[0]['Cargo'] || '').toString().trim(),
+    } : null;
+  };
+  const consultarRequisicion = async () => {
+    if (!a.IdRequisicion) return null;
+    const [req] = await pool.execute(
+      'SELECT `Operación`, `Cargo Requerido` FROM Dynamic_Requisiciones WHERE IdRequisicion = ? LIMIT 1',
+      [a.IdRequisicion]
+    );
+    return req.length ? {
+      operacion: (req[0]['Operación'] || '').toString().trim(),
+      cargo: (req[0]['Cargo Requerido'] || '').toString().trim(),
+    } : null;
+  };
+
+  // Si ya está contratado (o en renovación), su cargo y operación actuales vienen de Maestro_Vinculación;
+  // Dynamic_Requisiciones solo se usa como respaldo si falta algún dato (o mientras siga en proceso de selección).
+  const esContratado = a.estado_proceso === 'contratado' || Boolean(renovacion);
+  const primero = esContratado ? await consultarVinculacion() : await consultarRequisicion();
+  if (primero) {
+    operacion = primero.operacion || operacion;
+    cargo = primero.cargo || cargo;
+  }
+  if (!operacion || !cargo) {
+    const respaldo = esContratado ? await consultarRequisicion() : await consultarVinculacion();
+    if (respaldo) {
+      operacion = operacion || respaldo.operacion;
+      cargo = cargo || respaldo.cargo;
     }
   }
 

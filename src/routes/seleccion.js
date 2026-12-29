@@ -505,9 +505,15 @@ router.get('/portal/:uuid/renovacion-siguiente', async (req, res) => {
     const seleccion = filas.some((f) => f.origen === 'Seleccion' && f.estado === 'Pendiente');
     const usuario = req.query.usuario || '';
     if (seleccion) {
-      const params = new URLSearchParams({ renovacion: modo });
-      if (usuario) params.set('usuario', usuario);
-      return res.redirect(`/seleccion/firma-unica/${encodeURIComponent(uuid)}?${params}`);
+      // Verifica que realmente haya al menos un paso firmable en Selección antes de redirigir;
+      // si todos los pendientes de Selección están no disponibles (ej. manual sin publicar),
+      // continúa hacia los documentos SST en lugar de entrar en bucle infinito.
+      const datosFirma = await firmaUnica.obtenerPasos(uuid, { renovacion: modo }).catch(() => null);
+      if (datosFirma && Array.isArray(datosFirma.pasos) && datosFirma.pasos.length > 0) {
+        const params = new URLSearchParams({ renovacion: modo });
+        if (usuario) params.set('usuario', usuario);
+        return res.redirect(`/seleccion/firma-unica/${encodeURIComponent(uuid)}?${params}`);
+      }
     }
     const sst = await renovacionDocs.documentosSstPortal(uuid, filas, req);
     const siguiente = sst.find((d) => !d.firmado && d.enlace);
