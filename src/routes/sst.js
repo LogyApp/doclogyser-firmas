@@ -6,6 +6,7 @@ const { permisosSstDelRol, puedeProcesarRetiradosSst, nombrePestanaDocInicial } 
 const { permisosParticipacion } = require('../services/configParticipacion');
 const { gestionarContacto } = require('../services/contactoEnlaceSst');
 const recordatorios = require('../services/recordatoriosSst');
+const inspeccionesSst = require('../services/inspeccionesSst');
 const {
   obtenerConfigInspeccionesSST,
   obtenerLimitesInspeccion,
@@ -383,6 +384,9 @@ router.get(['/', '/:tab'], async (req, res) => {
       puedeProcesarRetirados: await puedeProcesarRetiradosSst(acceso.rol),
       nombreDocInicial: await nombrePestanaDocInicial(), // Config_Parametros sst / General
       recordatoriosSst: await recordatorios.configuracion(acceso.rol),
+      // Pestaña Inspecciones: Vehículos + un formato por subpestaña (Maestro_Inspecciones_Formato, según Maestro_Menu)
+      inspeccionesFormatos: await inspeccionesSst.formatosVisibles(acceso),
+      nombreInspecciones: (await inspeccionesSst.configuracion()).nombre,
     }).replace(/<\/script>/gi, '<\\/script>');
 
     res.send(html.replace('__CONFIG__', config));

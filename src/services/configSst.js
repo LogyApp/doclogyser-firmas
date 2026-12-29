@@ -76,6 +76,17 @@ const PERMISOS_SST = {
     crear: 'Roles que pueden registrar ATS en SST',
     eliminar: 'Roles que pueden eliminar ATS en SST',
   },
+  // Inspecciones por formato (Ambiental, Botiquín, Extintores, ...): src/routes/inspeccionesSst.js.
+  // Una sola fila de permisos para todos los formatos; ver cada subpestaña lo decide Maestro_Menu.
+  Inspecciones: {
+    clave: 'insp',
+    crear: 'Roles que pueden registrar inspecciones SST',
+    eliminar: 'Roles que pueden eliminar inspecciones SST',
+    defectos: {
+      crear: 'AdmSst, AnaSst, AuxSst, LiderSst, Sistema, AuxiliarRSst',
+      eliminar: 'AdmSst, LiderSst, Sistema',
+    },
+  },
   'Participación': {
     clave: 'part',
     crear: 'Roles que pueden crear formatos de participación',

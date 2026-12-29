@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Firmar inspección SST — LOG&amp;SER</title>
+  <!-- Enlace público de firma del coordinador (SST › Inspecciones). Ruta: /inspeccionessst/firmar?token=<UUID>.
+       API: GET/POST /inspeccionessst/api/firma-enlace/:token (src/routes/inspeccionesSst.js). -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/theme-tokens.css?v=4">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: var(--font-base); background: var(--bg); color: var(--text); line-height: 1.5; padding: 16px; }
+    .card { max-width: 680px; margin: 0 auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden; }
+    .hd { background: var(--primary); color: #fff; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .hd h1 { font-size: 1.05rem; margin: 0; font-weight: 700; }
+    .hd small { display: block; font-weight: 500; opacity: .9; font-size: .8rem; }
+    .hd img { height: 34px; background: #fff; border-radius: 6px; padding: 3px 6px; }
+    .bd { padding: 20px; }
+    .datos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; font-size: .9rem; margin-bottom: 8px; }
+    .datos .et { color: var(--text-muted); font-size: .78rem; font-weight: 600; }
+    .sec { font-size: .8rem; font-weight: 700; color: var(--primary); text-transform: uppercase; letter-spacing: .4px; margin: 20px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    td { border-bottom: 1px solid var(--border); padding: 8px 4px; vertical-align: top; }
+    td.n { width: 28px; color: var(--text-muted); font-weight: 700; }
+    td.r { width: 100px; text-align: right; }
+    .pill { display: inline-block; border-radius: 999px; padding: 2px 10px; font-size: .78rem; font-weight: 700; }
+    .pill.C { background: var(--success-soft); color: var(--success-dark); }
+    .pill.NC { background: var(--danger-soft); color: var(--danger-dark); }
+    .pill.NA { background: var(--bg-elevated); color: var(--text-muted); border: 1px solid var(--border); }
+    .obs { font-size: .82rem; color: var(--text-muted); margin-top: 3px; }
+    .caja { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 12px; white-space: pre-wrap; font-size: .9rem; }
+    .pad { width: 100%; height: 170px; display: block; background: #fff; border: 1.5px dashed var(--border-strong, var(--border)); border-radius: var(--radius-md); touch-action: none; cursor: crosshair; }
+    .pad-acc { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: .82rem; color: var(--text-muted); gap: 8px; }
+    .btn { min-height: 44px; padding: 10px 18px; font: inherit; font-weight: 700; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--card-bg); color: var(--text); cursor: pointer; }
+    .btn-accent { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast, #fff); width: 100%; margin-top: 16px; font-size: 1rem; }
+    .btn:disabled { opacity: .6; cursor: wait; }
+    .aviso { padding: 14px 16px; border-radius: var(--radius-md); font-size: .95rem; }
+    .aviso.ok { background: var(--success-soft); color: var(--success-dark); }
+    .aviso.error { background: var(--danger-soft); color: var(--danger-dark); }
+    .muted { color: var(--text-muted); }
+    a.enlace { color: var(--primary); font-weight: 700; }
+    @media (max-width: 520px) { body { padding: 0; } .card { border-radius: 0; border: none; } .datos { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="hd">
+      <div><h1 id="titulo">Firma de inspección SST</h1><small id="subtitulo"></small></div>
+      <img src="https://storage.googleapis.com/logyser-recibos-public/logo.png" alt="LOG&amp;SER">
+    </div>
+    <div class="bd" id="contenido"><p class="muted">Cargando la inspección…</p></div>
+  </div>
+
+  <script>
+    const TEXTO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+    const token = new URLSearchParams(location.search).get('token') || '';
+    const API = `/inspeccionessst/api/firma-enlace/${encodeURIComponent(token)}`;
+    const $ = (id) => document.getElementById(id);
+    const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const fecha = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
+    let pad = null;
+
+    function mensaje(html, clase) {
+      $('contenido').innerHTML = `<div class="aviso ${clase}">${html}</div>`;
+    }
+
+    function crearPad(canvas) {
+      const ctx = canvas.getContext('2d');
+      let dibujando = false, vacio = true;
+      function ajustar() {
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = canvas.clientWidth * dpr;
+        canvas.height = canvas.clientHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#0f172a';
+        vacio = true;
+      }
+      const punto = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+      canvas.addEventListener('pointerdown', (e) => { dibujando = true; canvas.setPointerCapture(e.pointerId); const p = punto(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); e.preventDefault(); });
+      canvas.addEventListener('pointermove', (e) => { if (!dibujando) return; const p = punto(e); ctx.lineTo(p.x, p.y); ctx.stroke(); vacio = false; e.preventDefault(); });
+      canvas.addEventListener('pointerup', () => { dibujando = false; });
+      canvas.addEventListener('pointercancel', () => { dibujando = false; });
+      ajustar();
+      return { limpiar: ajustar, dataUrl: () => (vacio ? null : canvas.toDataURL('image/png')) };
+    }
+
+    async function cargar() {
+      let d;
+      try {
+        const res = await fetch(API);
+        d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'No se pudo cargar la inspección.');
+      } catch (e) {
+        return mensaje(esc(e.message), 'error');
+      }
+      const i = d.inspeccion;
+      $('titulo').textContent = i.formato;
+      $('subtitulo').textContent = `${i.codigoFormato} · Versión ${i.versionFormato} · Radicado ${i.radicado}`;
+      $('contenido').innerHTML = `
+        <p style="margin-top:0">Hola <strong>${esc(i.coordinador)}</strong>, revise la inspección y fírmela como ${esc(i.rolFirma.toLowerCase())}.</p>
+        <div class="datos">
+          <div><div class="et">Operación</div><strong>${esc(i.operacion)}</strong> <span class="muted">${esc(i.regional)}</span></div>
+          <div><div class="et">Fecha y tipo</div><strong>${fecha(i.fecha)}</strong> · ${esc(i.tipo)}</div>
+          <div><div class="et">Inspeccionado por</div><strong>${esc(i.inspector)}</strong></div>
+          <div><div class="et">Cumplimiento</div><strong>${esc(i.cumplimiento)}%</strong> <span class="muted">· Cumple: ${i.totalC} · No cumple: ${i.totalNc} · No aplica: ${i.totalNa}</span></div>
+        </div>
+        <div class="sec">Lista de chequeo</div>
+        <table>${i.respuestas.map((x) => `<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+        <div class="sec">Plan de acción</div>
+        <div class="caja">${esc(i.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
+        ${i.observaciones ? `<div class="sec">Observaciones generales</div><div class="caja">${esc(i.observaciones)}</div>` : ''}
+        ${i.pdfUrl ? `<p style="margin:14px 0 0"><a class="enlace" href="${esc(i.pdfUrl)}" target="_blank" rel="noopener">📄 Ver el PDF de la inspección</a></p>` : ''}
+        <div class="sec">Su firma</div>
+        <canvas class="pad" id="pad"></canvas>
+        <div class="pad-acc"><span>Firme con el dedo dentro del recuadro</span><button type="button" class="btn" onclick="pad.limpiar()">Limpiar</button></div>
+        <button type="button" class="btn btn-accent" id="btn-firmar" onclick="firmar()">Firmar inspección</button>`;
+      pad = crearPad($('pad'));
+    }
+
+    async function firmar() {
+      const firmaBase64 = pad && pad.dataUrl();
+      if (!firmaBase64) { alert('Dibuje su firma en el recuadro.'); return; }
+      const btn = $('btn-firmar');
+      btn.disabled = true;
+      btn.textContent = 'Guardando firma…';
+      try {
+        const res = await fetch(`${API}/firma`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ firmaBase64 }) });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'No se pudo guardar la firma.');
+        mensaje(`✅ <strong>¡Gracias! Su firma quedó registrada.</strong><br>El PDF de la inspección ya incluye su firma.${d.pdfUrl ? `<br><a class="enlace" href="${esc(d.pdfUrl)}" target="_blank" rel="noopener">📄 Ver el PDF firmado</a>` : ''}`, 'ok');
+      } catch (e) {
+        alert(e.message);
+        btn.disabled = false;
+        btn.textContent = 'Firmar inspección';
+      }
+    }
+
+    cargar();
+  </script>
+</body>
+</html>

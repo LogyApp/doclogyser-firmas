@@ -1,0 +1,71 @@
+<style>
+  /* Plantilla común de las inspecciones SST por formato (Maestro_Plantillas, nombre_proceso INSP_<CLAVE>).
+     Las filas, firmas, fotos y datos los llena src/services/inspeccionesSst.js. Código, versión y fecha del formato:
+     columnas codigo_formato, version_formato y fecha_version de la fila en Maestro_Plantillas. */
+  @page { size: A4; margin: 12mm 11mm; }
+  .insp { font-family: "Segoe UI", Roboto, Arial, sans-serif; color: #0f172a; font-size: 8.6pt; }
+  .insp * { box-sizing: border-box; }
+  .insp table { width: 100%; border-collapse: collapse; }
+  .insp td, .insp th { border: 1px solid #94a3b8; padding: 4px 6px; vertical-align: middle; }
+  .insp .enc td { text-align: center; }
+  .insp .enc .logo { width: 24%; } .insp .enc .logo img { height: 44px; max-width: 160px; object-fit: contain; }
+  .insp .enc .tit { font-size: 11pt; font-weight: 800; color: #000b59; background: #e6edf7; text-transform: uppercase; }
+  .insp .enc .meta { width: 20%; font-size: 8pt; text-align: left; line-height: 1.5; }
+  .insp .datos { margin-top: 6px; } .insp .datos td { font-size: 8.4pt; } .insp .datos .lbl { font-weight: 700; background: #f1f5f9; white-space: nowrap; width: 1%; }
+  .insp .x { color: #000b59; font-size: 10pt; }
+  .insp .lista { margin-top: 6px; } .insp .lista th { background: #000b59; color: #fff; font-size: 8pt; }
+  .insp .lista .grupo { background: #e6edf7; color: #000b59; font-weight: 800; font-size: 8.2pt; text-transform: uppercase; }
+  .insp .lista .num { width: 26px; text-align: center; font-weight: 700; }
+  .insp .lista .res { width: 74px; text-align: center; font-weight: 800; font-size: 7.8pt; }
+  .insp .res-C { color: #15803d; background: #f0fdf4; } .insp .res-NC { color: #b91c1c; background: #fef2f2; } .insp .res-NA { color: #475569; }
+  .insp .lista .obs { width: 30%; font-size: 8pt; color: #334155; }
+  .insp .resumen { margin-top: 6px; } .insp .resumen td { text-align: center; font-weight: 700; }
+  .insp .titulo { margin-top: 8px; font-weight: 800; color: #000b59; font-size: 8.6pt; text-transform: uppercase; border-bottom: 1.5px solid #f55400; padding-bottom: 2px; }
+  .insp .caja { border: 1px solid #94a3b8; min-height: 46px; padding: 6px 8px; margin-top: 4px; white-space: pre-wrap; }
+  .insp .fotos { margin-top: 4px; } .insp .fotos td { text-align: center; border: 1px solid #cbd5e1; } .insp .fotos img { max-width: 160px; max-height: 120px; object-fit: contain; }
+  .insp .firmas { margin-top: 10px; page-break-inside: avoid; } .insp .firmas td { width: 50%; text-align: center; height: 92px; vertical-align: bottom; }
+  .insp .firmas img { max-height: 58px; max-width: 200px; display: block; margin: 0 auto 4px; }
+  .insp .firmas .sin { color: #94a3b8; font-size: 7.5pt; display: block; margin-bottom: 8px; }
+  .insp .firmas .rol { border-top: 1.5px solid #000b59; padding-top: 3px; font-weight: 800; color: #000b59; }
+  .insp .firmas td.oculta { display: none; } .insp .firmas td.unica { width: 100%; }
+  .insp .firmas .nom { font-size: 7.8pt; color: #334155; }
+  .insp .pie { margin-top: 8px; text-align: center; font-size: 6.8pt; color: #94a3b8; }
+</style>
+
+<div class="insp">
+  <table class="enc"><tr>
+    <td class="logo" rowspan="3"><img src="{{logo_src}}" alt="LOG&amp;SER"></td>
+    <td class="tit" rowspan="3">{{titulo}}</td>
+    <td class="meta"><b>{{codigo_formato}}</b></td>
+  </tr><tr><td class="meta">Versión: {{version_formato}}</td></tr>
+  <tr><td class="meta">{{fecha_formato}}</td></tr></table>
+
+  <table class="datos"><tr>
+    <td class="lbl">Tipo de inspección:</td><td>Planeada {{marca_planeada}}</td><td>No planeada {{marca_no_planeada}}</td>
+    <td class="lbl">Fecha:</td><td>{{fecha_inspeccion}}</td>
+  </tr><tr>
+    <td class="lbl">Operación:</td><td colspan="2">{{operacion}}</td>
+    <td class="lbl">Inspeccionado por:</td><td>{{inspector_nombre}}</td>
+  </tr></table>
+
+  <table class="lista">
+    <thead><tr><th>N°</th><th style="text-align:left">Elementos para inspeccionar</th><th>Estado</th><th style="text-align:left">Observaciones</th></tr></thead>
+    <tbody>{{filas_items}}</tbody>
+  </table>
+
+  <table class="resumen"><tr>
+    <td>Cumple: {{total_c}}</td><td>No cumple: {{total_nc}}</td><td>No aplica: {{total_na}}</td>
+    <td style="color:#000b59">Cumplimiento: {{cumplimiento}}%</td>
+  </tr></table>
+
+  {{seccion_observaciones}}
+  <div class="titulo">Plan de acción</div>
+  <div class="caja">{{plan_accion}}</div>
+  {{seccion_fotos}}
+
+  <table class="firmas"><tr>
+    <td class="{{clase_firma_1}}">{{firma_1_html}}<div class="rol">Firma {{rol_firma_1}}</div><div class="nom">{{nombre_firma_1}}</div></td>
+    <td class="{{clase_firma_2}}">{{firma_2_html}}<div class="rol">Firma {{rol_firma_2}}</div><div class="nom">{{nombre_firma_2}}</div></td>
+  </tr></table>
+  <div class="pie">Apoyo Logístico y Operativo S.A.S. · Radicado {{radicado}} · Documento electrónico — Ley 527 de 1999</div>
+</div>

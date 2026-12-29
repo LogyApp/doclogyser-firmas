@@ -582,6 +582,15 @@ module.exports = {
     await file.save(bufferPdf, { contentType: 'application/pdf' });
     return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
   },
+  // SST › Inspecciones por formato (inspeccionesSst.js): PDF, fotos y firma del coordinador.
+  // ruta: '<formato>/<id>.pdf', '<formato>/<id>_evidencia_1.jpg', ... → talenthub_central/inspecciones_sst/<ruta>
+  subirArchivoInspeccionSst: async function (ruta, buffer, contentType) {
+    const limpia = String(ruta || '').replace(/[^A-Za-z0-9_.\/-]+/g, '_').replace(/^\/+/, '');
+    const nombre = `inspecciones_sst/${limpia}`;
+    const file = storage.bucket(BUCKET_PDFS).file(nombre);
+    await file.save(buffer, { contentType: contentType || 'application/octet-stream', metadata: { cacheControl: 'no-cache' } });
+    return `https://storage.googleapis.com/${BUCKET_PDFS}/${nombre}`;
+  },
   subirFotoInspeccionVehiculo: async function (identificacion, idInspeccion, index, bufferImg, contentType) {
     const cleanId = String(identificacion || 'general').trim();
     const ext = contentType === 'image/png' ? '.png' : '.jpg';

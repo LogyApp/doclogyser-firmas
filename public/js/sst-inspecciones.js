@@ -1,0 +1,782 @@
+/* SST › Inspecciones › formatos de lista de chequeo (SST-F-07 Ambiental y los siguientes).
+ * Un mismo motor para todos los formatos de Maestro_Inspecciones_Formato: cada formato es una subpestaña de
+ * Inspecciones (la de Vehículos sigue en el hub). La lista sale del servidor; el formulario se arma con las preguntas
+ * del formato (Cumple / No cumple / No aplica). El coordinador (usuario de la operación u otra persona) firma en la
+ * pantalla o después, desde el detalle; quien registra firma con su firma registrada o una nueva. Si quien registra es
+ * coordinador, la inspección lleva una sola firma. API: src/routes/inspeccionesSst.js (/inspeccionessst/api/:formato/...).
+ * Usa del hub de SST: CONFIG, iconoSst(), registrarModalBack() / cerrarModalBack(), showToast(), docInicial, CargaSuave.
+ */
+(function () {
+  'use strict';
+
+  const API = '/inspeccionessst/api';
+  const estados = {}; // por clave de formato
+  const $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const norm = (v) => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const aviso = (msg, tipo) => (typeof showToast === 'function' ? showToast(msg, tipo || 'info') : alert(msg));
+
+  async function api(ruta, opciones = {}) {
+    const r = await fetch(`${API}${ruta}`, {
+      ...opciones,
+      headers: opciones.body ? { 'Content-Type': 'application/json' } : undefined,
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Error de conexión');
+    return d;
+  }
+
+  const fechaCorta = (v) => {
+    const s = String(v || '').slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '—';
+  };
+  function hoyBogota() {
+    const p = {};
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+    return `${p.year}-${p.month}-${p.day}`;
+  }
+  const TEXTO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+  const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const colorCumplimiento = (n) => (n >= 90 ? 'var(--success)' : n >= 70 ? 'var(--warning)' : 'var(--danger)');
+
+  function estilos() {
+    if ($('insp-estilos')) return;
+    document.head.insertAdjacentHTML('beforeend', `<style id="insp-estilos">
+      .insp-modal { max-width:820px; width:96%; max-height:94vh; background:var(--card-bg); border-radius:var(--radius-lg, 12px); box-shadow:var(--shadow-lg); display:flex; flex-direction:column; overflow:hidden; border-top:5px solid var(--accent); }
+      .insp-modal-hd { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--border); font-weight:700; color:var(--text); }
+      .insp-modal-hd small { display:block; font-weight:500; color:var(--text-muted); font-size:.78rem; }
+      .insp-modal-bd { padding:16px 18px; overflow-y:auto; flex:1; color:var(--text); }
+      .insp-modal-ft { padding:12px 18px; border-top:1px solid var(--border); display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; align-items:center; }
+      .insp-sec { font-size:.8rem; font-weight:700; color:var(--primary); text-transform:uppercase; letter-spacing:.4px; margin:18px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+      [data-theme="dark"] .insp-sec { color:var(--text); }
+      .insp-sec:first-child { margin-top:0; }
+      .insp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
+      .insp-grid .form-control, .insp-campo { font-size:16px; min-height:44px; }
+      .insp-seg { display:flex; gap:6px; }
+      .insp-seg button { flex:1; min-height:44px; border:1px solid var(--border); background:var(--card-bg); color:var(--text); border-radius:var(--radius-sm, 6px); font-weight:600; font-family:inherit; cursor:pointer; }
+      .insp-seg button.on { background:var(--primary); border-color:var(--primary); color:#fff; }
+      .insp-item { border:1px solid var(--border); border-radius:var(--radius-md, 8px); padding:10px 12px; margin-bottom:8px; background:var(--card-bg); }
+      .insp-item.falta { border-color:var(--danger); }
+      .insp-item-tx { font-size:.9rem; margin-bottom:8px; line-height:1.4; }
+      .insp-item-tx b { color:var(--text-muted); margin-right:4px; }
+      .insp-res { display:flex; gap:6px; }
+      .insp-res button { flex:1; min-height:44px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text); border-radius:var(--radius-sm, 6px); font-weight:700; font-family:inherit; cursor:pointer; font-size:.86rem; }
+      .insp-res button.on-C { background:var(--success); border-color:var(--success); color:#fff; }
+      .insp-res button.on-NC { background:var(--danger); border-color:var(--danger); color:#fff; }
+      .insp-res button.on-NA { background:var(--text-muted); border-color:var(--text-muted); color:#fff; }
+      .insp-item input { margin-top:8px; width:100%; }
+      .insp-progreso { font-size:.8rem; font-weight:600; color:var(--text-muted); text-transform:none; letter-spacing:0; }
+      .insp-pad-wrap { border:1px dashed var(--border-strong, var(--border)); border-radius:var(--radius-md, 8px); background:#fff; position:relative; }
+      .insp-pad { width:100%; height:150px; display:block; touch-action:none; cursor:crosshair; }
+      .insp-pad-acc { display:flex; justify-content:space-between; align-items:center; margin-top:4px; font-size:.78rem; color:var(--text-muted); }
+      .insp-firma-reg { max-height:80px; max-width:240px; background:#fff; border:1px solid var(--border); border-radius:6px; padding:4px; }
+      .insp-fotos { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+      .insp-fotos div { position:relative; }
+      .insp-fotos img { width:90px; height:90px; object-fit:cover; border-radius:6px; border:1px solid var(--border); }
+      .insp-fotos button { position:absolute; top:-6px; right:-6px; width:26px; height:26px; border-radius:50%; border:none; background:var(--danger); color:#fff; cursor:pointer; }
+      .insp-det-res { display:inline-block; min-width:38px; text-align:center; font-weight:700; border-radius:999px; padding:2px 8px; font-size:.75rem; }
+      .insp-det-res.C { background:var(--success-soft); color:var(--success-dark); }
+      .insp-det-res.NC { background:var(--danger-soft); color:var(--danger-dark); }
+      .insp-det-res.NA { background:var(--bg-elevated); color:var(--text-muted); }
+      .insp-det-tabla { width:100%; border-collapse:collapse; font-size:.85rem; }
+      .insp-det-tabla td { border-bottom:1px solid var(--border); padding:7px 6px; vertical-align:top; }
+      .insp-firmas { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+      .insp-firmas > div { border:1px solid var(--border); border-radius:8px; padding:8px; text-align:center; font-size:.82rem; }
+      .insp-firmas img { max-height:70px; max-width:100%; background:#fff; }
+      .insp-caja { background:var(--bg-elevated); border:1px solid var(--border); border-radius:8px; padding:8px 10px; white-space:pre-wrap; font-size:.86rem; }
+      @media (max-width: 600px) { .insp-firmas { grid-template-columns:1fr; } .insp-modal { width:100%; max-height:100vh; border-radius:0; } }
+    </style>`);
+  }
+
+  // ── Lista ─────────────────────────────────────────────────────────────────
+  const COLUMNAS = [
+    { clave: 'fecha', titulo: 'Fecha', ancho: 110, valor: (a) => a.fecha },
+    { clave: 'operacion', titulo: 'Operación / Regional', ancho: 200, valor: (a) => `${a.operacion} ${a.regional}` },
+    { clave: 'tipo', titulo: 'Tipo', ancho: 110, valor: (a) => a.tipo },
+    { clave: 'cumplimiento', titulo: 'Cumplimiento', ancho: 130, valor: (a) => a.cumplimiento },
+    { clave: 'nc', titulo: 'No cumple', ancho: 100, valor: (a) => a.totalNc },
+    { clave: 'inspector', titulo: 'Inspeccionado por', ancho: 190, valor: (a) => a.inspector },
+    { clave: 'coordinador', titulo: 'Coordinador', ancho: 190, valor: (a) => a.coordinador },
+  ];
+  const PRUEBAS = {
+    regional: (a, v) => a.regional === v,
+    operacion: (a, v) => a.operacion === v,
+    tipo: (a, v) => a.tipo === v,
+    hallazgos: (a, v) => (v === 'con' ? a.totalNc > 0 : a.totalNc === 0),
+  };
+
+  function montar(clave, titulo) {
+    estilos();
+    const pane = $(`pane-insp-${clave}`);
+    const tabla = `insp-tabla-${clave}`;
+    pane.innerHTML = `
+      <div class="tab-header">
+        <div class="tab-header-left">
+          <h1 class="tab-title"><span>📋 ${esc(titulo)}</span><span class="badge badge-info" id="insp-total-${clave}">0 Registros</span><span class="badge badge-danger" id="insp-hallazgos-${clave}" style="font-size:.75rem">0 Con hallazgos</span></h1>
+          <p class="tab-subtitle" id="insp-subtitulo-${clave}">Lista de chequeo por operación, con firma del coordinador y de SST</p>
+        </div>
+        <div class="tab-actions">
+          <button class="btn btn-accent" id="insp-btn-nueva-${clave}" style="display:none" onclick="inspSst.nueva('${clave}')"><span>➕</span> Nueva inspección</button>
+        </div>
+      </div>
+      <div class="card-filters">
+        <div class="filtros-toggle" onclick="inspSst.toggleFiltros('${clave}')">
+          <span class="filtros-toggle-left">Filtros <span class="filtros-badge" id="insp-badge-${clave}">0</span></span>
+          <input type="search" class="form-control filtros-busqueda" id="insp-buscar-${clave}" placeholder="🔍 Buscar operación, inspector o coordinador..." aria-label="Buscar" oninput="inspSst.buscar('${clave}')" onclick="event.stopPropagation()" onkeydown="event.stopPropagation()">
+          <span class="filtros-chevron" id="insp-chevron-${clave}">▸</span>
+        </div>
+        <div class="filtros-body" id="insp-filtros-${clave}" style="display:none">
+          <div class="filters-grid">
+            <div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-f-regional-${clave}" onchange="inspSst.filtro('${clave}')"></select></div>
+            <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-f-operacion-${clave}" onchange="inspSst.filtro('${clave}')"></select></div>
+            <div class="form-group"><label class="form-label">Tipo</label><select class="form-control" id="insp-f-tipo-${clave}" onchange="inspSst.filtro('${clave}')"></select></div>
+            <div class="form-group"><label class="form-label">Hallazgos</label><select class="form-control" id="insp-f-hallazgos-${clave}" onchange="inspSst.filtro('${clave}')"></select></div>
+            <div class="form-group"><button class="btn btn-secondary btn-sm" onclick="inspSst.limpiar('${clave}')" style="height:38px;">Limpiar</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="table-card"><div class="table-container" id="insp-cont-${clave}">
+        <table class="data-table" id="${tabla}">
+          <thead>${docInicial.encabezado(tabla, { columnas: COLUMNAS, orden: { clave: 'fecha', dir: 'desc' }, anchoAcciones: 120, alOrdenar: () => pintar(clave) })}</thead>
+          <tbody id="insp-body-${clave}"><tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">Cargando inspecciones...</td></tr></tbody>
+        </table>
+      </div></div>`;
+    docInicial.activar(tabla);
+  }
+
+  async function cargar(clave) {
+    const s = estados[clave];
+    const cont = $(`insp-cont-${clave}`);
+    const conDatos = s.registros.length > 0;
+    if (window.CargaSuave && conDatos) CargaSuave.mostrar(cont, 'Cargando…');
+    try {
+      const d = await api(`/${encodeURIComponent(clave)}/registros`);
+      s.formato = d.formato;
+      s.registros = d.registros || [];
+      s.permisos = d.permisos || {};
+      s.opsPorRegional = d.opsPorRegional || {};
+      s.maxFotos = d.maxFotos || 0;
+      $(`insp-btn-nueva-${clave}`).style.display = s.permisos.crear ? '' : 'none';
+      $(`insp-subtitulo-${clave}`).textContent = `${s.formato.codigo} · Versión ${s.formato.version} · Lista de chequeo por operación, con firma del ${s.formato.firma1 || 'coordinador'} y de ${s.formato.firma2 || 'SST'}`;
+      pintar(clave);
+    } catch (e) {
+      if (!conDatos) $(`insp-body-${clave}`).innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--danger)">${esc(e.message)}</td></tr>`;
+      else aviso(e.message, 'error');
+    } finally {
+      if (window.CargaSuave && conDatos) CargaSuave.ocultar(cont);
+    }
+  }
+
+  function pintar(clave) {
+    const s = estados[clave];
+    const buscados = s.registros.filter((a) => !s.q || norm(`${a.operacion} ${a.regional} ${a.inspector} ${a.coordinador} ${a.radicado}`).includes(norm(s.q)));
+    const sin = docInicial.facetas(buscados, PRUEBAS, s.filtros);
+    docInicial.select($(`insp-f-regional-${clave}`), { opciones: docInicial.distintos(s.registros, 'regional'), base: sin('regional'), prueba: PRUEBAS.regional, actual: s.filtros.regional, todos: 'Todas' });
+    docInicial.select($(`insp-f-operacion-${clave}`), { opciones: docInicial.distintos(sin('operacion'), 'operacion'), base: sin('operacion'), prueba: PRUEBAS.operacion, actual: s.filtros.operacion, todos: 'Todas' });
+    docInicial.select($(`insp-f-tipo-${clave}`), { opciones: [['Planeada', 'Planeada'], ['No planeada', 'No planeada']], base: sin('tipo'), prueba: PRUEBAS.tipo, actual: s.filtros.tipo });
+    docInicial.select($(`insp-f-hallazgos-${clave}`), { opciones: [['con', 'Con hallazgos'], ['sin', 'Sin hallazgos']], base: sin('hallazgos'), prueba: PRUEBAS.hallazgos, actual: s.filtros.hallazgos });
+    const lista = docInicial.ordenar(`insp-tabla-${clave}`, sin(null));
+    $(`insp-total-${clave}`).textContent = `${lista.length} Registro${lista.length === 1 ? '' : 's'}`;
+    $(`insp-hallazgos-${clave}`).textContent = `${lista.filter((a) => a.totalNc > 0).length} Con hallazgos`;
+    $(`insp-badge-${clave}`).textContent = Object.values(s.filtros).filter(Boolean).length;
+    const p = s.permisos;
+    $(`insp-body-${clave}`).innerHTML = lista.length ? lista.map((a) => {
+      const id = esc(a.id);
+      const acciones = iconoSst('ojo', '#0284c7', 'Ver detalle', { onclick: `inspSst.detalle('${clave}', '${id}')` })
+        + (a.pdfUrl ? iconoSst('pdf', '#dc2626', 'Abrir PDF', { href: a.pdfUrl }) : '')
+        + (p.eliminar ? iconoSst('eliminar', '#b91c1c', 'Eliminar inspección', { onclick: `inspSst.eliminar('${clave}', '${id}')` }) : '');
+      return `<tr style="cursor:pointer" onclick="inspSst.detalle('${clave}', '${id}')">
+        <td><div class="acc-iconos">${acciones}</div></td>
+        <td>${fechaCorta(a.fecha)}<div style="font-size:.75rem;color:var(--text-muted);font-family:var(--font-mono)">${esc(a.radicado)}</div></td>
+        <td>${esc(a.operacion)}<div style="font-size:.75rem;color:var(--text-muted)">${esc(a.regional)}</div></td>
+        <td>${esc(a.tipo)}</td>
+        <td style="text-align:right"><strong style="color:${colorCumplimiento(a.cumplimiento)}">${a.cumplimiento}%</strong><div style="font-size:.72rem;color:var(--text-muted)">${plural(a.totalC, 'cumple', 'cumplen')} · ${plural(a.totalNa, 'no aplica', 'no aplican')}</div></td>
+        <td style="text-align:right">${a.totalNc ? `<span class="badge badge-danger">${a.totalNc}</span>` : '<span class="badge badge-success">0</span>'}</td>
+        <td>${esc(a.inspector)}</td>
+        <td>${esc(a.coordinador || '—')}${a.inspectorEsCoordinador ? '<div style="font-size:.72rem;color:var(--text-muted)">Hizo la inspección</div>' : (a.firmaCoordinadorPendiente ? '<div><span class="badge badge-warning">Pendiente de firma</span></div>' : '')}</td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--text-muted)">${s.registros.length ? 'No hay inspecciones con estos filtros.' : 'Aún no se ha registrado ninguna inspección de este formato.'}</td></tr>`;
+  }
+
+  // ── Firma en pantalla ─────────────────────────────────────────────────────
+  function crearPad(canvas) {
+    const ctx = canvas.getContext('2d');
+    let dibujando = false;
+    let vacio = true;
+    let listo = false;
+    function ajustar() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      if (!w || !h) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#0f172a';
+      vacio = true;
+      listo = true;
+    }
+    const punto = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!listo) ajustar();
+      dibujando = true;
+      canvas.setPointerCapture(e.pointerId);
+      const p = punto(e);
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      e.preventDefault();
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!dibujando) return;
+      const p = punto(e);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      vacio = false;
+      e.preventDefault();
+    });
+    const fin = () => { dibujando = false; };
+    canvas.addEventListener('pointerup', fin);
+    canvas.addEventListener('pointercancel', fin);
+    return {
+      ajustar,
+      limpiar: () => { ajustar(); },
+      vacio: () => vacio,
+      dataUrl: () => (vacio ? null : canvas.toDataURL('image/png')),
+    };
+  }
+
+  // Foto reducida (lado mayor 1280 px, JPEG) para no subir archivos pesados desde el celular
+  function comprimirFoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const escala = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * escala);
+        c.height = Math.round(img.height * escala);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL('image/jpeg', 0.75));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('No se pudo leer la foto.')); };
+      img.src = url;
+    });
+  }
+
+  // ── Modal ─────────────────────────────────────────────────────────────────
+  function modal() {
+    let ov = $('insp-modal');
+    if (!ov) {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div class="modal-overlay" id="insp-modal">
+          <div class="insp-modal">
+            <div class="insp-modal-hd"><span id="insp-modal-titulo"></span><button type="button" class="modal-close" aria-label="Cerrar" onclick="inspSst.cerrar()">&times;</button></div>
+            <div class="insp-modal-bd" id="insp-modal-bd"></div>
+            <div class="insp-modal-ft" id="insp-modal-ft"></div>
+          </div>
+        </div>`);
+      ov = $('insp-modal');
+    }
+    return ov;
+  }
+  function abrirModal() {
+    const ov = modal();
+    ov.style.display = 'flex';
+    if (typeof registrarModalBack === 'function' && !ov._backEntry) ov._backEntry = registrarModalBack(() => cerrarModal(true));
+  }
+  function cerrarModal(desdeAtras) {
+    const ov = $('insp-modal');
+    if (!ov) return;
+    if (!desdeAtras && ov.dataset.sinGuardar === '1' && !confirm('¿Cerrar sin guardar la inspección? Se perderán las respuestas.')) return;
+    ov.style.display = 'none';
+    ov.dataset.sinGuardar = '';
+    if (typeof cerrarModalBack === 'function' && ov._backEntry) { const e = ov._backEntry; ov._backEntry = null; if (!desdeAtras) cerrarModalBack(e); }
+  }
+
+  // ── Nueva inspección ──────────────────────────────────────────────────────
+  let form = null; // estado del formulario abierto
+
+  function nueva(clave) {
+    const s = estados[clave];
+    if (!s || !s.formato) return;
+    modal(); // la ventana se crea la primera vez que se usa
+    const f = s.formato;
+    const regs = Object.keys(s.opsPorRegional).sort();
+    const unaFirma = !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
+    form = { clave, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: true };
+    const grupos = [];
+    f.items.forEach((it) => {
+      let g = grupos.find((x) => x.grupo === (it.grupo || ''));
+      if (!g) { g = { grupo: it.grupo || '', items: [] }; grupos.push(g); }
+      g.items.push(it);
+    });
+    $('insp-modal-titulo').innerHTML = `➕ ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)}</small>`;
+    $('insp-modal-bd').innerHTML = `
+      <div class="insp-sec">Datos de la inspección</div>
+      <div class="insp-grid">
+        <div class="form-group"><label class="form-label">Tipo de inspección</label>
+          <div class="insp-seg" id="insp-tipo"><button type="button" onclick="inspSst.tipo('Planeada', this)">Planeada</button><button type="button" onclick="inspSst.tipo('No planeada', this)">No planeada</button></div></div>
+        <div class="form-group"><label class="form-label">Fecha</label><input type="date" class="form-control" id="insp-fecha" value="${hoyBogota()}" max="${hoyBogota()}"></div>
+        <div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>
+      </div>
+      ${grupos.map((g, gi) => `
+        <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span>${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}</div>
+        ${f.instruccion && gi === 0 ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
+        ${g.items.map((it) => `
+          <div class="insp-item" id="insp-item-${it.orden}">
+            <div class="insp-item-tx"><b>${it.orden}.</b>${esc(it.texto)}</div>
+            <div class="insp-res">${['C', 'NC', 'NA'].map((r) => `<button type="button" data-r="${r}" onclick="inspSst.responder(${it.orden}, '${r}')">${TEXTO[r]}</button>`).join('')}</div>
+            <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">
+          </div>`).join('')}`).join('')}
+      <div style="text-align:right;margin-bottom:4px"><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.todoCumple()">Marcar las que faltan como Cumple</button></div>
+
+      <div class="insp-sec">Plan de acción y observaciones</div>
+      <div class="form-group"><label class="form-label">Plan de acción <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
+      <div class="form-group"><label class="form-label">Observaciones generales</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
+
+      ${s.maxFotos > 0 ? `
+      <div class="insp-sec">Evidencia fotográfica <span class="insp-progreso">opcional · hasta ${s.maxFotos}</span></div>
+      <label class="btn btn-secondary btn-sm" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer">📷 Agregar foto<input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="inspSst.fotos(this)"></label>
+      <div class="insp-fotos" id="insp-fotos"></div>` : ''}
+
+      <div class="insp-sec">${unaFirma ? 'Firma' : 'Firmas'}</div>
+      ${unaFirma ? `<p style="font-size:.82rem;color:var(--text-muted);margin:0 0 10px">Usted es ${esc(f.firma1 || 'coordinador')}: la inspección lleva una sola firma, la suya.</p>` : `
+      <div class="form-group"><label class="form-label">${esc(f.firma1 || 'Coordinador')}</label>
+        <select class="form-control" id="insp-coord-sel" onchange="inspSst.coordinador()" disabled><option value="">Seleccione la operación</option></select>
+        <input type="text" class="form-control insp-campo" id="insp-coord" maxlength="160" placeholder="Nombre completo" style="display:none;margin-top:8px"></div>
+      <label class="form-label">Firma del ${esc(f.firma1 || 'coordinador')}</label>
+      <div class="insp-seg" style="margin-bottom:8px"><button type="button" class="on" id="insp-coord-ahora" onclick="inspSst.coordFirma(true)">Firma ahora</button><button type="button" id="insp-coord-despues" onclick="inspSst.coordFirma(false)">Firma después</button></div>
+      <div id="insp-coord-pad">
+        <div class="insp-pad-wrap"><canvas class="insp-pad" id="insp-pad-coord"></canvas></div>
+        <div class="insp-pad-acc"><span>Firme con el dedo o el mouse</span><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.limpiarPad('coord')">Limpiar</button></div>
+      </div>
+      <div id="insp-coord-nota" class="insp-caja" style="display:none">La inspección se guarda con la firma del ${esc(f.firma1 || 'coordinador')} pendiente. Al abrirla de nuevo aparece el espacio para firmar: él con su usuario (puede usar su firma registrada) o aquí, en este equipo. El PDF se actualiza cuando firme.</div>`}
+      <div style="margin-top:14px" id="insp-firma-sst"><span style="font-size:.85rem;color:var(--text-muted)">Cargando su firma…</span></div>`;
+    $('insp-modal-ft').innerHTML = `
+      <button class="btn btn-secondary" onclick="inspSst.cerrar()">Cancelar</button>
+      <button class="btn btn-accent" id="insp-btn-guardar" onclick="inspSst.guardar()">Guardar inspección</button>`;
+    abrirModal();
+    modal().dataset.sinGuardar = '1';
+    $('insp-modal-bd').scrollTop = 0;
+    if (!unaFirma) {
+      form.padCoord = crearPad($('insp-pad-coord'));
+      requestAnimationFrame(() => form && form.padCoord.ajustar());
+    }
+    if (regs.length === 1) { $('insp-regional').value = regs[0]; elegirRegional(); }
+    actualizarProgreso();
+    cargarFirmaSst(clave);
+  }
+
+  async function cargarFirmaSst(clave) {
+    let d = {};
+    try { d = await api(`/${encodeURIComponent(clave)}/formulario`); } catch (_) { /* sin firma registrada */ }
+    if (!form) return;
+    form.firmaRegistrada = d.firmaRegistrada || null;
+    form.usarRegistrada = !!form.firmaRegistrada;
+    const f = estados[clave].formato;
+    $('insp-firma-sst').innerHTML = `
+      <label class="form-label">${form.unaFirma ? 'Su firma' : `Firma de ${esc(f.firma2 || 'SST')}`} (${esc((typeof CONFIG !== 'undefined' && CONFIG.usuarioNombre) || 'usted')})</label>
+      ${form.firmaRegistrada ? `
+        <div class="insp-seg" style="margin-bottom:8px"><button type="button" class="on" id="insp-sst-reg" onclick="inspSst.modoFirma(true)">Usar mi firma registrada</button><button type="button" id="insp-sst-nueva" onclick="inspSst.modoFirma(false)">Dibujar una nueva</button></div>
+        <div id="insp-sst-prev"><img class="insp-firma-reg" src="${esc(form.firmaRegistrada)}" alt="Firma registrada"></div>` : ''}
+      <div id="insp-sst-dibujo" style="${form.firmaRegistrada ? 'display:none' : ''}">
+        <div class="insp-pad-wrap"><canvas class="insp-pad" id="insp-pad-sst"></canvas></div>
+        <div class="insp-pad-acc"><span>${form.firmaRegistrada ? 'La nueva firma queda como su firma registrada' : 'No tiene firma registrada: dibújela (quedará registrada)'}</span><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.limpiarPad('sst')">Limpiar</button></div>
+      </div>`;
+    form.padSst = crearPad($('insp-pad-sst'));
+    if (!form.firmaRegistrada) requestAnimationFrame(() => form && form.padSst.ajustar());
+  }
+
+  function elegirRegional() {
+    const s = estados[form.clave];
+    const reg = $('insp-regional').value;
+    const ops = (s.opsPorRegional[reg] || []).slice().sort();
+    const sel = $('insp-operacion');
+    sel.disabled = !reg;
+    sel.innerHTML = `<option value="">${reg ? 'Seleccione…' : 'Seleccione la regional'}</option>` + ops.map((o) => `<option>${esc(o)}</option>`).join('');
+    if (ops.length === 1) { sel.value = ops[0]; elegirOperacion(); }
+  }
+
+  // Coordinadores de la operación (usuarios de LogyApp), como Informes Disciplinarios toma el nombre de quien reporta.
+  // Con usuario, el coordinador puede firmar después con su sesión. "Otra persona" permite escribir el nombre.
+  async function elegirOperacion() {
+    if (form.unaFirma) return;
+    const op = $('insp-operacion').value;
+    const sel = $('insp-coord-sel');
+    sel.disabled = !op;
+    sel.innerHTML = `<option value="">${op ? 'Cargando…' : 'Seleccione la operación'}</option>`;
+    elegirCoordinador();
+    if (!op) return;
+    let lista = [];
+    try { lista = (await api(`/${encodeURIComponent(form.clave)}/formulario?operacion=${encodeURIComponent(op)}`)).coordinadores || []; } catch (_) { /* se escribe el nombre */ }
+    if (!form || $('insp-operacion').value !== op) return;
+    sel.innerHTML = `<option value="">${lista.length ? 'Seleccione…' : 'Sin coordinadores con usuario en esta operación'}</option>`
+      + lista.map((c) => `<option value="${esc(c.id)}">${esc(c.nombre)}</option>`).join('')
+      + '<option value="__otro">Otra persona (escribir el nombre)</option>';
+    if (lista.length === 1) sel.value = lista[0].id;
+    elegirCoordinador();
+  }
+
+  function elegirCoordinador() {
+    const otro = $('insp-coord-sel').value === '__otro';
+    const campo = $('insp-coord');
+    campo.style.display = otro ? '' : 'none';
+    if (otro) campo.focus();
+  }
+
+  function responder(orden, r) {
+    form.respuestas[orden] = r;
+    const item = $(`insp-item-${orden}`);
+    item.classList.remove('falta');
+    item.querySelectorAll('.insp-res button').forEach((b) => { b.className = b.dataset.r === r ? `on-${r}` : ''; });
+    // Como en Vehículos: la observación solo se pide cuando el punto no cumple
+    const obs = $(`insp-obs-${orden}`);
+    obs.style.display = r === 'NC' ? '' : 'none';
+    if (r === 'NC') obs.focus();
+    actualizarProgreso();
+  }
+
+  function actualizarProgreso() {
+    const total = estados[form.clave].formato.items.length;
+    const resp = Object.keys(form.respuestas).length;
+    const prog = $('insp-progreso');
+    if (prog) prog.textContent = `${resp} de ${total} respondidas`;
+    const hayNc = Object.values(form.respuestas).includes('NC');
+    $('insp-plan-req').style.display = hayNc ? '' : 'none';
+  }
+
+  async function agregarFotos(input) {
+    const max = estados[form.clave].maxFotos;
+    const archivos = Array.from(input.files || []);
+    input.value = '';
+    for (const f of archivos) {
+      if (form.fotos.length >= max) { aviso(`Máximo ${max} fotos.`, 'warning'); break; }
+      try { form.fotos.push(await comprimirFoto(f)); } catch (e) { aviso(e.message, 'error'); }
+    }
+    pintarFotos();
+  }
+  function pintarFotos() {
+    $('insp-fotos').innerHTML = form.fotos.map((src, i) => `<div><img src="${src}" alt="Foto ${i + 1}"><button type="button" aria-label="Quitar foto" onclick="inspSst.quitarFoto(${i})">×</button></div>`).join('');
+  }
+
+  async function guardar() {
+    const s = estados[form.clave];
+    const items = s.formato.items;
+    const faltan = items.filter((it) => !form.respuestas[it.orden]);
+    const ir = (el, msg) => { aviso(msg, 'warning'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    if (!form.tipo) return ir($('insp-tipo'), 'Indique si la inspección es planeada o no planeada.');
+    if (!$('insp-fecha').value) return ir($('insp-fecha'), 'Indique la fecha de la inspección.');
+    if (!$('insp-operacion').value) return ir($('insp-regional'), 'Seleccione la regional y la operación.');
+    if (faltan.length) {
+      faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
+      return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
+    }
+    const ncSinObs = items.find((it) => form.respuestas[it.orden] === 'NC' && !$(`insp-obs-${it.orden}`).value.trim());
+    if (ncSinObs) { $(`insp-item-${ncSinObs.orden}`).classList.add('falta'); return ir($(`insp-obs-${ncSinObs.orden}`), `Escriba la observación de la pregunta ${ncSinObs.orden} (No cumple).`); }
+    const hayNc = Object.values(form.respuestas).includes('NC');
+    if (hayNc && !$('insp-plan').value.trim()) return ir($('insp-plan'), 'Hay puntos que no cumplen: escriba el plan de acción.');
+    let coordinadorUsuario = '';
+    let coordinadorNombre = '';
+    let firmaCoordinador = null;
+    if (!form.unaFirma) {
+      const cSel = $('insp-coord-sel').value;
+      if (cSel === '__otro') {
+        coordinadorNombre = $('insp-coord').value.trim();
+        if (!coordinadorNombre) return ir($('insp-coord'), `Escriba el nombre del ${s.formato.firma1 || 'coordinador'}.`);
+      } else if (cSel) {
+        coordinadorUsuario = cSel;
+      } else {
+        return ir($('insp-coord-sel'), `Escoja el ${s.formato.firma1 || 'coordinador'}.`);
+      }
+      if (form.coordFirmaAhora) {
+        firmaCoordinador = form.padCoord.dataUrl();
+        if (!firmaCoordinador) return ir($('insp-pad-coord'), `Falta la firma del ${s.formato.firma1 || 'coordinador'}. Si no está presente, escoja «Firma después».`);
+      }
+    }
+    const firmaSst = form.usarRegistrada ? null : (form.padSst && form.padSst.dataUrl());
+    if (!form.usarRegistrada && !firmaSst) return ir($('insp-pad-sst'), 'Falta su firma.');
+
+    const datos = {
+      tipo: form.tipo,
+      fecha: $('insp-fecha').value,
+      operacion: $('insp-operacion').value,
+      respuestas: items.map((it) => ({ orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' })),
+      observaciones: $('insp-observaciones').value.trim(),
+      planAccion: $('insp-plan').value.trim(),
+      coordinadorUsuario,
+      coordinadorNombre,
+      firmaCoordinador,
+      usarFirmaRegistrada: form.usarRegistrada,
+      firmaInspector: firmaSst,
+      fotos: form.fotos,
+    };
+    const btn = $('insp-btn-guardar');
+    btn.disabled = true;
+    btn.textContent = 'Guardando y generando PDF…';
+    try {
+      const clave = form.clave;
+      const d = await api(`/${encodeURIComponent(clave)}/registros`, { method: 'POST', body: JSON.stringify(datos) });
+      modal().dataset.sinGuardar = '';
+      cerrarModal();
+      form = null;
+      const pendiente = d.registro.firmaCoordinadorPendiente ? ` Queda pendiente la firma del ${s.formato.firma1 || 'coordinador'}.` : '';
+      aviso(d.registro.pdfUrl ? `Inspección guardada y PDF generado.${pendiente}` : 'Inspección guardada. El PDF no se pudo generar: ábrala y use «Generar PDF».', d.registro.pdfUrl ? 'success' : 'warning');
+      await cargar(clave);
+    } catch (e) {
+      aviso(e.message, 'error');
+      btn.disabled = false;
+      btn.textContent = 'Guardar inspección';
+    }
+  }
+
+  // ── Detalle ───────────────────────────────────────────────────────────────
+  async function detalle(clave, id) {
+    const s = estados[clave];
+    let r;
+    try { r = (await api(`/${encodeURIComponent(clave)}/registros/${encodeURIComponent(id)}`)).registro; } catch (e) { return aviso(e.message, 'error'); }
+    form = null;
+    modal();
+    const f = s.formato;
+    $('insp-modal-titulo').innerHTML = `📋 ${esc(f.nombre)} · ${fechaCorta(r.fecha)}<small>${esc(r.codigoFormato)} v${esc(r.versionFormato)} · Radicado ${esc(r.radicado)}</small>`;
+    $('insp-modal-bd').innerHTML = `
+      <div class="insp-grid" style="font-size:.88rem">
+        <div><div class="form-label">Operación</div><strong>${esc(r.operacion)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.regional)}</div></div>
+        <div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>
+        <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}</div></div>
+        <div><div class="form-label">Inspeccionado por</div><strong>${esc(r.inspector)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.inspectorCargo)}</div></div>
+      </div>
+      <div class="insp-sec">Lista de chequeo</div>
+      <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `<tr>
+        <td style="width:28px;color:var(--text-muted);font-weight:700">${esc(x.orden)}</td>
+        <td>${esc(x.texto)}${x.observacion ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">💬 ${esc(x.observacion)}</div>` : ''}</td>
+        <td style="width:96px;text-align:right"><span class="insp-det-res ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+      <div class="insp-sec">Plan de acción</div><div class="insp-caja">${esc(r.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
+      ${r.observaciones ? `<div class="insp-sec">Observaciones generales</div><div class="insp-caja">${esc(r.observaciones)}</div>` : ''}
+      ${r.fotos.length ? `<div class="insp-sec">Evidencia fotográfica</div><div class="insp-fotos">${r.fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Evidencia ${i + 1}"></a>`).join('')}</div>` : ''}
+      <div class="insp-sec">${r.inspectorEsCoordinador ? 'Firma' : 'Firmas'}</div>
+      ${r.inspectorEsCoordinador ? `
+      <div class="insp-firmas" style="grid-template-columns:1fr">
+        <div>${imgFirma(r.firmaInspectorUrl)}<div style="font-weight:700">${esc(f.firma1 || 'Coordinador')}</div><div>${esc(r.inspector)}${r.inspectorCargo ? ` · ${esc(r.inspectorCargo)}` : ''}</div></div>
+      </div>` : `
+      <div class="insp-firmas">
+        <div>${r.firmaCoordinadorUrl ? imgFirma(r.firmaCoordinadorUrl) : '<div style="padding:16px 0"><span class="badge badge-warning">Pendiente de firma</span></div>'}<div style="font-weight:700">${esc(f.firma1 || 'Coordinador')}</div><div>${esc(r.coordinador)}</div></div>
+        <div>${imgFirma(r.firmaInspectorUrl)}<div style="font-weight:700">${esc(f.firma2 || 'SST')}</div><div>${esc(r.inspector)}</div></div>
+      </div>
+      ${r.tokenFirma ? htmlEnlaceFirma(f, r) : ''}
+      ${r.puedeFirmarCoordinador ? htmlFirmarCoordinador(f, r) : ''}`}`;
+    const p = s.permisos;
+    $('insp-modal-ft').innerHTML = `
+      ${p.eliminar ? `<button class="btn btn-secondary" style="color:var(--danger);margin-right:auto" onclick="inspSst.eliminar('${clave}', '${esc(r.id)}')">Eliminar</button>` : ''}
+      ${p.crear ? `<button class="btn btn-secondary" onclick="inspSst.regenerar('${clave}', '${esc(r.id)}', this)">${r.pdfUrl ? 'Regenerar PDF' : 'Generar PDF'}</button>` : ''}
+      ${r.pdfUrl ? `<a class="btn btn-accent" href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Abrir PDF</a>` : ''}
+      <button class="btn btn-secondary" onclick="inspSst.cerrar()">Cerrar</button>`;
+    abrirModal();
+    $('insp-modal-bd').scrollTop = 0;
+    if (r.puedeFirmarCoordinador) {
+      firmaDet = { clave, id: r.id, pad: crearPad($('insp-pad-det')), firmaRegistrada: r.firmaRegistrada, usarRegistrada: !!r.firmaRegistrada };
+      if (!r.firmaRegistrada) requestAnimationFrame(() => firmaDet && firmaDet.pad.ajustar());
+    } else {
+      firmaDet = null;
+    }
+  }
+
+  function imgFirma(url) {
+    return url ? `<img src="${esc(url)}" alt="Firma">` : '<div style="color:var(--text-muted);padding:20px 0">Sin firma</div>';
+  }
+
+  // ── Enlace para que el coordinador firme desde su celular (como ATS) ──────
+  function urlEnlaceFirma(token) {
+    return `${location.origin}/inspeccionessst/firmar?token=${encodeURIComponent(token)}`;
+  }
+
+  function htmlEnlaceFirma(f, r) {
+    const url = urlEnlaceFirma(r.tokenFirma);
+    const msg = encodeURIComponent(`Hola ${r.coordinador}, se requiere su firma en la ${f.nombre} de ${r.operacion} del ${fechaCorta(r.fecha)}. Ingrese a este enlace para revisarla y firmarla: ${url}`);
+    let cel = String(r.celularCoordinador || '').replace(/\D/g, '');
+    if (cel.length === 10 && cel.startsWith('3')) cel = '57' + cel;
+    const wa = cel ? `https://api.whatsapp.com/send?phone=${cel}&text=${msg}` : `https://wa.me/?text=${msg}`;
+    return `
+      <div class="insp-sec" style="margin-top:16px">Enviar enlace de firma al ${esc((f.firma1 || 'coordinador').toLowerCase())}</div>
+      <p style="font-size:.82rem;color:var(--text-muted);margin:0 0 8px">${cel ? '' : 'No se encontró el celular del coordinador: WhatsApp le pedirá escoger el contacto. '}El enlace deja de servir cuando firme.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="btn btn-sm" href="${esc(wa)}" target="_blank" rel="noopener" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;background:#25d366;border-color:#25d366;color:var(--text-inverse, #fff);font-weight:700;text-decoration:none">📲 Enviar por WhatsApp</a>
+        <button type="button" class="btn btn-secondary btn-sm" style="min-height:44px" onclick="inspSst.copiarEnlace('${esc(r.tokenFirma)}')">📋 Copiar enlace</button>
+      </div>`;
+  }
+
+  async function copiarEnlace(token) {
+    const url = urlEnlaceFirma(token);
+    try {
+      await navigator.clipboard.writeText(url);
+      aviso('Enlace copiado. Péguelo en el chat del coordinador.', 'success');
+    } catch (_) {
+      window.prompt('Copie el enlace:', url); // sin permiso de portapapeles (p. ej. http)
+    }
+  }
+
+  // ── Firma del coordinador después de guardar ──────────────────────────────
+  // El coordinador escogido (con su sesión) usa su firma registrada o dibuja una; SST la toma en su equipo.
+  let firmaDet = null;
+
+  function htmlFirmarCoordinador(f, r) {
+    const quien = esc(f.firma1 || 'coordinador').toLowerCase();
+    const reg = r.firmaRegistrada;
+    return `
+      <div class="insp-sec" style="margin-top:16px">Firmar como ${quien}</div>
+      <p style="font-size:.82rem;color:var(--text-muted);margin:0 0 8px">${r.esElCoordinador
+        ? 'Usted es el coordinador de esta inspección. Al firmar, el PDF se actualiza con su firma.'
+        : `Pídale a ${esc(r.coordinador)} que firme aquí. Al guardar, el PDF se actualiza con su firma.`}</p>
+      ${reg ? `
+        <div class="insp-seg" style="margin-bottom:8px"><button type="button" class="on" id="insp-det-reg" onclick="inspSst.modoFirmaDet(true)">Usar mi firma registrada</button><button type="button" id="insp-det-nueva" onclick="inspSst.modoFirmaDet(false)">Dibujar una nueva</button></div>
+        <div id="insp-det-prev"><img class="insp-firma-reg" src="${esc(reg)}" alt="Firma registrada"></div>` : ''}
+      <div id="insp-det-dibujo" style="${reg ? 'display:none' : ''}">
+        <div class="insp-pad-wrap"><canvas class="insp-pad" id="insp-pad-det"></canvas></div>
+        <div class="insp-pad-acc"><span>${r.esElCoordinador ? 'La firma que dibuje queda como su firma registrada' : 'Firme con el dedo o el mouse'}</span><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.limpiarPad('det')">Limpiar</button></div>
+      </div>
+      <div style="text-align:right;margin-top:10px"><button type="button" class="btn btn-accent" id="insp-btn-firmar" onclick="inspSst.firmarCoordinador()">Guardar firma y actualizar PDF</button></div>`;
+  }
+
+  async function firmarCoordinador() {
+    if (!firmaDet) return;
+    const { clave, id } = firmaDet;
+    const firmaBase64 = firmaDet.usarRegistrada ? null : firmaDet.pad.dataUrl();
+    if (!firmaDet.usarRegistrada && !firmaBase64) {
+      aviso('Falta la firma.', 'warning');
+      $('insp-pad-det').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    const btn = $('insp-btn-firmar');
+    btn.disabled = true;
+    btn.textContent = 'Guardando y actualizando PDF…';
+    try {
+      const d = await api(`/${encodeURIComponent(clave)}/registros/${encodeURIComponent(id)}/firma-coordinador`, {
+        method: 'POST', body: JSON.stringify({ usarFirmaRegistrada: firmaDet.usarRegistrada, firmaBase64 }),
+      });
+      aviso(d.pdfOk ? 'Firma guardada y PDF actualizado.' : 'Firma guardada. El PDF no se pudo actualizar: use «Regenerar PDF».', d.pdfOk ? 'success' : 'warning');
+      await cargar(clave);
+      detalle(clave, id);
+    } catch (e) {
+      aviso(e.message, 'error');
+      btn.disabled = false;
+      btn.textContent = 'Guardar firma y actualizar PDF';
+    }
+  }
+
+  async function regenerar(clave, id, btn) {
+    btn.disabled = true;
+    try {
+      const d = await api(`/${encodeURIComponent(clave)}/registros/${encodeURIComponent(id)}/pdf`, { method: 'POST', body: '{}' });
+      aviso('PDF generado.', 'success');
+      window.open(d.pdfUrl, '_blank', 'noopener');
+      await cargar(clave);
+      detalle(clave, id);
+    } catch (e) {
+      aviso(e.message, 'error');
+      btn.disabled = false;
+    }
+  }
+
+  async function eliminar(clave, id) {
+    if (!confirm('¿Eliminar esta inspección? Esta acción no se puede deshacer.')) return;
+    try {
+      await api(`/${encodeURIComponent(clave)}/registros/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      const ov = $('insp-modal');
+      if (ov && ov.style.display === 'flex') cerrarModal();
+      aviso('Inspección eliminada.', 'success');
+      cargar(clave);
+    } catch (e) {
+      aviso(e.message, 'error');
+    }
+  }
+
+  // ── API para el hub ───────────────────────────────────────────────────────
+  window.inspSst = {
+    // Lo llama el hub al abrir la subpestaña del formato
+    inicializar(clave, titulo) {
+      if (!estados[clave]) {
+        estados[clave] = { registros: [], formato: null, permisos: {}, opsPorRegional: {}, maxFotos: 0, q: '', timer: null, filtros: { regional: '', operacion: '', tipo: '', hallazgos: '' } };
+        montar(clave, titulo);
+      }
+      return cargar(clave);
+    },
+    recargar(clave) { return estados[clave] ? cargar(clave) : null; },
+    nueva,
+    detalle,
+    eliminar,
+    regenerar,
+    cerrar: () => cerrarModal(false),
+    toggleFiltros(clave) {
+      const b = $(`insp-filtros-${clave}`);
+      const abrir = b.style.display !== 'block';
+      b.style.display = abrir ? 'block' : 'none';
+      $(`insp-chevron-${clave}`).classList.toggle('open', abrir);
+    },
+    buscar(clave) {
+      const s = estados[clave];
+      clearTimeout(s.timer);
+      s.timer = setTimeout(() => { s.q = $(`insp-buscar-${clave}`).value; pintar(clave); }, 200);
+    },
+    filtro(clave) {
+      const s = estados[clave];
+      ['regional', 'operacion', 'tipo', 'hallazgos'].forEach((k) => { s.filtros[k] = $(`insp-f-${k}-${clave}`).value; });
+      pintar(clave);
+    },
+    limpiar(clave) {
+      const s = estados[clave];
+      Object.keys(s.filtros).forEach((k) => { s.filtros[k] = ''; });
+      s.q = '';
+      $(`insp-buscar-${clave}`).value = '';
+      pintar(clave);
+    },
+    tipo(valor, btn) {
+      form.tipo = valor;
+      btn.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+    },
+    regional: elegirRegional,
+    operacion: elegirOperacion,
+    coordinador: elegirCoordinador,
+    coordFirma(ahora) {
+      form.coordFirmaAhora = ahora;
+      $('insp-coord-ahora').classList.toggle('on', ahora);
+      $('insp-coord-despues').classList.toggle('on', !ahora);
+      $('insp-coord-pad').style.display = ahora ? '' : 'none';
+      $('insp-coord-nota').style.display = ahora ? 'none' : '';
+      if (ahora) requestAnimationFrame(() => form.padCoord.ajustar());
+    },
+    firmarCoordinador,
+    copiarEnlace,
+    modoFirmaDet(registrada) {
+      firmaDet.usarRegistrada = registrada;
+      $('insp-det-reg').classList.toggle('on', registrada);
+      $('insp-det-nueva').classList.toggle('on', !registrada);
+      $('insp-det-prev').style.display = registrada ? '' : 'none';
+      $('insp-det-dibujo').style.display = registrada ? 'none' : '';
+      if (!registrada) requestAnimationFrame(() => firmaDet.pad.ajustar());
+    },
+    responder,
+    todoCumple() {
+      estados[form.clave].formato.items.forEach((it) => { if (!form.respuestas[it.orden]) responder(it.orden, 'C'); });
+    },
+    fotos: agregarFotos,
+    quitarFoto(i) { form.fotos.splice(i, 1); pintarFotos(); },
+    limpiarPad(cual) {
+      const pad = cual === 'det' ? firmaDet && firmaDet.pad : (form && (cual === 'coord' ? form.padCoord : form.padSst));
+      if (pad) pad.limpiar();
+    },
+    modoFirma(registrada) {
+      form.usarRegistrada = registrada;
+      $('insp-sst-reg').classList.toggle('on', registrada);
+      $('insp-sst-nueva').classList.toggle('on', !registrada);
+      $('insp-sst-prev').style.display = registrada ? '' : 'none';
+      $('insp-sst-dibujo').style.display = registrada ? 'none' : '';
+      if (!registrada) requestAnimationFrame(() => form.padSst.ajustar());
+    },
+    guardar,
+  };
+})();

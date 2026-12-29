@@ -1,0 +1,616 @@
+// SST › Inspecciones por formato (SST-F-07 Ambiental, y luego Botiquín, Extintores, Escaleras, ...).
+// Un solo motor de lista de chequeo Cumple / No cumple / No aplica:
+//   · Maestro_Inspecciones_Formato: un formato por fila (sección de Maestro_Menu, firmas, plantilla).
+//   · Maestro_Plantillas (nombre_proceso = columna plantilla, p. ej. INSP_AMBIENTAL): diseño del PDF y código,
+//     versión y fecha del formato. Sin esa fila se usa src/templates/inspeccion_sst.html y los datos del formato.
+//   · Maestro_Inspecciones_Item: las preguntas de cada formato.
+//   · Dynamic_Inspecciones_SST: cada inspección (con copia de las preguntas tal como se respondieron).
+// Ver la subpestaña: Maestro_Menu sst / <seccion_menu del formato>. Registrar y eliminar: Config_Parametros
+// sst / Inspecciones (configSst.js, clave 'insp'). El PDF queda como documento de empresa (Maestro_docEmpresa, tipo 82
+// "Inspecciones SST", el mismo que usa SST al subirlas en Cloud Docs), como hace ATS con el 98.
+// Firmas: el coordinador (usuario de la operación o un nombre escrito) firma al guardar o después, desde el detalle,
+// y el PDF se regenera en la misma ruta del bucket. Si quien registra tiene rol de coordinador, una sola firma.
+// Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql y
+// 2026-12-28_sst_inspecciones_firma_coordinador.sql.
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const pool = require('./db');
+const { normalizar } = require('./maestroMenu');
+const { generarPDFDesdeHTML } = require('./renderer');
+const { LOGO_BASE64 } = require('./assets');
+const { subirFirma, subirArchivoInspeccionSst, obtenerUrlFirmaReciente } = require('./storage');
+const { claveFirmaUsuario, urlFirmaRegistrada } = require('./firmaUsuario');
+const { obtenerPlantilla, formatoDePlantilla, aplicarFormatoPlantilla, reemplazarVariables, firmaConFecha } = require('./plantilla');
+const { obtenerTipoDocumentoConfig, registrarDocGeneral } = require('./documentRegistry');
+
+const PLANTILLA_RESPALDO = path.join(__dirname, '../templates/inspeccion_sst.html');
+
+const SECCION_CONFIG = 'Inspecciones';
+const P = {
+  NOMBRE: 'Nombre de la pestaña Inspecciones',
+  MAX_FOTOS: 'Máximo de fotos de evidencia por inspección SST',
+  ROLES_COORD: 'Roles que se sugieren como coordinador en las inspecciones SST',
+  TIPO_DOC: 'Tipo de documento de empresa de las inspecciones SST',
+};
+const DEFAULTS = {
+  [P.NOMBRE]: 'Inspecciones',
+  [P.MAX_FOTOS]: '4',
+  [P.ROLES_COORD]: 'Coordinador, CoordinadorR',
+  [P.TIPO_DOC]: '82',
+};
+const TIPOS = ['Planeada', 'No planeada'];
+const RESULTADOS = ['C', 'NC', 'NA'];
+const TEXTO_RESULTADO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+
+async function configuracion() {
+  const valores = { ...DEFAULTS };
+  try {
+    const [rows] = await pool.execute(
+      'SELECT Concepto, Parametro FROM Config_Parametros WHERE Modulo = ? AND Seccion = ?',
+      ['sst', SECCION_CONFIG]
+    );
+    rows.forEach((r) => {
+      const k = Object.keys(DEFAULTS).find((c) => normalizar(c) === normalizar(r.Concepto));
+      if (k) valores[k] = String(r.Parametro == null ? '' : r.Parametro).trim();
+    });
+  } catch (err) {
+    console.error('[inspeccionesSst] No se pudieron leer los parámetros, se usan los valores por defecto:', err.message);
+  }
+  const maxFotos = Number(valores[P.MAX_FOTOS]);
+  return {
+    nombre: valores[P.NOMBRE] || DEFAULTS[P.NOMBRE],
+    maxFotos: Number.isFinite(maxFotos) ? Math.max(0, Math.min(10, Math.round(maxFotos))) : 4,
+    rolesCoordinador: valores[P.ROLES_COORD].split(',').map((s) => s.trim()).filter(Boolean),
+    tipoDocumento: valores[P.TIPO_DOC] || '', // vacío: el PDF no se registra como documento de empresa
+  };
+}
+
+// ¿El rol es de coordinador? (lista 'Roles que se sugieren como coordinador...'). Si un coordinador registra la
+// inspección, firma una sola vez: como coordinador.
+function esRolCoordinador(rol, cfg) {
+  return (cfg.rolesCoordinador || []).some((r) => normalizar(r) === normalizar(rol));
+}
+
+// Nombre para mostrar de un usuario: el de su Colaborador (sin cédula) o, si no tiene, su Nombre
+function nombreDeUsuario(u) {
+  if (!u) return '';
+  const partes = String(u.Colaborador || '').split(' ** ');
+  return String((partes.length > 1 ? partes[1] : '') || u.Nombre || u.ID || '').trim();
+}
+
+// Código, versión y fecha del formato: los de su plantilla en Maestro_Plantillas (los que maneja el control
+// documental); si la plantilla no existe o no los tiene, los de Maestro_Inspecciones_Formato.
+async function conDatosDePlantilla(f) {
+  const plt = f.plantilla ? await formatoDePlantilla(f.plantilla) : { codigo: '', version: '', fecha: '' };
+  const fechaPropia = f.fecha_version ? fechaCorta(f.fecha_version) : '';
+  return { ...f, codigo: plt.codigo || f.codigo, version: plt.version || f.version, fechaFormato: plt.fecha || fechaPropia };
+}
+
+// Formatos activos (sin preguntas). Si la tabla aún no existe, lista vacía: la pestaña muestra solo Vehículos.
+async function listarFormatos() {
+  try {
+    const [rows] = await pool.execute('SELECT * FROM Maestro_Inspecciones_Formato WHERE activo = 1 ORDER BY orden, codigo');
+    return Promise.all(rows.map(conDatosDePlantilla));
+  } catch (err) {
+    if (err.code !== 'ER_NO_SUCH_TABLE') console.error('[inspeccionesSst] listarFormatos:', err.message);
+    return [];
+  }
+}
+
+// Formatos que el usuario puede ver (su rol tiene la sección en Maestro_Menu)
+async function formatosVisibles(acceso) {
+  const secciones = (acceso && acceso.secciones) || [];
+  const formatos = await listarFormatos();
+  return formatos
+    .filter((f) => secciones.some((s) => normalizar(s) === normalizar(f.seccion_menu)))
+    .map((f) => ({ clave: f.clave, codigo: f.codigo, nombre: f.nombre, version: f.version, seccion: f.seccion_menu }));
+}
+
+async function obtenerFormato(clave) {
+  const [[fila]] = await pool.execute('SELECT * FROM Maestro_Inspecciones_Formato WHERE clave = ? AND activo = 1 LIMIT 1', [String(clave || '')]);
+  if (!fila) return null;
+  const f = await conDatosDePlantilla(fila);
+  const [items] = await pool.execute(
+    'SELECT orden, grupo, texto FROM Maestro_Inspecciones_Item WHERE formato = ? AND activo = 1 ORDER BY orden',
+    [f.clave]
+  );
+  return { ...f, items };
+}
+
+function enAlcance(acceso, operacion) {
+  return acceso.sinFiltro || (acceso.operacionesFiltro || []).includes(operacion);
+}
+
+function parseJson(v, defecto) {
+  try { return v ? JSON.parse(v) : defecto; } catch (_) { return defecto; }
+}
+
+function ahoraBogota() {
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date()).forEach((x) => { p[x.type] = x.value; });
+  return { fecha: `${p.year}-${p.month}-${p.day}`, fechaHora: `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}` };
+}
+
+function fechaIso(v) {
+  if (!v) return '';
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
+}
+
+function radicado(id) {
+  return String(id || '').replace(/-/g, '').slice(0, 8).toUpperCase();
+}
+
+function resumenFila(r, usuarioId) {
+  return {
+    id: r.id,
+    radicado: radicado(r.id),
+    formato: r.formato,
+    codigoFormato: r.codigo_formato,
+    tipo: r.tipo_inspeccion,
+    fecha: fechaIso(r.fecha_inspeccion),
+    regional: r.regional || '',
+    operacion: r.operacion || '',
+    inspector: r.inspector_nombre || r.inspector_usuario,
+    coordinador: r.coordinador_nombre || '',
+    inspectorEsCoordinador: !!Number(r.inspector_es_coordinador),
+    firmaCoordinadorPendiente: !Number(r.inspector_es_coordinador) && !r.firma_coordinador_url,
+    totalC: r.total_c,
+    totalNc: r.total_nc,
+    totalNa: r.total_na,
+    cumplimiento: r.cumplimiento,
+    pdfUrl: r.pdf_url || '',
+    propio: String(r.inspector_usuario) === String(usuarioId),
+    fechaRegistro: r.fecha_registro,
+  };
+}
+
+// Inspecciones de un formato dentro del alcance (Regional / Operación) del usuario en esa sección
+async function listar(acceso, clave) {
+  const [rows] = await pool.execute(
+    `SELECT id, formato, codigo_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, inspector_usuario,
+            inspector_nombre, inspector_es_coordinador, coordinador_nombre, firma_coordinador_url, total_c, total_nc, total_na, cumplimiento, pdf_url, fecha_registro
+       FROM Dynamic_Inspecciones_SST WHERE formato = ? ORDER BY fecha_inspeccion DESC, fecha_registro DESC LIMIT 5000`,
+    [clave]
+  );
+  return rows.filter((r) => enAlcance(acceso, r.operacion)).map((r) => resumenFila(r, acceso.usuarioId));
+}
+
+async function obtener(id) {
+  const [[r]] = await pool.execute('SELECT * FROM Dynamic_Inspecciones_SST WHERE id = ? LIMIT 1', [String(id || '')]);
+  return r || null;
+}
+
+function detalle(r, usuarioId) {
+  return {
+    ...resumenFila(r, usuarioId),
+    versionFormato: r.version_formato,
+    inspectorCargo: r.inspector_cargo || '',
+    firmaInspectorUrl: r.firma_inspector_url || '',
+    firmaCoordinadorUrl: r.firma_coordinador_url || '',
+    fechaFirmaCoordinador: r.fecha_firma_coordinador || null,
+    coordinadorUsuario: r.coordinador_usuario || '',
+    esElCoordinador: !!r.coordinador_usuario && String(r.coordinador_usuario) === String(usuarioId),
+    respuestas: parseJson(r.respuestas_json, []),
+    observaciones: r.observaciones || '',
+    planAccion: r.plan_accion || '',
+    fotos: parseJson(r.fotos_json, []),
+  };
+}
+
+// Usuarios que se sugieren como coordinador: rol de la lista y misma operación (o misma regional si el rol termina en R).
+// Devuelve [{ id, nombre }] (ID de Maestro_Usuarios), como Informes Disciplinarios toma el nombre de quien reporta.
+async function coordinadoresSugeridos(operacion) {
+  const cfg = await configuracion();
+  if (!cfg.rolesCoordinador.length || !operacion) return [];
+  const [[op]] = await pool.execute('SELECT REGIONAL FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1', [operacion]);
+  const regional = op ? op.REGIONAL : '';
+  const ph = cfg.rolesCoordinador.map(() => '?').join(',');
+  const [rows] = await pool.execute(
+    `SELECT ID, Nombre, Colaborador, Rol, Regional, \`Operación\` AS operacion FROM Maestro_Usuarios WHERE Rol IN (${ph})`,
+    cfg.rolesCoordinador
+  );
+  return rows
+    .filter((u) => (/r$/i.test(u.Rol) ? normalizar(u.Regional) === normalizar(regional) : String(u.operacion || '').split(',').some((o) => normalizar(o) === normalizar(operacion))))
+    .map((u) => ({ id: String(u.ID), nombre: nombreDeUsuario(u) }))
+    .filter((u) => u.nombre)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+
+// ── PDF ──────────────────────────────────────────────────────────────────────
+function esc(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function fechaCorta(v) {
+  const s = fechaIso(v);
+  return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '';
+}
+
+// HTML de la plantilla (Maestro_Plantillas o, si no existe, la de respaldo) con código, versión y fecha ya puestos
+async function htmlPlantilla(formato) {
+  if (formato.plantilla) {
+    try {
+      return (await obtenerPlantilla(formato.plantilla)).contenido_html;
+    } catch (err) {
+      console.warn(`[inspeccionesSst] Sin plantilla ${formato.plantilla} en Maestro_Plantillas; se usa la de respaldo:`, err.message);
+    }
+  }
+  return aplicarFormatoPlantilla(fs.readFileSync(PLANTILLA_RESPALDO, 'utf8'),
+    { codigo: formato.codigo, version: formato.version, fecha: formato.fechaFormato });
+}
+
+// Datos que llenan la plantilla. r: fila de Dynamic_Inspecciones_SST.
+function datosPdf(formato, r) {
+  const respuestas = parseJson(r.respuestas_json, []);
+  const fotos = parseJson(r.fotos_json, []);
+  let grupoActual = null;
+  const filas = respuestas.map((it) => {
+    const g = it.grupo || '';
+    const cab = g && g !== grupoActual ? `<tr><td colspan="4" class="grupo">${esc(g)}</td></tr>` : '';
+    grupoActual = g;
+    return `${cab}<tr>
+        <td class="num">${esc(it.orden)}</td>
+        <td>${esc(it.texto)}</td>
+        <td class="res res-${esc(it.resultado)}">${esc(TEXTO_RESULTADO[it.resultado] || it.resultado)}</td>
+        <td class="obs">${esc(it.observacion || '')}</td>
+      </tr>`;
+  }).join('');
+  const firma = (url, fecha) => (url ? firmaConFecha(`<img src="${esc(url)}" alt="Firma">`, fecha) : '<span class="sin">Pendiente de firma</span>');
+  const unaFirma = !!Number(r.inspector_es_coordinador); // la hizo el coordinador: solo su firma, a todo el ancho
+  return {
+    logo_src: LOGO_BASE64,
+    titulo: esc(formato.titulo_pdf || formato.nombre),
+    marca_planeada: r.tipo_inspeccion === 'Planeada' ? '<b class="x">X</b>' : '',
+    marca_no_planeada: r.tipo_inspeccion === 'No planeada' ? '<b class="x">X</b>' : '',
+    fecha_inspeccion: esc(fechaCorta(r.fecha_inspeccion)),
+    operacion: esc(r.operacion) + (r.regional ? ` · ${esc(r.regional)}` : ''),
+    inspector_nombre: esc(r.inspector_nombre),
+    filas_items: filas,
+    total_c: r.total_c,
+    total_nc: r.total_nc,
+    total_na: r.total_na,
+    cumplimiento: r.cumplimiento,
+    seccion_observaciones: r.observaciones ? `<div class="titulo">Observaciones generales</div><div class="caja">${esc(r.observaciones)}</div>` : '',
+    plan_accion: esc(r.plan_accion || (r.total_nc ? '' : 'Sin hallazgos: no se requiere plan de acción.')),
+    seccion_fotos: fotos.length ? `<div class="titulo">Evidencia fotográfica</div>
+      <table class="fotos"><tr>${fotos.map((u, i) => `<td><img src="${esc(u)}" alt="Evidencia ${i + 1}"></td>`).join('')}</tr></table>` : '',
+    clase_firma_1: unaFirma ? 'oculta' : '',
+    clase_firma_2: unaFirma ? 'unica' : '',
+    firma_1_html: firma(r.firma_coordinador_url, r.fecha_firma_coordinador),
+    rol_firma_1: esc(formato.firma_1 || 'Coordinador'),
+    nombre_firma_1: esc(r.coordinador_nombre || ''),
+    firma_2_html: firma(r.firma_inspector_url, r.fecha_registro),
+    rol_firma_2: esc(unaFirma ? (formato.firma_1 || 'Coordinador') : (formato.firma_2 || 'SST')),
+    nombre_firma_2: esc(r.inspector_nombre || '') + (r.inspector_cargo ? ` · ${esc(r.inspector_cargo)}` : ''),
+    radicado: radicado(r.id),
+  };
+}
+
+async function htmlPdf(formato, r) {
+  const cuerpo = reemplazarVariables(await htmlPlantilla(formato), datosPdf(formato, r));
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"></head><body style="margin:0">${cuerpo}</body></html>`;
+}
+
+// Registra (o actualiza) el PDF como documento de empresa, igual que ATS. Si falla, la inspección y su PDF quedan.
+async function registrarDocumentoEmpresa(formato, r, pdfUrl) {
+  const cfg = await configuracion();
+  if (!cfg.tipoDocumento) return r.id_doc_empresa || null;
+  const observaciones = `${formato.nombre} · ${r.operacion} · ${fechaCorta(r.fecha_inspeccion)} · ${r.cumplimiento}% cumplimiento`;
+  try {
+    if (r.id_doc_empresa) {
+      await pool.execute('UPDATE Maestro_docEmpresa SET Url = ?, Observaciones = ? WHERE id = ?', [pdfUrl, observaciones, r.id_doc_empresa]);
+      return r.id_doc_empresa;
+    }
+    const tipo = await obtenerTipoDocumentoConfig(pool, cfg.tipoDocumento);
+    const fecha = fechaIso(r.fecha_inspeccion);
+    return await registrarDocGeneral(pool, {
+      tipoDocumentoId: cfg.tipoDocumento,
+      prefijo: (tipo && tipo.Prefijo) || 'INSP',
+      regional: r.regional || null,
+      operacion: r.operacion,
+      usuario: r.inspector_nombre || r.inspector_usuario,
+      observaciones,
+      url: pdfUrl,
+      mes: Number(fecha.slice(5, 7)) || null,
+      ano: Number(fecha.slice(0, 4)) || null,
+    });
+  } catch (err) {
+    console.error('[inspeccionesSst] No se pudo registrar el documento de empresa de', r.id, err.message);
+    return r.id_doc_empresa || null;
+  }
+}
+
+// Genera el PDF, lo sube, lo registra como documento de empresa y guarda la URL en la inspección
+async function generarPdf(r) {
+  const formato = await obtenerFormato(r.formato) || {
+    nombre: r.codigo_formato, titulo_pdf: r.codigo_formato, codigo: r.codigo_formato, version: r.version_formato, firma_1: 'Coordinador', firma_2: 'SST',
+  };
+  const pdf = await generarPDFDesdeHTML(await htmlPdf(formato, r));
+  const pdfUrl = await subirArchivoInspeccionSst(`${r.formato}/${r.id}.pdf`, Buffer.from(pdf), 'application/pdf');
+  const idDoc = await registrarDocumentoEmpresa(formato, r, pdfUrl);
+  await pool.execute('UPDATE Dynamic_Inspecciones_SST SET pdf_url = ?, id_doc_empresa = ? WHERE id = ?', [pdfUrl, idDoc, r.id]);
+  return pdfUrl;
+}
+
+// Al eliminar una inspección, su documento de empresa queda marcado como anulado (como en ATS)
+async function anularDocumentoEmpresa(conn, r) {
+  if (!r.id_doc_empresa) return;
+  await conn.execute(
+    "UPDATE Maestro_docEmpresa SET Observaciones = CONCAT(COALESCE(Observaciones, ''), ' [ANULADO / INSPECCIÓN ELIMINADA]') WHERE id = ?",
+    [r.id_doc_empresa]
+  );
+}
+
+// ── Registrar ────────────────────────────────────────────────────────────────
+function error(status, mensaje) {
+  const e = new Error(mensaje);
+  e.status = status;
+  return e;
+}
+
+function bufferDeDataUrl(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/);
+  return m ? { tipo: m[1], buffer: Buffer.from(m[2], 'base64') } : null;
+}
+
+/* datos: { tipo, fecha, regional, operacion, respuestas: [{ orden, resultado, observacion }], observaciones, planAccion,
+   coordinadorUsuario (ID de Maestro_Usuarios) | coordinadorNombre (si no tiene usuario), firmaCoordinador (dataURL,
+   opcional: si no firma ahora, firma después desde el detalle), firmaInspector (dataURL) | usarFirmaRegistrada,
+   fotos: [dataURL] }. Si quien registra es coordinador, no se pide coordinador: una sola firma, la suya. */
+async function crear(acceso, clave, datos) {
+  const formato = await obtenerFormato(clave);
+  if (!formato) throw error(404, 'El formato de inspección no existe o está inactivo.');
+  if (!formato.items.length) throw error(400, 'El formato no tiene preguntas configuradas.');
+  const d = datos || {};
+
+  const tipo = TIPOS.find((t) => normalizar(t) === normalizar(d.tipo));
+  if (!tipo) throw error(400, 'Indique si la inspección es planeada o no planeada.');
+  const hoy = ahoraBogota();
+  const fecha = String(d.fecha || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
+  if (fecha > hoy.fecha) throw error(400, 'La fecha de la inspección no puede ser posterior a hoy.');
+  const operacion = String(d.operacion || '').trim();
+  if (!operacion) throw error(400, 'Seleccione la operación inspeccionada.');
+  if (!enAlcance(acceso, operacion)) throw error(403, 'La operación seleccionada está fuera de su alcance.');
+  const [[op]] = await pool.execute('SELECT REGIONAL FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1', [operacion]);
+  if (!op) throw error(400, 'La operación seleccionada no existe.');
+
+  const mapa = new Map((Array.isArray(d.respuestas) ? d.respuestas : []).map((x) => [Number(x && x.orden), x]));
+  const respuestas = formato.items.map((it) => {
+    const x = mapa.get(Number(it.orden)) || {};
+    const resultado = String(x.resultado || '').toUpperCase();
+    if (!RESULTADOS.includes(resultado)) throw error(400, `Falta responder la pregunta ${it.orden}: «${it.texto}».`);
+    const observacion = String(x.observacion || '').trim().slice(0, 500);
+    if (resultado === 'NC' && !observacion) throw error(400, `Escriba la observación de la pregunta ${it.orden}, marcada como No cumple.`);
+    return { orden: it.orden, grupo: it.grupo || '', texto: it.texto, resultado, observacion };
+  });
+  const totalC = respuestas.filter((x) => x.resultado === 'C').length;
+  const totalNc = respuestas.filter((x) => x.resultado === 'NC').length;
+  const totalNa = respuestas.filter((x) => x.resultado === 'NA').length;
+  const cumplimiento = totalC + totalNc ? Math.round((totalC * 100) / (totalC + totalNc)) : 100;
+
+  const planAccion = String(d.planAccion || '').trim().slice(0, 4000);
+  if (totalNc && !planAccion) throw error(400, 'Hay puntos que no cumplen: escriba el plan de acción.');
+  const observaciones = String(d.observaciones || '').trim().slice(0, 4000);
+  const cfg = await configuracion();
+  const fotos = (Array.isArray(d.fotos) ? d.fotos : []).slice(0, cfg.maxFotos).map(bufferDeDataUrl).filter(Boolean);
+
+  // Datos de quien registra (firma como SST)
+  const [[u]] = await pool.execute('SELECT ID, Nombre, Colaborador, Cargo FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [acceso.usuarioId]);
+  const nombreColaborador = u && u.Colaborador ? String(u.Colaborador).split(' ** ')[1] : '';
+  const inspectorNombre = ((nombreColaborador || (u && u.Nombre) || acceso.usuarioNombre || acceso.usuarioId) + '').trim();
+  const inspectorCargo = (u && u.Cargo) || '';
+  const inspectorEsCoordinador = esRolCoordinador(acceso.rol, cfg);
+
+  // Coordinador: quien registra (si es coordinador), uno de los sugeridos de la operación o un nombre escrito
+  let coordinadorUsuario = null;
+  let coordinadorNombre = '';
+  if (inspectorEsCoordinador) {
+    coordinadorUsuario = String(acceso.usuarioId);
+    coordinadorNombre = inspectorNombre;
+  } else if (d.coordinadorUsuario) {
+    const c = (await coordinadoresSugeridos(operacion)).find((x) => x.id === String(d.coordinadorUsuario));
+    if (!c) throw error(400, 'El coordinador escogido no pertenece a la operación inspeccionada.');
+    coordinadorUsuario = c.id;
+    coordinadorNombre = c.nombre;
+  } else {
+    coordinadorNombre = String(d.coordinadorNombre || '').trim().slice(0, 160);
+  }
+  if (!coordinadorNombre) throw error(400, 'Escoja el coordinador que acompaña la inspección.');
+
+  const id = crypto.randomUUID();
+  const claveFirma = await claveFirmaUsuario(acceso.usuarioId);
+  let firmaInspectorUrl = null;
+  const firmaNueva = bufferDeDataUrl(d.firmaInspector);
+  if (firmaNueva) {
+    firmaInspectorUrl = await subirFirma(claveFirma, firmaNueva.buffer); // queda como su firma registrada
+  } else if (d.usarFirmaRegistrada) {
+    firmaInspectorUrl = await obtenerUrlFirmaReciente(claveFirma).catch(() => null);
+  }
+  if (!firmaInspectorUrl) throw error(400, 'Falta su firma: dibújela o use su firma registrada.');
+
+  let firmaCoordinadorUrl = null;
+  const firmaCoord = inspectorEsCoordinador ? null : bufferDeDataUrl(d.firmaCoordinador);
+  if (firmaCoord) {
+    firmaCoordinadorUrl = await subirArchivoInspeccionSst(`${clave}/${id}_firma_coordinador.png`, firmaCoord.buffer, 'image/png');
+  }
+
+  const fotosUrls = [];
+  for (let i = 0; i < fotos.length; i++) {
+    const ext = fotos[i].tipo === 'image/png' ? 'png' : 'jpg';
+    fotosUrls.push(await subirArchivoInspeccionSst(`${clave}/${id}_evidencia_${i + 1}.${ext}`, fotos[i].buffer, fotos[i].tipo));
+  }
+
+  await pool.execute(
+    `INSERT INTO Dynamic_Inspecciones_SST
+      (id, formato, codigo_formato, version_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion,
+       inspector_usuario, inspector_nombre, inspector_cargo, inspector_es_coordinador, firma_inspector_url,
+       coordinador_nombre, coordinador_usuario, firma_coordinador_url, fecha_firma_coordinador, token_firma_coordinador,
+       respuestas_json, total_c, total_nc, total_na, cumplimiento, observaciones, plan_accion, fotos_json, fecha_registro)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, formato.clave, formato.codigo, formato.version, tipo, fecha, op.REGIONAL || null, operacion,
+      String(acceso.usuarioId), inspectorNombre, inspectorCargo || null, inspectorEsCoordinador ? 1 : 0, firmaInspectorUrl,
+      coordinadorNombre, coordinadorUsuario, firmaCoordinadorUrl, firmaCoordinadorUrl ? hoy.fechaHora : null,
+      inspectorEsCoordinador || firmaCoordinadorUrl ? null : crypto.randomUUID(), // enlace de firma (WhatsApp)
+      JSON.stringify(respuestas), totalC, totalNc, totalNa, cumplimiento, observaciones || null, planAccion || null,
+      fotosUrls.length ? JSON.stringify(fotosUrls) : null, hoy.fechaHora]
+  );
+
+  try {
+    await generarPdf(await obtener(id));
+  } catch (err) {
+    // La inspección queda guardada; el PDF se puede generar de nuevo desde el detalle
+    console.error('[inspeccionesSst] No se pudo generar el PDF de', id, err);
+  }
+  return obtener(id);
+}
+
+async function regenerarPdf(r) {
+  return generarPdf(r);
+}
+
+// ¿Quién puede firmar como coordinador una inspección guardada sin su firma?
+//   · el coordinador escogido, con su sesión: su firma registrada o una nueva (queda registrada), como en Informes
+//     Disciplinarios;
+//   · quien puede registrar inspecciones (SST), en su equipo con el coordinador presente: firma dibujada.
+function puedeFirmarCoordinador(r, acceso, puedeRegistrar) {
+  if (!r || Number(r.inspector_es_coordinador) || r.firma_coordinador_url) return false;
+  const esElCoordinador = !!r.coordinador_usuario && String(r.coordinador_usuario) === String(acceso.usuarioId);
+  return esElCoordinador || !!puedeRegistrar;
+}
+
+// Firma del coordinador después de guardar. Regenera el PDF (reemplaza el del bucket, misma ruta) y actualiza el
+// documento de empresa. datos: { firmaBase64 (dataURL) | usarFirmaRegistrada }
+async function firmarCoordinador(acceso, r, datos, puedeRegistrar) {
+  if (Number(r.inspector_es_coordinador)) throw error(409, 'Esta inspección la hizo el coordinador: lleva una sola firma.');
+  if (r.firma_coordinador_url) throw error(409, 'El coordinador ya firmó esta inspección.');
+  if (!puedeFirmarCoordinador(r, acceso, puedeRegistrar)) throw error(403, 'Solo el coordinador de la inspección o SST pueden registrar esta firma.');
+  const esElCoordinador = !!r.coordinador_usuario && String(r.coordinador_usuario) === String(acceso.usuarioId);
+  const d = datos || {};
+  const dibujo = bufferDeDataUrl(d.firmaBase64);
+  let url = null;
+  if (esElCoordinador) {
+    if (dibujo) url = await subirFirma(await claveFirmaUsuario(acceso.usuarioId), dibujo.buffer); // queda como su firma registrada
+    else if (d.usarFirmaRegistrada) url = await urlFirmaRegistrada(acceso.usuarioId);
+    if (!url) throw error(400, 'Falta la firma: dibújela o use su firma registrada.');
+  } else {
+    if (!dibujo) throw error(400, 'Falta la firma del coordinador.');
+    url = await subirArchivoInspeccionSst(`${r.formato}/${r.id}_firma_coordinador.png`, dibujo.buffer, 'image/png');
+  }
+  return guardarFirmaCoordinador(r, url);
+}
+
+// Guarda la firma (y anula el enlace de firma) y regenera el PDF en la misma ruta del bucket
+async function guardarFirmaCoordinador(r, url) {
+  const [upd] = await pool.execute(
+    `UPDATE Dynamic_Inspecciones_SST SET firma_coordinador_url = ?, fecha_firma_coordinador = ?, token_firma_coordinador = NULL
+      WHERE id = ? AND firma_coordinador_url IS NULL`,
+    [url, ahoraBogota().fechaHora, r.id]
+  );
+  if (!upd.affectedRows) throw error(409, 'El coordinador ya firmó esta inspección.');
+  let pdfOk = true;
+  try {
+    await generarPdf(await obtener(r.id));
+  } catch (err) {
+    pdfOk = false; // la firma queda; el PDF se puede regenerar desde el detalle
+    console.error('[inspeccionesSst] No se pudo regenerar el PDF tras la firma del coordinador de', r.id, err);
+  }
+  return { registro: await obtener(r.id), pdfOk };
+}
+
+// ── Enlace de firma del coordinador (público, con token UUID; como ATS) ────────
+// Token del enlace de una inspección con firma pendiente (lo crea si falta)
+async function asegurarTokenFirma(r) {
+  if (!r || Number(r.inspector_es_coordinador) || r.firma_coordinador_url) return null;
+  if (r.token_firma_coordinador) return r.token_firma_coordinador;
+  const token = crypto.randomUUID();
+  await pool.execute(
+    'UPDATE Dynamic_Inspecciones_SST SET token_firma_coordinador = ? WHERE id = ? AND token_firma_coordinador IS NULL AND firma_coordinador_url IS NULL',
+    [token, r.id]
+  );
+  const [[f]] = await pool.execute('SELECT token_firma_coordinador FROM Dynamic_Inspecciones_SST WHERE id = ?', [r.id]);
+  return (f && f.token_firma_coordinador) || null;
+}
+
+// Celular del coordinador para WhatsApp: Telefono de Maestro_Usuarios o Celular de su Colaborador (Maestro_Segmentación)
+async function celularCoordinador(usuarioId) {
+  if (!usuarioId) return '';
+  const [[u]] = await pool.execute('SELECT Telefono, Colaborador FROM Maestro_Usuarios WHERE ID = ? LIMIT 1', [usuarioId]);
+  if (!u) return '';
+  if (u.Colaborador) {
+    const [[seg]] = await pool.execute('SELECT Celular FROM `Maestro_Segmentación` WHERE Trabajador = ? LIMIT 1', [u.Colaborador]);
+    if (seg && seg.Celular) return String(seg.Celular).trim();
+  }
+  return String(u.Telefono || '').trim();
+}
+
+async function obtenerPorToken(token) {
+  const t = String(token || '').trim();
+  if (!/^[0-9a-f-]{36}$/i.test(t)) return null;
+  const [[r]] = await pool.execute('SELECT * FROM Dynamic_Inspecciones_SST WHERE token_firma_coordinador = ? LIMIT 1', [t]);
+  return r || null;
+}
+
+// Lo que ve el coordinador al abrir el enlace (sin datos de otros registros)
+async function resumenPublico(r) {
+  const formato = await obtenerFormato(r.formato);
+  return {
+    formato: formato ? formato.nombre : r.codigo_formato,
+    codigoFormato: r.codigo_formato,
+    versionFormato: r.version_formato,
+    rolFirma: (formato && formato.firma_1) || 'Coordinador',
+    radicado: radicado(r.id),
+    tipo: r.tipo_inspeccion,
+    fecha: fechaIso(r.fecha_inspeccion),
+    operacion: r.operacion,
+    regional: r.regional || '',
+    inspector: r.inspector_nombre,
+    coordinador: r.coordinador_nombre,
+    cumplimiento: r.cumplimiento,
+    totalC: r.total_c,
+    totalNc: r.total_nc,
+    totalNa: r.total_na,
+    respuestas: parseJson(r.respuestas_json, []).map((x) => ({ orden: x.orden, texto: x.texto, resultado: x.resultado, observacion: x.observacion || '' })),
+    planAccion: r.plan_accion || '',
+    observaciones: r.observaciones || '',
+    pdfUrl: r.pdf_url || '',
+  };
+}
+
+// Firma por el enlace: solo firma dibujada (no hay sesión para usar una firma registrada)
+async function firmarPorEnlace(r, firmaBase64) {
+  if (Number(r.inspector_es_coordinador) || r.firma_coordinador_url) throw error(409, 'Esta inspección ya fue firmada.');
+  const dibujo = bufferDeDataUrl(firmaBase64);
+  if (!dibujo) throw error(400, 'Falta la firma.');
+  const url = await subirArchivoInspeccionSst(`${r.formato}/${r.id}_firma_coordinador.png`, dibujo.buffer, 'image/png');
+  return guardarFirmaCoordinador(r, url);
+}
+
+module.exports = {
+  SECCION_CONFIG,
+  configuracion,
+  listarFormatos,
+  formatosVisibles,
+  obtenerFormato,
+  enAlcance,
+  listar,
+  obtener,
+  detalle,
+  coordinadoresSugeridos,
+  crear,
+  regenerarPdf,
+  esRolCoordinador,
+  puedeFirmarCoordinador,
+  firmarCoordinador,
+  asegurarTokenFirma,
+  celularCoordinador,
+  obtenerPorToken,
+  resumenPublico,
+  firmarPorEnlace,
+  anularDocumentoEmpresa,
+  radicado,
+  htmlPdf,
+};
