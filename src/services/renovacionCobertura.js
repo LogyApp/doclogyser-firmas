@@ -27,7 +27,9 @@ async function activos(acceso) {
   const filtro = acceso.sinFiltro ? '' : ` AND v.\`Operación\` IN (${params.map(() => '?').join(',')})`;
   const [filas] = await pool.execute(
     `SELECT v.\`Identificación\` AS identificacion, v.Trabajador AS trabajador, v.Cargo AS cargo,
-            v.\`Operación\` AS operacion, v.Regional AS regional FROM \`Maestro_Vinculación\` v
+            v.\`Operación\` AS operacion, v.Regional AS regional,
+            DATE_FORMAT(v.\`Fecha de Ingreso\`, '%Y-%m-%d') AS fechaIngreso
+       FROM \`Maestro_Vinculación\` v
       WHERE UPPER(TRIM(v.Estado)) = 'ACTIVO'${filtro}
         AND v.\`Id Vinculación\` = (SELECT v2.\`Id Vinculación\` FROM \`Maestro_Vinculación\` v2
           WHERE v2.\`Identificación\` = v.\`Identificación\` ORDER BY v2.\`Fecha de Ingreso\` DESC, v2.\`Id Vinculación\` DESC LIMIT 1)
@@ -36,14 +38,18 @@ async function activos(acceso) {
   const unicos = new Map();
   for (const f of filas) {
     const id = String(f.identificacion || '').trim();
-    if (id && !unicos.has(id)) unicos.set(id, { ...f, identificacion: id, trabajador: nombreLimpio(f.trabajador), cargo: f.cargo || '', operacion: f.operacion || '', regional: f.regional || '' });
+    if (id && !unicos.has(id)) unicos.set(id, { ...f, identificacion: id, trabajador: nombreLimpio(f.trabajador), cargo: f.cargo || '', operacion: f.operacion || '', regional: f.regional || '', fechaIngreso: f.fechaIngreso || '' });
   }
   return [...unicos.values()];
 }
 
-// Documentos SST que no cuentan en la cobertura (no son de firma única). Vacío en la tabla = ninguno.
+// Documentos que no cuentan en cobertura o que aplican solo a cargos operativos (Config_Parametros CloudDocs / RenovacionDocs).
 const CONCEPTO_EXCLUIDOS = 'Documentos SST que no cuentan en cobertura';
 const EXCLUIDOS_DEFECTO = 'CPC';
+const CONCEPTO_EXCLUIDOS_SEL = 'Documentos de Selección que no cuentan en cobertura';
+const EXCLUIDOS_SEL_DEFECTO = 'MF';
+const CONCEPTO_SOLO_OPERATIVOS = 'Documentos de Selección solo para cargos operativos';
+const SOLO_OPERATIVOS_DEFECTO = 'SEOP';
 const mayor = (...fechas) => fechas.filter(Boolean).sort().pop() || '';
 
 // Fecha de corte de cada documento: lo firmado antes de esa fecha es "Diseño anterior".
@@ -73,6 +79,12 @@ async function leerConfig() {
   const global = overrides.get(norm('Fecha inicio del diseño vigente'));
   const filaExcluidos = config.find((f) => norm(f.Concepto) === norm(CONCEPTO_EXCLUIDOS));
   const excluidos = new Set(String(filaExcluidos ? filaExcluidos.Parametro || '' : EXCLUIDOS_DEFECTO).split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+  const filaExcluidosSel = config.find((f) => norm(f.Concepto) === norm(CONCEPTO_EXCLUIDOS_SEL));
+  const excluidosSel = new Set(String(filaExcluidosSel ? filaExcluidosSel.Parametro || '' : EXCLUIDOS_SEL_DEFECTO).split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+  const filaSoloOp = config.find((f) => norm(f.Concepto) === norm(CONCEPTO_SOLO_OPERATIVOS));
+  const soloOperativos = new Set(String(filaSoloOp ? filaSoloOp.Parametro || '' : SOLO_OPERATIVOS_DEFECTO).split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+  const [cargosRows] = await pool.execute('SELECT Cargo, `Grupo Nomina` AS grupo FROM Config_Cargo_Laboral');
+  const cargosOperativos = new Set(cargosRows.filter((r) => norm(r.grupo) === 'operativo').map((r) => norm(r.Cargo)).filter(Boolean));
   const corte = (doc) => {
     const piso = overrides.get(norm(`Fecha inicio del diseño vigente - ${doc.prefijo || doc.clave}`)) || global;
     const p = (doc.origen === 'Selección' && Number(doc.tipo) === 33 ? porId.get(33) : null) || porNombre.get(norm(doc.proceso || doc.prefijo));
@@ -80,7 +92,7 @@ async function leerConfig() {
     if (piso || version) return mayor(piso, version);
     return (p && p.actualizacion) || '';
   };
-  return { corte, excluidos };
+  return { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos };
 }
 
 function lotes(ids) { const out = []; for (let i = 0; i < ids.length; i += 300) out.push(ids.slice(i, i + 300)); return out; }
@@ -241,14 +253,17 @@ function sumar(c, t) {
 // Cálculo completo de todos los activos (todas las operaciones). Lo comparten todos los usuarios:
 // cada uno recibe solo las operaciones de su alcance (resumir).
 async function calcular() {
-  const [trabajadores, { corte, excluidos }, configuraciones] = await Promise.all([activos({ sinFiltro: true }), leerConfig(), docSst.configuracionesAplicacion()]);
+  const [trabajadores, { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos }, configuraciones] = await Promise.all([activos({ sinFiltro: true }), leerConfig(), docSst.configuracionesAplicacion()]);
   const docsSst = docSst.DOCS.filter((d) => !excluidos.has(String(d.clave).toUpperCase()));
   const operaciones = [...new Set(trabajadores.map((t) => t.operacion))];
   const cargos = [...new Set(trabajadores.map((t) => t.cargo))];
-  const porOperacion = new Map(await Promise.all(operaciones.map(async (op) => [op, (await obtenerDocsFirmaParaOperacion(op)).map((d) => ({ clave: `Seleccion:${Number(d.id)}`, tipo: Number(d.id), nombre: d.etiqueta || d.nombre, prefijo: d.prefijo, proceso: d.prefijo, origen: 'Selección' }))])));
+  const porOperacion = new Map(await Promise.all(operaciones.map(async (op) => [op, (await obtenerDocsFirmaParaOperacion(op))
+    .filter((d) => !excluidosSel.has(String(d.prefijo || '').toUpperCase()))
+    .map((d) => ({ clave: `Seleccion:${Number(d.id)}`, tipo: Number(d.id), nombre: d.etiqueta || d.nombre, prefijo: d.prefijo, proceso: d.prefijo, origen: 'Selección' }))])));
   const sst = new Map(await Promise.all(docsSst.map(async (d) => [d.clave, new Set((await Promise.all(cargos.map(async (cargo) => [cargo, await docSst.aplica(d.clave, cargo, configuraciones)]))).filter(([, aplica]) => aplica).map(([cargo]) => cargo))])));
   const docSstDe = (d) => ({ clave: `SST:${d.clave}`, tipo: SST[d.clave].tipo, nombre: d.nombre, prefijo: d.clave, proceso: SST[d.clave].proceso, origen: 'SST' });
-  const docsDe = (t) => [...(porOperacion.get(t.operacion) || []), ...docsSst.filter((d) => (sst.get(d.clave) || new Set()).has(t.cargo)).map(docSstDe)];
+  const docsSelDe = (t) => (porOperacion.get(t.operacion) || []).filter((d) => !soloOperativos.has(String(d.prefijo || '').toUpperCase()) || cargosOperativos.has(norm(t.cargo)));
+  const docsDe = (t) => [...docsSelDe(t), ...docsSst.filter((d) => (sst.get(d.clave) || new Set()).has(t.cargo)).map(docSstDe)];
   const documentos = [];
   for (const t of trabajadores) for (const d of docsDe(t)) if (!documentos.some((x) => x.clave === d.clave)) documentos.push(d);
   const evidencia = await evidencias(trabajadores, documentos);

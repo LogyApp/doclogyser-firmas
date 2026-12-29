@@ -134,6 +134,25 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
   const { obtenerManualPublicado } = require('./manualFunciones');
   const aplicablesPorOperacion = new Map();
   const manualPorCargo = new Map();
+  // Documentos de Selección que solo aplican a cargos operativos (Config_Cargo_Laboral.Grupo Nomina = 'Operativo')
+  let soloOperativos = new Set(['SEOP']);
+  const cargosOperativos = new Set();
+  if (idsSel.length) {
+    try {
+      const [[pSoloOp]] = await pool.execute(
+        "SELECT Parametro FROM Config_Parametros WHERE Modulo = 'CloudDocs' AND Seccion = 'RenovacionDocs' AND Concepto = 'Documentos de Selección solo para cargos operativos' LIMIT 1"
+      );
+      if (pSoloOp) {
+        soloOperativos = new Set(String(pSoloOp.Parametro || '').split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+      }
+      if (soloOperativos.size) {
+        const [cRows] = await pool.execute('SELECT Cargo, `Grupo Nomina` AS grupo FROM Config_Cargo_Laboral');
+        cRows.filter((r) => normalizar(r.grupo) === 'operativo').forEach((r) => cargosOperativos.add(normalizar(r.Cargo)));
+      }
+    } catch (e) {
+      console.error('[renovacionDocs] No se pudo leer cargos operativos:', e.message);
+    }
+  }
   const omitidos = [];
   let creados = 0;
   const trabajadoresConDocs = new Set();
@@ -180,6 +199,10 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
       for (const id of idsSel) {
         const doc = disponibles.seleccion.find((d) => d.id === id);
         if (!aplicables.has(id)) { omitir(nombreT, `No aplica a la operación ${v.operacion}.`, doc.nombre); continue; }
+        if (soloOperativos.has(String(doc.prefijo || '').toUpperCase()) && !cargosOperativos.has(normalizar(v.Cargo))) {
+          omitir(nombreT, `Solo aplica para cargos operativos (el cargo ${v.Cargo || '(sin cargo)'} es administrativo).`, doc.nombre);
+          continue;
+        }
         if (doc.prefijo === 'MF') {
           const cargo = v.Cargo || '';
           if (!manualPorCargo.has(cargo)) manualPorCargo.set(cargo, cargo ? !!(await obtenerManualPublicado(cargo).catch(() => null)) : false);

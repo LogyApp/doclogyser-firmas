@@ -80,14 +80,16 @@
       <td>${o.activos}</td><td>${o.completos}</td><td>${o.pendientesFirma || 0}</td><td>${o.faltaRenovar || 0}</td><td>${o.sinAplicables}</td><td>${o.porcentaje}%</td></tr>`).join('')
       : `<tr><td colspan="7">${st.cargando ? 'Cargando…' : 'No hay operaciones con trabajadores activos en su alcance.'}</td></tr>`;
     const lista = filtrados();
-    $('rn-cob-tbody').innerHTML = lista.length ? lista.map((t) => `<tr><td><strong>${esc(t.trabajador)}</strong><span class="rn-sub">CC ${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
-      <td>${esc(t.operacion || 'Sin operación')}<span class="rn-sub">${esc(t.regional)}</span></td><td><span class="rn-cob-estado ${t.estado}">${esc(estado[t.estado] || t.estado)}</span><span class="rn-sub">${t.firmados} de ${t.total} vigentes${t.pendientes ? ` · ${t.pendientes} por firmar` : ''}${t.faltan ? ` · ${t.faltan} por renovar` : ''}</span></td>
+    $('rn-cob-tbody').innerHTML = lista.length ? lista.map((t) => `<tr class="rn-cob-trab" data-id="${esc(t.identificacion)}" data-nombre="${esc(t.trabajador)}" tabindex="0" role="button" title="Ver documentos de ${esc(t.trabajador)}"><td><strong>${esc(t.trabajador)}</strong><span class="rn-sub">CC ${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
+      <td>${esc(t.operacion || 'Sin operación')}<span class="rn-sub">${esc(t.regional)}</span></td>
+      <td style="white-space:nowrap;">${esc(t.fechaIngreso || '—')}</td>
+      <td><span class="rn-cob-estado ${t.estado}">${esc(estado[t.estado] || t.estado)}</span><span class="rn-sub">${t.firmados} de ${t.total} vigentes${t.pendientes ? ` · ${t.pendientes} por firmar` : ''}${t.faltan ? ` · ${t.faltan} por renovar` : ''}</span></td>
       <td><div class="rn-cob-docs">${t.documentos.map((doc) => {
         const clase = doc.estado === 'Vigente' ? 'firmado' : doc.estado === 'Pendiente' ? 'pendiente' : 'faltante';
         const texto = doc.estado === 'Pendiente' ? 'Pendiente de firma' : doc.estado;
         return `<span class="${clase}" title="${esc(doc.corte ? `Diseño vigente desde ${doc.corte}` : 'Sin fecha de diseño configurada')}">${esc(doc.nombre)} · ${esc(texto)}</span>`;
       }).join('')}</div></td></tr>`).join('')
-      : `<tr><td colspan="4">${st.cargando ? 'Cargando…' : d ? 'Ningún trabajador coincide con los filtros.' : 'No se pudo cargar la cobertura.'}</td></tr>`;
+      : `<tr><td colspan="5">${st.cargando ? 'Cargando…' : d ? 'Ningún trabajador coincide con los filtros.' : 'No se pudo cargar la cobertura.'}</td></tr>`;
     const badge = $('cd-tab-badge');
     if (badge && document.getElementById('rn-vista-cobertura').style.display !== 'none') badge.textContent = d ? `${lista.length} Trabajadores` : 'Cobertura';
   }
@@ -111,6 +113,16 @@
   const filaDe = (e) => e.target && e.target.closest ? e.target.closest('tr[data-op]') : null;
   $('rn-cob-ops').addEventListener('click', (e) => escogerOperacion(filaDe(e)));
   $('rn-cob-ops').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); escogerOperacion(filaDe(e)); } });
+  // Clic (o Enter) en un trabajador: abre la ventana emergente de documentos del trabajador de Cloud-Docs
+  function abrirDocsTrabajador(fila) {
+    if (!fila || !fila.dataset || !fila.dataset.id) return;
+    if (typeof window.openWorkerModal === 'function') {
+      window.openWorkerModal(fila.dataset.id, fila.dataset.nombre || '', null, 'Activo');
+    }
+  }
+  const trabDe = (e) => e.target && e.target.closest ? e.target.closest('tr[data-id]') : null;
+  $('rn-cob-tbody').addEventListener('click', (e) => abrirDocsTrabajador(trabDe(e)));
+  $('rn-cob-tbody').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDocsTrabajador(trabDe(e)); } });
   ['rn-cob-operacion', 'rn-cob-estado'].forEach((id) => $(id).addEventListener('change', pintar));
   $('rn-cob-buscar').addEventListener('input', pintar);
   $('rn-cob-refrescar').addEventListener('click', () => { $('rn-cob-error').hidden = true; cargar(true); });
