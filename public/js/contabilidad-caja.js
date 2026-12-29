@@ -871,6 +871,7 @@
   window.cajaRenderGastos = function () {
     const body = document.getElementById('cpGastos');
     const todos = st.gastos || [];
+    const tope = maxGastoPermitido();
     llenarFiltroGastos('cpFTipo', todos.map(g => g.tipo_gasto || 'Sin dato'), document.getElementById('cpFTipo').value, 'Todos los tipos');
     llenarFiltroGastos('cpFOperacion', todos.map(g => estadoVal(g.valida_operacion)), document.getElementById('cpFOperacion').value, 'Val. operación: todas');
     llenarFiltroGastos('cpFContable', todos.map(g => estadoVal(g.valida_contable)), document.getElementById('cpFContable').value, 'Val. contable: todas');
