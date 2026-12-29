@@ -66,6 +66,11 @@
       .insp-res button.on-NC { background:var(--danger); border-color:var(--danger); color:#fff; }
       .insp-res button.on-NA { background:var(--text-muted); border-color:var(--text-muted); color:#fff; }
       .insp-item input { margin-top:8px; width:100%; }
+      .insp-item-req { font-size:.8rem; color:var(--text-muted); margin:-4px 0 6px; }
+      .insp-item-datos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
+      .insp-item-datos label { font-size:.76rem; font-weight:600; color:var(--text-muted); display:block; }
+      .insp-item-datos input { margin-top:2px; }
+      .insp-det-extra { font-size:.8rem; color:var(--text-muted); margin-top:3px; }
       .insp-progreso { font-size:.8rem; font-weight:600; color:var(--text-muted); text-transform:none; letter-spacing:0; }
       .insp-pad-wrap { border:1px dashed var(--border-strong, var(--border)); border-radius:var(--radius-md, 8px); background:#fff; position:relative; }
       .insp-pad { width:100%; height:150px; display:block; touch-action:none; cursor:crosshair; }
@@ -158,7 +163,9 @@
       s.opsPorRegional = d.opsPorRegional || {};
       s.maxFotos = d.maxFotos || 0;
       $(`insp-btn-nueva-${clave}`).style.display = s.permisos.crear ? '' : 'none';
-      $(`insp-subtitulo-${clave}`).textContent = `${s.formato.codigo} · Versión ${s.formato.version} · Lista de chequeo por operación, con firma del ${s.formato.firma1 || 'coordinador'} y de ${s.formato.firma2 || 'SST'}`;
+      $(`insp-subtitulo-${clave}`).textContent = `${s.formato.codigo} · Versión ${s.formato.version} · ${s.formato.tipoLista === 'elementos' ? 'Revisión de elementos' : 'Lista de chequeo'} por operación · Firmas: ${s.formato.firma1 || 'Coordinador'} y ${s.formato.firma2 || 'SST'}`;
+      const grupoTipo = $(`insp-f-tipo-${clave}`).closest('.form-group');
+      if (grupoTipo) grupoTipo.style.display = s.formato.pideTipo === false ? 'none' : '';
       pintar(clave);
     } catch (e) {
       if (!conDatos) $(`insp-body-${clave}`).innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--danger)">${esc(e.message)}</td></tr>`;
@@ -190,7 +197,7 @@
         <td><div class="acc-iconos">${acciones}</div></td>
         <td>${fechaCorta(a.fecha)}<div style="font-size:.75rem;color:var(--text-muted);font-family:var(--font-mono)">${esc(a.radicado)}</div></td>
         <td>${esc(a.operacion)}<div style="font-size:.75rem;color:var(--text-muted)">${esc(a.regional)}</div></td>
-        <td>${esc(a.tipo)}</td>
+        <td>${esc(a.tipo || '—')}</td>
         <td style="text-align:right"><strong style="color:${colorCumplimiento(a.cumplimiento)}">${a.cumplimiento}%</strong><div style="font-size:.72rem;color:var(--text-muted)">${plural(a.totalC, 'cumple', 'cumplen')} · ${plural(a.totalNa, 'no aplica', 'no aplican')}</div></td>
         <td style="text-align:right">${a.totalNc ? `<span class="badge badge-danger">${a.totalNc}</span>` : '<span class="badge badge-success">0</span>'}</td>
         <td>${esc(a.inspector)}</td>
@@ -308,7 +315,8 @@
     const f = s.formato;
     const regs = Object.keys(s.opsPorRegional).sort();
     const unaFirma = !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
-    form = { clave, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: true };
+    form = { clave, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: false };
+    const elementos = f.tipoLista === 'elementos';
     const grupos = [];
     f.items.forEach((it) => {
       let g = grupos.find((x) => x.grupo === (it.grupo || ''));
@@ -319,11 +327,12 @@
     $('insp-modal-bd').innerHTML = `
       <div class="insp-sec">Datos de la inspección</div>
       <div class="insp-grid">
-        <div class="form-group"><label class="form-label">Tipo de inspección</label>
-          <div class="insp-seg" id="insp-tipo"><button type="button" onclick="inspSst.tipo('Planeada', this)">Planeada</button><button type="button" onclick="inspSst.tipo('No planeada', this)">No planeada</button></div></div>
+        ${f.pideTipo === false ? '' : `<div class="form-group"><label class="form-label">Tipo de inspección</label>
+          <div class="insp-seg" id="insp-tipo"><button type="button" onclick="inspSst.tipo('Planeada', this)">Planeada</button><button type="button" onclick="inspSst.tipo('No planeada', this)">No planeada</button></div></div>`}
         <div class="form-group"><label class="form-label">Fecha</label><input type="date" class="form-control" id="insp-fecha" value="${hoyBogota()}" max="${hoyBogota()}"></div>
         <div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>
+        ${f.pideUbicacion ? '<div class="form-group"><label class="form-label">Ubicación</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="Dónde está, p. ej. Muelle 2, oficina"></div>' : ''}
       </div>
       ${grupos.map((g, gi) => `
         <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span>${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}</div>
@@ -331,6 +340,11 @@
         ${g.items.map((it) => `
           <div class="insp-item" id="insp-item-${it.orden}">
             <div class="insp-item-tx"><b>${it.orden}.</b>${esc(it.texto)}</div>
+            ${elementos ? `${it.unidad ? `<div class="insp-item-req">Cantidad requerida: ${esc(it.unidad)}</div>` : ''}
+            <div class="insp-item-datos">
+              <div><label for="insp-can-${it.orden}">Cantidad encontrada</label><input type="number" inputmode="numeric" min="0" max="99999" step="1" class="form-control insp-campo" id="insp-can-${it.orden}" onchange="inspSst.revisarElemento(${it.orden})"></div>
+              ${it.pideVencimiento ? `<div><label for="insp-ven-${it.orden}">Fecha de vencimiento</label><input type="date" class="form-control insp-campo" id="insp-ven-${it.orden}" onchange="inspSst.revisarElemento(${it.orden})"></div>` : '<div><label>Fecha de vencimiento</label><div style="font-size:.85rem;padding-top:12px;color:var(--text-muted)">No aplica</div></div>'}
+            </div>` : ''}
             <div class="insp-res">${['C', 'NC', 'NA'].map((r) => `<button type="button" data-r="${r}" onclick="inspSst.responder(${it.orden}, '${r}')">${TEXTO[r]}</button>`).join('')}</div>
             <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">
           </div>`).join('')}`).join('')}
@@ -351,12 +365,12 @@
         <select class="form-control" id="insp-coord-sel" onchange="inspSst.coordinador()" disabled><option value="">Seleccione la operación</option></select>
         <input type="text" class="form-control insp-campo" id="insp-coord" maxlength="160" placeholder="Nombre completo" style="display:none;margin-top:8px"></div>
       <label class="form-label">Firma del ${esc(f.firma1 || 'coordinador')}</label>
-      <div class="insp-seg" style="margin-bottom:8px"><button type="button" class="on" id="insp-coord-ahora" onclick="inspSst.coordFirma(true)">Firma ahora</button><button type="button" id="insp-coord-despues" onclick="inspSst.coordFirma(false)">Firma después</button></div>
-      <div id="insp-coord-pad">
+      <div class="insp-seg" style="margin-bottom:8px"><button type="button" id="insp-coord-ahora" onclick="inspSst.coordFirma(true)">Firma ahora</button><button type="button" class="on" id="insp-coord-despues" onclick="inspSst.coordFirma(false)">Firma después</button></div>
+      <div id="insp-coord-pad" style="display:none">
         <div class="insp-pad-wrap"><canvas class="insp-pad" id="insp-pad-coord"></canvas></div>
         <div class="insp-pad-acc"><span>Firme con el dedo o el mouse</span><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.limpiarPad('coord')">Limpiar</button></div>
       </div>
-      <div id="insp-coord-nota" class="insp-caja" style="display:none">La inspección se guarda con la firma del ${esc(f.firma1 || 'coordinador')} pendiente. Al abrirla de nuevo aparece el espacio para firmar: él con su usuario (puede usar su firma registrada) o aquí, en este equipo. El PDF se actualiza cuando firme.</div>`}
+      <div id="insp-coord-nota" class="insp-caja">La inspección se guarda con la firma del ${esc(f.firma1 || 'coordinador')} pendiente. Al abrirla de nuevo aparece el espacio para firmar: él con su usuario (puede usar su firma registrada) o aquí, en este equipo; también puede enviarle el enlace por WhatsApp. El PDF se actualiza cuando firme.</div>`}
       <div style="margin-top:14px" id="insp-firma-sst"><span style="font-size:.85rem;color:var(--text-muted)">Cargando su firma…</span></div>`;
     $('insp-modal-ft').innerHTML = `
       <button class="btn btn-secondary" onclick="inspSst.cerrar()">Cancelar</button>
@@ -470,15 +484,29 @@
     const items = s.formato.items;
     const faltan = items.filter((it) => !form.respuestas[it.orden]);
     const ir = (el, msg) => { aviso(msg, 'warning'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-    if (!form.tipo) return ir($('insp-tipo'), 'Indique si la inspección es planeada o no planeada.');
+    if (s.formato.pideTipo !== false && !form.tipo) return ir($('insp-tipo'), 'Indique si la inspección es planeada o no planeada.');
     if (!$('insp-fecha').value) return ir($('insp-fecha'), 'Indique la fecha de la inspección.');
     if (!$('insp-operacion').value) return ir($('insp-regional'), 'Seleccione la regional y la operación.');
+    if (s.formato.pideUbicacion && !$('insp-ubicacion').value.trim()) return ir($('insp-ubicacion'), 'Indique la ubicación inspeccionada.');
     if (faltan.length) {
       faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
       return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
     }
     const ncSinObs = items.find((it) => form.respuestas[it.orden] === 'NC' && !$(`insp-obs-${it.orden}`).value.trim());
     if (ncSinObs) { $(`insp-item-${ncSinObs.orden}`).classList.add('falta'); return ir($(`insp-obs-${ncSinObs.orden}`), `Escriba la observación de la pregunta ${ncSinObs.orden} (No cumple).`); }
+    if (s.formato.tipoLista === 'elementos') {
+      const fechaInsp = $('insp-fecha').value;
+      for (const it of items) {
+        const r = form.respuestas[it.orden];
+        const can = $(`insp-can-${it.orden}`).value.trim();
+        const ven = it.pideVencimiento ? $(`insp-ven-${it.orden}`).value : '';
+        const marcar = (el, msg) => { $(`insp-item-${it.orden}`).classList.add('falta'); return ir(el, `${it.orden}. ${it.texto}: ${msg}`); };
+        if (r !== 'NA' && can === '') return marcar($(`insp-can-${it.orden}`), 'escriba la cantidad encontrada.');
+        if (r === 'C' && Number(can) === 0) return marcar($(`insp-can-${it.orden}`), 'no hay existencias, márquelo como No cumple.');
+        if (r === 'C' && it.pideVencimiento && !ven) return marcar($(`insp-ven-${it.orden}`), 'escriba la fecha de vencimiento.');
+        if (r === 'C' && ven && ven < fechaInsp) return marcar($(`insp-ven-${it.orden}`), 'está vencido, márquelo como No cumple.');
+      }
+    }
     const hayNc = Object.values(form.respuestas).includes('NC');
     if (hayNc && !$('insp-plan').value.trim()) return ir($('insp-plan'), 'Hay puntos que no cumplen: escriba el plan de acción.');
     let coordinadorUsuario = '';
@@ -506,7 +534,15 @@
       tipo: form.tipo,
       fecha: $('insp-fecha').value,
       operacion: $('insp-operacion').value,
-      respuestas: items.map((it) => ({ orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' })),
+      ubicacion: s.formato.pideUbicacion ? $('insp-ubicacion').value.trim() : '',
+      respuestas: items.map((it) => {
+        const x = { orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' };
+        if (s.formato.tipoLista === 'elementos') {
+          x.cantidad = $(`insp-can-${it.orden}`).value.trim();
+          x.vencimiento = it.pideVencimiento ? $(`insp-ven-${it.orden}`).value : '';
+        }
+        return x;
+      }),
       observaciones: $('insp-observaciones').value.trim(),
       planAccion: $('insp-plan').value.trim(),
       coordinadorUsuario,
@@ -547,14 +583,15 @@
     $('insp-modal-bd').innerHTML = `
       <div class="insp-grid" style="font-size:.88rem">
         <div><div class="form-label">Operación</div><strong>${esc(r.operacion)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.regional)}</div></div>
-        <div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>
+        ${r.tipo ? `<div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>` : ''}
+        ${r.ubicacion ? `<div><div class="form-label">Ubicación</div><strong>${esc(r.ubicacion)}</strong></div>` : ''}
         <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}</div></div>
         <div><div class="form-label">Inspeccionado por</div><strong>${esc(r.inspector)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.inspectorCargo)}</div></div>
       </div>
-      <div class="insp-sec">Lista de chequeo</div>
+      <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : 'Lista de chequeo'}</div>
       <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `<tr>
         <td style="width:28px;color:var(--text-muted);font-weight:700">${esc(x.orden)}</td>
-        <td>${esc(x.texto)}${x.observacion ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">💬 ${esc(x.observacion)}</div>` : ''}</td>
+        <td>${esc(x.texto)}${datosElemento(x)}${x.observacion ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">💬 ${esc(x.observacion)}</div>` : ''}</td>
         <td style="width:96px;text-align:right"><span class="insp-det-res ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
       <div class="insp-sec">Plan de acción</div><div class="insp-caja">${esc(r.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
       ${r.observaciones ? `<div class="insp-sec">Observaciones generales</div><div class="insp-caja">${esc(r.observaciones)}</div>` : ''}
@@ -584,6 +621,33 @@
     } else {
       firmaDet = null;
     }
+  }
+
+  // Elementos (botiquín): cantidad requerida, encontrada y vencimiento
+  function datosElemento(x) {
+    const p = [];
+    if (x.unidad) p.push(`Requerido: ${esc(x.unidad)}`);
+    if (x.cantidad != null && x.cantidad !== '') p.push(`Encontrado: ${esc(x.cantidad)}`);
+    if (x.vencimiento) p.push(`Vence: ${fechaCorta(x.vencimiento)}`);
+    return p.length ? `<div class="insp-det-extra">${p.join(' · ')}</div>` : '';
+  }
+
+  // Al escribir cantidad o vencimiento: sin existencias o vencido → No cumple, con la observación sugerida
+  function revisarElemento(orden) {
+    const it = estados[form.clave].formato.items.find((x) => Number(x.orden) === Number(orden));
+    if (!it) return;
+    const can = $(`insp-can-${orden}`).value.trim();
+    const venEl = $(`insp-ven-${orden}`);
+    const ven = venEl ? venEl.value : '';
+    const fechaInsp = $('insp-fecha').value;
+    let motivo = '';
+    if (ven && fechaInsp && ven < fechaInsp) motivo = `Vencido el ${fechaCorta(ven)}`;
+    else if (can !== '' && Number(can) === 0) motivo = 'Sin existencias';
+    if (!motivo) return;
+    const obs = $(`insp-obs-${orden}`);
+    if (!obs.value.trim()) obs.value = motivo;
+    responder(orden, 'NC');
+    aviso(`${orden}. ${it.texto}: ${motivo.toLowerCase()}, queda como No cumple.`, 'warning');
   }
 
   function imgFirma(url) {
@@ -760,6 +824,7 @@
       if (!registrada) requestAnimationFrame(() => firmaDet.pad.ajustar());
     },
     responder,
+    revisarElemento,
     todoCumple() {
       estados[form.clave].formato.items.forEach((it) => { if (!form.respuestas[it.orden]) responder(it.orden, 'C'); });
     },

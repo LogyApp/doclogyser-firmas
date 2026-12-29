@@ -10,8 +10,13 @@
 // "Inspecciones SST", el mismo que usa SST al subirlas en Cloud Docs), como hace ATS con el 98.
 // Firmas: el coordinador (usuario de la operación o un nombre escrito) firma al guardar o después, desde el detalle,
 // y el PDF se regenera en la misma ruta del bucket. Si quien registra tiene rol de coordinador, una sola firma.
-// Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql y
-// 2026-12-28_sst_inspecciones_firma_coordinador.sql.
+// Dos tipos de lista (Maestro_Inspecciones_Formato.tipo_lista):
+//   · 'chequeo' (Ambiental): cada pregunta se califica Cumple / No cumple / No aplica.
+//   · 'elementos' (Botiquín): cada elemento lleva además cantidad requerida (Item.unidad), cantidad encontrada y,
+//     si Item.pide_vencimiento, fecha de vencimiento. Un elemento vencido no puede quedar como Cumple.
+// pide_tipo (Planeada / No planeada) y pide_ubicacion dicen qué datos generales pide cada formato.
+// Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql,
+// 2026-12-28_sst_inspecciones_firma_coordinador.sql y 2026-12-29_sst_inspecciones_botiquin.sql.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +29,10 @@ const { claveFirmaUsuario, urlFirmaRegistrada } = require('./firmaUsuario');
 const { obtenerPlantilla, formatoDePlantilla, aplicarFormatoPlantilla, reemplazarVariables, firmaConFecha } = require('./plantilla');
 const { obtenerTipoDocumentoConfig, registrarDocGeneral } = require('./documentRegistry');
 
-const PLANTILLA_RESPALDO = path.join(__dirname, '../templates/inspeccion_sst.html');
+const PLANTILLA_RESPALDO = {
+  chequeo: path.join(__dirname, '../templates/inspeccion_sst.html'),
+  elementos: path.join(__dirname, '../templates/inspeccion_sst_elementos.html'),
+};
 
 const SECCION_CONFIG = 'Inspecciones';
 const P = {
@@ -84,7 +92,12 @@ function nombreDeUsuario(u) {
 async function conDatosDePlantilla(f) {
   const plt = f.plantilla ? await formatoDePlantilla(f.plantilla) : { codigo: '', version: '', fecha: '' };
   const fechaPropia = f.fecha_version ? fechaCorta(f.fecha_version) : '';
-  return { ...f, codigo: plt.codigo || f.codigo, version: plt.version || f.version, fechaFormato: plt.fecha || fechaPropia };
+  return {
+    ...f, codigo: plt.codigo || f.codigo, version: plt.version || f.version, fechaFormato: plt.fecha || fechaPropia,
+    tipo_lista: f.tipo_lista === 'elementos' ? 'elementos' : 'chequeo',
+    pide_tipo: f.pide_tipo == null ? 1 : Number(f.pide_tipo),
+    pide_ubicacion: Number(f.pide_ubicacion || 0),
+  };
 }
 
 // Formatos activos (sin preguntas). Si la tabla aún no existe, lista vacía: la pestaña muestra solo Vehículos.
@@ -112,10 +125,16 @@ async function obtenerFormato(clave) {
   if (!fila) return null;
   const f = await conDatosDePlantilla(fila);
   const [items] = await pool.execute(
-    'SELECT orden, grupo, texto FROM Maestro_Inspecciones_Item WHERE formato = ? AND activo = 1 ORDER BY orden',
+    'SELECT * FROM Maestro_Inspecciones_Item WHERE formato = ? AND activo = 1 ORDER BY orden',
     [f.clave]
   );
-  return { ...f, items };
+  return {
+    ...f,
+    items: items.map((it) => ({
+      orden: it.orden, grupo: it.grupo, texto: it.texto,
+      unidad: it.unidad || '', pideVencimiento: !!Number(it.pide_vencimiento || 0),
+    })),
+  };
 }
 
 function enAlcance(acceso, operacion) {
@@ -151,6 +170,7 @@ function resumenFila(r, usuarioId) {
     codigoFormato: r.codigo_formato,
     tipo: r.tipo_inspeccion,
     fecha: fechaIso(r.fecha_inspeccion),
+    ubicacion: r.ubicacion || '',
     regional: r.regional || '',
     operacion: r.operacion || '',
     inspector: r.inspector_nombre || r.inspector_usuario,
@@ -171,7 +191,7 @@ function resumenFila(r, usuarioId) {
 async function listar(acceso, clave) {
   const [rows] = await pool.execute(
     `SELECT id, formato, codigo_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, inspector_usuario,
-            inspector_nombre, inspector_es_coordinador, coordinador_nombre, firma_coordinador_url, total_c, total_nc, total_na, cumplimiento, pdf_url, fecha_registro
+            ubicacion, inspector_nombre, inspector_es_coordinador, coordinador_nombre, firma_coordinador_url, total_c, total_nc, total_na, cumplimiento, pdf_url, fecha_registro
        FROM Dynamic_Inspecciones_SST WHERE formato = ? ORDER BY fecha_inspeccion DESC, fecha_registro DESC LIMIT 5000`,
     [clave]
   );
@@ -238,7 +258,7 @@ async function htmlPlantilla(formato) {
       console.warn(`[inspeccionesSst] Sin plantilla ${formato.plantilla} en Maestro_Plantillas; se usa la de respaldo:`, err.message);
     }
   }
-  return aplicarFormatoPlantilla(fs.readFileSync(PLANTILLA_RESPALDO, 'utf8'),
+  return aplicarFormatoPlantilla(fs.readFileSync(PLANTILLA_RESPALDO[formato.tipo_lista] || PLANTILLA_RESPALDO.chequeo, 'utf8'),
     { codigo: formato.codigo, version: formato.version, fecha: formato.fechaFormato });
 }
 
@@ -246,15 +266,28 @@ async function htmlPlantilla(formato) {
 function datosPdf(formato, r) {
   const respuestas = parseJson(r.respuestas_json, []);
   const fotos = parseJson(r.fotos_json, []);
+  const elementos = formato.tipo_lista === 'elementos';
   let grupoActual = null;
   const filas = respuestas.map((it) => {
     const g = it.grupo || '';
-    const cab = g && g !== grupoActual ? `<tr><td colspan="4" class="grupo">${esc(g)}</td></tr>` : '';
+    const cab = g && g !== grupoActual && !elementos ? `<tr><td colspan="4" class="grupo">${esc(g)}</td></tr>` : '';
     grupoActual = g;
+    const estado = `<td class="res res-${esc(it.resultado)}">${esc(TEXTO_RESULTADO[it.resultado] || it.resultado)}</td>`;
+    if (elementos) {
+      return `<tr>
+        <td class="num">${esc(it.orden)}</td>
+        <td>${esc(it.texto)}</td>
+        <td class="uni">${esc(it.unidad || '')}</td>
+        <td class="ven">${esc(it.vencimiento ? fechaCorta(it.vencimiento) : (it.pideVencimiento ? '' : 'No aplica'))}</td>
+        <td class="can">${it.cantidad == null ? '' : esc(it.cantidad)}</td>
+        ${estado}
+        <td class="obs">${esc(it.observacion || '')}</td>
+      </tr>`;
+    }
     return `${cab}<tr>
         <td class="num">${esc(it.orden)}</td>
         <td>${esc(it.texto)}</td>
-        <td class="res res-${esc(it.resultado)}">${esc(TEXTO_RESULTADO[it.resultado] || it.resultado)}</td>
+        ${estado}
         <td class="obs">${esc(it.observacion || '')}</td>
       </tr>`;
   }).join('');
@@ -267,7 +300,10 @@ function datosPdf(formato, r) {
     marca_no_planeada: r.tipo_inspeccion === 'No planeada' ? '<b class="x">X</b>' : '',
     fecha_inspeccion: esc(fechaCorta(r.fecha_inspeccion)),
     operacion: esc(r.operacion) + (r.regional ? ` · ${esc(r.regional)}` : ''),
+    ubicacion: esc(r.ubicacion || ''),
+    titulo_lista: esc((respuestas[0] && respuestas[0].grupo) || 'Elementos para inspeccionar'),
     inspector_nombre: esc(r.inspector_nombre),
+    inspector_cargo: esc(r.inspector_cargo || ''),
     filas_items: filas,
     total_c: r.total_c,
     total_nc: r.total_nc,
@@ -366,8 +402,13 @@ async function crear(acceso, clave, datos) {
   if (!formato.items.length) throw error(400, 'El formato no tiene preguntas configuradas.');
   const d = datos || {};
 
-  const tipo = TIPOS.find((t) => normalizar(t) === normalizar(d.tipo));
-  if (!tipo) throw error(400, 'Indique si la inspección es planeada o no planeada.');
+  let tipo = '';
+  if (formato.pide_tipo) {
+    tipo = TIPOS.find((t) => normalizar(t) === normalizar(d.tipo));
+    if (!tipo) throw error(400, 'Indique si la inspección es planeada o no planeada.');
+  }
+  const ubicacion = String(d.ubicacion || '').trim().slice(0, 160);
+  if (formato.pide_ubicacion && !ubicacion) throw error(400, 'Indique la ubicación inspeccionada.');
   const hoy = ahoraBogota();
   const fecha = String(d.fecha || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
@@ -385,7 +426,26 @@ async function crear(acceso, clave, datos) {
     if (!RESULTADOS.includes(resultado)) throw error(400, `Falta responder la pregunta ${it.orden}: «${it.texto}».`);
     const observacion = String(x.observacion || '').trim().slice(0, 500);
     if (resultado === 'NC' && !observacion) throw error(400, `Escriba la observación de la pregunta ${it.orden}, marcada como No cumple.`);
-    return { orden: it.orden, grupo: it.grupo || '', texto: it.texto, resultado, observacion };
+    const fila = { orden: it.orden, grupo: it.grupo || '', texto: it.texto, resultado, observacion };
+    if (formato.tipo_lista !== 'elementos') return fila;
+    // Elementos (botiquín): cantidad encontrada y fecha de vencimiento
+    const nombre = `${it.orden}. «${it.texto}»`;
+    let cantidad = null;
+    const crudo = x.cantidad;
+    if (crudo !== undefined && crudo !== null && String(crudo).trim() !== '') {
+      cantidad = Number(crudo);
+      if (!Number.isInteger(cantidad) || cantidad < 0 || cantidad > 99999) throw error(400, `La cantidad del elemento ${nombre} no es válida.`);
+    }
+    if (resultado !== 'NA' && cantidad === null) throw error(400, `Escriba la cantidad encontrada del elemento ${nombre}.`);
+    if (resultado === 'C' && cantidad === 0) throw error(400, `El elemento ${nombre} no tiene existencias: márquelo como No cumple.`);
+    let vencimiento = '';
+    if (it.pideVencimiento) {
+      vencimiento = String(x.vencimiento || '').slice(0, 10);
+      if (vencimiento && !/^\d{4}-\d{2}-\d{2}$/.test(vencimiento)) throw error(400, `La fecha de vencimiento del elemento ${nombre} no es válida.`);
+      if (resultado === 'C' && !vencimiento) throw error(400, `Escriba la fecha de vencimiento del elemento ${nombre}.`);
+      if (resultado === 'C' && vencimiento < fecha) throw error(400, `El elemento ${nombre} está vencido: márquelo como No cumple.`);
+    }
+    return { ...fila, unidad: it.unidad || '', pideVencimiento: !!it.pideVencimiento, cantidad, vencimiento };
   });
   const totalC = respuestas.filter((x) => x.resultado === 'C').length;
   const totalNc = respuestas.filter((x) => x.resultado === 'NC').length;
@@ -446,12 +506,12 @@ async function crear(acceso, clave, datos) {
 
   await pool.execute(
     `INSERT INTO Dynamic_Inspecciones_SST
-      (id, formato, codigo_formato, version_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion,
+      (id, formato, codigo_formato, version_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, ubicacion,
        inspector_usuario, inspector_nombre, inspector_cargo, inspector_es_coordinador, firma_inspector_url,
        coordinador_nombre, coordinador_usuario, firma_coordinador_url, fecha_firma_coordinador, token_firma_coordinador,
        respuestas_json, total_c, total_nc, total_na, cumplimiento, observaciones, plan_accion, fotos_json, fecha_registro)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, formato.clave, formato.codigo, formato.version, tipo, fecha, op.REGIONAL || null, operacion,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, formato.clave, formato.codigo, formato.version, tipo, fecha, op.REGIONAL || null, operacion, ubicacion || null,
       String(acceso.usuarioId), inspectorNombre, inspectorCargo || null, inspectorEsCoordinador ? 1 : 0, firmaInspectorUrl,
       coordinadorNombre, coordinadorUsuario, firmaCoordinadorUrl, firmaCoordinadorUrl ? hoy.fechaHora : null,
       inspectorEsCoordinador || firmaCoordinadorUrl ? null : crypto.randomUUID(), // enlace de firma (WhatsApp)
@@ -573,7 +633,11 @@ async function resumenPublico(r) {
     totalC: r.total_c,
     totalNc: r.total_nc,
     totalNa: r.total_na,
-    respuestas: parseJson(r.respuestas_json, []).map((x) => ({ orden: x.orden, texto: x.texto, resultado: x.resultado, observacion: x.observacion || '' })),
+    ubicacion: r.ubicacion || '',
+    respuestas: parseJson(r.respuestas_json, []).map((x) => ({
+      orden: x.orden, texto: x.texto, resultado: x.resultado, observacion: x.observacion || '',
+      unidad: x.unidad || '', cantidad: x.cantidad == null ? null : x.cantidad, vencimiento: x.vencimiento || '',
+    })),
     planAccion: r.plan_accion || '',
     observaciones: r.observaciones || '',
     pdfUrl: r.pdf_url || '',

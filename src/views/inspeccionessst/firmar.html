@@ -63,6 +63,14 @@
     const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const fecha = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '');
     let pad = null;
+    // Elementos (botiquín): cantidad requerida, encontrada y vencimiento
+    const extra = (x) => {
+      const p = [];
+      if (x.unidad) p.push(`Requerido: ${esc(x.unidad)}`);
+      if (x.cantidad != null) p.push(`Encontrado: ${esc(x.cantidad)}`);
+      if (x.vencimiento) p.push(`Vence: ${fecha(x.vencimiento)}`);
+      return p.length ? `<div class="obs">${p.join(' · ')}</div>` : '';
+    };
 
     function mensaje(html, clase) {
       $('contenido').innerHTML = `<div class="aviso ${clase}">${html}</div>`;
@@ -104,12 +112,13 @@
         <p style="margin-top:0">Hola <strong>${esc(i.coordinador)}</strong>, revise la inspección y fírmela como ${esc(i.rolFirma.toLowerCase())}.</p>
         <div class="datos">
           <div><div class="et">Operación</div><strong>${esc(i.operacion)}</strong> <span class="muted">${esc(i.regional)}</span></div>
-          <div><div class="et">Fecha y tipo</div><strong>${fecha(i.fecha)}</strong> · ${esc(i.tipo)}</div>
+          <div><div class="et">${i.tipo ? 'Fecha y tipo' : 'Fecha'}</div><strong>${fecha(i.fecha)}</strong>${i.tipo ? ` · ${esc(i.tipo)}` : ''}</div>
+          ${i.ubicacion ? `<div><div class="et">Ubicación</div><strong>${esc(i.ubicacion)}</strong></div>` : ''}
           <div><div class="et">Inspeccionado por</div><strong>${esc(i.inspector)}</strong></div>
           <div><div class="et">Cumplimiento</div><strong>${esc(i.cumplimiento)}%</strong> <span class="muted">· Cumple: ${i.totalC} · No cumple: ${i.totalNc} · No aplica: ${i.totalNa}</span></div>
         </div>
         <div class="sec">Lista de chequeo</div>
-        <table>${i.respuestas.map((x) => `<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+        <table>${i.respuestas.map((x) => `<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${extra(x)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
         <div class="sec">Plan de acción</div>
         <div class="caja">${esc(i.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
         ${i.observaciones ? `<div class="sec">Observaciones generales</div><div class="caja">${esc(i.observaciones)}</div>` : ''}
