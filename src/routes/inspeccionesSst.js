@@ -99,12 +99,15 @@ router.get('/api/:formato/formulario', async (req, res) => {
     if (!formato || !acceso) return res.status(403).json({ error: 'No tiene acceso a este formato.' });
     const operacion = String(req.query.operacion || '');
     const enOp = operacion && insp.enAlcance(acceso, operacion);
-    const [firmaRegistrada, coordinadores, equiposAnteriores] = await Promise.all([
+    const esEpp = enOp && formato.tipo_lista === 'epp';
+    // EPP: trabajadores activos de la operación, cada uno con los elementos de la última inspección de su cargo
+    const [firmaRegistrada, coordinadores, equiposAnteriores, trabajadores] = await Promise.all([
       urlFirmaRegistrada(acceso.usuarioId),
       enOp ? insp.coordinadoresSugeridos(operacion) : [],
       enOp && formato.tipo_lista === 'extintores' ? insp.equiposAnteriores(formato.clave, operacion) : [],
+      esEpp ? insp.trabajadoresConEpp(formato.clave, operacion) : undefined,
     ]);
-    res.json({ firmaRegistrada: firmaRegistrada || null, coordinadores, equiposAnteriores });
+    res.json({ firmaRegistrada: firmaRegistrada || null, coordinadores, equiposAnteriores, trabajadores });
   } catch (err) {
     responderError(res, err, 'GET formulario', 'No se pudieron cargar los datos del formulario.');
   }

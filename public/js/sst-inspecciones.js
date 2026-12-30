@@ -43,7 +43,7 @@
     M: { r: 'NC', texto: 'Malo', clase: 'on-NC' }, NA: { r: 'NA', texto: 'No aplica', clase: 'on-NA' },
   };
   // Nombres de los campos en cada formato (p. ej. en riesgo mecánico «Área inspeccionada» y «Acciones requeridas»)
-  const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
+  const ETIQUETAS = { ubicacion: 'Ubicación', responsable: 'Responsable del área', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
   const etiquetas = (f) => ({ ...ETIQUETAS, ...((f && f.etiquetas) || {}) });
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   const colorCumplimiento = (n) => (n >= 90 ? 'var(--success)' : n >= 70 ? 'var(--warning)' : 'var(--danger)');
@@ -106,6 +106,39 @@
       .insp-eq-hall { margin-top:8px; padding:8px 10px; border-radius:var(--radius-sm); background:var(--danger-soft); color:var(--danger-dark, var(--danger)); font-size:.84rem; font-weight:600; }
       .insp-eq-acc { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px; }
       .insp-eq-acc .ancho { grid-column:1 / -1; }
+      /* EPP: escoger trabajadores (como Registro de participación) y una tarjeta por trabajador con sus elementos */
+      .insp-epp-filtros { display:grid; grid-template-columns:2fr 1fr; gap:8px; margin-bottom:8px; }
+      .insp-epp-filtros .form-control { font-size:16px; min-height:44px; }
+      .insp-epp-lista { max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:var(--radius-md, 8px); background:var(--card-bg); }
+      .insp-epp-op { display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 12px; border-bottom:1px solid var(--border); cursor:pointer; font-size:.9rem; color:var(--text); }
+      .insp-epp-op:last-child { border-bottom:0; }
+      .insp-epp-op:hover { background:var(--bg-elevated); }
+      .insp-epp-op input { width:20px; height:20px; flex:0 0 20px; accent-color:var(--primary); }
+      .insp-epp-op small { display:block; color:var(--text-muted); font-size:.78rem; }
+      .insp-epp-todos { display:flex; align-items:center; gap:8px; min-height:44px; font-size:.85rem; font-weight:600; color:var(--text); cursor:pointer; }
+      .insp-epp-todos input { width:20px; height:20px; accent-color:var(--primary); }
+      .insp-epp-cuenta { font-size:.82rem; color:var(--text-muted); margin:6px 0 10px; }
+      .insp-epp-el { border-top:1px solid var(--border); padding:8px 0; }
+      .insp-epp-el:first-of-type { border-top:0; }
+      .insp-epp-el-hd { display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+      .insp-epp-el-hd span { flex:1; font-size:.9rem; font-weight:600; color:var(--text); }
+      .insp-epp-el-hd small { display:block; font-weight:500; font-size:.76rem; color:var(--text-muted); }
+      .insp-epp-el-hd button { min-height:36px; min-width:36px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text-muted); border-radius:var(--radius-sm); cursor:pointer; }
+      .insp-epp-cal { display:grid; grid-template-columns:1fr 1.4fr; gap:8px; }
+      .insp-epp-cal label { font-size:.74rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:2px; }
+      .insp-epp-cal .insp-res button { font-size:.78rem; line-height:1.15; padding:4px; white-space:normal; }
+      .insp-res button.on-R { background:var(--warning); border-color:var(--warning); color:#fff; }
+      .insp-epp-agregar { font-size:16px; min-height:44px; margin-top:8px; }
+      .insp-epp-el .form-control, .insp-epp-agregar { width:100%; box-sizing:border-box; }
+      .insp-epp-nota { font-size:.78rem; color:var(--text-muted); margin:-4px 0 6px; }
+      .insp-epp-copiar-btn { min-height:44px; padding:6px 12px; font-size:.78rem; font-weight:700; color:var(--primary); background:var(--info-soft); border:1px solid var(--primary); border-radius:var(--radius-sm); cursor:pointer; white-space:nowrap; font-family:inherit; }
+      [data-theme="dark"] .insp-epp-copiar-btn { color:var(--text); }
+      .insp-epp-copiar { margin:8px 0; padding:10px; border:1px solid var(--primary); border-radius:var(--radius-md, 8px); background:var(--bg-elevated); }
+      .insp-epp-copiar-tit { font-size:.86rem; font-weight:700; color:var(--text); margin-bottom:4px; }
+      .insp-epp-copiar-acc { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+      .insp-epp-copiar-acc .btn { min-height:44px; flex:1; }
+      .insp-epp-ya { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:999px; background:var(--warning-soft); color:var(--warning-dark, var(--warning)); font-size:.72rem; font-weight:700; }
+      @media (max-width: 600px) { .insp-epp-filtros, .insp-epp-cal { grid-template-columns:1fr; } }
       .insp-det-extra { font-size:.8rem; color:var(--text-muted); margin-top:3px; }
       .insp-progreso { font-size:.8rem; font-weight:600; color:var(--text-muted); text-transform:none; letter-spacing:0; }
       .insp-pad-wrap { border:1px dashed var(--border-strong, var(--border)); border-radius:var(--radius-md, 8px); background:#fff; position:relative; }
@@ -199,7 +232,7 @@
       s.opsPorRegional = d.opsPorRegional || {};
       s.maxFotos = d.maxFotos || 0;
       $(`insp-btn-nueva-${clave}`).style.display = s.permisos.crear ? '' : 'none';
-      $(`insp-subtitulo-${clave}`).textContent = `${s.formato.codigo} · Versión ${s.formato.version} · ${s.formato.tipoLista === 'elementos' ? 'Revisión de elementos' : 'Lista de chequeo'} por operación · Firmas: ${s.formato.firma1 || 'Coordinador'} y ${s.formato.firma2 || 'SST'}`;
+      $(`insp-subtitulo-${clave}`).textContent = `${s.formato.codigo} · Versión ${s.formato.version} · ${({ elementos: 'Revisión de elementos', extintores: 'Revisión de extintores', epp: 'EPP de los trabajadores' })[s.formato.tipoLista] || 'Lista de chequeo'} por operación · Firmas: ${s.formato.firma1 || 'Coordinador'} y ${s.formato.firma2 || 'SST'}`;
       const grupoTipo = $(`insp-f-tipo-${clave}`).closest('.form-group');
       if (grupoTipo) grupoTipo.style.display = s.formato.pideTipo === false ? 'none' : '';
       pintar(clave);
@@ -234,7 +267,7 @@
         <td>${fechaCorta(a.fecha)}<div style="font-size:.75rem;color:var(--text-muted);font-family:var(--font-mono)">${esc(a.radicado)}</div></td>
         <td>${esc(a.operacion)}<div style="font-size:.75rem;color:var(--text-muted)">${esc(a.regional)}</div></td>
         <td>${esc(a.tipo || '—')}</td>
-        <td style="text-align:right"><strong style="color:${colorCumplimiento(a.cumplimiento)}">${a.cumplimiento}%</strong><div style="font-size:.72rem;color:var(--text-muted)">${plural(a.totalC, 'cumple', 'cumplen')} · ${plural(a.totalNa, 'no aplica', 'no aplican')}</div></td>
+        <td style="text-align:right"><strong style="color:${colorCumplimiento(a.cumplimiento)}">${a.cumplimiento}%</strong><div style="font-size:.72rem;color:var(--text-muted)">${s.formato && s.formato.tipoLista === 'epp' ? `${plural(a.totalC, 'elemento sin hallazgos', 'elementos sin hallazgos')}` : `${plural(a.totalC, 'cumple', 'cumplen')} · ${plural(a.totalNa, 'no aplica', 'no aplican')}`}</div></td>
         <td style="text-align:right">${a.totalNc ? `<span class="badge badge-danger">${a.totalNc}</span>` : '<span class="badge badge-success">0</span>'}</td>
         <td>${esc(a.inspector)}</td>
         <td>${esc(a.coordinador || '—')}${a.inspectorEsCoordinador ? '<div style="font-size:.72rem;color:var(--text-muted)">Hizo la inspección</div>' : (a.firmaCoordinadorPendiente ? '<div><span class="badge badge-warning">Pendiente de firma</span></div>' : '')}</td>
@@ -358,7 +391,7 @@
     const brm = f.escala === 'BRM';
     form.estados = {};
     form.valoraciones = {};
-    const sinPlan = f.tipoLista === 'extintores' || brm; // el plan sale de cada hallazgo
+    const sinPlan = f.tipoLista === 'extintores' || f.tipoLista === 'epp' || brm; // el plan sale de cada hallazgo
     const et = etiquetas(f);
     const grupos = [];
     f.items.forEach((it) => {
@@ -382,9 +415,9 @@
         <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" disabled><option>${esc(reg.operacion)}</option></select></div>` : `<div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>`}
         ${f.pideUbicacion ? `<div class="form-group"><label class="form-label">${esc(et.ubicacion)}</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="${et.ubicacion === 'Ubicación' ? 'Dónde está, p. ej. Muelle 2, oficina' : 'P. ej. Muelle 2, zona de cargue'}"></div>` : ''}
-        ${f.pideResponsableArea ? '<div class="form-group"><label class="form-label">Responsable del área</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="Nombre de quien está a cargo del área"></div>' : ''}
+        ${f.pideResponsableArea ? `<div class="form-group"><label class="form-label">${esc(et.responsable)}</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="${et.responsable === 'Responsable del área' ? 'Nombre de quien está a cargo del área' : 'P. ej. Cargue de mercancía'}"></div>` : ''}
       </div>
-      ${f.tipoLista === 'extintores' ? htmlBaseEquipos(f) : grupos.map((g, gi) => `
+      ${f.tipoLista === 'extintores' ? htmlBaseEquipos(f) : f.tipoLista === 'epp' ? htmlBaseEpp(f) : grupos.map((g, gi) => `
         ${gi === 0 && grupos.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:14px 0 -6px"><button type="button" class="insp-todo-c" onclick="inspSst.todoCumple()" title="Marca como ${bien} todas las preguntas que aún no tienen respuesta">✓ Marcar todo "${bien}" en todas las secciones</button></div>` : ''}
         <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span><span class="insp-sec-acc">${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}${btnTodo(gi)}</span></div>
         ${f.instruccion && gi === 0 ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
@@ -434,6 +467,11 @@
       pintarEquipos();
       $('insp-fecha').addEventListener('change', () => form && pintarEquipos()); // la recarga vencida depende de la fecha
     }
+    if (f.tipoLista === 'epp') {
+      form.trabajadores = [];
+      form.eppLista = null;
+      pintarTrabajadores();
+    }
     if (edicion) {
       llenarFormulario(reg);
       actualizarProgreso();
@@ -468,7 +506,15 @@
     if ($('insp-ubicacion')) $('insp-ubicacion').value = reg.ubicacion || '';
     if ($('insp-responsable-area')) $('insp-responsable-area').value = reg.responsableArea || '';
     const porOrden = new Map((reg.respuestas || []).map((x) => [Number(x.orden), x]));
-    if (f.tipoLista !== 'extintores') f.items.forEach((it) => {
+    if (f.tipoLista === 'epp') {
+      form.trabajadores = (reg.respuestas || []).map((t) => ({
+        identificacion: t.identificacion || '', nombre: t.nombre || '', cargo: t.cargo || '', idVinculacion: t.idVinculacion || '',
+        elementos: (t.elementos || []).map((e) => ({ orden: Number(e.orden), estado: e.estado || '', uso: e.uso || '', observacion: e.observacion || '' })),
+      }));
+      pintarTrabajadores();
+      cargarTrabajadoresEpp(reg.operacion);
+    }
+    if (f.tipoLista !== 'extintores' && f.tipoLista !== 'epp') f.items.forEach((it) => {
       const x = porOrden.get(Number(it.orden));
       if (!x) return;
       if ($(`insp-can-${it.orden}`) && x.cantidad != null) $(`insp-can-${it.orden}`).value = x.cantidad;
@@ -527,6 +573,7 @@
   // Con usuario, el coordinador puede firmar después con su sesión. "Otra persona" permite escribir el nombre.
   async function elegirOperacion() {
     if (estados[form.clave].formato.tipoLista === 'extintores') cargarEquiposAnteriores($('insp-operacion').value);
+    if (estados[form.clave].formato.tipoLista === 'epp') cargarTrabajadoresEpp($('insp-operacion').value);
     if (form.unaFirma) return;
     const op = $('insp-operacion').value;
     const sel = $('insp-coord-sel');
@@ -604,6 +651,12 @@
   }
 
   function actualizarProgreso() {
+    if (estados[form.clave].formato.tipoLista === 'epp') {
+      const prog = $('insp-progreso');
+      const malos = form.trabajadores.filter((t) => estadoTrabajador(t).malo).length;
+      if (prog) prog.textContent = `${plural(form.trabajadores.length, 'trabajador', 'trabajadores')}${malos ? ` · ${malos} con hallazgos` : ''}`;
+      return;
+    }
     if (estados[form.clave].formato.tipoLista === 'extintores') {
       const prog = $('insp-progreso');
       const malos = form.equipos.filter((e) => estadoEquipo(e).malo).length;
@@ -644,11 +697,16 @@
     if (s.formato.pideUbicacion && !$('insp-ubicacion').value.trim()) return ir($('insp-ubicacion'), `Escriba el dato «${et.ubicacion}».`);
     if (s.formato.pideResponsableArea && !$('insp-responsable-area').value.trim()) return ir($('insp-responsable-area'), 'Escriba el nombre del responsable del área.');
     const esExt = s.formato.tipoLista === 'extintores';
+    const esEpp = s.formato.tipoLista === 'epp';
     if (esExt) {
       const err = validarEquipos();
       if (err) return ir(err.el, err.msg);
     }
-    if (!esExt && faltan.length) {
+    if (esEpp) {
+      const err = validarTrabajadores();
+      if (err) return ir(err.el, err.msg);
+    }
+    if (!esExt && !esEpp && faltan.length) {
       faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
       return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
     }
@@ -708,7 +766,8 @@
       ubicacion: s.formato.pideUbicacion ? $('insp-ubicacion').value.trim() : '',
       responsableArea: s.formato.pideResponsableArea ? $('insp-responsable-area').value.trim() : '',
       equipos: esExt ? form.equipos : undefined,
-      respuestas: esExt ? [] : items.map((it) => {
+      trabajadores: esEpp ? form.trabajadores : undefined,
+      respuestas: esExt || esEpp ? [] : items.map((it) => {
         const x = { orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' };
         if (s.formato.escala === 'BRM' && x.resultado === 'NC') {
           Object.assign(x, { valoracion: form.valoraciones[it.orden], fechaProyectada: $(`insp-fpro-${it.orden}`).value,
@@ -776,11 +835,11 @@
         <div><div class="form-label">Operación</div><strong>${esc(r.operacion)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.regional)}</div></div>
         ${r.tipo ? `<div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>` : ''}
         ${r.ubicacion ? `<div><div class="form-label">${esc(et.ubicacion)}</div><strong>${esc(r.ubicacion)}</strong></div>` : ''}
-        ${r.responsableArea ? `<div><div class="form-label">Responsable del área</div><strong>${esc(r.responsableArea)}</strong></div>` : ''}
-        <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">${f.tipoLista === 'extintores' ? `En buen estado: ${r.totalC} · Con hallazgos: ${r.totalNc}` : `Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}`}</div></div>
+        ${r.responsableArea ? `<div><div class="form-label">${esc(et.responsable)}</div><strong>${esc(r.responsableArea)}</strong></div>` : ''}
+        <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">${f.tipoLista === 'epp' ? `Elementos sin hallazgos: ${r.totalC} · Con hallazgos: ${r.totalNc}` : f.tipoLista === 'extintores' ? `En buen estado: ${r.totalC} · Con hallazgos: ${r.totalNc}` : `Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}`}</div></div>
         <div><div class="form-label">Inspeccionado por</div><strong>${esc(r.inspector)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.inspectorCargo)}</div></div>
       </div>
-      <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : f.tipoLista === 'extintores' ? 'Extintores' : 'Lista de chequeo'}</div>
+      <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : f.tipoLista === 'extintores' ? 'Extintores' : f.tipoLista === 'epp' ? 'Trabajadores y elementos de protección' : 'Lista de chequeo'}</div>
       <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `${(() => {
         // Varias secciones (riesgo mecánico): el nombre de cada una antes de sus preguntas
         if (!variosGrupos || (x.grupo || '') === grupoDet) return '';
@@ -832,6 +891,10 @@
     if (x.responsableCierre) p.push(`Responsable del cierre: ${esc(x.responsableCierre)}`);
     if (x.fechaProyectada) p.push(`Revisión: ${fechaCorta(x.fechaProyectada)}`);
     if (x.fechaCierre) p.push(`Cierre: ${fechaCorta(x.fechaCierre)}`);
+    // EPP: los elementos del trabajador, con su estado y uso (los hallazgos ya salen en la observación)
+    if (Array.isArray(x.elementos)) {
+      return `<div class="insp-det-extra">${x.elementos.map((e) => `${e.hallazgo ? '⚠ ' : ''}${esc(e.texto)}: ${esc([e.estadoTexto, e.usoTexto].filter(Boolean).join(', '))}`).join('<br>')}</div>`;
+    }
     return p.length ? `<div class="insp-det-extra">${p.join(' · ')}</div>` : '';
   }
 
@@ -975,6 +1038,193 @@
       }
     }
     return fechaInsp ? null : { el: $('insp-fecha'), msg: 'Indique la fecha de la inspección.' };
+  }
+
+  // ── EPP (tipo_lista 'epp'): trabajadores de la operación y una tarjeta por trabajador ─────────────
+  const EPP_ESTADOS = { B: 'Bueno', R: 'Regular', M: 'Malo' };
+  const EPP_USOS = { C: 'Lo usa', CD: 'Cambiar por deterioro', NP: 'No lo lleva puesto' };
+  const sinTilde = (v) => String(v || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const esHallazgoEpp = (e) => e.estado === 'M' || e.uso === 'CD' || e.uso === 'NP';
+  // Mismas reglas del servidor: Malo, Cambiar por deterioro y No lo lleva puesto son hallazgos
+  function estadoTrabajador(t) {
+    let faltan = 0;
+    let malos = 0;
+    t.elementos.forEach((e) => {
+      if (!e.uso || (e.uso !== 'NP' && !e.estado)) faltan++;
+      else if (esHallazgoEpp(e)) malos++;
+    });
+    return { faltan, malos, malo: malos > 0 };
+  }
+  function htmlBaseEpp(f) {
+    return `
+      <div class="insp-sec"><span>Trabajadores inspeccionados</span><span class="insp-progreso" id="insp-progreso"></span></div>
+      ${f.instruccion ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
+      <div id="insp-epp-picker"><div class="insp-caja">Seleccione la regional y la operación para ver sus trabajadores activos.</div></div>
+      <div id="insp-trabajadores" style="margin-top:10px"></div>`;
+  }
+  // Trabajadores activos de la operación, con los elementos sugeridos para su cargo
+  async function cargarTrabajadoresEpp(op) {
+    if (!form || !op) return;
+    const cont = $('insp-epp-picker');
+    cont.innerHTML = '<div class="insp-caja">Cargando trabajadores…</div>';
+    let lista = [];
+    try { lista = (await api(`/${encodeURIComponent(form.clave)}/formulario?operacion=${encodeURIComponent(op)}`)).trabajadores || []; } catch (e) { cont.innerHTML = `<div class="insp-caja">${esc(e.message)}</div>`; return; }
+    if (!form || ($('insp-operacion') && $('insp-operacion').value && $('insp-operacion').value !== op)) return;
+    form.eppLista = lista;
+    // Al cambiar de operación se quitan los trabajadores de la anterior
+    if (!form.editId) {
+      const ids = new Set(lista.map((t) => t.identificacion));
+      form.trabajadores = form.trabajadores.filter((t) => ids.has(t.identificacion));
+      pintarTrabajadores();
+    }
+    const cargos = [...new Map(lista.filter((t) => t.cargo).map((t) => [sinTilde(t.cargo), t.cargo])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+    cont.innerHTML = lista.length ? `
+      <div class="insp-epp-filtros">
+        <input type="search" class="form-control" id="insp-epp-buscar" placeholder="Buscar trabajador por nombre o cédula" oninput="inspSst.eppFiltrar()">
+        <select class="form-control" id="insp-epp-cargo" onchange="inspSst.eppFiltrar()" aria-label="Cargo"><option value="">Todos los cargos</option>${cargos.map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join('')}</select>
+      </div>
+      <label class="insp-epp-todos"><input type="checkbox" id="insp-epp-todos" onchange="inspSst.eppTodos(this.checked)"> Seleccionar todos los que se ven</label>
+      <div class="insp-epp-lista" id="insp-epp-lista">${lista.map((t, i) => `
+        <label class="insp-epp-op" data-s="${esc(sinTilde(`${t.identificacion} ${t.nombre}`))}" data-c="${esc(sinTilde(t.cargo))}">
+          <input type="checkbox" id="insp-epp-chk-${i}" ${form.trabajadores.some((x) => x.identificacion === t.identificacion) ? 'checked' : ''} onchange="inspSst.eppMarcar(${i}, this.checked)">
+          <span>${esc(t.nombre)}<small>C.C. ${esc(t.identificacion)} · ${esc(t.cargo || 'Sin cargo')}</small></span>
+        </label>`).join('')}</div>
+      <div class="insp-epp-cuenta" id="insp-epp-cuenta"></div>` : '<div class="insp-caja">La operación no tiene trabajadores activos.</div>';
+    contarEpp();
+  }
+  function contarEpp() {
+    (form.eppLista || []).forEach((t, idx) => {
+      const chk = $(`insp-epp-chk-${idx}`);
+      if (chk) chk.checked = form.trabajadores.some((x) => x.identificacion === t.identificacion);
+    });
+    const c = $('insp-epp-cuenta');
+    if (c) c.textContent = `Trabajadores agregados: ${form.trabajadores.length}`;
+    actualizarProgreso();
+  }
+  function htmlTrabajador(t, i) {
+    const f = estados[form.clave].formato;
+    const st = estadoTrabajador(t);
+    const usados = new Set(t.elementos.map((e) => e.orden));
+    const item = (o) => f.items.find((it) => Number(it.orden) === Number(o)) || { texto: `Elemento ${o}`, grupo: '' };
+    const partes = [];
+    f.items.forEach((it) => { if (!usados.has(Number(it.orden)) && !partes.includes(it.grupo || '')) partes.push(it.grupo || ''); });
+    const seg = (mapa, valor, fn) => `<div class="insp-res">${Object.entries(mapa).map(([k, txt]) => {
+      const cls = valor === k ? (k === 'B' || k === 'C' ? 'on-C' : k === 'R' ? 'on-R' : 'on-NC') : '';
+      return `<button type="button" class="${cls}" onclick="${fn}('${k}')">${txt}</button>`;
+    }).join('')}</div>`;
+    const completo = t.elementos.length && !st.faltan;
+    return `<div class="insp-eq ${completo ? (st.malo ? 'malo' : 'bueno') : ''}" id="insp-tr-${i}">
+      <div class="insp-eq-hd"><b>${i + 1}. ${esc(t.nombre)}<small style="display:block;font-weight:500;font-size:.78rem;color:var(--text-muted)">C.C. ${esc(t.identificacion)} · ${esc(t.cargo || 'Sin cargo')}</small></b>
+        ${t.elementos.length ? `<button type="button" class="insp-todo-c" onclick="inspSst.eppTodoBien(${i})" title="Marca Bueno y Lo usa en los elementos de este trabajador que aún no están calificados">✓ Todo bien</button>` : ''}
+        ${t.elementos.length && (form.eppLista || []).length > 1 ? `<button type="button" class="insp-epp-copiar-btn" onclick="inspSst.eppCopiarAbrir(${i})" title="Pasa estos mismos elementos, con su estado y uso, a otros trabajadores">⧉ Copiar a otros trabajadores</button>` : ''}
+        <button type="button" class="insp-eq-quitar" onclick="inspSst.eppQuitar(${i})" aria-label="Quitar a ${esc(t.nombre)}" title="Quitar este trabajador">✕</button></div>
+      ${form.copiando === i ? htmlCopiarEpp(t, i) : ''}
+      ${t.sugeridoDe ? `<div class="insp-epp-nota">Elementos de la última inspección del cargo ${esc(t.sugeridoDe)}. Quite o agregue los que cambiaron.</div>` : ''}
+      ${t.elementos.length ? '' : '<div class="insp-caja">Agregue los elementos de protección que le aplican a este trabajador.</div>'}
+      ${t.elementos.map((e) => {
+        const it = item(e.orden);
+        const h = esHallazgoEpp(e);
+        const pideObs = e.estado === 'M' || e.uso === 'CD';
+        return `<div class="insp-epp-el">
+          <div class="insp-epp-el-hd"><span>${esc(it.texto)}<small>${esc(it.grupo || '')}</small></span>
+            <button type="button" onclick="inspSst.eppQuitarElemento(${i}, ${e.orden})" aria-label="Quitar ${esc(it.texto)}" title="No le aplica: quitar">✕</button></div>
+          <div class="insp-epp-cal">
+            <div><label>Estado del elemento</label>${seg(EPP_ESTADOS, e.estado, `inspSst.eppEstado.bind(null, ${i}, ${e.orden})`)}</div>
+            <div><label>Uso por parte del trabajador</label>${seg(EPP_USOS, e.uso, `inspSst.eppUso.bind(null, ${i}, ${e.orden})`)}</div>
+          </div>
+          ${h ? `<input type="text" class="form-control insp-campo" style="margin-top:6px;font-size:16px;min-height:44px" id="insp-tr-${i}-obs-${e.orden}" maxlength="300" value="${esc(e.observacion)}" placeholder="${pideObs ? 'Describa el hallazgo (obligatorio)' : 'Observación (opcional)'}" oninput="inspSst.eppObs(${i}, ${e.orden}, this.value)">` : ''}
+        </div>`;
+      }).join('')}
+      ${partes.length ? `<select class="form-control insp-epp-agregar" onchange="inspSst.eppAgregarElemento(${i}, this.value)" aria-label="Agregar elemento de protección">
+        <option value="">＋ Agregar elemento de protección…</option>
+        <option value="__todos">＋ Agregar todos los elementos (${f.items.length - usados.size})</option>
+        ${partes.map((p) => `<optgroup label="${esc(p || 'Elementos')}">${f.items.filter((it) => (it.grupo || '') === p && !usados.has(Number(it.orden))).map((it) => `<option value="${it.orden}">${esc(it.texto)}</option>`).join('')}</optgroup>`).join('')}
+      </select>` : ''}
+    </div>`;
+  }
+  // Copiar los elementos de un trabajador (con su estado, uso y observación) a otros de la operación
+  function htmlCopiarEpp(t, i) {
+    const otros = (form.eppLista || []).filter((x) => x.identificacion !== t.identificacion);
+    const cargos = [...new Map(otros.filter((x) => x.cargo).map((x) => [sinTilde(x.cargo), x.cargo])).entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+    const yaEstan = new Set(form.trabajadores.map((x) => x.identificacion));
+    // Empieza filtrado por el mismo cargo, si hay otros con ese cargo
+    const mismo = cargos.some(([k]) => k === sinTilde(t.cargo)) ? sinTilde(t.cargo) : '';
+    return `<div class="insp-epp-copiar" id="insp-cp-${i}">
+      <div class="insp-epp-copiar-tit">Copiar los ${plural(t.elementos.length, 'elemento', 'elementos')} de ${esc(t.nombre)} a:</div>
+      <div class="insp-epp-nota" style="margin:0 0 8px">Quedan con el mismo estado, uso y observación; después puede cambiar lo que sea distinto. A los que ya están en la inspección se les reemplazan sus elementos.</div>
+      <div class="insp-epp-filtros">
+        <input type="search" class="form-control" id="insp-cp-buscar-${i}" placeholder="Buscar por nombre o cédula" oninput="inspSst.eppCopiarFiltrar(${i})">
+        <select class="form-control" id="insp-cp-cargo-${i}" onchange="inspSst.eppCopiarFiltrar(${i})" aria-label="Cargo"><option value="">Todos los cargos</option>${cargos.map(([k, n]) => `<option value="${esc(k)}" ${k === mismo ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      </div>
+      <label class="insp-epp-todos"><input type="checkbox" id="insp-cp-todos-${i}" onchange="inspSst.eppCopiarTodos(${i}, this.checked)"> Seleccionar todos los que se ven</label>
+      <div class="insp-epp-lista" id="insp-cp-lista-${i}">${otros.map((x) => `
+        <label class="insp-epp-op" data-s="${esc(sinTilde(`${x.identificacion} ${x.nombre}`))}" data-c="${esc(sinTilde(x.cargo))}" ${mismo && sinTilde(x.cargo) !== mismo ? 'style="display:none"' : ''}>
+          <input type="checkbox" value="${esc(x.identificacion)}" onchange="inspSst.eppCopiarContar(${i})">
+          <span>${esc(x.nombre)}${yaEstan.has(x.identificacion) ? '<span class="insp-epp-ya">Ya agregado</span>' : ''}<small>C.C. ${esc(x.identificacion)} · ${esc(x.cargo || 'Sin cargo')}</small></span>
+        </label>`).join('') || '<div style="padding:12px;color:var(--text-muted)">No hay más trabajadores en la operación.</div>'}</div>
+      <div class="insp-epp-copiar-acc">
+        <button type="button" class="btn btn-secondary" onclick="inspSst.eppCopiarCerrar()">Cancelar</button>
+        <button type="button" class="btn btn-accent" id="insp-cp-aplicar-${i}" onclick="inspSst.eppCopiarAplicar(${i})" disabled>Copiar</button>
+      </div>
+    </div>`;
+  }
+  function copiarEpp(i, ids) {
+    const origen = form.trabajadores[i];
+    const copia = () => origen.elementos.map((e) => ({ ...e }));
+    let nuevos = 0;
+    let reemplazados = 0;
+    ids.forEach((id) => {
+      const existente = form.trabajadores.find((x) => x.identificacion === id);
+      if (existente) { existente.elementos = copia(); existente.sugeridoDe = ''; reemplazados++; return; }
+      const x = (form.eppLista || []).find((y) => y.identificacion === id);
+      if (!x) return;
+      form.trabajadores.push({ identificacion: x.identificacion, nombre: x.nombre, cargo: x.cargo, idVinculacion: x.idVinculacion, sugeridoDe: '', elementos: copia() });
+      nuevos++;
+    });
+    return { nuevos, reemplazados };
+  }
+
+  function pintarTrabajadores() {
+    const cont = $('insp-trabajadores');
+    if (!cont) return;
+    cont.innerHTML = form.trabajadores.map(htmlTrabajador).join('');
+    contarEpp();
+  }
+  function repintarTrabajador(i) {
+    const el = $(`insp-tr-${i}`);
+    if (el) el.outerHTML = htmlTrabajador(form.trabajadores[i], i);
+    actualizarProgreso();
+  }
+  function marcarTrabajadorEpp(idx, marcar) {
+    const t = form.eppLista[idx];
+    if (!t) return;
+    const pos = form.trabajadores.findIndex((x) => x.identificacion === t.identificacion);
+    if (marcar && pos < 0) {
+      const sugeridos = (t.sugeridos || []).filter((o) => estados[form.clave].formato.items.some((it) => Number(it.orden) === Number(o)));
+      form.trabajadores.push({
+        identificacion: t.identificacion, nombre: t.nombre, cargo: t.cargo, idVinculacion: t.idVinculacion,
+        sugeridoDe: sugeridos.length ? t.cargo : '',
+        elementos: sugeridos.map((o) => ({ orden: Number(o), estado: '', uso: '', observacion: '' })),
+      });
+    } else if (!marcar && pos >= 0) {
+      form.trabajadores.splice(pos, 1);
+    }
+  }
+  function validarTrabajadores() {
+    const f = estados[form.clave].formato;
+    if (!form.trabajadores.length) return { el: $('insp-epp-picker'), msg: 'Agregue al menos un trabajador.' };
+    for (let i = 0; i < form.trabajadores.length; i++) {
+      const t = form.trabajadores[i];
+      const marca = (el, msg) => { $(`insp-tr-${i}`).classList.add('falta'); return { el: el || $(`insp-tr-${i}`), msg: `${t.nombre}: ${msg}` }; };
+      if (!t.elementos.length) return marca(null, 'agregue los elementos de protección que le aplican.');
+      for (const e of t.elementos) {
+        const it = f.items.find((x) => Number(x.orden) === e.orden) || { texto: '' };
+        if (!e.uso) return marca(null, `indique el uso de «${it.texto}».`);
+        if (e.uso !== 'NP' && !e.estado) return marca(null, `indique el estado de «${it.texto}».`);
+        if ((e.estado === 'M' || e.uso === 'CD') && !e.observacion.trim()) return marca($(`insp-tr-${i}-obs-${e.orden}`), `describa el hallazgo de «${it.texto}».`);
+      }
+    }
+    return null;
   }
 
   function imgFirma(url) {
@@ -1177,6 +1427,83 @@
     responderBrm,
     valorar,
     eqCond(i, orden, v) { form.equipos[i].condiciones[orden] = v; repintarEquipo(i); },
+    // EPP
+    eppFiltrar() {
+      const q = sinTilde($('insp-epp-buscar').value);
+      const c = $('insp-epp-cargo').value;
+      document.querySelectorAll('#insp-epp-lista .insp-epp-op').forEach((el) => {
+        el.style.display = el.dataset.s.includes(q) && (!c || el.dataset.c === c) ? '' : 'none';
+      });
+      $('insp-epp-todos').checked = false;
+    },
+    eppTodos(marcar) {
+      document.querySelectorAll('#insp-epp-lista .insp-epp-op').forEach((el, i) => {
+        if (el.style.display === 'none') return;
+        const chk = el.querySelector('input');
+        if (chk.checked !== marcar) { chk.checked = marcar; marcarTrabajadorEpp(i, marcar); }
+      });
+      form.copiando = null;
+      pintarTrabajadores();
+    },
+    eppMarcar(i, marcar) { form.copiando = null; marcarTrabajadorEpp(i, marcar); pintarTrabajadores(); },
+    eppQuitar(i) {
+      const t = form.trabajadores[i];
+      if (t.elementos.some((e) => e.uso || e.estado) && !confirm(`¿Quitar a ${t.nombre} de la inspección?`)) return;
+      form.trabajadores.splice(i, 1);
+      form.copiando = null;
+      const idx = (form.eppLista || []).findIndex((x) => x.identificacion === t.identificacion);
+      if (idx >= 0 && $(`insp-epp-chk-${idx}`)) $(`insp-epp-chk-${idx}`).checked = false;
+      pintarTrabajadores();
+    },
+    eppEstado(i, orden, v) { const e = form.trabajadores[i].elementos.find((x) => x.orden === orden); e.estado = v; repintarTrabajador(i); },
+    eppUso(i, orden, v) { const e = form.trabajadores[i].elementos.find((x) => x.orden === orden); e.uso = v; repintarTrabajador(i); },
+    eppObs(i, orden, v) { form.trabajadores[i].elementos.find((x) => x.orden === orden).observacion = v; $(`insp-tr-${i}`).classList.remove('falta'); },
+    eppQuitarElemento(i, orden) {
+      const t = form.trabajadores[i];
+      t.elementos = t.elementos.filter((x) => x.orden !== orden);
+      repintarTrabajador(i);
+    },
+    eppAgregarElemento(i, orden) {
+      if (!orden) return;
+      const t = form.trabajadores[i];
+      const usados = new Set(t.elementos.map((e) => e.orden));
+      const nuevos = orden === '__todos' ? estados[form.clave].formato.items.map((it) => Number(it.orden)).filter((o) => !usados.has(o)) : [Number(orden)];
+      nuevos.forEach((o) => t.elementos.push({ orden: o, estado: '', uso: '', observacion: '' }));
+      t.elementos.sort((a, b) => a.orden - b.orden);
+      repintarTrabajador(i);
+    },
+    eppCopiarAbrir(i) { form.copiando = i; pintarTrabajadores(); const p = $(`insp-cp-${i}`); if (p) p.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+    eppCopiarCerrar() { const i = form.copiando; form.copiando = null; if (i != null) repintarTrabajador(i); },
+    eppCopiarFiltrar(i) {
+      const q = sinTilde($(`insp-cp-buscar-${i}`).value);
+      const c = $(`insp-cp-cargo-${i}`).value;
+      document.querySelectorAll(`#insp-cp-lista-${i} .insp-epp-op`).forEach((el) => { el.style.display = el.dataset.s.includes(q) && (!c || el.dataset.c === c) ? '' : 'none'; });
+      $(`insp-cp-todos-${i}`).checked = false;
+    },
+    eppCopiarTodos(i, marcar) {
+      document.querySelectorAll(`#insp-cp-lista-${i} .insp-epp-op`).forEach((el) => { if (el.style.display !== 'none') el.querySelector('input').checked = marcar; });
+      inspSst.eppCopiarContar(i);
+    },
+    eppCopiarContar(i) {
+      const n = document.querySelectorAll(`#insp-cp-lista-${i} input:checked`).length;
+      const b = $(`insp-cp-aplicar-${i}`);
+      b.disabled = !n;
+      b.textContent = n ? `Copiar a ${plural(n, 'trabajador', 'trabajadores')}` : 'Copiar';
+    },
+    eppCopiarAplicar(i) {
+      const ids = [...document.querySelectorAll(`#insp-cp-lista-${i} input:checked`)].map((x) => x.value);
+      if (!ids.length) return;
+      const conDatos = ids.filter((id) => { const x = form.trabajadores.find((y) => y.identificacion === id); return x && x.elementos.some((e) => e.uso || e.estado); });
+      if (conDatos.length && !confirm(`${plural(conDatos.length, 'trabajador ya tiene', 'trabajadores ya tienen')} elementos calificados. ¿Reemplazarlos por los de ${form.trabajadores[i].nombre}?`)) return;
+      const r = copiarEpp(i, ids);
+      form.copiando = null;
+      pintarTrabajadores();
+      aviso(`Elementos copiados: ${[r.nuevos ? plural(r.nuevos, 'trabajador agregado', 'trabajadores agregados') : '', r.reemplazados ? plural(r.reemplazados, 'actualizado', 'actualizados') : ''].filter(Boolean).join(' y ')}. Revise y cambie lo que sea distinto.`, 'success');
+    },
+    eppTodoBien(i) {
+      form.trabajadores[i].elementos.forEach((e) => { if (!e.uso && !e.estado) { e.estado = 'B'; e.uso = 'C'; } });
+      repintarTrabajador(i);
+    },
     eqTodoBien(i) {
       const e = form.equipos[i];
       estados[form.clave].formato.items.forEach((it) => { if (!e.condiciones[it.orden]) e.condiciones[it.orden] = (CONDICION[it.opciones] || CONDICION.BM).bueno; });

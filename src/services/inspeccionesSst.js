@@ -18,8 +18,13 @@
 //     y próxima recarga). Los Item son las condiciones que se revisan a cada uno; Item.opciones dice cómo se califican
 //     ('BM' Bueno / Malo, 'SN' Sí / No). Un extintor con una condición mala o con la recarga vencida queda No cumple y
 //     pide su acción, responsable y fechas. El formulario trae los extintores de la última inspección de la operación.
+//   · 'epp' (SST-F-013): una lista de trabajadores de la operación (Maestro_Vinculación) y, para cada uno, los
+//     elementos de protección que le aplican (los Item, agrupados por parte del cuerpo en Item.grupo). Cada elemento
+//     se califica con su estado (Bueno / Regular / Malo) y su uso (Lo usa / Cambiar por deterioro / No lo lleva puesto).
+//     Malo, Cambiar por deterioro y No lo lleva puesto son hallazgos. El formulario trae, para cada cargo, los elementos
+//     de la última inspección de ese cargo (primero en la misma operación).
 // pide_tipo (Planeada / No planeada), pide_ubicacion y pide_responsable_area dicen qué datos generales pide cada formato;
-// etiqueta_ubicacion, etiqueta_plan y etiqueta_observaciones, cómo se llaman en ese formato (vacías: los nombres de siempre).
+// etiqueta_ubicacion, etiqueta_responsable_area, etiqueta_plan y etiqueta_observaciones, cómo se llaman en ese formato (vacías: los nombres de siempre).
 // Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql,
 // 2026-12-28_sst_inspecciones_firma_coordinador.sql, 2026-12-29_sst_inspecciones_botiquin.sql y
 // 2026-12-30_sst_inspecciones_riesgo_mecanico.sql.
@@ -40,17 +45,22 @@ const PLANTILLA_RESPALDO = {
   elementos: path.join(__dirname, '../templates/inspeccion_sst_elementos.html'),
   extintores: path.join(__dirname, '../templates/inspeccion_sst_extintores.html'),
 };
-const TIPOS_LISTA = ['chequeo', 'elementos', 'extintores'];
+const TIPOS_LISTA = ['chequeo', 'elementos', 'extintores', 'epp'];
 // Cómo se califica una condición de un equipo (Item.opciones) y cuál es la respuesta buena
 const OPCIONES_CONDICION = {
   BM: { valores: ['B', 'M'], bueno: 'B', texto: { B: 'Bueno', M: 'Malo' } },
   SN: { valores: ['S', 'N'], bueno: 'S', texto: { S: 'Sí', N: 'No' } },
 };
 const MAX_EQUIPOS = 80;
+const MAX_TRABAJADORES = 60;
+// Inspección de EPP: estado del elemento y uso por parte del trabajador (como las columnas del Excel SST-F-013)
+const EPP_ESTADOS = { B: 'Bueno', R: 'Regular', M: 'Malo' };
+const EPP_USOS = { C: 'Lo usa', CD: 'Cambiar por deterioro', NP: 'No lo lleva puesto' };
 // Plantillas de respaldo propias de un formato (por nombre de plantilla), cuando no sigue el diseño de su tipo de lista
 const PLANTILLA_RESPALDO_PROPIA = {
   INSP_RIESGO_MECANICO: path.join(__dirname, '../templates/inspeccion_sst_secciones.html'),
   INSP_ORDEN_ASEO: path.join(__dirname, '../templates/inspeccion_sst_orden_aseo.html'),
+  INSP_EPP: path.join(__dirname, '../templates/inspeccion_sst_epp.html'),
   INSP_INSTALACIONES: path.join(__dirname, '../templates/inspeccion_sst_instalaciones.html'),
 };
 
@@ -75,7 +85,7 @@ const DEFAULTS = {
 };
 const lista = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const TIPOS = ['Planeada', 'No planeada'];
-const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
+const ETIQUETAS = { ubicacion: 'Ubicación', responsable: 'Responsable del área', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
 const RESULTADOS = ['C', 'NC', 'NA'];
 const TEXTO_RESULTADO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
 // Escala Bueno / Regular / Malo (Formato.escala = 'BRM', p. ej. instalaciones físicas). Regular y Malo son hallazgos:
@@ -138,6 +148,7 @@ async function conDatosDePlantilla(f) {
     escala: String(f.escala || '').toUpperCase() === 'BRM' ? 'BRM' : 'CNC',
     etiquetas: {
       ubicacion: String(f.etiqueta_ubicacion || '').trim() || ETIQUETAS.ubicacion,
+      responsable: String(f.etiqueta_responsable_area || '').trim() || ETIQUETAS.responsable,
       plan: String(f.etiqueta_plan || '').trim() || ETIQUETAS.plan,
       observaciones: String(f.etiqueta_observaciones || '').trim() || ETIQUETAS.observaciones,
     },
@@ -327,7 +338,8 @@ function datosPdf(formato, r) {
   const fotos = parseJson(r.fotos_json, []);
   const elementos = formato.tipo_lista === 'elementos';
   const et = formato.etiquetas || ETIQUETAS;
-  const equipos = formato.tipo_lista === 'extintores' ? datosPdfEquipos(formato, respuestas) : {};
+  const equipos = formato.tipo_lista === 'extintores' ? datosPdfEquipos(formato, respuestas)
+    : formato.tipo_lista === 'epp' ? datosPdfTrabajadores(respuestas) : {};
   let grupoActual = null;
   let numGrupo = 0;
   const filas = respuestas.map((it) => {
@@ -387,7 +399,9 @@ function datosPdf(formato, r) {
     titulo_lista: esc((respuestas[0] && respuestas[0].grupo) || 'Elementos para inspeccionar'),
     inspector_nombre: esc(r.inspector_nombre),
     inspector_cargo: esc(r.inspector_cargo || ''),
-    filas_items: formato.tipo_lista === 'extintores' ? equipos.filas : filas,
+    filas_items: formato.tipo_lista === 'extintores' || formato.tipo_lista === 'epp' ? equipos.filas : filas,
+    etiqueta_responsable: esc(et.responsable || ETIQUETAS.responsable),
+    total_trabajadores: formato.tipo_lista === 'epp' ? respuestas.length : 0,
     cabecera_condiciones: equipos.cabecera || '',
     columnas_condiciones: equipos.columnas || 0,
     filas_resumen: equipos.resumen || '',
@@ -410,6 +424,21 @@ function datosPdf(formato, r) {
     nombre_firma_2: esc(r.inspector_nombre || '') + (r.inspector_cargo ? ` · ${esc(r.inspector_cargo)}` : ''),
     radicado: radicado(r.id),
   };
+}
+
+// EPP: un bloque por trabajador (nombre, cédula y cargo) con sus elementos, la parte del cuerpo, estado, uso y observación
+function datosPdfTrabajadores(trabajadores) {
+  const filas = trabajadores.map((t) => `<tbody class="trab">
+      <tr><td colspan="5" class="trab-hd">${esc(t.orden)}. ${esc(t.nombre)} <span>· C.C. ${esc(t.identificacion)}${t.cargo ? ` · ${esc(t.cargo)}` : ''}</span></td></tr>
+      ${(t.elementos || []).map((e) => `<tr>
+        <td class="parte">${esc(e.parte)}</td>
+        <td>${esc(e.texto)}</td>
+        <td class="est est-${esc(e.estado || 'X')}">${esc(e.estadoTexto || '—')}</td>
+        <td class="uso uso-${esc(e.uso)}">${esc(e.usoTexto)}</td>
+        <td class="obs">${esc(e.observacion || '')}</td>
+      </tr>`).join('')}
+    </tbody>`).join('');
+  return { filas };
 }
 
 // Tabla de extintores y su resumen de acciones (tipo_lista 'extintores')
@@ -514,11 +543,15 @@ function leerContenido(formato, d) {
   const ubicacion = String(d.ubicacion || '').trim().slice(0, 160);
   if (formato.pide_ubicacion && !ubicacion) throw error(400, `Escriba el dato «${formato.etiquetas.ubicacion}».`);
   const responsableArea = formato.pide_responsable_area ? String(d.responsableArea || '').trim().slice(0, 160) : '';
-  if (formato.pide_responsable_area && !responsableArea) throw error(400, 'Escriba el nombre del responsable del área.');
+  if (formato.pide_responsable_area && !responsableArea) throw error(400, `Escriba el dato «${formato.etiquetas.responsable}».`);
   const hoy = ahoraBogota();
   const fecha = String(d.fecha || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
   if (fecha > hoy.fecha) throw error(400, 'La fecha de la inspección no puede ser posterior a hoy.');
+  if (formato.tipo_lista === 'epp') {
+    const tr = leerTrabajadores(formato, d);
+    return { tipo, ubicacion, responsableArea, fecha, ...tr, observaciones: String(d.observaciones || '').trim().slice(0, 4000) };
+  }
   if (formato.tipo_lista === 'extintores') {
     const eq = leerEquipos(formato, d, fecha);
     return { tipo, ubicacion, responsableArea, fecha, ...eq, observaciones: String(d.observaciones || '').trim().slice(0, 4000) };
@@ -665,6 +698,96 @@ function leerEquipos(formato, d, fecha) {
   const planAccion = respuestas.filter((x) => x.resultado === 'NC')
     .map((x) => `Extintor ${x.orden} (${x.ubicacion}): ${x.accion} — Responsable: ${x.responsable} — ${fechaCorta(x.fechaInicio)} a ${fechaCorta(x.fechaFin)}`).join('\n');
   return { respuestas, totalC, totalNc, totalNa: 0, cumplimiento: Math.round((totalC * 100) / respuestas.length), planAccion };
+}
+
+// EPP: d.trabajadores = [{ identificacion, nombre, cargo, idVinculacion, elementos: [{ orden, estado, uso, observacion }] }].
+// El trabajador queda No cumple si algún elemento es hallazgo; los totales y el cumplimiento cuentan elementos.
+function leerTrabajadores(formato, d) {
+  const lista = Array.isArray(d.trabajadores) ? d.trabajadores : [];
+  if (!lista.length) throw error(400, 'Agregue al menos un trabajador.');
+  if (lista.length > MAX_TRABAJADORES) throw error(400, `Máximo ${MAX_TRABAJADORES} trabajadores por inspección.`);
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const items = new Map(formato.items.map((it) => [Number(it.orden), it]));
+  const vistos = new Set();
+  const respuestas = lista.map((x, i) => {
+    const t = { orden: i + 1, grupo: '', identificacion: txt(x.identificacion, 20), nombre: txt(x.nombre, 160), cargo: txt(x.cargo, 120), idVinculacion: txt(x.idVinculacion, 40) };
+    const quien = t.nombre || `Trabajador ${i + 1}`;
+    if (!t.identificacion || !t.nombre) throw error(400, `Trabajador ${i + 1}: faltan su nombre o su cédula.`);
+    if (vistos.has(t.identificacion)) throw error(400, `${quien} está repetido en la inspección.`);
+    vistos.add(t.identificacion);
+    const els = Array.isArray(x.elementos) ? x.elementos : [];
+    if (!els.length) throw error(400, `${quien}: escoja los elementos de protección que le aplican.`);
+    const usados = new Set();
+    t.elementos = els.map((e) => {
+      const it = items.get(Number(e && e.orden));
+      if (!it) throw error(400, `${quien}: hay un elemento que no está en el formato.`);
+      if (usados.has(it.orden)) throw error(400, `${quien}: el elemento «${it.texto}» está repetido.`);
+      usados.add(it.orden);
+      const uso = String(e.uso || '').toUpperCase();
+      if (!EPP_USOS[uso]) throw error(400, `${quien}, «${it.texto}»: indique si lo usa, si hay que cambiarlo por deterioro o si no lo lleva puesto.`);
+      const estado = String(e.estado || '').toUpperCase();
+      if (uso !== 'NP' && !EPP_ESTADOS[estado]) throw error(400, `${quien}, «${it.texto}»: indique su estado (Bueno, Regular o Malo).`);
+      const hallazgo = estado === 'M' || uso === 'CD' || uso === 'NP';
+      const observacion = txt(e.observacion, 300);
+      if ((estado === 'M' || uso === 'CD') && !observacion) throw error(400, `${quien}, «${it.texto}»: describa el hallazgo.`);
+      return {
+        orden: it.orden, parte: it.grupo || '', texto: it.texto,
+        estado: uso === 'NP' && !EPP_ESTADOS[estado] ? '' : estado, estadoTexto: EPP_ESTADOS[estado] || '',
+        uso, usoTexto: EPP_USOS[uso], observacion, hallazgo,
+      };
+    }).sort((a, b) => a.orden - b.orden);
+    const malos = t.elementos.filter((e) => e.hallazgo);
+    t.resultado = malos.length ? 'NC' : 'C';
+    t.estadoTexto = malos.length ? 'Con hallazgos' : 'Sin hallazgos';
+    // Campos comunes para el detalle, el enlace de firma y la lista
+    t.texto = [t.nombre, `C.C. ${t.identificacion}`, t.cargo].filter(Boolean).join(' · ');
+    t.observacion = malos.map((e) => `${e.texto}: ${[e.estadoTexto, e.usoTexto].filter(Boolean).join(', ')}${e.observacion ? ` (${e.observacion})` : ''}`).join('; ');
+    return t;
+  });
+  const todos = respuestas.flatMap((t) => t.elementos);
+  const totalNc = todos.filter((e) => e.hallazgo).length;
+  const totalC = todos.length - totalNc;
+  const planAccion = respuestas.flatMap((t) => t.elementos.filter((e) => e.hallazgo).map((e) =>
+    `${t.nombre}${t.cargo ? ` (${t.cargo})` : ''}: ${e.texto} — ${[e.estadoTexto, e.usoTexto].filter(Boolean).join(', ')}${e.observacion ? `: ${e.observacion}` : ''}`)).join('\n').slice(0, 4000);
+  return { respuestas, totalC, totalNc, totalNa: 0, cumplimiento: todos.length ? Math.round((totalC * 100) / todos.length) : 100, planAccion };
+}
+
+// EPP: por cada cargo, los elementos de su última inspección (primero en la misma operación, luego en cualquiera)
+async function eppPorCargo(clave, operacion) {
+  const [rows] = await pool.execute(
+    `SELECT operacion, respuestas_json FROM Dynamic_Inspecciones_SST WHERE formato = ? ORDER BY fecha_inspeccion DESC, fecha_registro DESC LIMIT 120`,
+    [clave]
+  );
+  const mapa = {};
+  const llenar = (soloOp) => rows.forEach((r) => {
+    if (soloOp !== (normalizar(r.operacion) === normalizar(operacion))) return;
+    parseJson(r.respuestas_json, []).forEach((t) => {
+      const k = normalizar(t.cargo);
+      if (k && !mapa[k] && Array.isArray(t.elementos) && t.elementos.length) mapa[k] = t.elementos.map((e) => Number(e.orden));
+    });
+  });
+  llenar(true);
+  llenar(false);
+  return mapa;
+}
+
+// EPP: trabajadores activos de la operación (Maestro_Vinculación), para escogerlos como en Registro de participación,
+// cada uno con los elementos sugeridos para su cargo (los de la última inspección de ese cargo)
+async function trabajadoresConEpp(clave, operacion) {
+  const [lista, porCargo] = await Promise.all([trabajadoresOperacion(operacion), eppPorCargo(clave, operacion)]);
+  return lista.map((t) => ({ ...t, sugeridos: porCargo[normalizar(t.cargo)] || [] }));
+}
+
+async function trabajadoresOperacion(operacion) {
+  const [rows] = await pool.execute(
+    `SELECT \`Id Vinculación\` AS id_vinculacion, Trabajador, Identificación AS identificacion, Cargo AS cargo
+       FROM \`Maestro_Vinculación\` WHERE Estado = 'Activo' AND Operación = ? ORDER BY Trabajador`,
+    [operacion]
+  );
+  return rows.map((t) => {
+    const partes = String(t.Trabajador || '').split(' ** ');
+    return { idVinculacion: String(t.id_vinculacion), identificacion: String(t.identificacion || ''), nombre: partes[partes.length - 1].trim(), cargo: t.cargo || '' };
+  }).filter((t) => t.identificacion && t.nombre);
 }
 
 // Extintores de la última inspección de la operación (para no escribirlos otra vez): solo sus datos, sin calificaciones
@@ -920,6 +1043,7 @@ async function resumenPublico(r) {
       orden: x.orden, grupo: x.grupo || '', texto: x.texto, resultado: x.resultado, observacion: x.observacion || '',
       unidad: x.unidad || '', cantidad: x.cantidad == null ? null : x.cantidad, vencimiento: x.vencimiento || '',
       estadoTexto: x.estadoTexto || '',
+      elementos: Array.isArray(x.elementos) ? x.elementos.map((e) => ({ texto: e.texto, parte: e.parte, estadoTexto: e.estadoTexto, usoTexto: e.usoTexto, observacion: e.observacion || '', hallazgo: !!e.hallazgo })) : undefined,
     })),
     planAccion: r.plan_accion || '',
     observaciones: r.observaciones || '',
@@ -952,6 +1076,9 @@ module.exports = {
   puedeEditar,
   editar,
   equiposAnteriores,
+  eppPorCargo,
+  trabajadoresOperacion,
+  trabajadoresConEpp,
   esRolCoordinador,
   puedeFirmarCoordinador,
   firmarCoordinador,

@@ -106,7 +106,7 @@
         return mensaje(esc(e.message), 'error');
       }
       const i = d.inspeccion;
-      const et = Object.assign({ ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' }, i.etiquetas || {});
+      const et = Object.assign({ ubicacion: 'Ubicación', responsable: 'Responsable del área', plan: 'Plan de acción', observaciones: 'Observaciones generales' }, i.etiquetas || {});
       const variosGrupos = new Set(i.respuestas.map((x) => x.grupo || '')).size > 1;
       let grupo = null;
       const cabGrupo = (x) => {
@@ -122,7 +122,7 @@
           <div><div class="et">Operación</div><strong>${esc(i.operacion)}</strong> <span class="muted">${esc(i.regional)}</span></div>
           <div><div class="et">${i.tipo ? 'Fecha y tipo' : 'Fecha'}</div><strong>${fecha(i.fecha)}</strong>${i.tipo ? ` · ${esc(i.tipo)}` : ''}</div>
           ${i.ubicacion ? `<div><div class="et">${esc(et.ubicacion)}</div><strong>${esc(i.ubicacion)}</strong></div>` : ''}
-          ${i.responsableArea ? `<div><div class="et">Responsable del área</div><strong>${esc(i.responsableArea)}</strong></div>` : ''}
+          ${i.responsableArea ? `<div><div class="et">${esc(et.responsable)}</div><strong>${esc(i.responsableArea)}</strong></div>` : ''}
           <div><div class="et">Inspeccionado por</div><strong>${esc(i.inspector)}</strong></div>
           <div><div class="et">Cumplimiento</div><strong>${esc(i.cumplimiento)}%</strong> <span class="muted">· Cumple: ${i.totalC} · No cumple: ${i.totalNc} · No aplica: ${i.totalNa}</span></div>
         </div>
