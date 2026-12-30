@@ -71,7 +71,7 @@ async function verificarCTExpirados() {
               v.\`Operación\`        AS operacion,
               v.\`Fecha de Ingreso\` AS fechaIngreso,
               v.\`Fecha de Retiro\`  AS fechaRetiro,
-              v.Usuario,
+              v.Usuario, v.\`Quien Legaliza el Retiro\` AS QuienLegaliza,
               s.ARL, s.EPS, s.\`Pensión\` AS pension
        FROM \`Maestro_Vinculación\` v
        LEFT JOIN \`Maestro_Segmentación\` s ON s.\`Identificación\` = v.\`Identificación\`
@@ -82,7 +82,7 @@ async function verificarCTExpirados() {
 
     for (const r of rows) {
       try {
-        const responsable = await resolverFirmaResponsable(r.Usuario);
+        const responsable = await resolverFirmaResponsable(r.QuienLegaliza || r.Usuario);
         const plantilla   = await obtenerPlantilla('certificado_retiro');
 
         const datos = {

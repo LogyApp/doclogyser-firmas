@@ -154,7 +154,7 @@ router.get('/:idVinculacion', async (req, res) => {
     if (!vinRows.length) return res.status(404).send(paginaError('Registro no encontrado.'));
     const vin = vinRows[0];
 
-    const firmante = await resolverFirmaResponsable(vin.Usuario);
+    const firmante = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
 
     const plantilla = await obtenerPlantilla('aceptacion_renuncia');
     const datos = buildDatosPlantilla(vin, firmante, '');
@@ -210,7 +210,7 @@ router.post('/:idVinculacion', async (req, res) => {
       urlFirmaTrab = await obtenerUrlFirmaReciente(vin['Identificación']);
     }
 
-    const firmante = await resolverFirmaResponsable(vin.Usuario);
+    const firmante = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
 
     // Generar PDF final con ambas firmas
     const plantilla = await obtenerPlantilla('aceptacion_renuncia');
@@ -270,7 +270,7 @@ async function regenerarAceptacionRenuncia(idVinculacion, docExistente, opciones
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
 
-  const firmante = await resolverFirmaResponsable(vin.Usuario);
+  const firmante = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const urlFirmaTrab = opciones.comunicadoEl ? null : await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
   const firmaTrabajadorHtml = opciones.comunicadoEl
     ? selloComunicadoHtml(opciones.comunicadoEl)
@@ -291,7 +291,7 @@ async function generarAceptacionRenunciaComunicada(idVinculacion, fechaComunicad
   const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
-  const firmante  = await resolverFirmaResponsable(vin.Usuario);
+  const firmante  = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const plantilla = await obtenerPlantilla('aceptacion_renuncia');
   const datos     = buildDatosPlantilla(vin, firmante, selloComunicadoHtml(fechaComunicado));
   const buffer    = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));
