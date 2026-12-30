@@ -50,6 +50,7 @@ const MAX_EQUIPOS = 80;
 // Plantillas de respaldo propias de un formato (por nombre de plantilla), cuando no sigue el diseño de su tipo de lista
 const PLANTILLA_RESPALDO_PROPIA = {
   INSP_RIESGO_MECANICO: path.join(__dirname, '../templates/inspeccion_sst_secciones.html'),
+  INSP_INSTALACIONES: path.join(__dirname, '../templates/inspeccion_sst_instalaciones.html'),
 };
 
 const SECCION_CONFIG = 'Inspecciones';
@@ -76,6 +77,13 @@ const TIPOS = ['Planeada', 'No planeada'];
 const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
 const RESULTADOS = ['C', 'NC', 'NA'];
 const TEXTO_RESULTADO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+// Escala Bueno / Regular / Malo (Formato.escala = 'BRM', p. ej. instalaciones físicas). Regular y Malo son hallazgos:
+// piden valoración del riesgo (A, B, C), anomalía, fecha proyectada y responsable del cierre; la fecha de cierre es opcional.
+const ESCALA_BRM = {
+  B: { resultado: 'C', texto: 'Bueno' }, R: { resultado: 'NC', texto: 'Regular' },
+  M: { resultado: 'NC', texto: 'Malo' }, NA: { resultado: 'NA', texto: 'No aplica' },
+};
+const VALORACIONES = ['A', 'B', 'C'];
 
 async function configuracion() {
   const valores = { ...DEFAULTS };
@@ -126,6 +134,7 @@ async function conDatosDePlantilla(f) {
     pide_tipo: f.pide_tipo == null ? 1 : Number(f.pide_tipo),
     pide_ubicacion: Number(f.pide_ubicacion || 0),
     pide_responsable_area: Number(f.pide_responsable_area || 0),
+    escala: String(f.escala || '').toUpperCase() === 'BRM' ? 'BRM' : 'CNC',
     etiquetas: {
       ubicacion: String(f.etiqueta_ubicacion || '').trim() || ETIQUETAS.ubicacion,
       plan: String(f.etiqueta_plan || '').trim() || ETIQUETAS.plan,
@@ -327,6 +336,19 @@ function datosPdf(formato, r) {
     // data-n: número de la sección, para las plantillas que numeran los bloques (p. ej. riesgo mecánico)
     const cab = nuevo ? `<tr><td colspan="4" class="grupo" data-n="${numGrupo}">${esc(g)}</td></tr>` : '';
     grupoActual = g;
+    if (formato.escala === 'BRM') {
+      const cab2 = nuevo ? `<tr><td colspan="12" class="grupo" data-n="${numGrupo}">${esc(g)}</td></tr>` : '';
+      const marca = (e) => `<td class="m${it.estado === e ? ` on-${e}` : ''}">${it.estado === e ? 'X' : ''}</td>`;
+      const val = (v) => `<td class="m${it.valoracion === v ? ' on-V' : ''}">${it.valoracion === v ? 'X' : ''}</td>`;
+      return `${cab2}<tr>
+        <td class="desc"><b>${esc(it.orden)}.</b> ${esc(it.texto)}</td>
+        ${['B', 'R', 'M', 'NA'].map(marca).join('')}${VALORACIONES.map(val).join('')}
+        <td class="obs">${esc(it.observacion || '')}</td>
+        <td class="fec">${esc(it.fechaProyectada ? fechaCorta(it.fechaProyectada) : '')}</td>
+        <td class="fec">${esc(it.fechaCierre ? fechaCorta(it.fechaCierre) : '')}</td>
+        <td class="resp">${esc(it.responsableCierre || '')}</td>
+      </tr>`;
+    }
     const estado = `<td class="res res-${esc(it.resultado)}">${esc(TEXTO_RESULTADO[it.resultado] || it.resultado)}</td>`;
     if (elementos) {
       return `<tr>
@@ -501,6 +523,10 @@ function leerContenido(formato, d) {
     return { tipo, ubicacion, responsableArea, fecha, ...eq, observaciones: String(d.observaciones || '').trim().slice(0, 4000) };
   }
   const mapa = new Map((Array.isArray(d.respuestas) ? d.respuestas : []).map((x) => [Number(x && x.orden), x]));
+  if (formato.escala === 'BRM') {
+    const respuestas = formato.items.map((it) => leerPuntoBrm(it, mapa.get(Number(it.orden)) || {}, fecha));
+    return { tipo, ubicacion, responsableArea, fecha, ...totales(respuestas), planAccion: planDeHallazgos(respuestas), observaciones: String(d.observaciones || '').trim().slice(0, 4000) };
+  }
   const respuestas = formato.items.map((it) => {
     const x = mapa.get(Number(it.orden)) || {};
     const resultado = String(x.resultado || '').toUpperCase();
@@ -537,6 +563,46 @@ function leerContenido(formato, d) {
   if (totalNc && !planAccion) throw error(400, `Hay puntos que no cumplen: escriba «${formato.etiquetas.plan}».`);
   const observaciones = String(d.observaciones || '').trim().slice(0, 4000);
   return { tipo, ubicacion, responsableArea, fecha, respuestas, totalC, totalNc, totalNa, cumplimiento, planAccion, observaciones };
+}
+
+function totales(respuestas) {
+  const totalC = respuestas.filter((x) => x.resultado === 'C').length;
+  const totalNc = respuestas.filter((x) => x.resultado === 'NC').length;
+  const totalNa = respuestas.filter((x) => x.resultado === 'NA').length;
+  return { respuestas, totalC, totalNc, totalNa, cumplimiento: totalC + totalNc ? Math.round((totalC * 100) / (totalC + totalNc)) : 100 };
+}
+
+const fechaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+// Un punto de la escala Bueno / Regular / Malo: x = { orden, estado, valoracion, observacion (anomalía),
+// fechaProyectada, fechaCierre, responsableCierre }
+function leerPuntoBrm(it, x, fecha) {
+  const estado = String(x.estado || '').toUpperCase();
+  const def = ESCALA_BRM[estado];
+  const nombre = `${it.orden}. «${it.texto}»`;
+  if (!def) throw error(400, `Falta calificar el punto ${nombre}.`);
+  const fila = { orden: it.orden, grupo: it.grupo || '', texto: it.texto, resultado: def.resultado, estado, estadoTexto: def.texto, observacion: '' };
+  if (def.resultado !== 'NC') return fila;
+  const valoracion = String(x.valoracion || '').toUpperCase();
+  if (!VALORACIONES.includes(valoracion)) throw error(400, `Indique la valoración (A, B o C) del punto ${nombre}, marcado como ${def.texto}.`);
+  const observacion = String(x.observacion || '').trim().slice(0, 500);
+  if (!observacion) throw error(400, `Describa la anomalía detectada en el punto ${nombre}.`);
+  const fechaProyectada = String(x.fechaProyectada || '').slice(0, 10);
+  if (!fechaValida(fechaProyectada)) throw error(400, `Indique la fecha proyectada de revisión del punto ${nombre}.`);
+  if (fechaProyectada < fecha) throw error(400, `La fecha proyectada del punto ${nombre} no puede ser anterior a la inspección.`);
+  const fechaCierre = String(x.fechaCierre || '').slice(0, 10);
+  if (fechaCierre && !fechaValida(fechaCierre)) throw error(400, `La fecha de cierre del punto ${nombre} no es válida.`);
+  if (fechaCierre && fechaCierre < fecha) throw error(400, `La fecha de cierre del punto ${nombre} no puede ser anterior a la inspección.`);
+  const responsableCierre = String(x.responsableCierre || '').trim().slice(0, 160);
+  if (!responsableCierre) throw error(400, `Escriba el responsable del cierre del punto ${nombre}.`);
+  return { ...fila, valoracion, observacion, fechaProyectada, fechaCierre, responsableCierre };
+}
+
+// Plan de acción de la escala B/R/M: una línea por hallazgo, para el detalle, el enlace de firma y la lista
+function planDeHallazgos(respuestas) {
+  return respuestas.filter((x) => x.resultado === 'NC').map((x) =>
+    `${x.orden}. ${x.texto} (${x.estadoTexto}, valoración ${x.valoracion}): ${x.observacion} — Responsable: ${x.responsableCierre} — Revisión: ${fechaCorta(x.fechaProyectada)}${x.fechaCierre ? ` · Cierre: ${fechaCorta(x.fechaCierre)}` : ''}`
+  ).join('\n').slice(0, 4000);
 }
 
 // Extintores: d.equipos = [{ tipo, agente, capacidad, ubicacion, recarga, proximaRecarga, condiciones: { orden: valor },
@@ -852,6 +918,7 @@ async function resumenPublico(r) {
     respuestas: parseJson(r.respuestas_json, []).map((x) => ({
       orden: x.orden, grupo: x.grupo || '', texto: x.texto, resultado: x.resultado, observacion: x.observacion || '',
       unidad: x.unidad || '', cantidad: x.cantidad == null ? null : x.cantidad, vencimiento: x.vencimiento || '',
+      estadoTexto: x.estadoTexto || '',
     })),
     planAccion: r.plan_accion || '',
     observaciones: r.observaciones || '',

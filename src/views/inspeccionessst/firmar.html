@@ -127,7 +127,7 @@
           <div><div class="et">Cumplimiento</div><strong>${esc(i.cumplimiento)}%</strong> <span class="muted">· Cumple: ${i.totalC} · No cumple: ${i.totalNc} · No aplica: ${i.totalNa}</span></div>
         </div>
         <div class="sec">Lista de chequeo</div>
-        <table>${i.respuestas.map((x) => `${cabGrupo(x)}<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${extra(x)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+        <table>${i.respuestas.map((x) => `${cabGrupo(x)}<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${extra(x)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(x.estadoTexto || TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
         <div class="sec">${esc(et.plan)}</div>
         <div class="caja">${esc(i.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
         ${i.observaciones ? `<div class="sec">${esc(et.observaciones)}</div><div class="caja">${esc(i.observaciones)}</div>` : ''}

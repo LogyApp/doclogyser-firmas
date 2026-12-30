@@ -79,7 +79,7 @@ router.get('/api/:formato/registros', async (req, res) => {
         clave: formato.clave, codigo: formato.codigo, nombre: formato.nombre, version: formato.version,
         instruccion: formato.instruccion, firma1: formato.firma_1, firma2: formato.firma_2, items: formato.items,
         tipoLista: formato.tipo_lista, pideTipo: !!formato.pide_tipo, pideUbicacion: !!formato.pide_ubicacion,
-        pideResponsableArea: !!formato.pide_responsable_area, etiquetas: formato.etiquetas,
+        pideResponsableArea: !!formato.pide_responsable_area, etiquetas: formato.etiquetas, escala: formato.escala,
         opcionesEquipo: formato.tipo_lista === 'extintores' ? cfg.opcionesExtintor : undefined,
       },
       registros,

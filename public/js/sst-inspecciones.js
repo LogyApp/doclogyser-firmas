@@ -37,6 +37,11 @@
     return `${p.year}-${p.month}-${p.day}`;
   }
   const TEXTO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+  // Escala Bueno / Regular / Malo (formato.escala 'BRM', instalaciones físicas): Regular y Malo son hallazgos
+  const BRM = {
+    B: { r: 'C', texto: 'Bueno', clase: 'on-C' }, R: { r: 'NC', texto: 'Regular', clase: 'on-R' },
+    M: { r: 'NC', texto: 'Malo', clase: 'on-NC' }, NA: { r: 'NA', texto: 'No aplica', clase: 'on-NA' },
+  };
   // Nombres de los campos en cada formato (p. ej. en riesgo mecánico «Área inspeccionada» y «Acciones requeridas»)
   const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
   const etiquetas = (f) => ({ ...ETIQUETAS, ...((f && f.etiquetas) || {}) });
@@ -72,6 +77,12 @@
       .insp-res button.on-C { background:var(--success); border-color:var(--success); color:#fff; }
       .insp-res button.on-NC { background:var(--danger); border-color:var(--danger); color:#fff; }
       .insp-res button.on-NA { background:var(--text-muted); border-color:var(--text-muted); color:#fff; }
+      .insp-res button.on-R { background:var(--warning); border-color:var(--warning); color:#fff; }
+      .insp-brm { display:none; margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:var(--radius-sm, 6px); background:var(--bg-elevated); }
+      .insp-brm label { font-size:.76rem; font-weight:600; color:var(--text-muted); display:block; margin-top:6px; }
+      .insp-brm .insp-seg button { font-size:.95rem; }
+      .insp-brm-val small { display:block; font-size:.74rem; color:var(--text-muted); margin-top:4px; }
+      .insp-det-res.R { background:var(--warning-soft); color:var(--warning-dark); }
       .insp-item input { margin-top:8px; width:100%; }
       .insp-item-req { font-size:.8rem; color:var(--text-muted); margin:-4px 0 6px; }
       .insp-item-datos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
@@ -344,6 +355,10 @@
     const unaFirma = !edicion && !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
     form = { clave, editId: edicion ? reg.id : null, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: false };
     const elementos = f.tipoLista === 'elementos';
+    const brm = f.escala === 'BRM';
+    form.estados = {};
+    form.valoraciones = {};
+    const sinPlan = f.tipoLista === 'extintores' || brm; // el plan sale de cada hallazgo
     const et = etiquetas(f);
     const grupos = [];
     f.items.forEach((it) => {
@@ -352,7 +367,8 @@
       g.items.push(it);
     });
     form.grupos = grupos;
-    const btnTodo = (gi) => `<button type="button" class="insp-todo-c" onclick="inspSst.todoCumple(${gi})" title="Marca como Cumple las preguntas de esta sección que aún no tienen respuesta">✓ Marcar todo "Cumple"</button>`;
+    const bien = brm ? 'Bueno' : 'Cumple';
+    const btnTodo = (gi) => `<button type="button" class="insp-todo-c" onclick="inspSst.todoCumple(${gi})" title="Marca como ${bien} las preguntas de esta sección que aún no tienen respuesta">✓ Marcar todo "${bien}"</button>`;
     $('insp-modal-titulo').innerHTML = edicion
       ? `✏️ Editar · ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)} · Radicado ${esc(reg.radicado)}</small>`
       : `➕ ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)}</small>`;
@@ -369,7 +385,7 @@
         ${f.pideResponsableArea ? '<div class="form-group"><label class="form-label">Responsable del área</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="Nombre de quien está a cargo del área"></div>' : ''}
       </div>
       ${f.tipoLista === 'extintores' ? htmlBaseEquipos(f) : grupos.map((g, gi) => `
-        ${gi === 0 && grupos.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:14px 0 -6px"><button type="button" class="insp-todo-c" onclick="inspSst.todoCumple()" title="Marca como Cumple todas las preguntas que aún no tienen respuesta">✓ Marcar todo "Cumple" en todas las secciones</button></div>` : ''}
+        ${gi === 0 && grupos.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:14px 0 -6px"><button type="button" class="insp-todo-c" onclick="inspSst.todoCumple()" title="Marca como ${bien} todas las preguntas que aún no tienen respuesta">✓ Marcar todo "${bien}" en todas las secciones</button></div>` : ''}
         <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span><span class="insp-sec-acc">${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}${btnTodo(gi)}</span></div>
         ${f.instruccion && gi === 0 ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
         ${g.items.map((it) => `
@@ -380,12 +396,12 @@
               <div><label for="insp-can-${it.orden}">Cantidad encontrada</label><input type="number" inputmode="numeric" min="0" max="99999" step="1" class="form-control insp-campo" id="insp-can-${it.orden}" onchange="inspSst.revisarElemento(${it.orden})"></div>
               ${it.pideVencimiento ? `<div><label for="insp-ven-${it.orden}">Fecha de vencimiento</label><input type="date" class="form-control insp-campo" id="insp-ven-${it.orden}" onchange="inspSst.revisarElemento(${it.orden})"></div>` : '<div><label>Fecha de vencimiento</label><div style="font-size:.85rem;padding-top:12px;color:var(--text-muted)">No aplica</div></div>'}
             </div>` : ''}
-            <div class="insp-res">${['C', 'NC', 'NA'].map((r) => `<button type="button" data-r="${r}" onclick="inspSst.responder(${it.orden}, '${r}')">${TEXTO[r]}</button>`).join('')}</div>
-            <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">
+            ${brm ? htmlPuntoBrm(it) : `<div class="insp-res">${['C', 'NC', 'NA'].map((r) => `<button type="button" data-r="${r}" onclick="inspSst.responder(${it.orden}, '${r}')">${TEXTO[r]}</button>`).join('')}</div>
+            <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">`}
           </div>`).join('')}`).join('')}
 
-      <div class="insp-sec">${f.tipoLista === 'extintores' ? esc(et.observaciones) : `${esc(et.plan)} y ${esc(et.observaciones.charAt(0).toLowerCase() + et.observaciones.slice(1))}`}</div>
-      <div class="form-group" style="${f.tipoLista === 'extintores' ? 'display:none' : ''}"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
+      <div class="insp-sec">${sinPlan ? esc(et.observaciones) : `${esc(et.plan)} y ${esc(et.observaciones.charAt(0).toLowerCase() + et.observaciones.slice(1))}`}</div>
+      <div class="form-group" style="${sinPlan ? 'display:none' : ''}"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
       <div class="form-group"><label class="form-label">${esc(et.observaciones)}</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
 
       ${edicion ? `<div class="insp-sec">Firmas y fotos</div>
@@ -457,6 +473,16 @@
       if (!x) return;
       if ($(`insp-can-${it.orden}`) && x.cantidad != null) $(`insp-can-${it.orden}`).value = x.cantidad;
       if ($(`insp-ven-${it.orden}`) && x.vencimiento) $(`insp-ven-${it.orden}`).value = x.vencimiento;
+      if (f.escala === 'BRM') {
+        if (!BRM[x.estado]) return;
+        $(`insp-obs-${it.orden}`).value = x.observacion || '';
+        $(`insp-fpro-${it.orden}`).value = x.fechaProyectada || '';
+        $(`insp-fcie-${it.orden}`).value = x.fechaCierre || '';
+        $(`insp-rcie-${it.orden}`).value = x.responsableCierre || '';
+        responderBrm(it.orden, x.estado);
+        if (x.valoracion) valorar(it.orden, x.valoracion);
+        return;
+      }
       if (['C', 'NC', 'NA'].includes(x.resultado)) {
         $(`insp-obs-${it.orden}`).value = x.observacion || '';
         responder(it.orden, x.resultado);
@@ -525,6 +551,46 @@
     if (otro) campo.focus();
   }
 
+  // Escala B/R/M: botones Bueno / Regular / Malo / No aplica y, en Regular o Malo, los datos del hallazgo
+  function htmlPuntoBrm(it) {
+    const o = it.orden;
+    return `<div class="insp-res">${Object.keys(BRM).map((e) => `<button type="button" data-e="${e}" onclick="inspSst.responderBrm(${o}, '${e}')">${BRM[e].texto}</button>`).join('')}</div>
+      <div class="insp-brm" id="insp-brm-${o}">
+        <label>Valoración del riesgo</label>
+        <div class="insp-brm-val"><div class="insp-seg" id="insp-val-${o}">${['A', 'B', 'C'].map((v) => `<button type="button" data-v="${v}" onclick="inspSst.valorar(${o}, '${v}')">${v}</button>`).join('')}</div>
+          <small>A: puede causar incapacidad permanente o la muerte · B: lesión grave con incapacidad temporal · C: lesión o daño menor</small></div>
+        <label for="insp-obs-${o}">Anomalía detectada</label>
+        <input type="text" class="form-control insp-campo" id="insp-obs-${o}" maxlength="500" placeholder="Qué se encontró (obligatorio)">
+        <div class="insp-item-datos" style="margin:0">
+          <div><label for="insp-fpro-${o}">Fecha proyectada de revisión</label><input type="date" class="form-control insp-campo" id="insp-fpro-${o}"></div>
+          <div><label for="insp-fcie-${o}">Fecha de cierre (si ya se corrigió)</label><input type="date" class="form-control insp-campo" id="insp-fcie-${o}"></div>
+        </div>
+        <label for="insp-rcie-${o}">Responsable del cierre</label>
+        <input type="text" class="form-control insp-campo" id="insp-rcie-${o}" maxlength="160" placeholder="Quién lo corrige (obligatorio)">
+      </div>`;
+  }
+
+  function responderBrm(orden, e) {
+    const def = BRM[e];
+    if (!def) return;
+    form.estados[orden] = e;
+    form.respuestas[orden] = def.r;
+    const item = $(`insp-item-${orden}`);
+    item.classList.remove('falta');
+    item.querySelectorAll('.insp-res button').forEach((b) => { b.className = b.dataset.e === e ? def.clase : ''; });
+    const caja = $(`insp-brm-${orden}`);
+    caja.style.display = def.r === 'NC' ? 'block' : 'none';
+    if (def.r === 'NC' && !$(`insp-fpro-${orden}`).value) $(`insp-fpro-${orden}`).min = $('insp-fecha').value;
+    actualizarProgreso();
+  }
+
+  function valorar(orden, v) {
+    form.valoraciones = form.valoraciones || {};
+    form.valoraciones[orden] = v;
+    $(`insp-item-${orden}`).classList.remove('falta');
+    $(`insp-val-${orden}`).querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  }
+
   function responder(orden, r) {
     form.respuestas[orden] = r;
     const item = $(`insp-item-${orden}`);
@@ -586,6 +652,17 @@
       faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
       return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
     }
+    if (s.formato.escala === 'BRM') {
+      for (const it of items) {
+        if (form.respuestas[it.orden] !== 'NC') continue;
+        const marcar = (el, msg) => { $(`insp-item-${it.orden}`).classList.add('falta'); return ir(el, `${it.orden}. ${it.texto} (${BRM[form.estados[it.orden]].texto}): ${msg}`); };
+        if (!form.valoraciones[it.orden]) return marcar($(`insp-val-${it.orden}`), 'indique la valoración A, B o C.');
+        if (!$(`insp-obs-${it.orden}`).value.trim()) return marcar($(`insp-obs-${it.orden}`), 'describa la anomalía detectada.');
+        if (!$(`insp-fpro-${it.orden}`).value) return marcar($(`insp-fpro-${it.orden}`), 'indique la fecha proyectada de revisión.');
+        if ($(`insp-fpro-${it.orden}`).value < $('insp-fecha').value) return marcar($(`insp-fpro-${it.orden}`), 'la fecha proyectada no puede ser anterior a la inspección.');
+        if (!$(`insp-rcie-${it.orden}`).value.trim()) return marcar($(`insp-rcie-${it.orden}`), 'escriba el responsable del cierre.');
+      }
+    }
     const ncSinObs = items.find((it) => form.respuestas[it.orden] === 'NC' && !$(`insp-obs-${it.orden}`).value.trim());
     if (ncSinObs) { $(`insp-item-${ncSinObs.orden}`).classList.add('falta'); return ir($(`insp-obs-${ncSinObs.orden}`), `Escriba la observación de la pregunta ${ncSinObs.orden} (No cumple).`); }
     if (s.formato.tipoLista === 'elementos') {
@@ -602,7 +679,7 @@
       }
     }
     const hayNc = Object.values(form.respuestas).includes('NC');
-    if (hayNc && !$('insp-plan').value.trim()) return ir($('insp-plan'), `Hay puntos que no cumplen: escriba «${et.plan}».`);
+    if (hayNc && s.formato.escala !== 'BRM' && !$('insp-plan').value.trim()) return ir($('insp-plan'), `Hay puntos que no cumplen: escriba «${et.plan}».`);
     let coordinadorUsuario = '';
     let coordinadorNombre = '';
     let firmaCoordinador = null;
@@ -633,6 +710,11 @@
       equipos: esExt ? form.equipos : undefined,
       respuestas: esExt ? [] : items.map((it) => {
         const x = { orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' };
+        if (s.formato.escala === 'BRM' && x.resultado === 'NC') {
+          Object.assign(x, { valoracion: form.valoraciones[it.orden], fechaProyectada: $(`insp-fpro-${it.orden}`).value,
+            fechaCierre: $(`insp-fcie-${it.orden}`).value, responsableCierre: $(`insp-rcie-${it.orden}`).value.trim() });
+        }
+        if (s.formato.escala === 'BRM') x.estado = form.estados[it.orden];
         if (s.formato.tipoLista === 'elementos') {
           x.cantidad = $(`insp-can-${it.orden}`).value.trim();
           x.vencimiento = it.pideVencimiento ? $(`insp-ven-${it.orden}`).value : '';
@@ -707,7 +789,7 @@
       })()}<tr>
         <td style="width:28px;color:var(--text-muted);font-weight:700">${esc(x.orden)}</td>
         <td>${esc(x.texto)}${datosElemento(x)}${x.observacion ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">💬 ${esc(x.observacion)}</div>` : ''}</td>
-        <td style="width:96px;text-align:right"><span class="insp-det-res ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+        <td style="width:96px;text-align:right"><span class="insp-det-res ${esc(x.estado === 'R' ? 'R' : x.resultado)}">${esc(x.estadoTexto || TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
       <div class="insp-sec">${esc(et.plan)}</div><div class="insp-caja">${esc(r.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
       ${r.observaciones ? `<div class="insp-sec">${esc(et.observaciones)}</div><div class="insp-caja">${esc(r.observaciones)}</div>` : ''}
       ${r.fotos.length ? `<div class="insp-sec">Evidencia fotográfica</div><div class="insp-fotos">${r.fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Evidencia ${i + 1}"></a>`).join('')}</div>` : ''}
@@ -746,6 +828,10 @@
     if (x.unidad) p.push(`Requerido: ${esc(x.unidad)}`);
     if (x.cantidad != null && x.cantidad !== '') p.push(`Encontrado: ${esc(x.cantidad)}`);
     if (x.vencimiento) p.push(`Vence: ${fechaCorta(x.vencimiento)}`);
+    if (x.valoracion) p.push(`Valoración ${esc(x.valoracion)}`);
+    if (x.responsableCierre) p.push(`Responsable del cierre: ${esc(x.responsableCierre)}`);
+    if (x.fechaProyectada) p.push(`Revisión: ${fechaCorta(x.fechaProyectada)}`);
+    if (x.fechaCierre) p.push(`Cierre: ${fechaCorta(x.fechaCierre)}`);
     return p.length ? `<div class="insp-det-extra">${p.join(' · ')}</div>` : '';
   }
 
@@ -1088,6 +1174,8 @@
       e[k] = v;
       repintarEquipo(i);
     },
+    responderBrm,
+    valorar,
     eqCond(i, orden, v) { form.equipos[i].condiciones[orden] = v; repintarEquipo(i); },
     eqTodoBien(i) {
       const e = form.equipos[i];
@@ -1102,11 +1190,12 @@
       let n = 0;
       items.forEach((it) => {
         if (form.respuestas[it.orden]) return;
-        responder(it.orden, 'C');
+        if (estados[form.clave].formato.escala === 'BRM') responderBrm(it.orden, 'B');
+        else responder(it.orden, 'C');
         if (elementos) revisarElemento(it.orden);
         n++;
       });
-      aviso(n ? `${plural(n, 'pregunta marcada', 'preguntas marcadas')} como Cumple.` : 'Esta sección ya estaba respondida.', n ? 'success' : 'info');
+      aviso(n ? `${plural(n, 'pregunta marcada', 'preguntas marcadas')} como ${estados[form.clave].formato.escala === 'BRM' ? 'Bueno' : 'Cumple'}.` : 'Esta sección ya estaba respondida.', n ? 'success' : 'info');
     },
     fotos: agregarFotos,
     quitarFoto(i) { form.fotos.splice(i, 1); pintarFotos(); },

@@ -1,0 +1,105 @@
+<style>
+  /* Plantilla de inspección de instalaciones físicas (Maestro_Plantillas INSP_INSTALACIONES; escala Bueno / Regular / Malo).
+     Hoja carta horizontal, al estilo del ATS. Por cada punto: estado (B, R, M, NA), valoración del riesgo (A, B, C), anomalía,
+     fechas de revisión (proyectada y cierre) y responsable del cierre ({{filas_items}}). Lo llena src/services/inspeccionesSst.js. */
+  @page { size: letter landscape; margin: 7mm 8mm; }
+  .insp { font-family: Arial, Helvetica, sans-serif; color: #1e293b; font-size: 7.2pt; line-height: 1.25; }
+  .insp * { box-sizing: border-box; }
+  .insp table { width: 100%; border-collapse: collapse; }
+  .insp td, .insp th { border: 1px solid #cbd5e1; padding: 2px 4px; vertical-align: middle; }
+  .insp .sec { background: #0A315D; color: #fff; font-size: 7.6pt; font-weight: 700; padding: 2.5px 6px; letter-spacing: .3px; margin-top: 4px; text-transform: uppercase; }
+  .insp .enc td { text-align: center; }
+  .insp .enc .logo { width: 22%; background: #fff; padding: 4px; } .insp .enc .logo img { height: 38px; max-width: 150px; object-fit: contain; }
+  .insp .enc .tit { width: 58%; background: #0A315D; color: #fff; padding: 4px 8px; }
+  .insp .enc .tit .t1 { font-size: 10pt; font-weight: 700; letter-spacing: .3px; text-transform: uppercase; }
+  .insp .enc .tit .t2 { font-size: 6.8pt; color: #dbeafe; margin-top: 1px; }
+  .insp .enc .meta { width: 20%; font-size: 6.8pt; background: #f8fafc; padding: 3px 6px; }
+  .insp .enc .meta .cod { font-weight: 700; color: #0A315D; } .insp .enc .meta .rad { margin-top: 2px; font-size: 6.2pt; color: #0A315D; font-weight: 700; }
+  .insp .datos td { font-size: 7.2pt; width: 33.3%; padding: 2px 5px; }
+  .insp .lista { font-size: 6.6pt; }
+  .insp .lista thead th { background: #e2e8f0; color: #0f172a; font-weight: 700; font-size: 6.4pt; }
+  .insp .lista thead .grp { background: #1e3a8a; color: #fff; text-transform: uppercase; }
+  .insp .num { width: 3%; text-align: center; font-weight: 700; color: #475569; }
+  .insp .cen { text-align: center; }
+  .insp .lista td.cond { text-align: center; font-weight: 700; width: 5.4%; }
+  .insp .bien { color: #15803d; } .insp .mal { color: #b91c1c; background: #fef2f2; font-weight: 700; }
+  .insp .res { width: 7%; text-align: center; font-weight: 700; }
+  .insp .res-C { background: #f0fdf4; color: #15803d; } .insp .res-NC { background: #fef2f2; color: #b91c1c; }
+  .insp .resumen td { text-align: center; font-weight: 700; font-size: 7.2pt; }
+  .insp .acciones { font-size: 6.8pt; } .insp .acciones thead th { background: #e2e8f0; font-weight: 700; }
+  .insp .acciones .sub { font-size: 6.2pt; color: #64748b; }
+  .insp .caja { border: 1px solid #cbd5e1; min-height: 20px; padding: 3px 6px; white-space: pre-wrap; font-size: 7.2pt; }
+  .insp .titulo { background: #0A315D; color: #fff; font-size: 7.6pt; font-weight: 700; padding: 2.5px 6px; margin-top: 4px; text-transform: uppercase; }
+  .insp .fotos td { text-align: center; } .insp .fotos img { max-width: 140px; max-height: 100px; object-fit: contain; }
+  .insp .firmas { margin-top: 4px; page-break-inside: avoid; } .insp .firmas td { width: 50%; vertical-align: top; padding: 3px 5px; height: 66px; }
+  .insp .firmas .rol { font-size: 7pt; font-weight: 700; color: #0A315D; text-transform: uppercase; }
+  .insp .firmas .nom { font-size: 7.2pt; font-weight: 700; margin-top: 2px; }
+  .insp .firmas .img { text-align: center; margin-top: 2px; }
+  .insp .firmas img { max-height: 40px; max-width: 200px; }
+  .insp .firmas .sin { color: #94a3b8; font-size: 7pt; display: block; margin-top: 10px; }
+  .insp .firmas td.oculta { display: none; } .insp .firmas td.unica { width: 100%; }
+  .insp .pie { margin-top: 3px; text-align: center; font-size: 6.3pt; color: #64748b; }
+  .insp .lista td { padding: 0 4px; line-height: 1.05; font-size: 6.2pt; }
+  .insp .lista thead th { padding: 1px 3px; }
+  .insp .firmas td { height: 48px; } .insp .firmas img { max-height: 30px; }
+  .insp .sec { margin-top: 3px; padding: 2px 6px; } .insp .enc .logo img { height: 32px; } .insp .datos td { padding: 1.5px 5px; }
+  .insp .crit td { font-size: 6.4pt; padding: 1.5px 5px; } .insp .crit b { color: #0A315D; }
+  .insp .lista td.desc { width: 22%; } .insp .lista td.m { width: 2.6%; text-align: center; font-weight: 700; }
+  .insp .lista td.on-B { background: #f0fdf4; color: #15803d; } .insp .lista td.on-R { background: #fffbeb; color: #b45309; }
+  .insp .lista td.on-M { background: #fef2f2; color: #b91c1c; } .insp .lista td.on-NA { background: #f1f5f9; color: #475569; }
+  .insp .lista td.on-V { background: #fef2f2; color: #b91c1c; }
+  .insp .lista td.obs { width: 27%; } .insp .lista td.fec { width: 6.5%; text-align: center; } .insp .lista td.resp { width: 13%; }
+  .insp .lista td.grupo { background: #e0e7ff; color: #1e3a8a; font-weight: 700; text-transform: uppercase; font-size: 6.6pt; }
+  .insp .lista td.grupo::before { content: attr(data-n) ". "; }
+</style>
+
+<div class="insp">
+  <table class="enc"><tr>
+    <td class="logo"><img src="{{logo_src}}" alt="LOG&amp;SER"></td>
+    <td class="tit"><div class="t1">{{titulo}}</div><div class="t2">ESTADO DE LAS INSTALACIONES, SISTEMAS DE EMERGENCIA Y ÁREAS DE TRABAJO</div></td>
+    <td class="meta"><div class="cod">{{codigo_formato}}</div><div>Versión: {{version_formato}}</div><div>{{fecha_formato}}</div><div class="rad">Radicado {{radicado}}</div></td>
+  </tr></table>
+
+  <div class="sec">1. Responsable de la inspección</div>
+  <table class="datos"><tr>
+    <td><strong>Nombre:</strong> {{inspector_nombre}}</td>
+    <td><strong>Cargo:</strong> {{inspector_cargo}}</td>
+    <td><strong>Fecha de la inspección:</strong> {{fecha_inspeccion}}</td>
+  </tr><tr>
+    <td colspan="2"><strong>Operación:</strong> {{operacion}}</td>
+    <td><strong>{{etiqueta_ubicacion}}:</strong> {{ubicacion}}</td>
+  </tr></table>
+
+  <div class="sec">2. Criterios de inspección</div>
+  <table class="crit"><tr>
+    <td style="width:24%"><b>Estado:</b> Bueno (B) · Regular (R) · Malo (M) · No aplica (NA)</td>
+    <td><b>Valoración A:</b> potencialidad de causar incapacidad permanente o pérdida de alguna parte del cuerpo, incluso la muerte; también daños de considerable valor.<br>
+      <b>Valoración B:</b> potencialidad de ocasionar lesión o enfermedad grave, con incapacidad temporal, o daño a la propiedad medio.<br>
+      <b>Valoración C:</b> potencialidad de lesiones menores, enfermedad leve o daños menores.</td>
+  </tr></table>
+
+  <div class="sec">3. Lista de inspección</div>
+  <table class="lista">
+    <thead>
+      <tr><th rowspan="2" style="text-align:left">Descripción</th><th colspan="4" class="grp">Estado</th><th colspan="3" class="grp">Valoración</th>
+        <th rowspan="2" style="text-align:left">Anomalías detectadas</th><th colspan="2" class="grp">Fecha de revisión</th><th rowspan="2" style="text-align:left">Responsable del cierre</th></tr>
+      <tr><th>B</th><th>R</th><th>M</th><th>NA</th><th>A</th><th>B</th><th>C</th><th>Proyectada</th><th>Cierre</th></tr>
+    </thead>
+    <tbody>{{filas_items}}</tbody>
+  </table>
+  <table class="resumen"><tr>
+    <td>Bueno: {{total_c}}</td><td>Regular o malo: {{total_nc}}</td><td>No aplica: {{total_na}}</td>
+    <td style="color:#0A315D">Cumplimiento: {{cumplimiento}}%</td>
+  </tr></table>
+
+  <div class="sec">4. {{etiqueta_observaciones}}</div>
+  <div class="caja">{{observaciones}}</div>
+
+  {{seccion_fotos}}
+
+  <table class="firmas"><tr>
+    <td class="{{clase_firma_2}}"><div class="rol">Responsable de la inspección</div><div class="nom">{{nombre_firma_2}}</div><div class="img">{{firma_2_html}}</div></td>
+    <td class="{{clase_firma_1}}"><div class="rol">Coordinador o líder de operación</div><div class="nom">{{nombre_firma_1}}</div><div class="img">{{firma_1_html}}</div></td>
+  </tr></table>
+  <div class="pie">Apoyo Logístico y Operativo S.A.S. · Radicado {{radicado}} · Documento electrónico — Ley 527 de 1999</div>
+</div>
