@@ -141,7 +141,7 @@ router.get('/:idVinculacion', async (req, res) => {
     );
     const seg = segRows[0] || null;
 
-    const responsable = await resolverFirmaResponsable(vin.Usuario);
+    const responsable = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
     const plantilla   = await obtenerPlantilla('certificado_retiro');
 
     // En la vista previa la firma del trabajador aparece como espacio vacío
@@ -207,7 +207,7 @@ router.post('/:idVinculacion', async (req, res) => {
     );
     const seg = segRows[0] || null;
 
-    const responsable = await resolverFirmaResponsable(vin.Usuario);
+    const responsable = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
     const plantilla   = await obtenerPlantilla('certificado_retiro');
 
     const datos    = buildDatos(vin, seg, responsable, firmaTrabajadorHtml);
@@ -261,7 +261,7 @@ async function regenerarCertificadoRetiro(idVinculacion, docExistente, opciones 
   );
   const seg = segRows[0] || null;
 
-  const responsable = await resolverFirmaResponsable(vin.Usuario);
+  const responsable = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const urlFirmaTrab = opciones.comunicadoEl ? null : await obtenerUrlFirmaReciente(vin['Identificación']).catch(() => null);
   const firmaTrabajadorHtml = opciones.comunicadoEl
     ? selloComunicadoHtml(opciones.comunicadoEl)
@@ -289,7 +289,7 @@ async function generarCertificadoComunicado(idVinculacion, fechaComunicado, usua
     'SELECT ARL, EPS, `Pensión` FROM `Maestro_Segmentación` WHERE `Identificación` = ? LIMIT 1',
     [vin['Identificación']]
   );
-  const responsable = await resolverFirmaResponsable(vin.Usuario);
+  const responsable = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const plantilla   = await obtenerPlantilla('certificado_retiro');
   const datos       = buildDatos(vin, segRows[0] || null, responsable, selloComunicadoHtml(fechaComunicado));
   const buffer      = await generarPDF(aplicarSelloComunicado(reemplazarVariables(plantilla.contenido_html, preprocesarDatos(datos))));

@@ -76,7 +76,7 @@ async function verificarARExpirados() {
               \`Fecha de Ingreso\`     AS fechaIngreso,
               ar_ciudad_regional       AS ciudadRegional,
               Regional, \`Operación\`  AS operacion,
-              Usuario
+              Usuario, \`Quien Legaliza el Retiro\` AS QuienLegaliza
        FROM \`Maestro_Vinculación\`
        WHERE token_firma_ar IS NOT NULL
          AND token_firma_ar_expira IS NOT NULL
@@ -85,7 +85,7 @@ async function verificarARExpirados() {
 
     for (const r of rows) {
       try {
-        const responsable = await resolverFirmaResponsable(r.Usuario);
+        const responsable = await resolverFirmaResponsable(r.QuienLegaliza || r.Usuario);
         const plantilla   = await obtenerPlantilla('aceptacion_renuncia');
         const tipo = r.tipoRenuncia || '';
 

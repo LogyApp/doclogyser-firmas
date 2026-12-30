@@ -145,7 +145,7 @@ router.get('/:idVinculacion', async (req, res) => {
     if (!vinRows.length) return res.status(404).send(paginaError('Registro no encontrado.'));
     const vin = vinRows[0];
 
-    const responsable  = await resolverFirmaResponsable(vin.Usuario);
+    const responsable  = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
     const ciudadDoc    = await resolverCiudad(vin.Regional);
     const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
     const plantilla    = await obtenerPlantilla('cesantias_retiro');
@@ -207,7 +207,7 @@ router.post('/:idVinculacion', async (req, res) => {
          <div style="font-size:7px;color:#888;text-align:center">${fechaFirmaTexto()}</div>`
       : `<div style="height:72px;border-bottom:1px solid #000;width:220px;margin-bottom:4px"></div>`;
 
-    const responsable  = await resolverFirmaResponsable(vin.Usuario);
+    const responsable  = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
     const ciudadDoc    = await resolverCiudad(vin.Regional);
     const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
     const plantilla    = await obtenerPlantilla('cesantias_retiro');
@@ -260,7 +260,7 @@ async function regenerarCesantiasRetiro(idVinculacion, docExistente, opciones = 
     ? `<img src="${urlFirmaTrab}" style="height:80px;display:block;margin-bottom:4px">
        <div style="font-size:7px;color:#888;text-align:center">${fechaFirmaTexto(docExistente.FechaRegistro)}</div>`
     : `<div style="height:72px;border-bottom:1px solid #000;width:220px;margin-bottom:4px"></div>`;
-  const responsable = await resolverFirmaResponsable(vin.Usuario);
+  const responsable = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const ciudadDoc   = await resolverCiudad(vin.Regional);
   const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
   const plantilla   = await obtenerPlantilla('cesantias_retiro');
@@ -276,7 +276,7 @@ async function generarCesantiasComunicado(idVinculacion, fechaComunicado, usuari
   const [vinRows] = await pool.execute('SELECT * FROM `Maestro_Vinculación` WHERE `Id Vinculación` = ?', [idVinculacion]);
   if (!vinRows.length) throw new Error('Vinculación no encontrada');
   const vin = vinRows[0];
-  const responsable    = await resolverFirmaResponsable(vin.Usuario);
+  const responsable    = await resolverFirmaResponsable(vin['Quien Legaliza el Retiro'] || vin.Usuario);
   const ciudadDoc      = await resolverCiudad(vin.Regional);
   const fondoCesantias = await resolverFondoCesantias(vin['Identificación']);
   const plantilla      = await obtenerPlantilla('cesantias_retiro');

@@ -71,7 +71,7 @@ async function verificarEMOEExpirados() {
               v.\`Operación\`        AS operacion,
               v.\`Fecha de Ingreso\` AS fechaIngreso,
               v.\`Fecha de Retiro\`  AS fechaRetiro,
-              v.Usuario
+              v.Usuario, v.\`Quien Legaliza el Retiro\` AS QuienLegaliza
        FROM \`Maestro_Vinculación\` v
        WHERE v.token_firma_emoe IS NOT NULL
          AND v.token_firma_emoe_expira IS NOT NULL
@@ -80,7 +80,7 @@ async function verificarEMOEExpirados() {
 
     for (const r of rows) {
       try {
-        const responsable = await resolverFirmaResponsable(r.Usuario);
+        const responsable = await resolverFirmaResponsable(r.QuienLegaliza || r.Usuario);
         const plantilla   = await obtenerPlantilla('examen_egreso');
 
         // Resolver ciudad del regional
