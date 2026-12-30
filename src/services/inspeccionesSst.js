@@ -50,6 +50,7 @@ const MAX_EQUIPOS = 80;
 // Plantillas de respaldo propias de un formato (por nombre de plantilla), cuando no sigue el diseño de su tipo de lista
 const PLANTILLA_RESPALDO_PROPIA = {
   INSP_RIESGO_MECANICO: path.join(__dirname, '../templates/inspeccion_sst_secciones.html'),
+  INSP_ORDEN_ASEO: path.join(__dirname, '../templates/inspeccion_sst_orden_aseo.html'),
   INSP_INSTALACIONES: path.join(__dirname, '../templates/inspeccion_sst_instalaciones.html'),
 };
 
