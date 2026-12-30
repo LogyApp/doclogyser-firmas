@@ -19,7 +19,32 @@ const crypto = require('crypto');
 const pool = require('./db');
 const docSst = require('./docSstPortal');
 const configGeneral = require('./configClouddocsGeneral');
-const { obtenerDocsSeleccion, obtenerDocsFirmaParaOperacion } = require('./docsSeleccion');
+const { obtenerDocsSeleccion, obtenerDocsFirmaParaOperacion, ID_OTROSI_ACOSO, obtenerDocOtrosiAcoso } = require('./docsSeleccion');
+
+const CONCEPTO_LIMITE_OTROSI = 'Fecha límite de ingreso para exigir Otrosí Acoso Sexual y VBG';
+const LIMITE_OTROSI_DEFECTO = '2026-12-29';
+
+async function fechaLimiteIngresoOtrosi() {
+  let limite = LIMITE_OTROSI_DEFECTO;
+  try {
+    const [[r]] = await pool.execute(
+      "SELECT Parametro FROM Config_Parametros WHERE Modulo = 'CloudDocs' AND Seccion = 'RenovacionDocs' AND Concepto = ? LIMIT 1",
+      [CONCEPTO_LIMITE_OTROSI]
+    );
+    if (r) limite = String(r.Parametro || '').trim();
+  } catch (e) {
+    console.error('[renovacionDocs] No se pudo leer fecha límite Otrosí:', e.message);
+  }
+  const m = limite.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : '';
+}
+
+function aplicaOtrosiAcoso(fechaIngreso, limite) {
+  if (!limite) return true;
+  const f = String(fechaIngreso || '').match(/^(\d{4}-\d{2}-\d{2})/);
+  if (!f) return true;
+  return f[1] <= limite;
+}
 
 const SECCION_MENU = 'RenovacionDocs';
 const MAX_TRABAJADORES = 500; // Valor por defecto; el real viene de configClouddocsGeneral.maxTrabajadoresRenovacion()
@@ -73,9 +98,13 @@ function enAlcance(acceso, operacion) {
 
 // Documentos que se pueden renovar
 async function documentosDisponibles() {
-  const { firmas } = await obtenerDocsSeleccion();
+  const [{ firmas }, otrosi] = await Promise.all([obtenerDocsSeleccion(), obtenerDocOtrosiAcoso()]);
+  const seleccion = firmas.map((d) => ({ id: d.id, nombre: d.etiqueta || d.nombre, prefijo: d.prefijo }));
+  if (otrosi && !seleccion.some((d) => d.id === otrosi.id)) {
+    seleccion.unshift({ id: otrosi.id, nombre: otrosi.etiqueta || otrosi.nombre, prefijo: otrosi.prefijo });
+  }
   return {
-    seleccion: firmas.map((d) => ({ id: d.id, nombre: d.etiqueta || d.nombre, prefijo: d.prefijo })),
+    seleccion,
     sst: docSst.DOCS.map((d) => ({ clave: d.clave, nombre: d.nombre })),
   };
 }
@@ -153,6 +182,7 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
       console.error('[renovacionDocs] No se pudo leer cargos operativos:', e.message);
     }
   }
+  const limiteOtrosi = idsSel.includes(ID_OTROSI_ACOSO) ? await fechaLimiteIngresoOtrosi() : '';
   const omitidos = [];
   let creados = 0;
   const trabajadoresConDocs = new Set();
@@ -160,7 +190,8 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
   for (const identificacion of cedulas) {
     const omitir = (trabajador, motivo, documento = null) => omitidos.push({ identificacion, trabajador, documento, motivo });
     const [[v]] = await pool.execute(
-      `SELECT \`Id Vinculación\` AS idv, Trabajador, Cargo, \`Operación\` AS operacion, Regional, Estado
+      `SELECT \`Id Vinculación\` AS idv, Trabajador, Cargo, \`Operación\` AS operacion, Regional, Estado,
+              DATE_FORMAT(\`Fecha de Ingreso\`, '%Y-%m-%d') AS fechaIngreso
          FROM \`Maestro_Vinculación\` WHERE \`Identificación\` = ? ORDER BY \`Fecha de Ingreso\` DESC LIMIT 1`,
       [identificacion]
     );
@@ -198,7 +229,32 @@ async function crear({ nombre, docsSeleccion = [], docsSst = [], identificacione
       const aplicables = aplicablesPorOperacion.get(v.operacion);
       for (const id of idsSel) {
         const doc = disponibles.seleccion.find((d) => d.id === id);
-        if (!aplicables.has(id)) { omitir(nombreT, `No aplica a la operación ${v.operacion}.`, doc.nombre); continue; }
+        if (id === ID_OTROSI_ACOSO) {
+          if (!aplicaOtrosiAcoso(v.fechaIngreso, limiteOtrosi)) {
+            omitir(nombreT, `Ingresó el ${v.fechaIngreso} (posterior al ${limiteOtrosi}): su contrato ya incluye estas políticas.`, doc.nombre);
+            continue;
+          }
+          const [[yaFirmadoMdt]] = await pool.execute(
+            `SELECT 1 FROM Maestro_docTrabajador
+              WHERE \`Identificación\` = ? AND TipoDocumento = ?
+                AND COALESCE(\`Validación\`, '') NOT IN ('DESACTUALIZADO', 'ERROR')
+                AND Doc IS NOT NULL LIMIT 1`,
+            [identificacion, String(ID_OTROSI_ACOSO)]
+          );
+          const [[yaFirmadoHv]] = yaFirmadoMdt ? [[null]] : await pool.execute(
+            `SELECT 1 FROM Dynamic_hv_documentos
+              WHERE id_aspirante = ? AND id_config_doc = ? AND estado IN ('Firmado', 'Aprobado')
+                AND gcs_path IS NOT NULL LIMIT 1`,
+            [idAspirante, ID_OTROSI_ACOSO]
+          );
+          if (yaFirmadoMdt || yaFirmadoHv) {
+            omitir(nombreT, 'Ya tiene este Otrosí firmado y vigente en su carpeta.', doc.nombre);
+            continue;
+          }
+        } else if (!aplicables.has(id)) {
+          omitir(nombreT, `No aplica a la operación ${v.operacion}.`, doc.nombre);
+          continue;
+        }
         if (soloOperativos.has(String(doc.prefijo || '').toUpperCase()) && !cargosOperativos.has(normalizar(v.Cargo))) {
           omitir(nombreT, `Solo aplica para cargos operativos (el cargo ${v.Cargo || '(sin cargo)'} es administrativo).`, doc.nombre);
           continue;
@@ -671,7 +727,7 @@ async function trabajadoresActivos(acceso, { regional = '', operacion = '' } = {
 }
 
 module.exports = {
-  SECCION_MENU, SST, MAX_TRABAJADORES,
+  SECCION_MENU, SST, MAX_TRABAJADORES, ID_OTROSI_ACOSO, fechaLimiteIngresoOtrosi, aplicaOtrosiAcoso,
   tieneSeccion, enAlcance, documentosDisponibles, crear, listar, detalle, quitar, conciliar, trabajadoresActivos, eliminarRenovacion,
   sufijoArchivo, pendienteSeleccion, pendientesSeleccion, antesDeSincronizarSeleccion, despuesDeFirmarSeleccion,
   antesDeRegistrarSst, modoRenovacion, urlPortalRenovacion, urlSiguienteRenovacion, tieneRenovacion, documentosPortal, documentosSstPortal,

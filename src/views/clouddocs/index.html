@@ -1626,6 +1626,7 @@
         <p>Revisa qué trabajadores activos tienen los documentos digitales con el diseño vigente y el archivo en el bucket. Las renovaciones ayudan a completar esta cobertura, pero no la limitan. «Sí» significa completo. «Pendiente de firma»: lo que falta ya está en una renovación. «Falta renovar»: hay documentos que todavía no están en ninguna renovación.</p>
         <div class="rn-cob-filtros">
           <label>Operación<select id="rn-cob-operacion"><option value="">Todas las operaciones</option></select></label>
+          <label>Documento<select id="rn-cob-doc"><option value="">Todos los documentos</option></select></label>
           <label>Estado<select id="rn-cob-estado"><option value="">Todos</option><option value="no" selected>No · Incompletos</option><option value="falta_renovar">No · Falta renovar</option><option value="pendiente_firma">No · Pendiente de firma</option><option value="completo">Sí · Completo</option><option value="antiguo">Con diseño anterior</option><option value="sin_archivo">Sin archivo en el bucket</option><option value="error_archivo">No se pudo verificar el archivo</option><option value="sin_aplicables">Sin documentos aplicables</option></select></label>
           <label>Buscar trabajador<input id="rn-cob-buscar" type="search" placeholder="Nombre o cédula"></label>
           <button type="button" class="rn-btn" id="rn-cob-refrescar">↻ Actualizar cobertura</button>
@@ -7623,6 +7624,6 @@ function cambiarPaginaTodo(delta) {
   <script src="/js/modal-back.js" defer></script>
   <script src="/js/doc-sst-habilitar.js?v=20261222g" defer></script>
   <script src="/js/clouddocs-renovacion.js?v=20261223c" defer></script>
-  <script src="/js/clouddocs-renovacion-cobertura.js?v=5" defer></script>
+  <script src="/js/clouddocs-renovacion-cobertura.js?v=6" defer></script>
 </body>
 </html>

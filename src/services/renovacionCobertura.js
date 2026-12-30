@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const pool = require('./db');
 const docSst = require('./docSstPortal');
 const { storage } = require('./storage');
-const { obtenerDocsFirmaParaOperacion } = require('./docsSeleccion');
+const { obtenerDocsFirmaParaOperacion, ID_OTROSI_ACOSO, obtenerDocOtrosiAcoso } = require('./docsSeleccion');
 
 const BUCKET_EMPLEADOS = process.env.BUCKET_PDFS || 'talenthub_central';
 const BUCKET_ASPIRANTES = process.env.BUCKET_ASPIRANTES || 'hojas_vida_logyser';
@@ -50,6 +50,8 @@ const CONCEPTO_EXCLUIDOS_SEL = 'Documentos de Selección que no cuentan en cober
 const EXCLUIDOS_SEL_DEFECTO = 'MF';
 const CONCEPTO_SOLO_OPERATIVOS = 'Documentos de Selección solo para cargos operativos';
 const SOLO_OPERATIVOS_DEFECTO = 'SEOP';
+const CONCEPTO_LIMITE_OTROSI = 'Fecha límite de ingreso para exigir Otrosí Acoso Sexual y VBG';
+const LIMITE_OTROSI_DEFECTO = '2026-12-29';
 const mayor = (...fechas) => fechas.filter(Boolean).sort().pop() || '';
 
 // Fecha de corte de cada documento: lo firmado antes de esa fecha es "Diseño anterior".
@@ -83,6 +85,8 @@ async function leerConfig() {
   const excluidosSel = new Set(String(filaExcluidosSel ? filaExcluidosSel.Parametro || '' : EXCLUIDOS_SEL_DEFECTO).split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
   const filaSoloOp = config.find((f) => norm(f.Concepto) === norm(CONCEPTO_SOLO_OPERATIVOS));
   const soloOperativos = new Set(String(filaSoloOp ? filaSoloOp.Parametro || '' : SOLO_OPERATIVOS_DEFECTO).split(',').map((x) => x.trim().toUpperCase()).filter(Boolean));
+  const filaLimiteOtrosi = config.find((f) => norm(f.Concepto) === norm(CONCEPTO_LIMITE_OTROSI));
+  const limiteOtrosi = fecha(filaLimiteOtrosi ? filaLimiteOtrosi.Parametro : LIMITE_OTROSI_DEFECTO);
   const [cargosRows] = await pool.execute('SELECT Cargo, `Grupo Nomina` AS grupo FROM Config_Cargo_Laboral');
   const cargosOperativos = new Set(cargosRows.filter((r) => norm(r.grupo) === 'operativo').map((r) => norm(r.Cargo)).filter(Boolean));
   const corte = (doc) => {
@@ -92,7 +96,7 @@ async function leerConfig() {
     if (piso || version) return mayor(piso, version);
     return (p && p.actualizacion) || '';
   };
-  return { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos };
+  return { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos, limiteOtrosi };
 }
 
 function lotes(ids) { const out = []; for (let i = 0; i < ids.length; i += 300) out.push(ids.slice(i, i + 300)); return out; }
@@ -253,7 +257,15 @@ function sumar(c, t) {
 // Cálculo completo de todos los activos (todas las operaciones). Lo comparten todos los usuarios:
 // cada uno recibe solo las operaciones de su alcance (resumir).
 async function calcular() {
-  const [trabajadores, { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos }, configuraciones] = await Promise.all([activos({ sinFiltro: true }), leerConfig(), docSst.configuracionesAplicacion()]);
+  const [trabajadores, { corte, excluidos, excluidosSel, soloOperativos, cargosOperativos, limiteOtrosi }, configuraciones, docOtrosiMeta] = await Promise.all([
+    activos({ sinFiltro: true }),
+    leerConfig(),
+    docSst.configuracionesAplicacion(),
+    obtenerDocOtrosiAcoso(),
+  ]);
+  const docOtrosi = docOtrosiMeta && !excluidosSel.has(String(docOtrosiMeta.prefijo || '').toUpperCase())
+    ? { clave: `Seleccion:${Number(docOtrosiMeta.id)}`, tipo: Number(docOtrosiMeta.id), nombre: docOtrosiMeta.etiqueta || docOtrosiMeta.nombre, prefijo: docOtrosiMeta.prefijo, proceso: docOtrosiMeta.prefijo, origen: 'Selección' }
+    : null;
   const docsSst = docSst.DOCS.filter((d) => !excluidos.has(String(d.clave).toUpperCase()));
   const operaciones = [...new Set(trabajadores.map((t) => t.operacion))];
   const cargos = [...new Set(trabajadores.map((t) => t.cargo))];
@@ -262,7 +274,13 @@ async function calcular() {
     .map((d) => ({ clave: `Seleccion:${Number(d.id)}`, tipo: Number(d.id), nombre: d.etiqueta || d.nombre, prefijo: d.prefijo, proceso: d.prefijo, origen: 'Selección' }))])));
   const sst = new Map(await Promise.all(docsSst.map(async (d) => [d.clave, new Set((await Promise.all(cargos.map(async (cargo) => [cargo, await docSst.aplica(d.clave, cargo, configuraciones)]))).filter(([, aplica]) => aplica).map(([cargo]) => cargo))])));
   const docSstDe = (d) => ({ clave: `SST:${d.clave}`, tipo: SST[d.clave].tipo, nombre: d.nombre, prefijo: d.clave, proceso: SST[d.clave].proceso, origen: 'SST' });
-  const docsSelDe = (t) => (porOperacion.get(t.operacion) || []).filter((d) => !soloOperativos.has(String(d.prefijo || '').toUpperCase()) || cargosOperativos.has(norm(t.cargo)));
+  const docsSelDe = (t) => {
+    const base = (porOperacion.get(t.operacion) || []).filter((d) => !soloOperativos.has(String(d.prefijo || '').toUpperCase()) || cargosOperativos.has(norm(t.cargo)));
+    if (docOtrosi && (!limiteOtrosi || !t.fechaIngreso || t.fechaIngreso <= limiteOtrosi)) {
+      return [docOtrosi, ...base];
+    }
+    return base;
+  };
   const docsDe = (t) => [...docsSelDe(t), ...docsSst.filter((d) => (sst.get(d.clave) || new Set()).has(t.cargo)).map(docSstDe)];
   const documentos = [];
   for (const t of trabajadores) for (const d of docsDe(t)) if (!documentos.some((x) => x.clave === d.clave)) documentos.push(d);

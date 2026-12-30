@@ -13,7 +13,8 @@ const formatosCliente = require('./formatosItalcol');
 // La lista de documentos para firma sale de Config_Doc_Trabajador (Clasificacion
 // "3. Documentos para Firmas") y la regla por operación de Config_Parametros:
 // ver services/docsSeleccion.js.
-const { obtenerDocsFirmaParaOperacion, obtenerDocFirma } = require('./docsSeleccion');
+const { obtenerDocsFirmaParaOperacion, obtenerDocFirma, ID_OTROSI_ACOSO } = require('./docsSeleccion');
+const evinService = require('./evin');
 // Manual de funciones (MF): contenido del cargo publicado en Talent Hub › Cargos y Funciones
 const { obtenerManualPublicado, variablesManual } = require('./manualFunciones');
 
@@ -88,7 +89,8 @@ async function obtenerDatosAspiranteParaFirma(idAspirante, idConfigDoc) {
 
   // Validación: el documento debe aplicar a la operación de la requisición
   // (regla en Config_Parametros talenthub/Aspirantes; ej. Formatos Italcol solo en "Italcol La Estrella")
-  if (docItem) {
+  // El Otrosí de Acoso Sexual / VBG (Id 106) aplica a todas las operaciones para trabajadores activos.
+  if (docItem && docItem.id !== ID_OTROSI_ACOSO) {
     const aplicables = await obtenerDocsFirmaParaOperacion(operacion);
     if (!aplicables.some(d => d.id === docItem.id)) {
       throw new Error(`El documento ${docItem.etiqueta || docItem.nombre} no aplica para la operación '${operacion || 'sin operación'}'`);
@@ -139,14 +141,18 @@ async function obtenerDatosAspiranteParaFirma(idAspirante, idConfigDoc) {
     aspirante.segundo_apellido
   ].filter(n => n && n.trim() !== '').join(' ').trim().toUpperCase();
 
+  let ciudadFirma = (aspirante.ciudad || '').toString().trim();
+  if (!ciudadFirma && operacion) {
+    ciudadFirma = await evinService.ciudadDeOperacion(operacion).catch(() => '');
+  }
   const variables = {
     nombre_completo: nombreCompleto,
     identificacion: aspirante.identificacion || '',
     cargo: cargo,
     operacion: operacion,
     regional: regional,
-    ciudad_expedicion: aspirante.ciudad_expedicion || aspirante.departamento_expedicion || aspirante.ciudad || 'Bogotá',
-    municipio_firma: aspirante.ciudad || regional || 'Bogotá D.C.',
+    ciudad_expedicion: aspirante.ciudad_expedicion || aspirante.departamento_expedicion || ciudadFirma || 'Bogotá',
+    municipio_firma: ciudadFirma || regional || 'Bogotá D.C.',
     eps: aspirante.eps || 'EPS No reportada',
     dia_firma: String(ahoraBogota.getDate()),
     mes_firma: MESES[ahoraBogota.getMonth()],

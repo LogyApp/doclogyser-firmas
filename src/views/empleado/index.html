@@ -3042,6 +3042,9 @@
               </div>
             </div>
 
+            <!-- Documentos pendientes de firma (Otrosí Acoso Sexual/VBG y Renovaciones) -->
+            <div id="emp-docs-firma-banner" style="display:none;"></div>
+
             <!-- Reglamento Interno de Trabajo (Destacado) -->
             <div class="emp-panel" style="padding:16px 18px;border:1.5px solid rgba(245,84,0,0.36);border-left:5px solid var(--accent);background:linear-gradient(135deg, rgba(245,84,0,0.09) 0%, rgba(27,42,94,0.05) 100%);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
               <div style="min-width:210px;flex:1;">
@@ -4986,6 +4989,8 @@
       renderizarHistorialCesantias(solicitudesCes);
       const cesEmpty = document.getElementById('emp-ces-empty-note');
       if (cesEmpty) cesEmpty.style.display = solicitudesCes.length > 0 ? 'none' : 'block';
+      // Verificar documentos laborales pendientes de firma (Otrosí / Renovaciones)
+      cargarDocumentosFirmaPendientes();
 
       // Configurar Formulario de Cesantías
       configurarSeccionCesantias(col);
@@ -5045,6 +5050,56 @@
         }
       }
     }
+
+    async function cargarDocumentosFirmaPendientes() {
+      const box = document.getElementById('emp-docs-firma-banner');
+      if (!box) return;
+      try {
+        const res = await fetch('/empleado/api/documentos-firma-pendientes');
+        const d = await res.json();
+        if (!res.ok || !d.ok || !d.totalPendientes) {
+          box.style.display = 'none';
+          box.innerHTML = '';
+          return;
+        }
+        const escTxt = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const titulo = d.requiereOtrosi
+          ? '✍️ Firma requerida: Otrosí al Contrato de Trabajo'
+          : `✍️ Tienes ${d.totalPendientes} documento${d.totalPendientes === 1 ? '' : 's'} laboral${d.totalPendientes === 1 ? '' : 'es'} pendiente${d.totalPendientes === 1 ? '' : 's'} por firmar`;
+        const sub = d.requiereOtrosi && d.totalPendientes > 1
+          ? `Incluye el Otrosí de Política de Acoso Sexual, Laboral y VBG y ${d.totalPendientes - 1} documento(s) adicional(es) de tu carpeta laboral. Puedes firmarlos todos en un solo recorrido.`
+          : d.requiereOtrosi
+            ? 'Por actualización normativa (Ley 2365 de 2024 / Decreto 1040 de 2026), debes revisar y firmar el Otrosí de Política de Acoso Sexual, Laboral y VBG.'
+            : 'Revisa y firma tus documentos laborales pendientes directamente desde tu portal.';
+        const chips = (d.pendientes || []).slice(0, 6).map((p) =>
+          `<span style="font-size:.73rem;font-weight:700;padding:3px 9px;border-radius:999px;background:${p.obligatorio ? 'rgba(245,84,0,0.16)' : 'rgba(27,42,94,0.09)'};color:${p.obligatorio ? '#c2410c' : 'var(--primary)'};border:1px solid ${p.obligatorio ? 'rgba(245,84,0,0.35)' : 'rgba(27,42,94,0.18)'};">${escTxt(p.nombre)}</span>`
+        ).join('') + ((d.pendientes || []).length > 6 ? `<span style="font-size:.73rem;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(27,42,94,0.08);color:var(--text-muted);">+${d.pendientes.length - 6} más</span>` : '');
+
+        box.style.display = 'block';
+        box.innerHTML = `
+          <div class="emp-panel" style="padding:18px 20px;border:2px solid var(--primary);border-left:6px solid var(--accent);background:linear-gradient(135deg, rgba(27,42,94,0.08) 0%, rgba(245,84,0,0.07) 100%);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+            <div style="min-width:230px;flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;">
+                <span style="font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 9px;border-radius:999px;background:var(--primary);color:#fff;">Acción requerida</span>
+                <span style="font-size:.74rem;font-weight:700;color:var(--accent);">${d.totalPendientes} pendiente${d.totalPendientes === 1 ? '' : 's'}</span>
+              </div>
+              <div style="font-size:1.02rem;font-weight:800;color:var(--primary);margin-bottom:4px;">${titulo}</div>
+              <div style="font-size:.83rem;color:var(--text-muted);line-height:1.45;margin-bottom:10px;">${sub}</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">${chips}</div>
+            </div>
+            <a href="${escTxt(d.urlFirmar || '/empleado/firmar-documentos')}" target="_blank" rel="noopener noreferrer" class="btn btn-primary" style="text-decoration:none;background:var(--primary);border-color:var(--primary);box-shadow:0 6px 16px rgba(27,42,94,0.25);padding:12px 18px;font-weight:800;white-space:nowrap;">
+              <span>✍️</span><span>Firmar ahora →</span>
+            </a>
+          </div>`;
+      } catch (e) {
+        // silencioso si falla la consulta auxiliar
+      }
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && window.CONFIG && window.CONFIG.colaborador) {
+        cargarDocumentosFirmaPendientes();
+      }
+    });
 
     async function recargarDatosPortal() {
       if (!window.CONFIG || !window.CONFIG.idVinculacion) return;

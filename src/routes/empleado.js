@@ -27,6 +27,9 @@ const { educativoEmpleadoRouter } = require('./educativo');
 const { listarCursosParaEmpleado } = require('../services/educativoService');
 const authService = require('../services/authService');
 const authEmp = require('../services/authEmpleadoService');
+const renovacionDocs = require('../services/renovacionDocs');
+const { ID_OTROSI_ACOSO, obtenerDocOtrosiAcoso } = require('../services/docsSeleccion');
+const { asegurarAspiranteParaTrabajador } = require('../services/clouddocsFirmas');
 const { IDENTIDAD, POLITICAS, MAPA_PROCESOS, DOCUMENTOS_NORMATIVOS } = require('../data/identidadCorporativa');
 const { cargarSesionEmpleadoOpcional, requerirSesionEmpleado } = require('../middleware/sesionEmpleado');
 const { requerirSesion } = require('../middleware/sesion');
@@ -454,6 +457,125 @@ router.get('/api/datos', requerirSesionEmpleado(), async (req, res) => {
   } catch (err) {
     console.error('[empleado] Error en GET /api/datos:', err);
     res.status(500).json({ ok: false, error: 'Error interno al cargar los datos del portal.' });
+  }
+});
+
+// ── Documentos laborales pendientes de firma (Otrosí Acoso Sexual/VBG + Renovaciones) ──
+async function obtenerDocumentosFirmaPendientesEmpleado(identificacion, idVinculacion) {
+  const ced = String(identificacion || '').trim();
+  if (!ced) return { requiereOtrosi: false, tieneRenovacionPendiente: false, otrosiEnRenovacion: false, totalPendientes: 0, pendientes: [] };
+
+  const [[vinc]] = await pool.execute(
+    `SELECT DATE_FORMAT(\`Fecha de Ingreso\`, '%Y-%m-%d') AS fechaIngreso
+       FROM \`Maestro_Vinculación\`
+      WHERE (\`Id Vinculación\` = ? OR \`Identificación\` = ?) AND UPPER(TRIM(Estado)) = 'ACTIVO'
+      ORDER BY (\`Id Vinculación\` = ?) DESC, \`Fecha de Ingreso\` DESC LIMIT 1`,
+    [idVinculacion || '', ced, idVinculacion || '']
+  );
+  const fechaIngreso = vinc ? vinc.fechaIngreso : '';
+
+  const [[asp]] = await pool.execute(
+    'SELECT id_aspirante FROM Dynamic_hv_aspirante WHERE identificacion = ? LIMIT 1',
+    [ced]
+  );
+  const idAspirante = asp ? asp.id_aspirante : null;
+  if (idAspirante) {
+    await renovacionDocs.conciliar({ idAspirante }).catch(() => {});
+  }
+
+  const [renPend] = await pool.execute(
+    `SELECT origen, documento, nombre_documento
+       FROM Dynamic_renovacion_docs_detalle
+      WHERE identificacion = ? AND estado = 'Pendiente'
+      ORDER BY CASE WHEN origen = 'Seleccion' AND documento = ? THEN 0 WHEN origen = 'Seleccion' THEN 1 ELSE 2 END, id`,
+    [ced, String(ID_OTROSI_ACOSO)]
+  );
+
+  const limiteOtrosi = await renovacionDocs.fechaLimiteIngresoOtrosi();
+  let requiereOtrosi = false;
+  if (renovacionDocs.aplicaOtrosiAcoso(fechaIngreso, limiteOtrosi)) {
+    const [[yaMdt]] = await pool.execute(
+      `SELECT 1 FROM Maestro_docTrabajador
+        WHERE \`Identificación\` = ? AND TipoDocumento = ?
+          AND COALESCE(\`Validación\`, '') NOT IN ('DESACTUALIZADO', 'ERROR')
+          AND Doc IS NOT NULL LIMIT 1`,
+      [ced, String(ID_OTROSI_ACOSO)]
+    );
+    let yaHv = null;
+    if (!yaMdt && idAspirante) {
+      const [[rHv]] = await pool.execute(
+        `SELECT 1 FROM Dynamic_hv_documentos
+          WHERE id_aspirante = ? AND id_config_doc = ? AND estado IN ('Firmado', 'Aprobado')
+            AND gcs_path IS NOT NULL LIMIT 1`,
+        [idAspirante, ID_OTROSI_ACOSO]
+      );
+      yaHv = rHv;
+    }
+    requiereOtrosi = !yaMdt && !yaHv;
+  }
+
+  const otrosiEnRenovacion = renPend.some((r) => r.origen === 'Seleccion' && String(r.documento) === String(ID_OTROSI_ACOSO));
+  const pendientes = [];
+  if (requiereOtrosi && !otrosiEnRenovacion) {
+    const meta = await obtenerDocOtrosiAcoso();
+    pendientes.push({ origen: 'Juridica', documento: String(ID_OTROSI_ACOSO), nombre: meta.nombre, obligatorio: true });
+  }
+  const vistos = new Set(pendientes.map((p) => `${p.origen}:${p.documento}`));
+  for (const r of renPend) {
+    const k = `${r.origen}:${r.documento}`;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    pendientes.push({
+      origen: r.origen,
+      documento: String(r.documento),
+      nombre: r.nombre_documento,
+      obligatorio: String(r.documento) === String(ID_OTROSI_ACOSO),
+    });
+  }
+
+  return {
+    requiereOtrosi,
+    tieneRenovacionPendiente: renPend.length > 0,
+    otrosiEnRenovacion,
+    totalPendientes: pendientes.length,
+    pendientes,
+    urlFirmar: pendientes.length ? '/empleado/firmar-documentos' : null,
+  };
+}
+
+router.get('/api/documentos-firma-pendientes', requerirSesionEmpleado(), async (req, res) => {
+  try {
+    const info = await obtenerDocumentosFirmaPendientesEmpleado(
+      req.sesionEmpleado.identificacion,
+      req.sesionEmpleado.idVinculacion
+    );
+    res.json({ ok: true, ...info });
+  } catch (err) {
+    console.error('[empleado] Error en GET /api/documentos-firma-pendientes:', err.message);
+    res.status(500).json({ ok: false, error: 'No se pudieron consultar los documentos pendientes de firma.' });
+  }
+});
+
+router.get('/firmar-documentos', requerirSesionEmpleado(), async (req, res) => {
+  try {
+    const ced = String(req.sesionEmpleado.identificacion || '').trim();
+    const info = await obtenerDocumentosFirmaPendientesEmpleado(ced, req.sesionEmpleado.idVinculacion);
+    if (!info.totalPendientes) return res.redirect(302, '/empleado');
+
+    const { idAspirante } = await asegurarAspiranteParaTrabajador({ identificacion: ced, usuario: 'PortalEmpleado' });
+
+    // Si tiene el Otrosí pendiente y NO está incluido en una renovación en curso, lo lleva primero a firmar el Otrosí;
+    // si tiene renovación en curso (con o sin Otrosí ya incluido), lo lleva al portal de renovación para firmar todo de una vez.
+    if (info.requiereOtrosi && !info.otrosiEnRenovacion) {
+      return res.redirect(302, `/seleccion/firma-unica/${encodeURIComponent(idAspirante)}?doc=${ID_OTROSI_ACOSO}`);
+    }
+    if (info.tieneRenovacionPendiente) {
+      return res.redirect(302, renovacionDocs.urlPortalRenovacion(idAspirante, '1'));
+    }
+    return res.redirect(302, '/empleado');
+  } catch (err) {
+    console.error('[empleado] Error en GET /firmar-documentos:', err.message);
+    res.status(500).send('No se pudo abrir la pantalla de firma de documentos. Intenta nuevamente.');
   }
 });
 

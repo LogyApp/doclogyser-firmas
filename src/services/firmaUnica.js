@@ -15,7 +15,7 @@ const formularios = require('./formulariosSeleccion');
 const formatosCliente = require('./formatosItalcol');
 const { reemplazarVariables } = require('./plantilla');
 const { obtenerFirmaBase64Reciente } = require('./storage');
-const { obtenerDocsFirmaParaOperacion } = require('./docsSeleccion');
+const { obtenerDocsFirmaParaOperacion, ID_OTROSI_ACOSO, obtenerDocOtrosiAcoso } = require('./docsSeleccion');
 const { obtenerManualPublicado } = require('./manualFunciones');
 const renovacionDocs = require('./renovacionDocs');
 const {
@@ -121,6 +121,12 @@ async function obtenerPasos(idAspirante, { soloDoc = null, todos = false, renova
   }
 
   const docs = await obtenerDocsFirmaParaOperacion(operacion);
+  const requiereOtrosi = Number(soloDoc) === ID_OTROSI_ACOSO
+    || renovar.has(ID_OTROSI_ACOSO)
+    || seleccionRenovacion.some((f) => Number(f.documento) === ID_OTROSI_ACOSO);
+  if (requiereOtrosi && !docs.some((d) => d.id === ID_OTROSI_ACOSO)) {
+    docs.unshift(await obtenerDocOtrosiAcoso());
+  }
   const pasos = [];
   const documentos = [];
   for (const doc of docs) {

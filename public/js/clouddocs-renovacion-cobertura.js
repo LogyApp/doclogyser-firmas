@@ -30,6 +30,18 @@
         st.datos = d;
         const op = $('rn-cob-operacion');
         opciones(op, d.operaciones.map((o) => ({ id: o.operacion, nombre: o.operacion })), 'Todas las operaciones', op.value);
+        const selDoc = $('rn-cob-doc');
+        if (selDoc) {
+          const mapaDocs = new Map();
+          (d.trabajadores || []).forEach((t) => (t.documentos || []).forEach((doc) => {
+            if (!mapaDocs.has(doc.clave)) mapaDocs.set(doc.clave, { id: doc.clave, nombre: doc.nombre, origen: doc.origen || '' });
+          }));
+          const ordenOrigen = (x) => (x.id === 'Seleccion:106' ? 0 : x.origen === 'Selección' ? 1 : 2);
+          const listaDocs = [...mapaDocs.values()]
+            .sort((a, b) => ordenOrigen(a) - ordenOrigen(b) || a.nombre.localeCompare(b.nombre, 'es'))
+            .map((x) => ({ id: x.id, nombre: `${x.id === 'Seleccion:106' ? 'Jurídica' : x.origen} · ${x.nombre}` }));
+          opciones(selDoc, listaDocs, 'Todos los documentos', selDoc.value);
+        }
         pintar();
       }, refrescar === true ? 'Recalculando cobertura…' : 'Cargando cobertura…');
     } catch (e) {
@@ -39,12 +51,60 @@
     }
   }
 
+  // Si se elige un documento específico en #rn-cob-doc, proyecta cada trabajador a ese único documento
+  // (recalculando resumen, tabla de operaciones y tabla de trabajadores al instante).
+  function estadoTrabajadorConDocs(docs) {
+    const firmados = docs.filter((x) => x.estado === 'Vigente').length;
+    const pendientes = docs.filter((x) => x.estado === 'Pendiente').length;
+    const total = docs.length;
+    const faltan = total - firmados - pendientes;
+    const est = !total ? 'sin_aplicables' : firmados === total ? 'completo' : faltan ? 'falta_renovar' : 'pendiente_firma';
+    return { firmados, pendientes, total, faltan, estado: est };
+  }
+  function proyectarPorDocumento(trabajadores, docClave) {
+    if (!docClave) return trabajadores;
+    const out = [];
+    for (const t of trabajadores) {
+      const docs = (t.documentos || []).filter((x) => x.clave === docClave);
+      if (!docs.length) continue; // a este trabajador no le aplica el documento seleccionado
+      out.push({ ...t, documentos: docs, ...estadoTrabajadorConDocs(docs) });
+    }
+    return out;
+  }
+  function conteoLocal() {
+    return { activos: 0, completos: 0, pendientesFirma: 0, faltaRenovar: 0, sinAplicables: 0, antiguos: 0, sinArchivo: 0, erroresArchivo: 0, docsPendientes: 0, docsFaltantes: 0, porcentaje: 0 };
+  }
+  function sumarLocal(c, t) {
+    c.activos++;
+    if (t.estado === 'completo') c.completos++;
+    else if (t.estado === 'pendiente_firma') c.pendientesFirma++;
+    else if (t.estado === 'falta_renovar') c.faltaRenovar++;
+    else if (t.estado === 'sin_aplicables') c.sinAplicables++;
+    c.docsPendientes += t.pendientes || 0;
+    c.docsFaltantes += t.faltan || 0;
+    if (t.documentos.some((x) => x.estado === 'Diseño anterior')) c.antiguos++;
+    if (t.documentos.some((x) => x.estado === 'Sin archivo')) c.sinArchivo++;
+    if (t.documentos.some((x) => x.estado === 'No se pudo verificar')) c.erroresArchivo++;
+    const ev = c.activos - c.sinAplicables;
+    c.porcentaje = ev ? Math.round(c.completos / ev * 100) : 0;
+  }
+  function resumirLocal(trabajadores) {
+    const res = conteoLocal(), porOp = new Map();
+    for (const t of trabajadores) {
+      sumarLocal(res, t);
+      const op = t.operacion || 'Sin operación';
+      if (!porOp.has(op)) porOp.set(op, { operacion: op, regional: t.regional, ...conteoLocal() });
+      sumarLocal(porOp.get(op), t);
+    }
+    return { resumen: res, operaciones: [...porOp.values()].sort((a, b) => a.operacion.localeCompare(b.operacion, 'es')) };
+  }
+
   const tiene = (t, est) => t.documentos.some((d) => d.estado === est);
-  function filtrados() {
+  function filtrados(baseTrabajadores) {
     const op = $('rn-cob-operacion').value;
     const est = $('rn-cob-estado').value;
     const q = norm($('rn-cob-buscar').value);
-    return (st.datos ? st.datos.trabajadores : []).filter((t) => (!op || t.operacion === op || (!t.operacion && op === 'Sin operación'))
+    return (baseTrabajadores || []).filter((t) => (!op || t.operacion === op || (!t.operacion && op === 'Sin operación'))
       && (!est || (est === 'no' ? !['completo', 'sin_aplicables'].includes(t.estado)
         : est === 'antiguo' ? tiene(t, 'Diseño anterior')
         : est === 'sin_archivo' ? tiene(t, 'Sin archivo')
@@ -70,16 +130,19 @@
 
   function pintar() {
     const d = st.datos;
-    $('rn-cob-resumen').innerHTML = d ? resumen(d.resumen) : '';
+    const docClave = $('rn-cob-doc') ? $('rn-cob-doc').value : '';
+    const baseTrabajadores = d ? proyectarPorDocumento(d.trabajadores || [], docClave) : [];
+    const vista = d ? (docClave ? resumirLocal(baseTrabajadores) : { resumen: d.resumen, operaciones: d.operaciones }) : null;
+    $('rn-cob-resumen').innerHTML = vista ? resumen(vista.resumen) : '';
     const hora = $('rn-cob-hora');
     if (hora) hora.textContent = d ? horaCalculo(d.calculado) : '';
     const op = $('rn-cob-operacion').value;
     // Se muestran todas las operaciones; la escogida (filtro o clic en la fila) queda resaltada
-    const operaciones = d ? d.operaciones : [];
+    const operaciones = vista ? vista.operaciones : [];
     $('rn-cob-ops').innerHTML = operaciones.length ? operaciones.map((o) => `<tr class="rn-cob-op${o.operacion === op ? ' activa' : ''}" data-op="${esc(o.operacion)}" tabindex="0" role="button" aria-pressed="${o.operacion === op}" title="Ver los trabajadores de ${esc(o.operacion)}"><td><strong>${esc(o.operacion)}</strong><span class="rn-sub">${esc(o.regional)}</span></td>
       <td>${o.activos}</td><td>${o.completos}</td><td>${o.pendientesFirma || 0}</td><td>${o.faltaRenovar || 0}</td><td>${o.sinAplicables}</td><td>${o.porcentaje}%</td></tr>`).join('')
       : `<tr><td colspan="7">${st.cargando ? 'Cargando…' : 'No hay operaciones con trabajadores activos en su alcance.'}</td></tr>`;
-    const lista = filtrados();
+    const lista = filtrados(baseTrabajadores);
     $('rn-cob-tbody').innerHTML = lista.length ? lista.map((t) => `<tr class="rn-cob-trab" data-id="${esc(t.identificacion)}" data-nombre="${esc(t.trabajador)}" tabindex="0" role="button" title="Ver documentos de ${esc(t.trabajador)}"><td><strong>${esc(t.trabajador)}</strong><span class="rn-sub">CC ${esc(t.identificacion)} · ${esc(t.cargo)}</span></td>
       <td>${esc(t.operacion || 'Sin operación')}<span class="rn-sub">${esc(t.regional)}</span></td>
       <td style="white-space:nowrap;">${esc(t.fechaIngreso || '—')}</td>
@@ -123,7 +186,7 @@
   const trabDe = (e) => e.target && e.target.closest ? e.target.closest('tr[data-id]') : null;
   $('rn-cob-tbody').addEventListener('click', (e) => abrirDocsTrabajador(trabDe(e)));
   $('rn-cob-tbody').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDocsTrabajador(trabDe(e)); } });
-  ['rn-cob-operacion', 'rn-cob-estado'].forEach((id) => $(id).addEventListener('change', pintar));
+  ['rn-cob-operacion', 'rn-cob-doc', 'rn-cob-estado'].forEach((id) => { const el = $(id); if (el) el.addEventListener('change', pintar); });
   $('rn-cob-buscar').addEventListener('input', pintar);
   $('rn-cob-refrescar').addEventListener('click', () => { $('rn-cob-error').hidden = true; cargar(true); });
   window.abrirCoberturaRenovacion = abrir;

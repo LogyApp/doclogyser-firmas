@@ -10,6 +10,7 @@ const pool = require('./db');
 
 const ID_HOJA_VIDA = 30;   // "Hoja de Vida": en el portal va en su propio bloque (opcional)
 const ID_CEDULA = 11;
+const ID_OTROSI_ACOSO = 106; // "Otrosí Política Acoso Sexual, Laboral y VBG" (8. Juridica, solo activos ingreso <= fecha corte)
 
 // Versión propia de la Hoja de Vida que sube el aspirante (opcional). La del sistema
 // ocupa el registro de Id 30 en Dynamic_hv_documentos (solo se permite uno por
@@ -231,8 +232,34 @@ async function obtenerDocsFirmaParaOperacion(operacion) {
   });
 }
 
+const DOC_OTROSI_ACOSO_RESPALDO = {
+  id: ID_OTROSI_ACOSO,
+  prefijo: 'OTROSI_AS',
+  nombre: 'Otrosí Política Acoso Sexual, Laboral y VBG',
+  etiqueta: 'Otrosí Política Acoso Sexual, Laboral y VBG',
+};
+
+// Documento Otrosí de Acoso Sexual, Laboral y VBG (Id 106, Clasificación 8. Juridica).
+// No entra en obtenerDocsSeleccion().firmas para que no aparezca a aspirantes nuevos en Selección.
+async function obtenerDocOtrosiAcoso() {
+  try {
+    const [[row]] = await pool.execute(
+      'SELECT Id, Prefijo, Documento FROM Config_Doc_Trabajador WHERE Id = ? LIMIT 1',
+      [ID_OTROSI_ACOSO]
+    );
+    if (row) {
+      const nombre = (row.Documento || DOC_OTROSI_ACOSO_RESPALDO.nombre).trim();
+      return { id: Number(row.Id), prefijo: (row.Prefijo || 'OTROSI_AS').trim(), nombre, etiqueta: nombre };
+    }
+  } catch (err) {
+    console.error('[docsSeleccion] No se pudo leer Config_Doc_Trabajador (Id 106):', err.message);
+  }
+  return { ...DOC_OTROSI_ACOSO_RESPALDO };
+}
+
 // Documento de firma por Id (sin filtrar por operación), o null si no es de firma.
 async function obtenerDocFirma(idConfigDoc) {
+  if (Number(idConfigDoc) === ID_OTROSI_ACOSO) return obtenerDocOtrosiAcoso();
   const { firmas } = await obtenerDocsSeleccion();
   return firmas.find(d => d.id === Number(idConfigDoc)) || null;
 }
@@ -355,6 +382,8 @@ module.exports = {
   normalizar,
   ID_HOJA_VIDA,
   ID_CEDULA,
+  ID_OTROSI_ACOSO,
+  obtenerDocOtrosiAcoso,
   MARCA_HV_ASPIRANTE,
   rutaHvAspirante,
   obtenerDocsSeleccion,
