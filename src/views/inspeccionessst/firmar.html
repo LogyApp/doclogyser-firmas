@@ -106,6 +106,14 @@
         return mensaje(esc(e.message), 'error');
       }
       const i = d.inspeccion;
+      const et = Object.assign({ ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' }, i.etiquetas || {});
+      const variosGrupos = new Set(i.respuestas.map((x) => x.grupo || '')).size > 1;
+      let grupo = null;
+      const cabGrupo = (x) => {
+        if (!variosGrupos || (x.grupo || '') === grupo) return '';
+        grupo = x.grupo || '';
+        return `<tr><td colspan="3" style="font-weight:700;color:var(--primary);padding-top:10px">${esc(grupo)}</td></tr>`;
+      };
       $('titulo').textContent = i.formato;
       $('subtitulo').textContent = `${i.codigoFormato} · Versión ${i.versionFormato} · Radicado ${i.radicado}`;
       $('contenido').innerHTML = `
@@ -113,15 +121,16 @@
         <div class="datos">
           <div><div class="et">Operación</div><strong>${esc(i.operacion)}</strong> <span class="muted">${esc(i.regional)}</span></div>
           <div><div class="et">${i.tipo ? 'Fecha y tipo' : 'Fecha'}</div><strong>${fecha(i.fecha)}</strong>${i.tipo ? ` · ${esc(i.tipo)}` : ''}</div>
-          ${i.ubicacion ? `<div><div class="et">Ubicación</div><strong>${esc(i.ubicacion)}</strong></div>` : ''}
+          ${i.ubicacion ? `<div><div class="et">${esc(et.ubicacion)}</div><strong>${esc(i.ubicacion)}</strong></div>` : ''}
+          ${i.responsableArea ? `<div><div class="et">Responsable del área</div><strong>${esc(i.responsableArea)}</strong></div>` : ''}
           <div><div class="et">Inspeccionado por</div><strong>${esc(i.inspector)}</strong></div>
           <div><div class="et">Cumplimiento</div><strong>${esc(i.cumplimiento)}%</strong> <span class="muted">· Cumple: ${i.totalC} · No cumple: ${i.totalNc} · No aplica: ${i.totalNa}</span></div>
         </div>
         <div class="sec">Lista de chequeo</div>
-        <table>${i.respuestas.map((x) => `<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${extra(x)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
-        <div class="sec">Plan de acción</div>
+        <table>${i.respuestas.map((x) => `${cabGrupo(x)}<tr><td class="n">${esc(x.orden)}</td><td>${esc(x.texto)}${extra(x)}${x.observacion ? `<div class="obs">💬 ${esc(x.observacion)}</div>` : ''}</td><td class="r"><span class="pill ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
+        <div class="sec">${esc(et.plan)}</div>
         <div class="caja">${esc(i.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
-        ${i.observaciones ? `<div class="sec">Observaciones generales</div><div class="caja">${esc(i.observaciones)}</div>` : ''}
+        ${i.observaciones ? `<div class="sec">${esc(et.observaciones)}</div><div class="caja">${esc(i.observaciones)}</div>` : ''}
         ${i.pdfUrl ? `<p style="margin:14px 0 0"><a class="enlace" href="${esc(i.pdfUrl)}" target="_blank" rel="noopener">📄 Ver el PDF de la inspección</a></p>` : ''}
         <div class="sec">Su firma</div>
         <canvas class="pad" id="pad"></canvas>

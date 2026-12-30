@@ -79,6 +79,7 @@ router.get('/api/:formato/registros', async (req, res) => {
         clave: formato.clave, codigo: formato.codigo, nombre: formato.nombre, version: formato.version,
         instruccion: formato.instruccion, firma1: formato.firma_1, firma2: formato.firma_2, items: formato.items,
         tipoLista: formato.tipo_lista, pideTipo: !!formato.pide_tipo, pideUbicacion: !!formato.pide_ubicacion,
+        pideResponsableArea: !!formato.pide_responsable_area, etiquetas: formato.etiquetas,
       },
       registros,
       permisos: { crear, eliminar, esSistema: acceso.rol === 'Sistema', esCoordinador: insp.esRolCoordinador(acceso.rol, cfg) },

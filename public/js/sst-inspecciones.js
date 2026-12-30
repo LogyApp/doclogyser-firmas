@@ -37,6 +37,9 @@
     return `${p.year}-${p.month}-${p.day}`;
   }
   const TEXTO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
+  // Nombres de los campos en cada formato (p. ej. en riesgo mecánico «Área inspeccionada» y «Acciones requeridas»)
+  const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
+  const etiquetas = (f) => ({ ...ETIQUETAS, ...((f && f.etiquetas) || {}) });
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   const colorCumplimiento = (n) => (n >= 90 ? 'var(--success)' : n >= 70 ? 'var(--warning)' : 'var(--danger)');
 
@@ -50,6 +53,10 @@
       .insp-modal-ft { padding:12px 18px; border-top:1px solid var(--border); display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; align-items:center; }
       .insp-sec { font-size:.8rem; font-weight:700; color:var(--primary); text-transform:uppercase; letter-spacing:.4px; margin:18px 0 8px; padding-bottom:4px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:8px; }
       [data-theme="dark"] .insp-sec { color:var(--text); }
+      .insp-sec-acc { display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+      .insp-todo-c { min-height:44px; padding:6px 12px; font-size:.78rem; font-weight:700; text-transform:none; letter-spacing:0; color:var(--success-dark, var(--success)); background:var(--success-soft); border:1px solid var(--success); border-radius:var(--radius-sm); cursor:pointer; white-space:nowrap; }
+      .insp-todo-c:hover { filter:brightness(.97); }
+      .insp-todo-c:focus-visible { outline:none; box-shadow:var(--focus-ring); }
       .insp-sec:first-child { margin-top:0; }
       .insp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; }
       .insp-grid .form-control, .insp-campo { font-size:16px; min-height:44px; }
@@ -317,12 +324,15 @@
     const unaFirma = !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
     form = { clave, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: false };
     const elementos = f.tipoLista === 'elementos';
+    const et = etiquetas(f);
     const grupos = [];
     f.items.forEach((it) => {
       let g = grupos.find((x) => x.grupo === (it.grupo || ''));
       if (!g) { g = { grupo: it.grupo || '', items: [] }; grupos.push(g); }
       g.items.push(it);
     });
+    form.grupos = grupos;
+    const btnTodo = (gi) => `<button type="button" class="insp-todo-c" onclick="inspSst.todoCumple(${gi})" title="Marca como Cumple las preguntas de esta sección que aún no tienen respuesta">✓ Marcar todo "Cumple"</button>`;
     $('insp-modal-titulo').innerHTML = `➕ ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)}</small>`;
     $('insp-modal-bd').innerHTML = `
       <div class="insp-sec">Datos de la inspección</div>
@@ -332,10 +342,12 @@
         <div class="form-group"><label class="form-label">Fecha</label><input type="date" class="form-control" id="insp-fecha" value="${hoyBogota()}" max="${hoyBogota()}"></div>
         <div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
         <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>
-        ${f.pideUbicacion ? '<div class="form-group"><label class="form-label">Ubicación</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="Dónde está, p. ej. Muelle 2, oficina"></div>' : ''}
+        ${f.pideUbicacion ? `<div class="form-group"><label class="form-label">${esc(et.ubicacion)}</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="${et.ubicacion === 'Ubicación' ? 'Dónde está, p. ej. Muelle 2, oficina' : 'P. ej. Muelle 2, zona de cargue'}"></div>` : ''}
+        ${f.pideResponsableArea ? '<div class="form-group"><label class="form-label">Responsable del área</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="Nombre de quien está a cargo del área"></div>' : ''}
       </div>
       ${grupos.map((g, gi) => `
-        <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span>${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}</div>
+        ${gi === 0 && grupos.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:14px 0 -6px"><button type="button" class="insp-todo-c" onclick="inspSst.todoCumple()" title="Marca como Cumple todas las preguntas que aún no tienen respuesta">✓ Marcar todo "Cumple" en todas las secciones</button></div>` : ''}
+        <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span><span class="insp-sec-acc">${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}${btnTodo(gi)}</span></div>
         ${f.instruccion && gi === 0 ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
         ${g.items.map((it) => `
           <div class="insp-item" id="insp-item-${it.orden}">
@@ -348,11 +360,10 @@
             <div class="insp-res">${['C', 'NC', 'NA'].map((r) => `<button type="button" data-r="${r}" onclick="inspSst.responder(${it.orden}, '${r}')">${TEXTO[r]}</button>`).join('')}</div>
             <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">
           </div>`).join('')}`).join('')}
-      <div style="text-align:right;margin-bottom:4px"><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.todoCumple()">Marcar las que faltan como Cumple</button></div>
 
-      <div class="insp-sec">Plan de acción y observaciones</div>
-      <div class="form-group"><label class="form-label">Plan de acción <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
-      <div class="form-group"><label class="form-label">Observaciones generales</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
+      <div class="insp-sec">${esc(et.plan)} y ${esc(et.observaciones.charAt(0).toLowerCase() + et.observaciones.slice(1))}</div>
+      <div class="form-group"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
+      <div class="form-group"><label class="form-label">${esc(et.observaciones)}</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
 
       ${s.maxFotos > 0 ? `
       <div class="insp-sec">Evidencia fotográfica <span class="insp-progreso">opcional · hasta ${s.maxFotos}</span></div>
@@ -487,7 +498,9 @@
     if (s.formato.pideTipo !== false && !form.tipo) return ir($('insp-tipo'), 'Indique si la inspección es planeada o no planeada.');
     if (!$('insp-fecha').value) return ir($('insp-fecha'), 'Indique la fecha de la inspección.');
     if (!$('insp-operacion').value) return ir($('insp-regional'), 'Seleccione la regional y la operación.');
-    if (s.formato.pideUbicacion && !$('insp-ubicacion').value.trim()) return ir($('insp-ubicacion'), 'Indique la ubicación inspeccionada.');
+    const et = etiquetas(s.formato);
+    if (s.formato.pideUbicacion && !$('insp-ubicacion').value.trim()) return ir($('insp-ubicacion'), `Escriba el dato «${et.ubicacion}».`);
+    if (s.formato.pideResponsableArea && !$('insp-responsable-area').value.trim()) return ir($('insp-responsable-area'), 'Escriba el nombre del responsable del área.');
     if (faltan.length) {
       faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
       return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
@@ -508,7 +521,7 @@
       }
     }
     const hayNc = Object.values(form.respuestas).includes('NC');
-    if (hayNc && !$('insp-plan').value.trim()) return ir($('insp-plan'), 'Hay puntos que no cumplen: escriba el plan de acción.');
+    if (hayNc && !$('insp-plan').value.trim()) return ir($('insp-plan'), `Hay puntos que no cumplen: escriba «${et.plan}».`);
     let coordinadorUsuario = '';
     let coordinadorNombre = '';
     let firmaCoordinador = null;
@@ -535,6 +548,7 @@
       fecha: $('insp-fecha').value,
       operacion: $('insp-operacion').value,
       ubicacion: s.formato.pideUbicacion ? $('insp-ubicacion').value.trim() : '',
+      responsableArea: s.formato.pideResponsableArea ? $('insp-responsable-area').value.trim() : '',
       respuestas: items.map((it) => {
         const x = { orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' };
         if (s.formato.tipoLista === 'elementos') {
@@ -579,22 +593,31 @@
     form = null;
     modal();
     const f = s.formato;
+    const et = etiquetas(f);
+    const variosGrupos = new Set(r.respuestas.map((x) => x.grupo || '')).size > 1;
+    let grupoDet = null;
     $('insp-modal-titulo').innerHTML = `📋 ${esc(f.nombre)} · ${fechaCorta(r.fecha)}<small>${esc(r.codigoFormato)} v${esc(r.versionFormato)} · Radicado ${esc(r.radicado)}</small>`;
     $('insp-modal-bd').innerHTML = `
       <div class="insp-grid" style="font-size:.88rem">
         <div><div class="form-label">Operación</div><strong>${esc(r.operacion)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.regional)}</div></div>
         ${r.tipo ? `<div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>` : ''}
-        ${r.ubicacion ? `<div><div class="form-label">Ubicación</div><strong>${esc(r.ubicacion)}</strong></div>` : ''}
+        ${r.ubicacion ? `<div><div class="form-label">${esc(et.ubicacion)}</div><strong>${esc(r.ubicacion)}</strong></div>` : ''}
+        ${r.responsableArea ? `<div><div class="form-label">Responsable del área</div><strong>${esc(r.responsableArea)}</strong></div>` : ''}
         <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}</div></div>
         <div><div class="form-label">Inspeccionado por</div><strong>${esc(r.inspector)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.inspectorCargo)}</div></div>
       </div>
       <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : 'Lista de chequeo'}</div>
-      <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `<tr>
+      <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `${(() => {
+        // Varias secciones (riesgo mecánico): el nombre de cada una antes de sus preguntas
+        if (!variosGrupos || (x.grupo || '') === grupoDet) return '';
+        grupoDet = x.grupo || '';
+        return `<tr><td colspan="3" style="font-weight:700;color:var(--primary);padding-top:10px">${esc(grupoDet)}</td></tr>`;
+      })()}<tr>
         <td style="width:28px;color:var(--text-muted);font-weight:700">${esc(x.orden)}</td>
         <td>${esc(x.texto)}${datosElemento(x)}${x.observacion ? `<div style="font-size:.8rem;color:var(--text-muted);margin-top:3px">💬 ${esc(x.observacion)}</div>` : ''}</td>
         <td style="width:96px;text-align:right"><span class="insp-det-res ${esc(x.resultado)}">${esc(TEXTO[x.resultado] || x.resultado)}</span></td></tr>`).join('')}</table>
-      <div class="insp-sec">Plan de acción</div><div class="insp-caja">${esc(r.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
-      ${r.observaciones ? `<div class="insp-sec">Observaciones generales</div><div class="insp-caja">${esc(r.observaciones)}</div>` : ''}
+      <div class="insp-sec">${esc(et.plan)}</div><div class="insp-caja">${esc(r.planAccion || 'Sin hallazgos: no se requiere plan de acción.')}</div>
+      ${r.observaciones ? `<div class="insp-sec">${esc(et.observaciones)}</div><div class="insp-caja">${esc(r.observaciones)}</div>` : ''}
       ${r.fotos.length ? `<div class="insp-sec">Evidencia fotográfica</div><div class="insp-fotos">${r.fotos.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Evidencia ${i + 1}"></a>`).join('')}</div>` : ''}
       <div class="insp-sec">${r.inspectorEsCoordinador ? 'Firma' : 'Firmas'}</div>
       ${r.inspectorEsCoordinador ? `
@@ -825,8 +848,19 @@
     },
     responder,
     revisarElemento,
-    todoCumple() {
-      estados[form.clave].formato.items.forEach((it) => { if (!form.respuestas[it.orden]) responder(it.orden, 'C'); });
+    // Como en el ATS: marca Cumple las preguntas sin respuesta de una sección (gi) o de todas. No cambia las ya respondidas
+    // (un No cumple marcado se respeta). En listas de elementos, revisarElemento vuelve No cumple lo vencido o sin existencias.
+    todoCumple(gi) {
+      const items = gi === undefined ? estados[form.clave].formato.items : ((form.grupos[gi] && form.grupos[gi].items) || []);
+      const elementos = estados[form.clave].formato.tipoLista === 'elementos';
+      let n = 0;
+      items.forEach((it) => {
+        if (form.respuestas[it.orden]) return;
+        responder(it.orden, 'C');
+        if (elementos) revisarElemento(it.orden);
+        n++;
+      });
+      aviso(n ? `${plural(n, 'pregunta marcada', 'preguntas marcadas')} como Cumple.` : 'Esta sección ya estaba respondida.', n ? 'success' : 'info');
     },
     fotos: agregarFotos,
     quitarFoto(i) { form.fotos.splice(i, 1); pintarFotos(); },

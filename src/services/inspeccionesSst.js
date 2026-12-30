@@ -14,9 +14,11 @@
 //   · 'chequeo' (Ambiental): cada pregunta se califica Cumple / No cumple / No aplica.
 //   · 'elementos' (Botiquín): cada elemento lleva además cantidad requerida (Item.unidad), cantidad encontrada y,
 //     si Item.pide_vencimiento, fecha de vencimiento. Un elemento vencido no puede quedar como Cumple.
-// pide_tipo (Planeada / No planeada) y pide_ubicacion dicen qué datos generales pide cada formato.
+// pide_tipo (Planeada / No planeada), pide_ubicacion y pide_responsable_area dicen qué datos generales pide cada formato;
+// etiqueta_ubicacion, etiqueta_plan y etiqueta_observaciones, cómo se llaman en ese formato (vacías: los nombres de siempre).
 // Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql,
-// 2026-12-28_sst_inspecciones_firma_coordinador.sql y 2026-12-29_sst_inspecciones_botiquin.sql.
+// 2026-12-28_sst_inspecciones_firma_coordinador.sql, 2026-12-29_sst_inspecciones_botiquin.sql y
+// 2026-12-30_sst_inspecciones_riesgo_mecanico.sql.
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -33,6 +35,10 @@ const PLANTILLA_RESPALDO = {
   chequeo: path.join(__dirname, '../templates/inspeccion_sst.html'),
   elementos: path.join(__dirname, '../templates/inspeccion_sst_elementos.html'),
 };
+// Plantillas de respaldo propias de un formato (por nombre de plantilla), cuando no sigue el diseño de su tipo de lista
+const PLANTILLA_RESPALDO_PROPIA = {
+  INSP_RIESGO_MECANICO: path.join(__dirname, '../templates/inspeccion_sst_secciones.html'),
+};
 
 const SECCION_CONFIG = 'Inspecciones';
 const P = {
@@ -48,6 +54,7 @@ const DEFAULTS = {
   [P.TIPO_DOC]: '82',
 };
 const TIPOS = ['Planeada', 'No planeada'];
+const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
 const RESULTADOS = ['C', 'NC', 'NA'];
 const TEXTO_RESULTADO = { C: 'Cumple', NC: 'No cumple', NA: 'No aplica' };
 
@@ -97,6 +104,12 @@ async function conDatosDePlantilla(f) {
     tipo_lista: f.tipo_lista === 'elementos' ? 'elementos' : 'chequeo',
     pide_tipo: f.pide_tipo == null ? 1 : Number(f.pide_tipo),
     pide_ubicacion: Number(f.pide_ubicacion || 0),
+    pide_responsable_area: Number(f.pide_responsable_area || 0),
+    etiquetas: {
+      ubicacion: String(f.etiqueta_ubicacion || '').trim() || ETIQUETAS.ubicacion,
+      plan: String(f.etiqueta_plan || '').trim() || ETIQUETAS.plan,
+      observaciones: String(f.etiqueta_observaciones || '').trim() || ETIQUETAS.observaciones,
+    },
   };
 }
 
@@ -171,6 +184,7 @@ function resumenFila(r, usuarioId) {
     tipo: r.tipo_inspeccion,
     fecha: fechaIso(r.fecha_inspeccion),
     ubicacion: r.ubicacion || '',
+    responsableArea: r.responsable_area || '',
     regional: r.regional || '',
     operacion: r.operacion || '',
     inspector: r.inspector_nombre || r.inspector_usuario,
@@ -191,7 +205,7 @@ function resumenFila(r, usuarioId) {
 async function listar(acceso, clave) {
   const [rows] = await pool.execute(
     `SELECT id, formato, codigo_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, inspector_usuario,
-            ubicacion, inspector_nombre, inspector_es_coordinador, coordinador_nombre, firma_coordinador_url, total_c, total_nc, total_na, cumplimiento, pdf_url, fecha_registro
+            ubicacion, responsable_area, inspector_nombre, inspector_es_coordinador, coordinador_nombre, firma_coordinador_url, total_c, total_nc, total_na, cumplimiento, pdf_url, fecha_registro
        FROM Dynamic_Inspecciones_SST WHERE formato = ? ORDER BY fecha_inspeccion DESC, fecha_registro DESC LIMIT 5000`,
     [clave]
   );
@@ -258,7 +272,7 @@ async function htmlPlantilla(formato) {
       console.warn(`[inspeccionesSst] Sin plantilla ${formato.plantilla} en Maestro_Plantillas; se usa la de respaldo:`, err.message);
     }
   }
-  return aplicarFormatoPlantilla(fs.readFileSync(PLANTILLA_RESPALDO[formato.tipo_lista] || PLANTILLA_RESPALDO.chequeo, 'utf8'),
+  return aplicarFormatoPlantilla(fs.readFileSync(PLANTILLA_RESPALDO_PROPIA[formato.plantilla] || PLANTILLA_RESPALDO[formato.tipo_lista] || PLANTILLA_RESPALDO.chequeo, 'utf8'),
     { codigo: formato.codigo, version: formato.version, fecha: formato.fechaFormato });
 }
 
@@ -267,10 +281,15 @@ function datosPdf(formato, r) {
   const respuestas = parseJson(r.respuestas_json, []);
   const fotos = parseJson(r.fotos_json, []);
   const elementos = formato.tipo_lista === 'elementos';
+  const et = formato.etiquetas || ETIQUETAS;
   let grupoActual = null;
+  let numGrupo = 0;
   const filas = respuestas.map((it) => {
     const g = it.grupo || '';
-    const cab = g && g !== grupoActual && !elementos ? `<tr><td colspan="4" class="grupo">${esc(g)}</td></tr>` : '';
+    const nuevo = g && g !== grupoActual && !elementos;
+    if (nuevo) numGrupo++;
+    // data-n: número de la sección, para las plantillas que numeran los bloques (p. ej. riesgo mecánico)
+    const cab = nuevo ? `<tr><td colspan="4" class="grupo" data-n="${numGrupo}">${esc(g)}</td></tr>` : '';
     grupoActual = g;
     const estado = `<td class="res res-${esc(it.resultado)}">${esc(TEXTO_RESULTADO[it.resultado] || it.resultado)}</td>`;
     if (elementos) {
@@ -301,6 +320,11 @@ function datosPdf(formato, r) {
     fecha_inspeccion: esc(fechaCorta(r.fecha_inspeccion)),
     operacion: esc(r.operacion) + (r.regional ? ` · ${esc(r.regional)}` : ''),
     ubicacion: esc(r.ubicacion || ''),
+    responsable_area: esc(r.responsable_area || ''),
+    etiqueta_ubicacion: esc(et.ubicacion),
+    etiqueta_plan: esc(et.plan),
+    etiqueta_observaciones: esc(et.observaciones),
+    observaciones: esc(r.observaciones || 'Sin observaciones.'),
     titulo_lista: esc((respuestas[0] && respuestas[0].grupo) || 'Elementos para inspeccionar'),
     inspector_nombre: esc(r.inspector_nombre),
     inspector_cargo: esc(r.inspector_cargo || ''),
@@ -309,7 +333,7 @@ function datosPdf(formato, r) {
     total_nc: r.total_nc,
     total_na: r.total_na,
     cumplimiento: r.cumplimiento,
-    seccion_observaciones: r.observaciones ? `<div class="titulo">Observaciones generales</div><div class="caja">${esc(r.observaciones)}</div>` : '',
+    seccion_observaciones: r.observaciones ? `<div class="titulo">${esc(et.observaciones)}</div><div class="caja">${esc(r.observaciones)}</div>` : '',
     plan_accion: esc(r.plan_accion || (r.total_nc ? '' : 'Sin hallazgos: no se requiere plan de acción.')),
     seccion_fotos: fotos.length ? `<div class="titulo">Evidencia fotográfica</div>
       <table class="fotos"><tr>${fotos.map((u, i) => `<td><img src="${esc(u)}" alt="Evidencia ${i + 1}"></td>`).join('')}</tr></table>` : '',
@@ -408,7 +432,9 @@ async function crear(acceso, clave, datos) {
     if (!tipo) throw error(400, 'Indique si la inspección es planeada o no planeada.');
   }
   const ubicacion = String(d.ubicacion || '').trim().slice(0, 160);
-  if (formato.pide_ubicacion && !ubicacion) throw error(400, 'Indique la ubicación inspeccionada.');
+  if (formato.pide_ubicacion && !ubicacion) throw error(400, `Escriba el dato «${formato.etiquetas.ubicacion}».`);
+  const responsableArea = formato.pide_responsable_area ? String(d.responsableArea || '').trim().slice(0, 160) : '';
+  if (formato.pide_responsable_area && !responsableArea) throw error(400, 'Escriba el nombre del responsable del área.');
   const hoy = ahoraBogota();
   const fecha = String(d.fecha || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
@@ -453,7 +479,7 @@ async function crear(acceso, clave, datos) {
   const cumplimiento = totalC + totalNc ? Math.round((totalC * 100) / (totalC + totalNc)) : 100;
 
   const planAccion = String(d.planAccion || '').trim().slice(0, 4000);
-  if (totalNc && !planAccion) throw error(400, 'Hay puntos que no cumplen: escriba el plan de acción.');
+  if (totalNc && !planAccion) throw error(400, `Hay puntos que no cumplen: escriba «${formato.etiquetas.plan}».`);
   const observaciones = String(d.observaciones || '').trim().slice(0, 4000);
   const cfg = await configuracion();
   const fotos = (Array.isArray(d.fotos) ? d.fotos : []).slice(0, cfg.maxFotos).map(bufferDeDataUrl).filter(Boolean);
@@ -506,12 +532,12 @@ async function crear(acceso, clave, datos) {
 
   await pool.execute(
     `INSERT INTO Dynamic_Inspecciones_SST
-      (id, formato, codigo_formato, version_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, ubicacion,
+      (id, formato, codigo_formato, version_formato, tipo_inspeccion, fecha_inspeccion, regional, operacion, ubicacion, responsable_area,
        inspector_usuario, inspector_nombre, inspector_cargo, inspector_es_coordinador, firma_inspector_url,
        coordinador_nombre, coordinador_usuario, firma_coordinador_url, fecha_firma_coordinador, token_firma_coordinador,
        respuestas_json, total_c, total_nc, total_na, cumplimiento, observaciones, plan_accion, fotos_json, fecha_registro)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, formato.clave, formato.codigo, formato.version, tipo, fecha, op.REGIONAL || null, operacion, ubicacion || null,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, formato.clave, formato.codigo, formato.version, tipo, fecha, op.REGIONAL || null, operacion, ubicacion || null, responsableArea || null,
       String(acceso.usuarioId), inspectorNombre, inspectorCargo || null, inspectorEsCoordinador ? 1 : 0, firmaInspectorUrl,
       coordinadorNombre, coordinadorUsuario, firmaCoordinadorUrl, firmaCoordinadorUrl ? hoy.fechaHora : null,
       inspectorEsCoordinador || firmaCoordinadorUrl ? null : crypto.randomUUID(), // enlace de firma (WhatsApp)
@@ -634,8 +660,10 @@ async function resumenPublico(r) {
     totalNc: r.total_nc,
     totalNa: r.total_na,
     ubicacion: r.ubicacion || '',
+    responsableArea: r.responsable_area || '',
+    etiquetas: (formato && formato.etiquetas) || ETIQUETAS,
     respuestas: parseJson(r.respuestas_json, []).map((x) => ({
-      orden: x.orden, texto: x.texto, resultado: x.resultado, observacion: x.observacion || '',
+      orden: x.orden, grupo: x.grupo || '', texto: x.texto, resultado: x.resultado, observacion: x.observacion || '',
       unidad: x.unidad || '', cantidad: x.cantidad == null ? null : x.cantidad, vencimiento: x.vencimiento || '',
     })),
     planAccion: r.plan_accion || '',
