@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const pool = require('./db');
+const { limpiarPlaca, placaValida } = require('./formatoPlaca');
 const { puedeProcesarRetiradosSst } = require('./configSst');
 const { generarPDFDesdeHTML } = require('./renderer');
 const { LOGO_BASE64 } = require('./assets');
@@ -442,8 +443,9 @@ async function buscarPlacasEnMaestro(query) {
  * sin alterar las columnas de clientes que se relacionan con Dynamic_Servicios.
  */
 async function sincronizarPlacaEnMaestroPlacas({ placa, tipoVehiculo, colaborador, sqlDateTime }) {
-  const placaClean = String(placa || '').replace(/[^0-9A-Za-z-]/g, '').trim().toUpperCase();
-  if (!placaClean) return;
+  const placaClean = limpiarPlaca(placa);
+  // La inspección se guarda igual; al maestro de placas solo entran placas de 6 caracteres
+  if (!placaValida(placaClean)) return;
 
   const empleadoStr = `${colaborador.nombre || 'Colaborador'} - ${colaborador.idVinculacion || colaborador.identificacion}`.slice(0, 180);
   const tipoStr = String(tipoVehiculo || '').trim().slice(0, 60);

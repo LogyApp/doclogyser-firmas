@@ -4104,7 +4104,7 @@
         <form onsubmit="event.preventDefault(); guardarAgregarPlaca();">
           <div class="form-group">
             <label>Placa *</label>
-            <input type="text" id="magpl-placa" required placeholder="Ej: ABC123" maxlength="20" style="text-transform: uppercase; font-family: monospace; font-weight: 700;" oninput="this.value = this.value.toUpperCase().replace(/\s+/g, '')">
+            <input type="text" id="magpl-placa" required placeholder="Ej: ABC123" maxlength="10" style="text-transform: uppercase; font-family: monospace; font-weight: 700;" oninput="this.value = limpiarPlaca(this.value).slice(0, 6)">
           </div>
 
           <div class="form-group">
@@ -4160,7 +4160,7 @@
           <input type="hidden" id="medpl-id">
           <div class="form-group">
             <label>Placa *</label>
-            <input type="text" id="medpl-placa" required placeholder="Ej: ABC123" maxlength="20" style="text-transform: uppercase; font-family: monospace; font-weight: 700;" oninput="this.value = this.value.toUpperCase().replace(/\s+/g, '')">
+            <input type="text" id="medpl-placa" required placeholder="Ej: ABC123" maxlength="10" style="text-transform: uppercase; font-family: monospace; font-weight: 700;" oninput="this.value = limpiarPlaca(this.value).slice(0, 6)">
           </div>
 
           <div class="form-group">
@@ -5148,7 +5148,7 @@
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
             <div class="form-group autocomplete-wrapper">
               <label>Placa</label>
-              <input type="text" id="ms-pl1-input" placeholder="Escriba o seleccione..." autocomplete="off" oninput="msPl1Id = null; document.getElementById('ms-pl1-info').textContent = ''; buscarPlaca(this.value)" onfocus="buscarPlaca(this.value)">
+              <input type="text" id="ms-pl1-input" placeholder="Escriba o seleccione..." autocomplete="off" style="text-transform: uppercase;" maxlength="10" oninput="this.value = limpiarPlaca(this.value).slice(0, 6); msPl1Id = null; document.getElementById('ms-pl1-info').textContent = ''; buscarPlaca(this.value)" onfocus="buscarPlaca(this.value)">
               <div class="autocomplete-list" id="ms-pl1-list"></div>
               <small id="ms-pl1-info" style="color: var(--text-muted); font-size: 0.78rem;"></small>
             </div>
@@ -5559,7 +5559,7 @@
             </div>
             <div>
               <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Placa (6 caracteres)</label>
-              <input type="text" id="gs-single-placa" list="gridserv-dl-placas" maxlength="10" placeholder="Ej: ABC123" onfocus="sugerirPlacasGrid(this.value)" oninput="sugerirPlacasGrid(this.value)" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text); text-transform:uppercase;">
+              <input type="text" id="gs-single-placa" list="gridserv-dl-placas" maxlength="10" placeholder="Ej: ABC123" onfocus="sugerirPlacasGrid(this.value)" oninput="this.value = limpiarPlaca(this.value).slice(0, 6); sugerirPlacasGrid(this.value)" style="width:100%; padding:7px 10px; border:1px solid var(--border); border-radius:6px; background:var(--card-bg); color:var(--text); text-transform:uppercase;">
             </div>
             <div>
               <label style="display:block; font-size:0.75rem; font-weight:700; margin-bottom:4px;">Remolque</label>
@@ -8517,6 +8517,12 @@
       renderPlacasTable();
     }
 
+    // Placa: 6 letras o números, en mayúscula (mismo criterio de src/services/formatoPlaca.js).
+    const MENSAJE_PLACA = 'La placa debe tener exactamente 6 caracteres (solo letras y números).';
+    function limpiarPlaca(v) {
+      return String(v === undefined || v === null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    }
+
     // Provisional (migración desde AppSheet): placas con menos o más de 6 caracteres.
     function longitudPlaca(p) {
       return String(p.placa || '').trim().length;
@@ -8911,8 +8917,9 @@
       const mostrarError = (m) => { errEl.textContent = m; errEl.style.display = 'block'; };
       errEl.style.display = 'none';
 
-      const placa = (document.getElementById('magpl-placa').value || '').replace(/\s+/g, '').toUpperCase();
+      const placa = limpiarPlaca(document.getElementById('magpl-placa').value);
       if (!placa) return mostrarError('Escribe la placa.');
+      if (placa.length !== 6) return mostrarError(MENSAJE_PLACA);
       if (!placaNuevaState.tipoCliente) return mostrarError('Escoge el Tipo Cliente: CONTADO o CREDITO.');
       if (placaNuevaState.tipoCliente === 'CREDITO' && !placaNuevaState.clienteCredito) return mostrarError('Para CREDITO escoge el Cliente Crédito de la lista.');
       if (placaNuevaState.tipoCliente === 'CONTADO' && document.getElementById('magpl-nit-input').value.trim() && !placaNuevaState.nit) {
@@ -9115,8 +9122,9 @@
       errEl.style.display = 'none';
 
       const id = document.getElementById('medpl-id').value;
-      const placa = (document.getElementById('medpl-placa').value || '').replace(/\s+/g, '').toUpperCase();
+      const placa = limpiarPlaca(document.getElementById('medpl-placa').value);
       if (!placa) return mostrarError('Escribe la placa.');
+      if (placa.length !== 6) return mostrarError(MENSAJE_PLACA);
       if (!placaEditState.tipoCliente) return mostrarError('Escoge el Tipo Cliente: CONTADO o CREDITO.');
       if (placaEditState.tipoCliente === 'CREDITO' && !placaEditState.clienteCredito) return mostrarError('Para CREDITO escoge el Cliente Crédito de la lista.');
       if (placaEditState.tipoCliente === 'CONTADO' && document.getElementById('medpl-nit-input').value.trim() && !placaEditState.nit) {
@@ -15742,8 +15750,14 @@
           const nuevoRow = document.createElement('div');
           nuevoRow.className = 'autocomplete-item';
           nuevoRow.style.cssText = 'font-weight:700; color:var(--accent);';
-          nuevoRow.textContent = `+ Nueva Placa "${q.trim().toUpperCase()}"`;
-          nuevoRow.onclick = () => crearPlacaNueva(q.trim().toUpperCase());
+          const placaEscrita = limpiarPlaca(q);
+          if (placaEscrita.length === 6) {
+            nuevoRow.textContent = `+ Nueva Placa "${placaEscrita}"`;
+            nuevoRow.onclick = () => crearPlacaNueva(placaEscrita);
+          } else {
+            nuevoRow.style.color = 'var(--text-muted)';
+            nuevoRow.textContent = `Para crear una placa nueva escriba los 6 caracteres (van ${placaEscrita.length}).`;
+          }
           if (q.trim() && !data.some(p => String(p.placa).toUpperCase() === q.trim().toUpperCase())) listEl.appendChild(nuevoRow);
           if (!data.length && !q.trim()) { listEl.style.display = 'none'; return; }
           data.forEach(p => {
@@ -17092,7 +17106,8 @@
       const transportadora = limpiarCeldaExcel(document.getElementById('gs-single-transportadora')?.value);
       const proveedor = limpiarCeldaExcel(document.getElementById('gs-single-proveedor')?.value).toUpperCase();
       const vehiculo = limpiarCeldaExcel(document.getElementById('gs-single-vehiculo')?.value);
-      const placa = limpiarCeldaExcel(document.getElementById('gs-single-placa')?.value).toUpperCase();
+      const placa = limpiarPlaca(limpiarCeldaExcel(document.getElementById('gs-single-placa')?.value));
+      if (placa && placa.length !== 6) { alert(MENSAJE_PLACA); return; }
       const remolque = limpiarCeldaExcel(document.getElementById('gs-single-remolque')?.value);
       const unidad = limpiarCeldaExcel(document.getElementById('gs-single-unidad')?.value);
       const cantidad = parseNumeroCeldaExcel(document.getElementById('gs-single-cantidad')?.value);
@@ -17200,7 +17215,7 @@
         if (nitClean && !gridServCacheClientesNit.has(nitClean)) {
           nitsPend.add(nitClean);
         }
-        const plClean = String(f.placa || '').trim().toUpperCase();
+        const plClean = limpiarPlaca(f.placa);
         if (plClean && !gridServCachePlacas.has(plClean)) {
           placasPend.add(plClean);
         }
@@ -17443,7 +17458,8 @@
         provNuevo = !enCacheP;
       }
 
-      const placa = limpiarCeldaExcel(f.placa).toUpperCase();
+      const placa = limpiarPlaca(limpiarCeldaExcel(f.placa));
+      if (limpiarCeldaExcel(f.placa) && placa.length !== 6) errores.push(MENSAJE_PLACA);
       let placaNueva = false;
       if (placa && placa.length === 6) {
         const enCache = gridServCachePlacas.get(placa);
@@ -17658,7 +17674,7 @@
               <input type="text" list="gridserv-dl-vehiculos" value="${esc(f.vehiculo)}" placeholder="Vehículo" style="${cellInputStyle}" oninput="onGridServCellInput(${idx}, 'vehiculo', this.value)">
             </td>
             <td style="padding: 6px;">
-              <input type="text" list="gridserv-dl-placas" maxlength="10" value="${esc(f.placa)}" placeholder="ABC123" style="${cellInputStyle}; text-transform:uppercase; font-family:monospace;" onfocus="sugerirPlacasGrid(this.value)" oninput="onGridServCellInput(${idx}, 'placa', this.value.toUpperCase())">
+              <input type="text" list="gridserv-dl-placas" maxlength="10" value="${esc(f.placa)}" placeholder="ABC123" style="${cellInputStyle}; text-transform:uppercase; font-family:monospace;" onfocus="sugerirPlacasGrid(this.value)" oninput="this.value = limpiarPlaca(this.value).slice(0, 6); onGridServCellInput(${idx}, 'placa', this.value)">
               <div id="gs-placabadge-${idx}" style="font-size:0.65rem; margin-top:2px;"></div>
             </td>
             <td style="padding: 6px;">
@@ -17970,11 +17986,11 @@
 
       const placaBadge = document.getElementById(`gs-placabadge-${idx}`);
       if (placaBadge) {
-        const pl = limpiarCeldaExcel(f.placa).toUpperCase();
+        const pl = limpiarPlaca(limpiarCeldaExcel(f.placa));
         if (!pl) {
           placaBadge.innerHTML = '';
         } else if (pl.length !== 6) {
-          placaBadge.innerHTML = '<span style="color:var(--text-muted);">No es de 6 car.</span>';
+          placaBadge.innerHTML = '<span style="color:var(--danger); font-weight:700;">✗ Debe tener 6 caracteres</span>';
         } else if (ev.placaNueva) {
           placaBadge.innerHTML = '<span style="color:var(--warning); font-weight:700;">✨ Placa nueva (6 car.)</span>';
         } else {
@@ -18052,7 +18068,7 @@
           const prNorm = normalizarTextoGrid(prClean);
           if (!mapProvNuevos.has(prNorm)) mapProvNuevos.set(prNorm, prClean);
         }
-        const plClean = limpiarCeldaExcel(f.placa).toUpperCase();
+        const plClean = limpiarPlaca(limpiarCeldaExcel(f.placa));
         if (ev.placaNueva && plClean.length === 6) {
           setPlacasNuevas.add(plClean);
         }
@@ -18283,7 +18299,7 @@
           origen: origenVal,
           destino: destinoVal,
           vehiculo: vehiculoVal,
-          placa: placaVal,
+          placa: limpiarPlaca(placaVal) || placaVal,
           actividad: actFinal,
           manifiesto: manifiestoVal,
           remolque: remolqueVal,
