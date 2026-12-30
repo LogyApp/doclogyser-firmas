@@ -315,14 +315,16 @@
   // ── Nueva inspección ──────────────────────────────────────────────────────
   let form = null; // estado del formulario abierto
 
-  function nueva(clave) {
+  // reg: inspección guardada para editarla (mientras el coordinador no firme). Sin reg: inspección nueva.
+  function nueva(clave, reg) {
     const s = estados[clave];
     if (!s || !s.formato) return;
+    const edicion = !!reg;
     modal(); // la ventana se crea la primera vez que se usa
     const f = s.formato;
     const regs = Object.keys(s.opsPorRegional).sort();
-    const unaFirma = !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
-    form = { clave, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: false };
+    const unaFirma = !edicion && !!s.permisos.esCoordinador; // quien registra es coordinador: firma una sola vez
+    form = { clave, editId: edicion ? reg.id : null, tipo: '', respuestas: {}, fotos: [], padCoord: null, padSst: null, firmaRegistrada: null, usarRegistrada: false, unaFirma, coordFirmaAhora: false };
     const elementos = f.tipoLista === 'elementos';
     const et = etiquetas(f);
     const grupos = [];
@@ -333,15 +335,18 @@
     });
     form.grupos = grupos;
     const btnTodo = (gi) => `<button type="button" class="insp-todo-c" onclick="inspSst.todoCumple(${gi})" title="Marca como Cumple las preguntas de esta sección que aún no tienen respuesta">✓ Marcar todo "Cumple"</button>`;
-    $('insp-modal-titulo').innerHTML = `➕ ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)}</small>`;
+    $('insp-modal-titulo').innerHTML = edicion
+      ? `✏️ Editar · ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)} · Radicado ${esc(reg.radicado)}</small>`
+      : `➕ ${esc(f.nombre)}<small>${esc(f.codigo)} · Versión ${esc(f.version)}</small>`;
     $('insp-modal-bd').innerHTML = `
       <div class="insp-sec">Datos de la inspección</div>
       <div class="insp-grid">
         ${f.pideTipo === false ? '' : `<div class="form-group"><label class="form-label">Tipo de inspección</label>
           <div class="insp-seg" id="insp-tipo"><button type="button" onclick="inspSst.tipo('Planeada', this)">Planeada</button><button type="button" onclick="inspSst.tipo('No planeada', this)">No planeada</button></div></div>`}
         <div class="form-group"><label class="form-label">Fecha</label><input type="date" class="form-control" id="insp-fecha" value="${hoyBogota()}" max="${hoyBogota()}"></div>
-        <div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
-        <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>
+        ${edicion ? `<div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" disabled><option>${esc(reg.regional)}</option></select></div>
+        <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" disabled><option>${esc(reg.operacion)}</option></select></div>` : `<div class="form-group"><label class="form-label">Regional</label><select class="form-control" id="insp-regional" onchange="inspSst.regional()"><option value="">Seleccione…</option>${regs.map((r) => `<option>${esc(r)}</option>`).join('')}</select></div>
+        <div class="form-group"><label class="form-label">Operación</label><select class="form-control" id="insp-operacion" onchange="inspSst.operacion()" disabled><option value="">Seleccione la regional</option></select></div>`}
         ${f.pideUbicacion ? `<div class="form-group"><label class="form-label">${esc(et.ubicacion)}</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="${et.ubicacion === 'Ubicación' ? 'Dónde está, p. ej. Muelle 2, oficina' : 'P. ej. Muelle 2, zona de cargue'}"></div>` : ''}
         ${f.pideResponsableArea ? '<div class="form-group"><label class="form-label">Responsable del área</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="Nombre de quien está a cargo del área"></div>' : ''}
       </div>
@@ -365,7 +370,8 @@
       <div class="form-group"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
       <div class="form-group"><label class="form-label">${esc(et.observaciones)}</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
 
-      ${s.maxFotos > 0 ? `
+      ${edicion ? `<div class="insp-sec">Firmas y fotos</div>
+      <div class="insp-caja">La operación, las firmas y las fotos no cambian. Al guardar, el PDF se genera de nuevo con los cambios y reemplaza al anterior; el ${esc(f.firma1 || 'coordinador')} firma después sobre la versión corregida (el enlace de WhatsApp sigue sirviendo).</div>` : `${s.maxFotos > 0 ? `
       <div class="insp-sec">Evidencia fotográfica <span class="insp-progreso">opcional · hasta ${s.maxFotos}</span></div>
       <label class="btn btn-secondary btn-sm" style="min-height:44px;display:inline-flex;align-items:center;gap:6px;cursor:pointer">📷 Agregar foto<input type="file" accept="image/*" capture="environment" multiple style="display:none" onchange="inspSst.fotos(this)"></label>
       <div class="insp-fotos" id="insp-fotos"></div>` : ''}
@@ -382,13 +388,18 @@
         <div class="insp-pad-acc"><span>Firme con el dedo o el mouse</span><button type="button" class="btn btn-secondary btn-sm" onclick="inspSst.limpiarPad('coord')">Limpiar</button></div>
       </div>
       <div id="insp-coord-nota" class="insp-caja">La inspección se guarda con la firma del ${esc(f.firma1 || 'coordinador')} pendiente. Al abrirla de nuevo aparece el espacio para firmar: él con su usuario (puede usar su firma registrada) o aquí, en este equipo; también puede enviarle el enlace por WhatsApp. El PDF se actualiza cuando firme.</div>`}
-      <div style="margin-top:14px" id="insp-firma-sst"><span style="font-size:.85rem;color:var(--text-muted)">Cargando su firma…</span></div>`;
+      <div style="margin-top:14px" id="insp-firma-sst"><span style="font-size:.85rem;color:var(--text-muted)">Cargando su firma…</span></div>`}`;
     $('insp-modal-ft').innerHTML = `
       <button class="btn btn-secondary" onclick="inspSst.cerrar()">Cancelar</button>
-      <button class="btn btn-accent" id="insp-btn-guardar" onclick="inspSst.guardar()">Guardar inspección</button>`;
+      <button class="btn btn-accent" id="insp-btn-guardar" onclick="inspSst.guardar()">${edicion ? 'Guardar cambios' : 'Guardar inspección'}</button>`;
     abrirModal();
     modal().dataset.sinGuardar = '1';
     $('insp-modal-bd').scrollTop = 0;
+    if (edicion) {
+      llenarFormulario(reg);
+      actualizarProgreso();
+      return;
+    }
     if (!unaFirma) {
       form.padCoord = crearPad($('insp-pad-coord'));
       requestAnimationFrame(() => form && form.padCoord.ajustar());
@@ -396,6 +407,33 @@
     if (regs.length === 1) { $('insp-regional').value = regs[0]; elegirRegional(); }
     actualizarProgreso();
     cargarFirmaSst(clave);
+  }
+
+  // Edición: pone en el formulario lo que ya estaba guardado. Si el formato cambió (p. ej. el botiquín pide ahora
+  // cantidades), las preguntas nuevas o los datos que faltan quedan vacíos para completarlos.
+  function llenarFormulario(reg) {
+    const f = estados[form.clave].formato;
+    if (reg.tipo && $('insp-tipo')) {
+      const b = Array.from($('insp-tipo').querySelectorAll('button')).find((x) => x.textContent.trim() === reg.tipo);
+      if (b) inspSst.tipo(reg.tipo, b);
+    }
+    if (reg.fecha) $('insp-fecha').value = reg.fecha;
+    if ($('insp-ubicacion')) $('insp-ubicacion').value = reg.ubicacion || '';
+    if ($('insp-responsable-area')) $('insp-responsable-area').value = reg.responsableArea || '';
+    const porOrden = new Map((reg.respuestas || []).map((x) => [Number(x.orden), x]));
+    f.items.forEach((it) => {
+      const x = porOrden.get(Number(it.orden));
+      if (!x) return;
+      if ($(`insp-can-${it.orden}`) && x.cantidad != null) $(`insp-can-${it.orden}`).value = x.cantidad;
+      if ($(`insp-ven-${it.orden}`) && x.vencimiento) $(`insp-ven-${it.orden}`).value = x.vencimiento;
+      if (['C', 'NC', 'NA'].includes(x.resultado)) {
+        $(`insp-obs-${it.orden}`).value = x.observacion || '';
+        responder(it.orden, x.resultado);
+      }
+    });
+    $('insp-plan').value = reg.planAccion || '';
+    $('insp-observaciones').value = reg.observaciones || '';
+    $('insp-modal-bd').scrollTop = 0;
   }
 
   async function cargarFirmaSst(clave) {
@@ -525,7 +563,7 @@
     let coordinadorUsuario = '';
     let coordinadorNombre = '';
     let firmaCoordinador = null;
-    if (!form.unaFirma) {
+    if (!form.unaFirma && !form.editId) {
       const cSel = $('insp-coord-sel').value;
       if (cSel === '__otro') {
         coordinadorNombre = $('insp-coord').value.trim();
@@ -540,8 +578,8 @@
         if (!firmaCoordinador) return ir($('insp-pad-coord'), `Falta la firma del ${s.formato.firma1 || 'coordinador'}. Si no está presente, escoja «Firma después».`);
       }
     }
-    const firmaSst = form.usarRegistrada ? null : (form.padSst && form.padSst.dataUrl());
-    if (!form.usarRegistrada && !firmaSst) return ir($('insp-pad-sst'), 'Falta su firma.');
+    const firmaSst = form.editId || form.usarRegistrada ? null : (form.padSst && form.padSst.dataUrl());
+    if (!form.editId && !form.usarRegistrada && !firmaSst) return ir($('insp-pad-sst'), 'Falta su firma.');
 
     const datos = {
       tipo: form.tipo,
@@ -571,6 +609,16 @@
     btn.textContent = 'Guardando y generando PDF…';
     try {
       const clave = form.clave;
+      if (form.editId) {
+        const id = form.editId;
+        ['coordinadorUsuario', 'coordinadorNombre', 'firmaCoordinador', 'usarFirmaRegistrada', 'firmaInspector', 'fotos', 'operacion'].forEach((k) => delete datos[k]);
+        const d = await api(`/${encodeURIComponent(clave)}/registros/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(datos) });
+        modal().dataset.sinGuardar = '';
+        form = null;
+        aviso(d.pdfOk ? 'Cambios guardados y PDF actualizado.' : 'Cambios guardados. El PDF no se pudo actualizar: use «Regenerar PDF».', d.pdfOk ? 'success' : 'warning');
+        await cargar(clave);
+        return detalle(clave, id);
+      }
       const d = await api(`/${encodeURIComponent(clave)}/registros`, { method: 'POST', body: JSON.stringify(datos) });
       modal().dataset.sinGuardar = '';
       cerrarModal();
@@ -581,7 +629,7 @@
     } catch (e) {
       aviso(e.message, 'error');
       btn.disabled = false;
-      btn.textContent = 'Guardar inspección';
+      btn.textContent = form && form.editId ? 'Guardar cambios' : 'Guardar inspección';
     }
   }
 
@@ -631,7 +679,9 @@
       ${r.tokenFirma ? htmlEnlaceFirma(f, r) : ''}
       ${r.puedeFirmarCoordinador ? htmlFirmarCoordinador(f, r) : ''}`}`;
     const p = s.permisos;
+    detalleAbierto = r;
     $('insp-modal-ft').innerHTML = `
+      ${r.puedeEditar ? `<button class="btn btn-secondary" onclick="inspSst.editar('${clave}')">✏️ Editar</button>` : ''}
       ${p.eliminar ? `<button class="btn btn-secondary" style="color:var(--danger);margin-right:auto" onclick="inspSst.eliminar('${clave}', '${esc(r.id)}')">Eliminar</button>` : ''}
       ${p.crear ? `<button class="btn btn-secondary" onclick="inspSst.regenerar('${clave}', '${esc(r.id)}', this)">${r.pdfUrl ? 'Regenerar PDF' : 'Generar PDF'}</button>` : ''}
       ${r.pdfUrl ? `<a class="btn btn-accent" href="${esc(r.pdfUrl)}" target="_blank" rel="noopener">Abrir PDF</a>` : ''}
@@ -710,6 +760,7 @@
   // ── Firma del coordinador después de guardar ──────────────────────────────
   // El coordinador escogido (con su sesión) usa su firma registrada o dibuja una; SST la toma en su equipo.
   let firmaDet = null;
+  let detalleAbierto = null; // inspección abierta en el detalle (para editarla)
 
   function htmlFirmarCoordinador(f, r) {
     const quien = esc(f.firma1 || 'coordinador').toLowerCase();
@@ -848,6 +899,7 @@
     },
     responder,
     revisarElemento,
+    editar(clave) { if (detalleAbierto) nueva(clave, detalleAbierto); },
     // Como en el ATS: marca Cumple las preguntas sin respuesta de una sección (gi) o de todas. No cambia las ya respondidas
     // (un No cumple marcado se respeta). En listas de elementos, revisarElemento vuelve No cumple lo vencido o sin existencias.
     todoCumple(gi) {

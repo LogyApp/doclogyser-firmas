@@ -416,16 +416,9 @@ function bufferDeDataUrl(dataUrl) {
   return m ? { tipo: m[1], buffer: Buffer.from(m[2], 'base64') } : null;
 }
 
-/* datos: { tipo, fecha, regional, operacion, respuestas: [{ orden, resultado, observacion }], observaciones, planAccion,
-   coordinadorUsuario (ID de Maestro_Usuarios) | coordinadorNombre (si no tiene usuario), firmaCoordinador (dataURL,
-   opcional: si no firma ahora, firma después desde el detalle), firmaInspector (dataURL) | usarFirmaRegistrada,
-   fotos: [dataURL] }. Si quien registra es coordinador, no se pide coordinador: una sola firma, la suya. */
-async function crear(acceso, clave, datos) {
-  const formato = await obtenerFormato(clave);
-  if (!formato) throw error(404, 'El formato de inspección no existe o está inactivo.');
-  if (!formato.items.length) throw error(400, 'El formato no tiene preguntas configuradas.');
-  const d = datos || {};
-
+// Lo que se responde en el formulario (sirve para registrar y para editar): tipo, fecha, ubicación, responsable del
+// área, respuestas con sus totales, plan de acción y observaciones. Lanza un error 400 con el primer dato que falta.
+function leerContenido(formato, d) {
   let tipo = '';
   if (formato.pide_tipo) {
     tipo = TIPOS.find((t) => normalizar(t) === normalizar(d.tipo));
@@ -439,12 +432,6 @@ async function crear(acceso, clave, datos) {
   const fecha = String(d.fecha || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
   if (fecha > hoy.fecha) throw error(400, 'La fecha de la inspección no puede ser posterior a hoy.');
-  const operacion = String(d.operacion || '').trim();
-  if (!operacion) throw error(400, 'Seleccione la operación inspeccionada.');
-  if (!enAlcance(acceso, operacion)) throw error(403, 'La operación seleccionada está fuera de su alcance.');
-  const [[op]] = await pool.execute('SELECT REGIONAL FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1', [operacion]);
-  if (!op) throw error(400, 'La operación seleccionada no existe.');
-
   const mapa = new Map((Array.isArray(d.respuestas) ? d.respuestas : []).map((x) => [Number(x && x.orden), x]));
   const respuestas = formato.items.map((it) => {
     const x = mapa.get(Number(it.orden)) || {};
@@ -481,6 +468,27 @@ async function crear(acceso, clave, datos) {
   const planAccion = String(d.planAccion || '').trim().slice(0, 4000);
   if (totalNc && !planAccion) throw error(400, `Hay puntos que no cumplen: escriba «${formato.etiquetas.plan}».`);
   const observaciones = String(d.observaciones || '').trim().slice(0, 4000);
+  return { tipo, ubicacion, responsableArea, fecha, respuestas, totalC, totalNc, totalNa, cumplimiento, planAccion, observaciones };
+}
+
+/* datos: { tipo, fecha, regional, operacion, respuestas: [{ orden, resultado, observacion }], observaciones, planAccion,
+   coordinadorUsuario (ID de Maestro_Usuarios) | coordinadorNombre (si no tiene usuario), firmaCoordinador (dataURL,
+   opcional: si no firma ahora, firma después desde el detalle), firmaInspector (dataURL) | usarFirmaRegistrada,
+   fotos: [dataURL] }. Si quien registra es coordinador, no se pide coordinador: una sola firma, la suya. */
+async function crear(acceso, clave, datos) {
+  const formato = await obtenerFormato(clave);
+  if (!formato) throw error(404, 'El formato de inspección no existe o está inactivo.');
+  if (!formato.items.length) throw error(400, 'El formato no tiene preguntas configuradas.');
+  const d = datos || {};
+
+  const { tipo, ubicacion, responsableArea, fecha, respuestas, totalC, totalNc, totalNa, cumplimiento, planAccion, observaciones } = leerContenido(formato, d);
+  const hoy = ahoraBogota();
+  const operacion = String(d.operacion || '').trim();
+  if (!operacion) throw error(400, 'Seleccione la operación inspeccionada.');
+  if (!enAlcance(acceso, operacion)) throw error(403, 'La operación seleccionada está fuera de su alcance.');
+  const [[op]] = await pool.execute('SELECT REGIONAL FROM Maestro_Operaciones WHERE OPERACIÓN = ? LIMIT 1', [operacion]);
+  if (!op) throw error(400, 'La operación seleccionada no existe.');
+
   const cfg = await configuracion();
   const fotos = (Array.isArray(d.fotos) ? d.fotos : []).slice(0, cfg.maxFotos).map(bufferDeDataUrl).filter(Boolean);
 
@@ -556,6 +564,44 @@ async function crear(acceso, clave, datos) {
 
 async function regenerarPdf(r) {
   return generarPdf(r);
+}
+
+// ── Editar ───────────────────────────────────────────────────────────────────
+// Se puede editar mientras el coordinador no haya firmado, y nunca si la registró un coordinador (una sola firma:
+// queda cerrada al guardar). La edita quien puede registrar inspecciones (SST) dentro de su alcance.
+function puedeEditar(r, puedeRegistrar) {
+  return !!r && !!puedeRegistrar && !Number(r.inspector_es_coordinador) && !r.firma_coordinador_url;
+}
+
+// Cambia las respuestas, datos generales, plan y observaciones (no la operación, las firmas ni las fotos) con las
+// preguntas vigentes del formato, y regenera el PDF en la misma ruta del bucket. auditar(actualizar) envuelve el
+// UPDATE para dejar constancia de lo que cambió (auditoria.editarFila en la ruta).
+async function editar(r, datos, auditar) {
+  if (Number(r.inspector_es_coordinador)) throw error(409, 'Esta inspección la registró el coordinador: no se puede editar después de guardada.');
+  if (r.firma_coordinador_url) throw error(409, 'El coordinador ya firmó esta inspección: no se puede editar.');
+  const formato = await obtenerFormato(r.formato);
+  if (!formato) throw error(404, 'El formato de inspección no existe o está inactivo.');
+  const c = leerContenido(formato, datos || {});
+  const actualizar = async (conn) => {
+    const [upd] = await conn.execute(
+      `UPDATE Dynamic_Inspecciones_SST
+          SET codigo_formato = ?, version_formato = ?, tipo_inspeccion = ?, fecha_inspeccion = ?, ubicacion = ?, responsable_area = ?,
+              respuestas_json = ?, total_c = ?, total_nc = ?, total_na = ?, cumplimiento = ?, observaciones = ?, plan_accion = ?
+        WHERE id = ? AND firma_coordinador_url IS NULL AND inspector_es_coordinador = 0`,
+      [formato.codigo, formato.version, c.tipo, c.fecha, c.ubicacion || null, c.responsableArea || null,
+        JSON.stringify(c.respuestas), c.totalC, c.totalNc, c.totalNa, c.cumplimiento, c.observaciones || null, c.planAccion || null, r.id]
+    );
+    if (!upd.affectedRows) throw error(409, 'El coordinador acaba de firmar esta inspección: ya no se puede editar.');
+  };
+  await (auditar ? auditar(actualizar) : actualizar(pool));
+  let pdfOk = true;
+  try {
+    await generarPdf(await obtener(r.id));
+  } catch (err) {
+    pdfOk = false; // los cambios quedan; el PDF se puede regenerar desde el detalle
+    console.error('[inspeccionesSst] No se pudo regenerar el PDF tras editar', r.id, err);
+  }
+  return { registro: await obtener(r.id), pdfOk };
 }
 
 // ¿Quién puede firmar como coordinador una inspección guardada sin su firma?
@@ -694,6 +740,8 @@ module.exports = {
   coordinadoresSugeridos,
   crear,
   regenerarPdf,
+  puedeEditar,
+  editar,
   esRolCoordinador,
   puedeFirmarCoordinador,
   firmarCoordinador,

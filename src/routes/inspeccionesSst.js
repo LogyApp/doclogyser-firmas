@@ -116,6 +116,7 @@ router.get('/api/:formato/registros/:id', async (req, res) => {
     const puedeRegistrar = await rolPuedeSst(acceso.rol, insp.SECCION_CONFIG, 'crear');
     const registro = insp.detalle(r, acceso.usuarioId);
     registro.puedeFirmarCoordinador = insp.puedeFirmarCoordinador(r, acceso, puedeRegistrar);
+    registro.puedeEditar = insp.puedeEditar(r, puedeRegistrar);
     // El coordinador que abre su inspección ve su firma registrada para usarla
     registro.firmaRegistrada = registro.puedeFirmarCoordinador && registro.esElCoordinador
       ? (await urlFirmaRegistrada(acceso.usuarioId)) || null : null;
@@ -139,6 +140,25 @@ router.post('/api/:formato/registros', async (req, res) => {
     res.json({ ok: true, registro: insp.detalle(r, acceso.usuarioId) });
   } catch (err) {
     responderError(res, err, 'POST registro', 'No se pudo guardar la inspección.');
+  }
+});
+
+// Editar mientras el coordinador no firme (nunca si la registró un coordinador). Regenera el PDF en la misma ruta.
+router.put('/api/:formato/registros/:id', async (req, res) => {
+  try {
+    const { formato, acceso } = await accesoFormato(req);
+    if (!formato || !acceso) return res.status(403).json({ error: 'No tiene acceso a este formato.' });
+    if (!(await rolPuedeSst(acceso.rol, insp.SECCION_CONFIG, 'crear'))) return res.status(403).json({ error: 'Su rol no puede editar inspecciones.' });
+    const r = await insp.obtener(req.params.id);
+    if (!r || r.formato !== formato.clave || !insp.enAlcance(acceso, r.operacion)) return res.status(404).json({ error: 'No se encontró la inspección.' });
+    const ctx = auditoria.contexto(req, acceso);
+    const { registro, pdfOk } = await insp.editar(r, req.body || {}, (actualizar) => auditoria.editarFila(ctx, {
+      modulo: 'sst', seccion: formato.seccion_menu, tabla: 'Dynamic_Inspecciones_SST', llave: 'id', registroId: r.id,
+      referencia: (f) => f && `${f.codigo_formato} ${f.operacion} ${String(f.fecha_inspeccion || '').slice(0, 10)}`,
+    }, actualizar));
+    res.json({ ok: true, pdfOk, registro: insp.detalle(registro, acceso.usuarioId) });
+  } catch (err) {
+    responderError(res, err, 'PUT registro', 'No se pudo guardar la edición de la inspección.');
   }
 });
 
