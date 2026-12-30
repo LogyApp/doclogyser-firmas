@@ -145,7 +145,7 @@ function requerirSesion({ permitirCambioPendiente = false } = {}) {
           return res.redirect(302, '/login');
         }
         const destino = authService.sanitizarDestino(req.originalUrl, '/home');
-        const loginUrl = `/login?next=${encodeURIComponent(destino)}`;
+        const loginUrl = destino === '/home' ? '/login' : `/login?next=${encodeURIComponent(destino)}`;
         if (esPeticionApi(req)) {
           return res.status(401).json({ ok: false, error: 'Debes iniciar sesión.', loginUrl });
         }

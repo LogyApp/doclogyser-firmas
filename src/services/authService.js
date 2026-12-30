@@ -246,6 +246,35 @@ function limpiarCookieSesion(res, req) {
   res.append('Set-Cookie', partes.join('; '));
 }
 
+const RUTAS_MODULOS_RAIZ = new Set([
+  '/', '/home', '/nomina', '/facturacion', '/contabilidad', '/sst',
+  '/talenthub', '/cloud-docs', '/clouddocs', '/inventario',
+  '/configuracion', '/auditoria', '/directorio', '/directoriocorporativo', '/ia',
+]);
+const PARAMS_GENERICOS_MODULO = new Set(['usuario', 'tab', 'vista', 'subtab']);
+
+/**
+ * Indica si una URL apunta a una pantalla general de un módulo (ej. /nomina, /nomina?tab=activos,
+ * /contabilidad?usuario=X) y no a un enlace profundo de un registro puntual (ej. ?id=..., ?identificacion=...,
+ * /gestionar-retiro?...).
+ */
+function esPantallaGeneralModulo(destino) {
+  if (typeof destino !== 'string') return false;
+  const s = destino.trim();
+  if (!s.startsWith('/')) return false;
+  const idx = s.indexOf('?');
+  const ruta = (idx >= 0 ? s.slice(0, idx) : s).replace(/\/+$/, '').toLowerCase() || '/';
+  if (!RUTAS_MODULOS_RAIZ.has(ruta)) return false;
+  if (idx < 0) return true;
+  const qs = s.slice(idx + 1).split('#')[0];
+  if (!qs) return true;
+  const params = new URLSearchParams(qs);
+  for (const k of params.keys()) {
+    if (!PARAMS_GENERICOS_MODULO.has(String(k).toLowerCase())) return false;
+  }
+  return true;
+}
+
 function sanitizarDestino(next, fallback = '/home') {
   if (typeof next !== 'string') return fallback;
   const s = next.trim();
@@ -253,6 +282,9 @@ function sanitizarDestino(next, fallback = '/home') {
   if (/[\r\n]/.test(s)) return fallback;
   const rutaBase = s.split('?')[0].toLowerCase();
   if (['/login', '/logout', '/recuperar-clave', '/restablecer-clave'].includes(rutaBase)) {
+    return fallback;
+  }
+  if (esPantallaGeneralModulo(s)) {
     return fallback;
   }
   return s;
@@ -851,6 +883,7 @@ module.exports = {
   verificarTokenSesion,
   establecerCookieSesion,
   limpiarCookieSesion,
+  esPantallaGeneralModulo,
   sanitizarDestino,
   extraerCedulaDeColaborador,
   obtenerCuentaPorId,
