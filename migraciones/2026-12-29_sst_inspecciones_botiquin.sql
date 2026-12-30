@@ -54,7 +54,7 @@ INSERT IGNORE INTO Maestro_Inspecciones_Item (formato, orden, grupo, texto, unid
   ('botiquin', 6,  'Relación de elementos del botiquín portátil', 'Venda elástica 3 x 5 yardas', '1 unidad', 0),
   ('botiquin', 7,  'Relación de elementos del botiquín portátil', 'Venda elástica 5 x 5 yardas', '1 unidad', 0),
   ('botiquin', 8,  'Relación de elementos del botiquín portátil', 'Venda de algodón 3 x 5 yardas', '1 unidad', 0),
-  ('botiquin', 9,  'Relación de elementos del botiquín portátil', 'Venda de algodón 3 x 5 yardas', '1 unidad', 0),
+  ('botiquin', 9,  'Relación de elementos del botiquín portátil', 'Venda de algodón 5 x 5 yardas', '1 unidad', 0),
   ('botiquin', 10, 'Relación de elementos del botiquín portátil', 'Yodopovidona (jabón quirúrgico)', '1 Frasco * 120 ml', 1),
   ('botiquin', 11, 'Relación de elementos del botiquín portátil', 'Solución salina 250 cc o 500 cc', '1 unidad', 1),
   ('botiquin', 12, 'Relación de elementos del botiquín portátil', 'Termómetro digital', '1 unidad', 0),
