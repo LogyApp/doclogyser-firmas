@@ -14,7 +14,7 @@ const {
   generarHtmlVistaFirma,
   procesarFirmaDocumento
 } = require('../services/seleccionFirmas');
-const { obtenerDocsSeleccion, ID_HOJA_VIDA, MARCA_HV_ASPIRANTE, rutaHvAspirante, validarPasoEnProceso, validarFirmasParaContratar, puedeDesbloquearAspirante, puedeIniciarReingreso, prefijosConservarReingreso, puedeRegenerarHv } = require('../services/docsSeleccion');
+const { obtenerDocsSeleccion, ID_HOJA_VIDA, ID_OTROSI_ACOSO, obtenerDocOtrosiAcoso, MARCA_HV_ASPIRANTE, rutaHvAspirante, validarPasoEnProceso, validarFirmasParaContratar, puedeDesbloquearAspirante, puedeIniciarReingreso, prefijosConservarReingreso, puedeRegenerarHv } = require('../services/docsSeleccion');
 const { regenerarHojaVidaAspirante } = require('../services/hojaVidaService');
 const { motivoBloqueoFirma, regenerarDocumentoFirmado } = require('../services/seleccionFirmas');
 const { avisarFirmasCompletas } = require('../services/avisosSeleccion');
@@ -424,6 +424,27 @@ router.get('/portal/:uuid', async (req, res) => {
       const seleccion = filas.filter((f) => f.origen === 'Seleccion').map((f) => ({
         nombre: f.nombre_documento, firmado: f.estado === 'Firmado',
       }));
+      // Si el trabajador ya firmó el Otrosí de Acoso Sexual/VBG (Id 106) por fuera de la renovación
+      // (ej. desde el Portal del Empleado), mostrarlo también como "✓ Firmado" en la lista de chequeo.
+      const otrosiEnFilas = filas.some((f) => f.origen === 'Seleccion' && Number(f.documento) === ID_OTROSI_ACOSO);
+      if (!otrosiEnFilas && asp.identificacion) {
+        const yaHv = cargados.some((c) => Number(c.id_config_doc) === ID_OTROSI_ACOSO && ['firmado', 'aprobado'].includes(String(c.estado || '').trim().toLowerCase()) && c.gcs_path);
+        let yaMdt = false;
+        if (!yaHv) {
+          const [[rMdt]] = await pool.execute(
+            `SELECT 1 FROM Maestro_docTrabajador
+              WHERE \`Identificación\` = ? AND TipoDocumento = ?
+                AND COALESCE(\`Validación\`, '') NOT IN ('DESACTUALIZADO', 'ERROR')
+                AND Doc IS NOT NULL LIMIT 1`,
+            [String(asp.identificacion), String(ID_OTROSI_ACOSO)]
+          ).catch(() => [[null]]);
+          yaMdt = !!rMdt;
+        }
+        if (yaHv || yaMdt) {
+          const metaOtrosi = await obtenerDocOtrosiAcoso();
+          seleccion.unshift({ nombre: metaOtrosi.nombre, firmado: true });
+        }
+      }
       const sst = await renovacionDocs.documentosSstPortal(uuid, filas, req);
       return res.send(generarHtmlRenovacionPortal({
         nombre, renovacion: filas.length ? filas[0].renovacion_nombre : '',
