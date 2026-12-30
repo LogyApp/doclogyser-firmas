@@ -80,6 +80,7 @@ router.get('/api/:formato/registros', async (req, res) => {
         instruccion: formato.instruccion, firma1: formato.firma_1, firma2: formato.firma_2, items: formato.items,
         tipoLista: formato.tipo_lista, pideTipo: !!formato.pide_tipo, pideUbicacion: !!formato.pide_ubicacion,
         pideResponsableArea: !!formato.pide_responsable_area, etiquetas: formato.etiquetas,
+        opcionesEquipo: formato.tipo_lista === 'extintores' ? cfg.opcionesExtintor : undefined,
       },
       registros,
       permisos: { crear, eliminar, esSistema: acceso.rol === 'Sistema', esCoordinador: insp.esRolCoordinador(acceso.rol, cfg) },
@@ -97,11 +98,13 @@ router.get('/api/:formato/formulario', async (req, res) => {
     const { formato, acceso } = await accesoFormato(req);
     if (!formato || !acceso) return res.status(403).json({ error: 'No tiene acceso a este formato.' });
     const operacion = String(req.query.operacion || '');
-    const [firmaRegistrada, coordinadores] = await Promise.all([
+    const enOp = operacion && insp.enAlcance(acceso, operacion);
+    const [firmaRegistrada, coordinadores, equiposAnteriores] = await Promise.all([
       urlFirmaRegistrada(acceso.usuarioId),
-      operacion && insp.enAlcance(acceso, operacion) ? insp.coordinadoresSugeridos(operacion) : [],
+      enOp ? insp.coordinadoresSugeridos(operacion) : [],
+      enOp && formato.tipo_lista === 'extintores' ? insp.equiposAnteriores(formato.clave, operacion) : [],
     ]);
-    res.json({ firmaRegistrada: firmaRegistrada || null, coordinadores });
+    res.json({ firmaRegistrada: firmaRegistrada || null, coordinadores, equiposAnteriores });
   } catch (err) {
     responderError(res, err, 'GET formulario', 'No se pudieron cargar los datos del formulario.');
   }

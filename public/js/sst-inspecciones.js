@@ -77,6 +77,24 @@
       .insp-item-datos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; }
       .insp-item-datos label { font-size:.76rem; font-weight:600; color:var(--text-muted); display:block; }
       .insp-item-datos input { margin-top:2px; }
+      .insp-eq { border:1px solid var(--border); border-radius:var(--radius-md, 8px); padding:10px 12px; margin-bottom:10px; background:var(--card-bg); }
+      .insp-eq.falta { border-color:var(--danger); }
+      .insp-eq.malo { border-left:4px solid var(--danger); }
+      .insp-eq.bueno { border-left:4px solid var(--success); }
+      .insp-eq-hd { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+      .insp-eq-hd b { font-size:.95rem; color:var(--primary); margin-right:auto; }
+      [data-theme="dark"] .insp-eq-hd b { color:var(--text); }
+      .insp-eq-quitar { min-height:44px; min-width:44px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--danger); border-radius:var(--radius-sm); cursor:pointer; font-weight:700; }
+      .insp-eq-datos { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-bottom:8px; }
+      .insp-eq-datos label, .insp-eq-acc label { font-size:.76rem; font-weight:600; color:var(--text-muted); display:block; }
+      .insp-eq-datos .form-control, .insp-eq-acc .form-control { font-size:16px; min-height:44px; margin-top:2px; width:100%; }
+      .insp-eq-cond { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:6px 12px; }
+      .insp-eq-cond > div { display:flex; align-items:center; gap:8px; }
+      .insp-eq-cond span { flex:1; font-size:.86rem; }
+      .insp-eq-cond .insp-res { flex:0 0 150px; }
+      .insp-eq-hall { margin-top:8px; padding:8px 10px; border-radius:var(--radius-sm); background:var(--danger-soft); color:var(--danger-dark, var(--danger)); font-size:.84rem; font-weight:600; }
+      .insp-eq-acc { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; margin-top:8px; }
+      .insp-eq-acc .ancho { grid-column:1 / -1; }
       .insp-det-extra { font-size:.8rem; color:var(--text-muted); margin-top:3px; }
       .insp-progreso { font-size:.8rem; font-weight:600; color:var(--text-muted); text-transform:none; letter-spacing:0; }
       .insp-pad-wrap { border:1px dashed var(--border-strong, var(--border)); border-radius:var(--radius-md, 8px); background:#fff; position:relative; }
@@ -350,7 +368,7 @@
         ${f.pideUbicacion ? `<div class="form-group"><label class="form-label">${esc(et.ubicacion)}</label><input type="text" class="form-control" id="insp-ubicacion" maxlength="160" placeholder="${et.ubicacion === 'Ubicación' ? 'Dónde está, p. ej. Muelle 2, oficina' : 'P. ej. Muelle 2, zona de cargue'}"></div>` : ''}
         ${f.pideResponsableArea ? '<div class="form-group"><label class="form-label">Responsable del área</label><input type="text" class="form-control" id="insp-responsable-area" maxlength="160" placeholder="Nombre de quien está a cargo del área"></div>' : ''}
       </div>
-      ${grupos.map((g, gi) => `
+      ${f.tipoLista === 'extintores' ? htmlBaseEquipos(f) : grupos.map((g, gi) => `
         ${gi === 0 && grupos.length > 1 ? `<div style="display:flex;justify-content:flex-end;margin:14px 0 -6px"><button type="button" class="insp-todo-c" onclick="inspSst.todoCumple()" title="Marca como Cumple todas las preguntas que aún no tienen respuesta">✓ Marcar todo "Cumple" en todas las secciones</button></div>` : ''}
         <div class="insp-sec"><span>${esc(g.grupo || 'Elementos para inspeccionar')}</span><span class="insp-sec-acc">${gi === 0 ? '<span class="insp-progreso" id="insp-progreso"></span>' : ''}${btnTodo(gi)}</span></div>
         ${f.instruccion && gi === 0 ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
@@ -366,8 +384,8 @@
             <input type="text" class="form-control insp-campo" id="insp-obs-${it.orden}" maxlength="500" placeholder="Describa el hallazgo de este punto (obligatorio)" style="display:none">
           </div>`).join('')}`).join('')}
 
-      <div class="insp-sec">${esc(et.plan)} y ${esc(et.observaciones.charAt(0).toLowerCase() + et.observaciones.slice(1))}</div>
-      <div class="form-group"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
+      <div class="insp-sec">${f.tipoLista === 'extintores' ? esc(et.observaciones) : `${esc(et.plan)} y ${esc(et.observaciones.charAt(0).toLowerCase() + et.observaciones.slice(1))}`}</div>
+      <div class="form-group" style="${f.tipoLista === 'extintores' ? 'display:none' : ''}"><label class="form-label">${esc(et.plan)} <span id="insp-plan-req" style="color:var(--danger);display:none">(obligatorio: hay puntos que no cumplen)</span></label><textarea class="form-control insp-campo" id="insp-plan" rows="3" maxlength="4000" placeholder="Qué se va a hacer, quién lo hace y para cuándo"></textarea></div>
       <div class="form-group"><label class="form-label">${esc(et.observaciones)}</label><textarea class="form-control insp-campo" id="insp-observaciones" rows="2" maxlength="4000"></textarea></div>
 
       ${edicion ? `<div class="insp-sec">Firmas y fotos</div>
@@ -395,6 +413,11 @@
     abrirModal();
     modal().dataset.sinGuardar = '1';
     $('insp-modal-bd').scrollTop = 0;
+    if (f.tipoLista === 'extintores') {
+      form.equipos = [];
+      pintarEquipos();
+      $('insp-fecha').addEventListener('change', () => form && pintarEquipos()); // la recarga vencida depende de la fecha
+    }
     if (edicion) {
       llenarFormulario(reg);
       actualizarProgreso();
@@ -413,15 +436,23 @@
   // cantidades), las preguntas nuevas o los datos que faltan quedan vacíos para completarlos.
   function llenarFormulario(reg) {
     const f = estados[form.clave].formato;
+    if (reg.fecha) $('insp-fecha').value = reg.fecha; // antes de los extintores: la recarga vencida depende de la fecha
+    if (f.tipoLista === 'extintores') {
+      form.equipos = (reg.respuestas || []).map((e) => ({
+        tipo: e.tipo || '', agente: e.agente || '', capacidad: e.capacidad || '', ubicacion: e.ubicacion || '',
+        recarga: e.recarga || '', proximaRecarga: e.proximaRecarga || '', condiciones: { ...(e.condiciones || {}) },
+        accion: e.accion || '', responsable: e.responsable || '', fechaInicio: e.fechaInicio || '', fechaFin: e.fechaFin || '',
+      }));
+      pintarEquipos();
+    }
     if (reg.tipo && $('insp-tipo')) {
       const b = Array.from($('insp-tipo').querySelectorAll('button')).find((x) => x.textContent.trim() === reg.tipo);
       if (b) inspSst.tipo(reg.tipo, b);
     }
-    if (reg.fecha) $('insp-fecha').value = reg.fecha;
     if ($('insp-ubicacion')) $('insp-ubicacion').value = reg.ubicacion || '';
     if ($('insp-responsable-area')) $('insp-responsable-area').value = reg.responsableArea || '';
     const porOrden = new Map((reg.respuestas || []).map((x) => [Number(x.orden), x]));
-    f.items.forEach((it) => {
+    if (f.tipoLista !== 'extintores') f.items.forEach((it) => {
       const x = porOrden.get(Number(it.orden));
       if (!x) return;
       if ($(`insp-can-${it.orden}`) && x.cantidad != null) $(`insp-can-${it.orden}`).value = x.cantidad;
@@ -469,6 +500,7 @@
   // Coordinadores de la operación (usuarios de LogyApp), como Informes Disciplinarios toma el nombre de quien reporta.
   // Con usuario, el coordinador puede firmar después con su sesión. "Otra persona" permite escribir el nombre.
   async function elegirOperacion() {
+    if (estados[form.clave].formato.tipoLista === 'extintores') cargarEquiposAnteriores($('insp-operacion').value);
     if (form.unaFirma) return;
     const op = $('insp-operacion').value;
     const sel = $('insp-coord-sel');
@@ -506,6 +538,12 @@
   }
 
   function actualizarProgreso() {
+    if (estados[form.clave].formato.tipoLista === 'extintores') {
+      const prog = $('insp-progreso');
+      const malos = form.equipos.filter((e) => estadoEquipo(e).malo).length;
+      if (prog) prog.textContent = `${plural(form.equipos.length, 'extintor', 'extintores')}${malos ? ` · ${malos} con hallazgos` : ''}`;
+      return;
+    }
     const total = estados[form.clave].formato.items.length;
     const resp = Object.keys(form.respuestas).length;
     const prog = $('insp-progreso');
@@ -539,7 +577,12 @@
     const et = etiquetas(s.formato);
     if (s.formato.pideUbicacion && !$('insp-ubicacion').value.trim()) return ir($('insp-ubicacion'), `Escriba el dato «${et.ubicacion}».`);
     if (s.formato.pideResponsableArea && !$('insp-responsable-area').value.trim()) return ir($('insp-responsable-area'), 'Escriba el nombre del responsable del área.');
-    if (faltan.length) {
+    const esExt = s.formato.tipoLista === 'extintores';
+    if (esExt) {
+      const err = validarEquipos();
+      if (err) return ir(err.el, err.msg);
+    }
+    if (!esExt && faltan.length) {
       faltan.forEach((it) => $(`insp-item-${it.orden}`).classList.add('falta'));
       return ir($(`insp-item-${faltan[0].orden}`), `Faltan ${faltan.length} pregunta${faltan.length === 1 ? '' : 's'} por responder.`);
     }
@@ -587,7 +630,8 @@
       operacion: $('insp-operacion').value,
       ubicacion: s.formato.pideUbicacion ? $('insp-ubicacion').value.trim() : '',
       responsableArea: s.formato.pideResponsableArea ? $('insp-responsable-area').value.trim() : '',
-      respuestas: items.map((it) => {
+      equipos: esExt ? form.equipos : undefined,
+      respuestas: esExt ? [] : items.map((it) => {
         const x = { orden: it.orden, resultado: form.respuestas[it.orden], observacion: form.respuestas[it.orden] === 'NC' ? $(`insp-obs-${it.orden}`).value.trim() : '' };
         if (s.formato.tipoLista === 'elementos') {
           x.cantidad = $(`insp-can-${it.orden}`).value.trim();
@@ -651,10 +695,10 @@
         ${r.tipo ? `<div><div class="form-label">Tipo</div><strong>${esc(r.tipo)}</strong></div>` : ''}
         ${r.ubicacion ? `<div><div class="form-label">${esc(et.ubicacion)}</div><strong>${esc(r.ubicacion)}</strong></div>` : ''}
         ${r.responsableArea ? `<div><div class="form-label">Responsable del área</div><strong>${esc(r.responsableArea)}</strong></div>` : ''}
-        <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}</div></div>
+        <div><div class="form-label">Cumplimiento</div><strong style="color:${colorCumplimiento(r.cumplimiento)}">${r.cumplimiento}%</strong><div style="color:var(--text-muted);font-size:.78rem">${f.tipoLista === 'extintores' ? `En buen estado: ${r.totalC} · Con hallazgos: ${r.totalNc}` : `Cumple: ${r.totalC} · No cumple: ${r.totalNc} · No aplica: ${r.totalNa}`}</div></div>
         <div><div class="form-label">Inspeccionado por</div><strong>${esc(r.inspector)}</strong><div style="color:var(--text-muted);font-size:.78rem">${esc(r.inspectorCargo)}</div></div>
       </div>
-      <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : 'Lista de chequeo'}</div>
+      <div class="insp-sec">${f.tipoLista === 'elementos' ? 'Elementos' : f.tipoLista === 'extintores' ? 'Extintores' : 'Lista de chequeo'}</div>
       <table class="insp-det-tabla no-densidad">${r.respuestas.map((x) => `${(() => {
         // Varias secciones (riesgo mecánico): el nombre de cada una antes de sus preguntas
         if (!variosGrupos || (x.grupo || '') === grupoDet) return '';
@@ -721,6 +765,130 @@
     if (!obs.value.trim()) obs.value = motivo;
     responder(orden, 'NC');
     aviso(`${orden}. ${it.texto}: ${motivo.toLowerCase()}, queda como No cumple.`, 'warning');
+  }
+
+  // ── Extintores (tipo_lista 'extintores'): una tarjeta por equipo ────────────
+  const CONDICION = {
+    BM: { valores: ['B', 'M'], bueno: 'B', texto: { B: 'Bueno', M: 'Malo' } },
+    SN: { valores: ['S', 'N'], bueno: 'S', texto: { S: 'Sí', N: 'No' } },
+  };
+  const equipoVacio = () => ({ tipo: '', agente: '', capacidad: '', ubicacion: '', recarga: '', proximaRecarga: '', condiciones: {}, accion: '', responsable: '', fechaInicio: '', fechaFin: '' });
+  function unAnoDespues(fecha) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha || '');
+    return m ? `${Number(m[1]) + 1}-${m[2]}-${m[3] === '29' && m[2] === '02' ? '28' : m[3]}` : '';
+  }
+  // Mismas reglas del servidor: una condición mala o la recarga vencida dejan el extintor con hallazgos
+  function estadoEquipo(e) {
+    const f = estados[form.clave].formato;
+    const hallazgos = [];
+    let faltan = 0;
+    f.items.forEach((it) => {
+      const op = CONDICION[it.opciones] || CONDICION.BM;
+      const v = e.condiciones[it.orden];
+      if (!v) faltan++;
+      else if (v !== op.bueno) hallazgos.push(`${it.texto}: ${op.texto[v]}`);
+    });
+    const fechaInsp = $('insp-fecha') ? $('insp-fecha').value : '';
+    if (e.proximaRecarga && fechaInsp && e.proximaRecarga < fechaInsp) hallazgos.push(`Recarga vencida el ${fechaCorta(e.proximaRecarga)}`);
+    return { hallazgos, faltan, malo: hallazgos.length > 0 };
+  }
+  function htmlBaseEquipos(f) {
+    const o = f.opcionesEquipo || {};
+    const dl = (id, xs) => `<datalist id="${id}">${(xs || []).map((x) => `<option value="${esc(x)}">`).join('')}</datalist>`;
+    return `
+      <div class="insp-sec"><span>Extintores</span><span class="insp-progreso" id="insp-progreso"></span></div>
+      ${f.instruccion ? `<p style="font-size:.8rem;color:var(--text-muted);margin:-2px 0 8px">${esc(f.instruccion)}</p>` : ''}
+      <div id="insp-eq-aviso" class="insp-caja" style="display:none;margin-bottom:8px"></div>
+      <div id="insp-equipos"></div>
+      <button type="button" class="btn btn-secondary" style="min-height:44px;width:100%" onclick="inspSst.agregarEquipo()">＋ Agregar extintor</button>
+      ${dl('insp-dl-tipos', o.tipos)}${dl('insp-dl-agentes', o.agentes)}${dl('insp-dl-capacidades', o.capacidades)}`;
+  }
+  function htmlEquipo(e, i) {
+    const f = estados[form.clave].formato;
+    const st = estadoEquipo(e);
+    const campo = (k, label, extra = '') => `<div><label for="insp-eq-${i}-${k}">${label}</label><input class="form-control" id="insp-eq-${i}-${k}" value="${esc(e[k])}" ${extra} oninput="inspSst.eqCampo(${i}, '${k}', this.value)"></div>`;
+    const fechaC = (k, label) => `<div><label for="insp-eq-${i}-${k}">${label}</label><input type="date" class="form-control" id="insp-eq-${i}-${k}" value="${esc(e[k])}" onchange="inspSst.eqFecha(${i}, '${k}', this.value)"></div>`;
+    const completo = !st.faltan;
+    return `<div class="insp-eq ${completo ? (st.malo ? 'malo' : 'bueno') : ''}" id="insp-eq-${i}">
+      <div class="insp-eq-hd"><b>Extintor ${i + 1}</b>
+        <button type="button" class="insp-todo-c" onclick="inspSst.eqTodoBien(${i})" title="Marca como buenas las condiciones de este extintor que aún no están calificadas">✓ Todo bien</button>
+        <button type="button" class="insp-eq-quitar" onclick="inspSst.quitarEquipo(${i})" aria-label="Quitar el extintor ${i + 1}" title="Quitar este extintor">✕</button></div>
+      <div class="insp-eq-datos">
+        ${campo('tipo', 'Tipo de extintor', 'list="insp-dl-tipos" maxlength="60" placeholder="Portátil"')}
+        ${campo('agente', 'Clase de agente extintor', 'list="insp-dl-agentes" maxlength="80" placeholder="Multipropósito ABC"')}
+        ${campo('capacidad', 'Capacidad', 'list="insp-dl-capacidades" maxlength="30" placeholder="10 lb"')}
+        ${campo('ubicacion', 'Ubicación', 'maxlength="120" placeholder="Muelle 2, junto a la puerta"')}
+        ${fechaC('recarga', 'Fecha de recarga')}
+        ${fechaC('proximaRecarga', 'Próxima recarga')}
+      </div>
+      <div class="insp-eq-cond">${f.items.map((it) => {
+        const op = CONDICION[it.opciones] || CONDICION.BM;
+        const v = e.condiciones[it.orden];
+        return `<div><span>${esc(it.texto)}</span><div class="insp-res">${op.valores.map((x) => `<button type="button" class="${v === x ? (x === op.bueno ? 'on-C' : 'on-NC') : ''}" onclick="inspSst.eqCond(${i}, ${it.orden}, '${x}')">${op.texto[x]}</button>`).join('')}</div></div>`;
+      }).join('')}</div>
+      ${st.malo ? `<div class="insp-eq-hall">⚠ ${esc(st.hallazgos.join(' · '))}</div>
+      <div class="insp-eq-acc">
+        <div class="ancho"><label for="insp-eq-${i}-accion">Acciones a seguir</label><textarea class="form-control" id="insp-eq-${i}-accion" rows="2" maxlength="500" placeholder="Qué se va a hacer con este extintor" oninput="inspSst.eqCampo(${i}, 'accion', this.value)">${esc(e.accion)}</textarea></div>
+        ${campo('responsable', 'Responsable', 'maxlength="120" placeholder="Quién lo hace"')}
+        ${fechaC('fechaInicio', 'Fecha de iniciación')}
+        ${fechaC('fechaFin', 'Fecha de terminación')}
+      </div>` : ''}
+    </div>`;
+  }
+  function pintarEquipos() {
+    const cont = $('insp-equipos');
+    if (!cont) return;
+    if (!form.equipos.length) form.equipos.push(equipoVacio());
+    cont.innerHTML = form.equipos.map(htmlEquipo).join('');
+    actualizarProgreso();
+  }
+  function repintarEquipo(i) {
+    const el = $(`insp-eq-${i}`);
+    if (el) el.outerHTML = htmlEquipo(form.equipos[i], i);
+    actualizarProgreso();
+  }
+  // Al escoger la operación: los extintores de su última inspección (solo sus datos; las condiciones se califican de nuevo)
+  async function cargarEquiposAnteriores(op) {
+    if (!form || form.editId || !op) return;
+    const yaEscritos = form.equipos.some((e) => e.tipo || e.ubicacion || Object.keys(e.condiciones).length);
+    let lista = [];
+    try { lista = (await api(`/${encodeURIComponent(form.clave)}/formulario?operacion=${encodeURIComponent(op)}`)).equiposAnteriores || []; } catch (_) { /* se escriben a mano */ }
+    if (!form || $('insp-operacion').value !== op) return;
+    const aviso = $('insp-eq-aviso');
+    if (lista.length && (!yaEscritos || confirm(`La última inspección de ${op} tiene ${plural(lista.length, 'extintor', 'extintores')}. ¿Reemplazar los que escribió por esos?`))) {
+      form.equipos = lista.map((e) => ({ ...equipoVacio(), ...e, condiciones: {} }));
+      aviso.textContent = `Se cargaron ${plural(lista.length, 'extintor', 'extintores')} de la última inspección de ${op}. Revise sus datos y califique las condiciones; agregue o quite los que cambiaron.`;
+      aviso.style.display = '';
+    } else {
+      aviso.style.display = 'none';
+    }
+    pintarEquipos();
+  }
+  function validarEquipos() {
+    const f = estados[form.clave].formato;
+    const fechaInsp = $('insp-fecha').value;
+    for (let i = 0; i < form.equipos.length; i++) {
+      const e = form.equipos[i];
+      const n = `Extintor ${i + 1}`;
+      const marca = (k, msg) => { $(`insp-eq-${i}`).classList.add('falta'); return { el: $(`insp-eq-${i}-${k}`) || $(`insp-eq-${i}`), msg: `${n}: ${msg}` }; };
+      if (!e.tipo.trim()) return marca('tipo', 'escriba el tipo de extintor.');
+      if (!e.agente.trim()) return marca('agente', 'escriba la clase de agente extintor.');
+      if (!e.capacidad.trim()) return marca('capacidad', 'escriba la capacidad.');
+      if (!e.ubicacion.trim()) return marca('ubicacion', 'escriba la ubicación.');
+      if (!e.recarga) return marca('recarga', 'escriba la fecha de recarga.');
+      if (!e.proximaRecarga) return marca('proximaRecarga', 'escriba la fecha de la próxima recarga.');
+      if (e.proximaRecarga < e.recarga) return marca('proximaRecarga', 'la próxima recarga no puede ser anterior a la recarga.');
+      const st = estadoEquipo(e);
+      if (st.faltan) return marca('x', `faltan ${plural(st.faltan, 'condición', 'condiciones')} por calificar.`);
+      if (st.malo) {
+        if (!e.accion.trim()) return marca('accion', 'tiene hallazgos, escriba la acción a seguir.');
+        if (!e.responsable.trim()) return marca('responsable', 'escriba el responsable de la acción.');
+        if (!e.fechaInicio) return marca('fechaInicio', 'escriba la fecha de iniciación.');
+        if (!e.fechaFin) return marca('fechaFin', 'escriba la fecha de terminación.');
+        if (e.fechaFin < e.fechaInicio) return marca('fechaFin', 'la terminación no puede ser anterior a la iniciación.');
+      }
+    }
+    return fechaInsp ? null : { el: $('insp-fecha'), msg: 'Indique la fecha de la inspección.' };
   }
 
   function imgFirma(url) {
@@ -900,6 +1068,32 @@
     responder,
     revisarElemento,
     editar(clave) { if (detalleAbierto) nueva(clave, detalleAbierto); },
+    agregarEquipo() {
+      form.equipos.push(equipoVacio());
+      pintarEquipos();
+      const i = form.equipos.length - 1;
+      $(`insp-eq-${i}`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    },
+    quitarEquipo(i) {
+      const e = form.equipos[i];
+      if ((e.tipo || e.ubicacion || Object.keys(e.condiciones).length) && !confirm(`¿Quitar el extintor ${i + 1}?`)) return;
+      form.equipos.splice(i, 1);
+      pintarEquipos();
+    },
+    eqCampo(i, k, v) { form.equipos[i][k] = v; $(`insp-eq-${i}`).classList.remove('falta'); },
+    eqFecha(i, k, v) {
+      const e = form.equipos[i];
+      // Al cambiar la recarga se sugiere la próxima a un año (si estaba vacía o era la sugerida)
+      if (k === 'recarga' && (!e.proximaRecarga || e.proximaRecarga === unAnoDespues(e.recarga))) e.proximaRecarga = unAnoDespues(v);
+      e[k] = v;
+      repintarEquipo(i);
+    },
+    eqCond(i, orden, v) { form.equipos[i].condiciones[orden] = v; repintarEquipo(i); },
+    eqTodoBien(i) {
+      const e = form.equipos[i];
+      estados[form.clave].formato.items.forEach((it) => { if (!e.condiciones[it.orden]) e.condiciones[it.orden] = (CONDICION[it.opciones] || CONDICION.BM).bueno; });
+      repintarEquipo(i);
+    },
     // Como en el ATS: marca Cumple las preguntas sin respuesta de una sección (gi) o de todas. No cambia las ya respondidas
     // (un No cumple marcado se respeta). En listas de elementos, revisarElemento vuelve No cumple lo vencido o sin existencias.
     todoCumple(gi) {

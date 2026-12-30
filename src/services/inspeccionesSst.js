@@ -14,6 +14,10 @@
 //   · 'chequeo' (Ambiental): cada pregunta se califica Cumple / No cumple / No aplica.
 //   · 'elementos' (Botiquín): cada elemento lleva además cantidad requerida (Item.unidad), cantidad encontrada y,
 //     si Item.pide_vencimiento, fecha de vencimiento. Un elemento vencido no puede quedar como Cumple.
+//   · 'extintores' (SST-F-09): una tabla de equipos que varía por operación (tipo, agente, capacidad, ubicación, recarga
+//     y próxima recarga). Los Item son las condiciones que se revisan a cada uno; Item.opciones dice cómo se califican
+//     ('BM' Bueno / Malo, 'SN' Sí / No). Un extintor con una condición mala o con la recarga vencida queda No cumple y
+//     pide su acción, responsable y fechas. El formulario trae los extintores de la última inspección de la operación.
 // pide_tipo (Planeada / No planeada), pide_ubicacion y pide_responsable_area dicen qué datos generales pide cada formato;
 // etiqueta_ubicacion, etiqueta_plan y etiqueta_observaciones, cómo se llaman en ese formato (vacías: los nombres de siempre).
 // Migraciones: 2026-12-28_sst_inspecciones_formatos.sql, 2026-12-28_sst_inspecciones_plantilla_docempresa.sql,
@@ -34,7 +38,15 @@ const { obtenerTipoDocumentoConfig, registrarDocGeneral } = require('./documentR
 const PLANTILLA_RESPALDO = {
   chequeo: path.join(__dirname, '../templates/inspeccion_sst.html'),
   elementos: path.join(__dirname, '../templates/inspeccion_sst_elementos.html'),
+  extintores: path.join(__dirname, '../templates/inspeccion_sst_extintores.html'),
 };
+const TIPOS_LISTA = ['chequeo', 'elementos', 'extintores'];
+// Cómo se califica una condición de un equipo (Item.opciones) y cuál es la respuesta buena
+const OPCIONES_CONDICION = {
+  BM: { valores: ['B', 'M'], bueno: 'B', texto: { B: 'Bueno', M: 'Malo' } },
+  SN: { valores: ['S', 'N'], bueno: 'S', texto: { S: 'Sí', N: 'No' } },
+};
+const MAX_EQUIPOS = 80;
 // Plantillas de respaldo propias de un formato (por nombre de plantilla), cuando no sigue el diseño de su tipo de lista
 const PLANTILLA_RESPALDO_PROPIA = {
   INSP_RIESGO_MECANICO: path.join(__dirname, '../templates/inspeccion_sst_secciones.html'),
@@ -46,13 +58,20 @@ const P = {
   MAX_FOTOS: 'Máximo de fotos de evidencia por inspección SST',
   ROLES_COORD: 'Roles que se sugieren como coordinador en las inspecciones SST',
   TIPO_DOC: 'Tipo de documento de empresa de las inspecciones SST',
+  EXT_TIPOS: 'Tipos de extintor sugeridos en la inspección SST',
+  EXT_AGENTES: 'Agentes extintores sugeridos en la inspección SST',
+  EXT_CAPACIDADES: 'Capacidades de extintor sugeridas en la inspección SST',
 };
 const DEFAULTS = {
   [P.NOMBRE]: 'Inspecciones',
   [P.MAX_FOTOS]: '4',
   [P.ROLES_COORD]: 'Coordinador, CoordinadorR',
   [P.TIPO_DOC]: '82',
+  [P.EXT_TIPOS]: 'Portátil, Satélite (rodante)',
+  [P.EXT_AGENTES]: 'Multipropósito ABC (polvo químico seco), CO2, Agua a presión, Agente limpio (Solkaflam), Tipo K',
+  [P.EXT_CAPACIDADES]: '5 lb, 10 lb, 15 lb, 20 lb, 30 lb, 150 lb, 2,5 gal',
 };
+const lista = (v) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 const TIPOS = ['Planeada', 'No planeada'];
 const ETIQUETAS = { ubicacion: 'Ubicación', plan: 'Plan de acción', observaciones: 'Observaciones generales' };
 const RESULTADOS = ['C', 'NC', 'NA'];
@@ -78,6 +97,8 @@ async function configuracion() {
     maxFotos: Number.isFinite(maxFotos) ? Math.max(0, Math.min(10, Math.round(maxFotos))) : 4,
     rolesCoordinador: valores[P.ROLES_COORD].split(',').map((s) => s.trim()).filter(Boolean),
     tipoDocumento: valores[P.TIPO_DOC] || '', // vacío: el PDF no se registra como documento de empresa
+    // Sugerencias del formulario de extintores (se puede escribir otro valor)
+    opcionesExtintor: { tipos: lista(valores[P.EXT_TIPOS]), agentes: lista(valores[P.EXT_AGENTES]), capacidades: lista(valores[P.EXT_CAPACIDADES]) },
   };
 }
 
@@ -101,7 +122,7 @@ async function conDatosDePlantilla(f) {
   const fechaPropia = f.fecha_version ? fechaCorta(f.fecha_version) : '';
   return {
     ...f, codigo: plt.codigo || f.codigo, version: plt.version || f.version, fechaFormato: plt.fecha || fechaPropia,
-    tipo_lista: f.tipo_lista === 'elementos' ? 'elementos' : 'chequeo',
+    tipo_lista: TIPOS_LISTA.includes(f.tipo_lista) ? f.tipo_lista : 'chequeo',
     pide_tipo: f.pide_tipo == null ? 1 : Number(f.pide_tipo),
     pide_ubicacion: Number(f.pide_ubicacion || 0),
     pide_responsable_area: Number(f.pide_responsable_area || 0),
@@ -113,10 +134,22 @@ async function conDatosDePlantilla(f) {
   };
 }
 
+// Formatos en prueba: la variable de entorno INSPECCIONES_EN_PRUEBA (claves separadas por coma, p. ej. extintores)
+// muestra formatos inactivos solo en ese servidor. Sirve para probar en el PC un formato que en producción sigue apagado
+// hasta que su código esté desplegado. En Cloud Run no se define.
+function clavesEnPrueba() {
+  return String(process.env.INSPECCIONES_EN_PRUEBA || '').split(',').map((x) => x.trim()).filter(Boolean);
+}
+function filtroActivo() {
+  const claves = clavesEnPrueba();
+  return { sql: claves.length ? `(activo = 1 OR clave IN (${claves.map(() => '?').join(',')}))` : 'activo = 1', params: claves };
+}
+
 // Formatos activos (sin preguntas). Si la tabla aún no existe, lista vacía: la pestaña muestra solo Vehículos.
 async function listarFormatos() {
   try {
-    const [rows] = await pool.execute('SELECT * FROM Maestro_Inspecciones_Formato WHERE activo = 1 ORDER BY orden, codigo');
+    const act = filtroActivo();
+    const [rows] = await pool.execute(`SELECT * FROM Maestro_Inspecciones_Formato WHERE ${act.sql} ORDER BY orden, codigo`, act.params);
     return Promise.all(rows.map(conDatosDePlantilla));
   } catch (err) {
     if (err.code !== 'ER_NO_SUCH_TABLE') console.error('[inspeccionesSst] listarFormatos:', err.message);
@@ -134,7 +167,8 @@ async function formatosVisibles(acceso) {
 }
 
 async function obtenerFormato(clave) {
-  const [[fila]] = await pool.execute('SELECT * FROM Maestro_Inspecciones_Formato WHERE clave = ? AND activo = 1 LIMIT 1', [String(clave || '')]);
+  const act = filtroActivo();
+  const [[fila]] = await pool.execute(`SELECT * FROM Maestro_Inspecciones_Formato WHERE clave = ? AND ${act.sql} LIMIT 1`, [String(clave || ''), ...act.params]);
   if (!fila) return null;
   const f = await conDatosDePlantilla(fila);
   const [items] = await pool.execute(
@@ -146,6 +180,7 @@ async function obtenerFormato(clave) {
     items: items.map((it) => ({
       orden: it.orden, grupo: it.grupo, texto: it.texto,
       unidad: it.unidad || '', pideVencimiento: !!Number(it.pide_vencimiento || 0),
+      opciones: OPCIONES_CONDICION[it.opciones] ? it.opciones : 'BM',
     })),
   };
 }
@@ -282,6 +317,7 @@ function datosPdf(formato, r) {
   const fotos = parseJson(r.fotos_json, []);
   const elementos = formato.tipo_lista === 'elementos';
   const et = formato.etiquetas || ETIQUETAS;
+  const equipos = formato.tipo_lista === 'extintores' ? datosPdfEquipos(formato, respuestas) : {};
   let grupoActual = null;
   let numGrupo = 0;
   const filas = respuestas.map((it) => {
@@ -328,7 +364,11 @@ function datosPdf(formato, r) {
     titulo_lista: esc((respuestas[0] && respuestas[0].grupo) || 'Elementos para inspeccionar'),
     inspector_nombre: esc(r.inspector_nombre),
     inspector_cargo: esc(r.inspector_cargo || ''),
-    filas_items: filas,
+    filas_items: formato.tipo_lista === 'extintores' ? equipos.filas : filas,
+    cabecera_condiciones: equipos.cabecera || '',
+    columnas_condiciones: equipos.columnas || 0,
+    filas_resumen: equipos.resumen || '',
+    total_extintores: Number(r.total_c || 0) + Number(r.total_nc || 0),
     total_c: r.total_c,
     total_nc: r.total_nc,
     total_na: r.total_na,
@@ -347,6 +387,30 @@ function datosPdf(formato, r) {
     nombre_firma_2: esc(r.inspector_nombre || '') + (r.inspector_cargo ? ` · ${esc(r.inspector_cargo)}` : ''),
     radicado: radicado(r.id),
   };
+}
+
+// Tabla de extintores y su resumen de acciones (tipo_lista 'extintores')
+function datosPdfEquipos(formato, equipos) {
+  const conds = formato.items || [];
+  const textoCond = (it, v) => (OPCIONES_CONDICION[it.opciones] || OPCIONES_CONDICION.BM).texto[v] || '';
+  const buena = (it, v) => (OPCIONES_CONDICION[it.opciones] || OPCIONES_CONDICION.BM).bueno === v;
+  const cabecera = conds.map((it) => `<th class="cond">${esc(it.texto)}</th>`).join('');
+  const filas = equipos.map((e) => `<tr>
+      <td class="num">${esc(e.orden)}</td>
+      <td>${esc(e.tipo)}</td><td>${esc(e.agente)}</td><td class="cen">${esc(e.capacidad)}</td>
+      <td class="cen">${esc(fechaCorta(e.recarga))}</td><td class="cen${e.vencido ? ' mal' : ''}">${esc(fechaCorta(e.proximaRecarga))}</td>
+      <td>${esc(e.ubicacion)}</td>
+      ${conds.map((it) => { const v = (e.condiciones || {})[it.orden]; return `<td class="cond ${v ? (buena(it, v) ? 'bien' : 'mal') : ''}">${esc(textoCond(it, v))}</td>`; }).join('')}
+      <td class="res res-${esc(e.resultado)}">${esc(TEXTO_RESULTADO[e.resultado] || e.resultado)}</td>
+    </tr>`).join('');
+  const malos = equipos.filter((e) => e.resultado === 'NC');
+  const resumen = malos.length ? malos.map((e) => `<tr>
+      <td class="num">${esc(e.orden)}</td>
+      <td>${esc((e.hallazgos || []).join('; '))}${e.ubicacion ? `<div class="sub">${esc(e.ubicacion)}</div>` : ''}</td>
+      <td>${esc(e.accion)}</td><td>${esc(e.responsable)}</td>
+      <td class="cen">${esc(fechaCorta(e.fechaInicio))}</td><td class="cen">${esc(fechaCorta(e.fechaFin))}</td>
+    </tr>`).join('') : '<tr><td colspan="6" class="cen">Todos los extintores están en buen estado: no se requieren acciones.</td></tr>';
+  return { filas, cabecera, columnas: conds.length, resumen };
 }
 
 async function htmlPdf(formato, r) {
@@ -432,6 +496,10 @@ function leerContenido(formato, d) {
   const fecha = String(d.fecha || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw error(400, 'Indique la fecha de la inspección.');
   if (fecha > hoy.fecha) throw error(400, 'La fecha de la inspección no puede ser posterior a hoy.');
+  if (formato.tipo_lista === 'extintores') {
+    const eq = leerEquipos(formato, d, fecha);
+    return { tipo, ubicacion, responsableArea, fecha, ...eq, observaciones: String(d.observaciones || '').trim().slice(0, 4000) };
+  }
   const mapa = new Map((Array.isArray(d.respuestas) ? d.respuestas : []).map((x) => [Number(x && x.orden), x]));
   const respuestas = formato.items.map((it) => {
     const x = mapa.get(Number(it.orden)) || {};
@@ -469,6 +537,79 @@ function leerContenido(formato, d) {
   if (totalNc && !planAccion) throw error(400, `Hay puntos que no cumplen: escriba «${formato.etiquetas.plan}».`);
   const observaciones = String(d.observaciones || '').trim().slice(0, 4000);
   return { tipo, ubicacion, responsableArea, fecha, respuestas, totalC, totalNc, totalNa, cumplimiento, planAccion, observaciones };
+}
+
+// Extintores: d.equipos = [{ tipo, agente, capacidad, ubicacion, recarga, proximaRecarga, condiciones: { orden: valor },
+// accion, responsable, fechaInicio, fechaFin }]. El estado de cada uno lo calcula el servidor: No cumple si una condición
+// es mala o la próxima recarga ya pasó. Se guarda con orden / texto / resultado / observacion, como las demás listas,
+// para que el detalle, el enlace de firma y la edición los lean igual.
+function leerEquipos(formato, d, fecha) {
+  const lista = Array.isArray(d.equipos) ? d.equipos : [];
+  if (!lista.length) throw error(400, 'Agregue al menos un extintor.');
+  if (lista.length > MAX_EQUIPOS) throw error(400, `Máximo ${MAX_EQUIPOS} extintores por inspección.`);
+  const txt = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
+  const fechaValida = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const respuestas = lista.map((x, i) => {
+    const n = i + 1;
+    const nombre = `Extintor ${n}`;
+    const e = {
+      orden: n, grupo: '', tipo: txt(x.tipo, 60), agente: txt(x.agente, 80), capacidad: txt(x.capacidad, 30), ubicacion: txt(x.ubicacion, 120),
+      recarga: txt(x.recarga, 10), proximaRecarga: txt(x.proximaRecarga, 10),
+    };
+    if (!e.tipo) throw error(400, `${nombre}: escriba el tipo de extintor.`);
+    if (!e.agente) throw error(400, `${nombre}: escriba la clase de agente extintor.`);
+    if (!e.capacidad) throw error(400, `${nombre}: escriba la capacidad.`);
+    if (!e.ubicacion) throw error(400, `${nombre}: escriba la ubicación.`);
+    if (!fechaValida(e.recarga)) throw error(400, `${nombre}: escriba la fecha de la última recarga.`);
+    if (!fechaValida(e.proximaRecarga)) throw error(400, `${nombre}: escriba la fecha de la próxima recarga.`);
+    if (e.proximaRecarga < e.recarga) throw error(400, `${nombre}: la próxima recarga no puede ser anterior a la última.`);
+    const cond = x.condiciones || {};
+    e.condiciones = {};
+    const hallazgos = [];
+    formato.items.forEach((it) => {
+      const op = OPCIONES_CONDICION[it.opciones] || OPCIONES_CONDICION.BM;
+      const v = String(cond[it.orden] || '').toUpperCase();
+      if (!op.valores.includes(v)) throw error(400, `${nombre}: falta calificar «${it.texto}».`);
+      e.condiciones[it.orden] = v;
+      if (v !== op.bueno) hallazgos.push(`${it.texto}: ${op.texto[v]}`);
+    });
+    e.vencido = e.proximaRecarga < fecha;
+    if (e.vencido) hallazgos.push(`Recarga vencida el ${fechaCorta(e.proximaRecarga)}`);
+    e.hallazgos = hallazgos;
+    e.resultado = hallazgos.length ? 'NC' : 'C';
+    if (e.resultado === 'NC') {
+      e.accion = txt(x.accion, 500);
+      e.responsable = txt(x.responsable, 120);
+      e.fechaInicio = txt(x.fechaInicio, 10);
+      e.fechaFin = txt(x.fechaFin, 10);
+      if (!e.accion) throw error(400, `${nombre} tiene hallazgos: escriba la acción a seguir.`);
+      if (!e.responsable) throw error(400, `${nombre}: escriba el responsable de la acción.`);
+      if (!fechaValida(e.fechaInicio)) throw error(400, `${nombre}: escriba la fecha de iniciación de la acción.`);
+      if (!fechaValida(e.fechaFin)) throw error(400, `${nombre}: escriba la fecha de terminación de la acción.`);
+      if (e.fechaFin < e.fechaInicio) throw error(400, `${nombre}: la terminación no puede ser anterior a la iniciación.`);
+    }
+    // Campos comunes para el detalle y el enlace de firma
+    e.texto = [`Extintor ${n}`, [e.tipo, e.agente, e.capacidad].filter(Boolean).join(' · '), e.ubicacion].filter(Boolean).join(' — ');
+    e.observacion = hallazgos.length ? `${hallazgos.join('; ')}. Acción: ${e.accion} (${e.responsable}, ${fechaCorta(e.fechaInicio)} a ${fechaCorta(e.fechaFin)})` : '';
+    return e;
+  });
+  const totalC = respuestas.filter((x) => x.resultado === 'C').length;
+  const totalNc = respuestas.length - totalC;
+  const planAccion = respuestas.filter((x) => x.resultado === 'NC')
+    .map((x) => `Extintor ${x.orden} (${x.ubicacion}): ${x.accion} — Responsable: ${x.responsable} — ${fechaCorta(x.fechaInicio)} a ${fechaCorta(x.fechaFin)}`).join('\n');
+  return { respuestas, totalC, totalNc, totalNa: 0, cumplimiento: Math.round((totalC * 100) / respuestas.length), planAccion };
+}
+
+// Extintores de la última inspección de la operación (para no escribirlos otra vez): solo sus datos, sin calificaciones
+async function equiposAnteriores(clave, operacion) {
+  const [[r]] = await pool.execute(
+    'SELECT respuestas_json FROM Dynamic_Inspecciones_SST WHERE formato = ? AND operacion = ? ORDER BY fecha_inspeccion DESC, fecha_registro DESC LIMIT 1',
+    [clave, operacion]
+  );
+  return parseJson(r && r.respuestas_json, []).map((e) => ({
+    tipo: e.tipo || '', agente: e.agente || '', capacidad: e.capacidad || '', ubicacion: e.ubicacion || '',
+    recarga: e.recarga || '', proximaRecarga: e.proximaRecarga || '',
+  }));
 }
 
 /* datos: { tipo, fecha, regional, operacion, respuestas: [{ orden, resultado, observacion }], observaciones, planAccion,
@@ -742,6 +883,7 @@ module.exports = {
   regenerarPdf,
   puedeEditar,
   editar,
+  equiposAnteriores,
   esRolCoordinador,
   puedeFirmarCoordinador,
   firmarCoordinador,
@@ -753,4 +895,5 @@ module.exports = {
   anularDocumentoEmpresa,
   radicado,
   htmlPdf,
+  leerContenido,
 };
