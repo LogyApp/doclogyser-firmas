@@ -2336,8 +2336,6 @@
               <div class="filtro-field">
                 <label>Año</label>
                 <select id="serv-filtro-anio" onchange="onServicioFilterChange()">
-                  <option value="2026" selected>2026</option>
-                  <option value="2025">2025</option>
                   <option value="todos">Todos los años</option>
                 </select>
               </div>
@@ -2630,8 +2628,6 @@
               <div class="filtro-field">
                 <label>Año</label>
                 <select id="recib-filtro-anio" onchange="onReciboFilterChange()">
-                  <option value="2026" selected>2026</option>
-                  <option value="2025">2025</option>
                   <option value="todos">Todos los años</option>
                 </select>
               </div>
@@ -5727,6 +5723,17 @@
 
 <script>
     const CONFIG = __CONFIG__;
+
+    // Filtro Año de Servicios y Recibos: del año actual (hora Colombia) hasta 2025. No escribir años fijos aquí.
+    const ANIO_ACTUAL = facQuincenaDeHoy().anio;
+    ['serv-filtro-anio', 'recib-filtro-anio'].forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      let opts = '';
+      for (let a = Number(ANIO_ACTUAL); a >= 2025; a--) opts += `<option value="${a}">${a}</option>`;
+      sel.innerHTML = `${opts}<option value="todos">Todos los años</option>`;
+      sel.value = ANIO_ACTUAL;
+    });
     // Permiso desde Config_Parametros (facturacion / Clientes_credito)
     const PUEDE_GESTIONAR_CLIENTES_CREDITO = !!CONFIG.puedeGestionarClientesCredito;
     let allBloqueos = [];
@@ -10125,7 +10132,7 @@
       const urlSinQ = new URL(window.location);
       urlSinQ.searchParams.delete('q');
       actualizarUrl(urlSinQ, 'replace');
-      document.getElementById('serv-filtro-anio').value = '2026';
+      document.getElementById('serv-filtro-anio').value = ANIO_ACTUAL;
       document.getElementById('serv-filtro-quincena').value = CONFIG.quincenaActual || '';
       document.getElementById('serv-filtro-dia').value = '';
       document.getElementById('serv-filtro-regional').value = '';
@@ -10696,7 +10703,7 @@
         const params = new URLSearchParams({
           cols: colsVista('servicios').map(c => c.clave).join(','),
           usuario: CONFIG.usuario,
-          anio: document.getElementById('serv-filtro-anio')?.value || '2026',
+          anio: document.getElementById('serv-filtro-anio')?.value || ANIO_ACTUAL,
           quincena: document.getElementById('serv-filtro-quincena')?.value || '',
           dia: document.getElementById('serv-filtro-quincena')?.value ? (document.getElementById('serv-filtro-dia')?.value || '') : '',
           regional: document.getElementById('serv-filtro-regional')?.value || '',
@@ -10789,7 +10796,7 @@
       try {
         const params = new URLSearchParams({
           usuario: CONFIG.usuario,
-          anio: document.getElementById('serv-filtro-anio')?.value || '2026',
+          anio: document.getElementById('serv-filtro-anio')?.value || ANIO_ACTUAL,
           quincena: document.getElementById('serv-filtro-quincena')?.value || '',
           dia: document.getElementById('serv-filtro-quincena')?.value ? (document.getElementById('serv-filtro-dia')?.value || '') : '',
           regional: document.getElementById('serv-filtro-regional')?.value || '',
@@ -11732,7 +11739,7 @@
       document.getElementById('recib-filtro-q').value = '';
       if (document.getElementById('recib-filtro-desde')) document.getElementById('recib-filtro-desde').value = '';
       if (document.getElementById('recib-filtro-hasta')) document.getElementById('recib-filtro-hasta').value = '';
-      document.getElementById('recib-filtro-anio').value = '2026';
+      document.getElementById('recib-filtro-anio').value = ANIO_ACTUAL;
       document.getElementById('recib-filtro-quincena').value = CONFIG.quincenaActual || '';
       document.getElementById('recib-filtro-dia').value = '';
       document.getElementById('recib-filtro-regional').value = '';
@@ -11803,7 +11810,7 @@
           usuario: CONFIG.usuario,
           desde: document.getElementById('recib-filtro-desde')?.value || '',
           hasta: document.getElementById('recib-filtro-hasta')?.value || '',
-          anio: document.getElementById('recib-filtro-anio')?.value || '2026',
+          anio: document.getElementById('recib-filtro-anio')?.value || ANIO_ACTUAL,
           quincena: document.getElementById('recib-filtro-quincena')?.value || '',
           dia: document.getElementById('recib-filtro-quincena')?.value ? (document.getElementById('recib-filtro-dia')?.value || '') : '',
           regional: document.getElementById('recib-filtro-regional')?.value || '',
@@ -11876,7 +11883,7 @@
           usuario: CONFIG.usuario,
           desde: document.getElementById('recib-filtro-desde')?.value || '',
           hasta: document.getElementById('recib-filtro-hasta')?.value || '',
-          anio: document.getElementById('recib-filtro-anio')?.value || '2026',
+          anio: document.getElementById('recib-filtro-anio')?.value || ANIO_ACTUAL,
           quincena: document.getElementById('recib-filtro-quincena')?.value || '',
           dia: document.getElementById('recib-filtro-quincena')?.value ? (document.getElementById('recib-filtro-dia')?.value || '') : '',
           regional: document.getElementById('recib-filtro-regional')?.value || '',
