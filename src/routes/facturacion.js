@@ -28,6 +28,7 @@ const facturacionOffline = require('../services/facturacionOffline');
 const auditoria = require('../services/auditoria');
 const confirmacionRecibo = require('../services/confirmacionRecibo');
 const placasDepuracion = require('../services/placasDepuracion');
+const { limpiarPlaca, placaValida, MENSAJE_PLACA } = require('../services/formatoPlaca');
 const indicadoresServicios = require('../services/indicadoresServicios');
 const { armarLibro } = require('../services/indicadoresExcel');
 // Celda de la carga masiva que corresponde a cada campo de Config_Servicios (bodyKey)
@@ -2187,9 +2188,10 @@ router.post('/api/maestro-placas', async (req, res) => {
     const acceso = await accesoMaestrosClientes(usuario);
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
 
-    const placa = String(req.body.placa || '').replace(/\s+/g, '').toUpperCase();
+    const placa = limpiarPlaca(req.body.placa);
     const tipoCliente = String(req.body.tipoCliente || '').trim().toUpperCase();
     if (!placa) return res.status(400).json({ error: 'La Placa es obligatoria.' });
+    if (!placaValida(placa)) return res.status(400).json({ error: MENSAJE_PLACA });
     if (!['CONTADO', 'CREDITO'].includes(tipoCliente)) return res.status(400).json({ error: 'Escoge el Tipo Cliente: CONTADO o CREDITO.' });
 
     let clienteCredito = null;
@@ -2248,8 +2250,9 @@ async function handleActualizarPlaca(req, res) {
       return res.status(403).json({ error: 'No autorizado para editar placas.' });
     }
 
-    const placaVal = String(placa || '').replace(/\s+/g, '').toUpperCase();
+    const placaVal = limpiarPlaca(placa);
     if (!placaVal) return res.status(400).json({ error: 'La placa es obligatoria.' });
+    if (!placaValida(placaVal)) return res.status(400).json({ error: MENSAJE_PLACA });
 
     const tipoClienteVal = String(tipoCliente || '').trim().toUpperCase();
     if (!['CONTADO', 'CREDITO'].includes(tipoClienteVal)) {
@@ -2287,6 +2290,7 @@ async function handleActualizarPlaca(req, res) {
 
     res.json({ ok: true, id, placa: placaVal, tipoCliente: tipoClienteVal, clienteCredito, nit });
   } catch (err) {
+    if (err && err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ya existe esa placa con ese Nit: use "Eliminar y reemplazar" para pasar sus servicios a la placa correcta.' });
     console.error('[facturacion] UPDATE maestro-placas:', err);
     res.status(500).json({ error: err.message });
   }
@@ -3869,7 +3873,7 @@ router.post('/api/servicios/masivo-validar-lote', async (req, res) => {
 
     const placasLimpias = [...new Set(
       rawPlacas
-        .map(p => String(p || '').trim().toUpperCase())
+        .map(p => limpiarPlaca(p))
         .filter(Boolean)
     )].slice(0, 500);
 
@@ -4132,7 +4136,7 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
         const n = parseInt(nitStr, 10);
         if (Number.isFinite(n) && n > 0) nitsParaBuscar.add(n);
       }
-      const pl = limpiarValorPlano(f.placa).toUpperCase();
+      const pl = limpiarPlaca(limpiarValorPlano(f.placa));
       if (pl) placasParaBuscar.add(pl);
       const tr = limpiarValorPlano(f.transportadora);
       if (tr) transpParaBuscar.add(tr);
@@ -4596,7 +4600,10 @@ router.post('/api/servicios/guardar-masivo', async (req, res) => {
 
       const transportadoraTexto = limpiarValorPlano(f.transportadora);
       const proveedorTexto = limpiarValorPlano(f.proveedor).toUpperCase();
-      const placaTexto = limpiarValorPlano(f.placa).toUpperCase();
+      const placaTexto = limpiarPlaca(limpiarValorPlano(f.placa));
+      if (limpiarValorPlano(f.placa) && !placaValida(placaTexto)) {
+        return res.status(400).json({ error: `Fila ${numFila}: ${MENSAJE_PLACA} Valor recibido: "${limpiarValorPlano(f.placa)}".` });
+      }
 
       const cantidad = parseNumeroPlano(f.cantidad);
       let valorUnitario = parseNumeroPlano(f.valorUnitario);
@@ -7090,7 +7097,9 @@ router.post('/api/placas', async (req, res) => {
     if (!usuario) return res.status(400).json({ error: 'usuario requerido' });
     const acceso = await computarAccesoFacturacion(usuario, 'Servicios') || await computarAccesoFacturacion(usuario, 'Recibos');
     if (!acceso) return res.status(403).json({ error: 'No autorizado' });
-    if (!placa || !placa.trim()) return res.status(400).json({ error: 'La Placa es obligatoria.' });
+    const placaVal = limpiarPlaca(placa);
+    if (!placaVal) return res.status(400).json({ error: 'La Placa es obligatoria.' });
+    if (!placaValida(placaVal)) return res.status(400).json({ error: MENSAJE_PLACA });
 
     // Servicio de un recibo que aún no se ha guardado (formulario Agregar Recibo): la
     // Modalidad y el Cliente a Facturar llegan del formulario en vez del recibo.
@@ -7111,9 +7120,9 @@ router.post('/api/placas', async (req, res) => {
     const id = generarId8Hex();
     await pool.execute(
       'INSERT INTO Maestro_Placas (ID, Placa, `Tipo Cliente`, `Cliente Credito`, Nit, Usuario, `Fecha Registro`) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, placa.trim().toUpperCase(), tipoCliente, clienteCredito, nitVal, acceso.usuarioId || usuario, formatearAhoraBogota()]
+      [id, placaVal, tipoCliente, clienteCredito, nitVal, acceso.usuarioId || usuario, formatearAhoraBogota()]
     );
-    res.json({ ok: true, id, placa: placa.trim().toUpperCase(), tipoCliente, clienteCredito, nit: nitVal });
+    res.json({ ok: true, id, placa: placaVal, tipoCliente, clienteCredito, nit: nitVal });
   } catch (err) {
     console.error('[facturacion] POST /api/placas:', err);
     res.status(500).json({ error: err.message });
@@ -9106,8 +9115,8 @@ router.post('/cliente/api/registro', async (req, res) => {
 
     const vehiculo = mayus(b.vehiculo, 20);
     if (!VEHICULOS_CLIENTE.includes(vehiculo)) return res.status(400).json({ error: 'Escoja el Tipo de Vehículo.' });
-    const placa = mayus(b.placa, 6).replace(/[^A-Z0-9]/g, '');
-    if (placa.length !== 6) return res.status(400).json({ error: 'La placa debe tener 6 caracteres (letras y números).' });
+    const placa = limpiarPlaca(b.placa);
+    if (!placaValida(placa)) return res.status(400).json({ error: MENSAJE_PLACA });
     const unidad = mayus(b.unidad, 20);
     if (unidad && !UNIDADES_CLIENTE.includes(unidad)) return res.status(400).json({ error: 'Unidad inválida.' });
     let cantidad = null;
